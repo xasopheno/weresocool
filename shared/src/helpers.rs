@@ -1,5 +1,4 @@
 use float_cmp::ApproxEq;
-use hex;
 use num_rational::{Ratio, Rational64};
 use rand::RngCore;
 use std::str::FromStr;
@@ -12,7 +11,7 @@ pub fn generate_random_hash_string() -> String {
     rand::thread_rng().fill_bytes(&mut bytes);
 
     // Convert the byte array to a hexadecimal string
-    hex::encode(bytes)
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[inline]

@@ -1,3 +1,4 @@
+pub mod config_parse;
 pub mod helpers;
 mod settings;
 pub mod timing;

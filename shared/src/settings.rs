@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use crate::config_parse::{self, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
@@ -155,7 +155,7 @@ impl Default for Settings {
 
 /// Get the path to the global config file (~/.config/weresocool/config.toml)
 pub fn config_path() -> Option<std::path::PathBuf> {
-    dirs::home_dir().map(|d| d.join(".config").join("weresocool").join("config.toml"))
+    std::env::home_dir().map(|d| d.join(".config").join("weresocool").join("config.toml"))
 }
 
 /// Ensure the config file exists, creating a default one if not
@@ -282,8 +282,7 @@ pub const fn get_test_settings() -> Settings {
 
 /// Configuration structure for loading from TOML files
 /// All fields are optional to support partial configs
-#[derive(Deserialize, Debug, Default)]
-#[serde(default)]
+#[derive(Debug, Default)]
 struct SettingsConfig {
     pad_end: Option<bool>,
     loop_play: Option<bool>,
@@ -320,6 +319,64 @@ struct SettingsConfig {
     // Audio parallelism
     audio_thread_count: Option<usize>,
     parallel_voice_threshold: Option<usize>,
+}
+
+/// Assign each known key with the matching typed accessor; unknown keys are
+/// ignored, as the previous serde struct did.
+macro_rules! assign_fields {
+    ($cfg:ident, $key:ident, $value:ident, { $($field:ident : $accessor:ident),* $(,)? }) => {
+        match $key.as_str() {
+            $(
+                stringify!($field) => {
+                    $cfg.$field = Some($value.$accessor().ok_or_else(|| {
+                        format!("`{}` has the wrong type ({:?})", $key, $value)
+                    })?);
+                }
+            )*
+            _ => {}
+        }
+    };
+}
+
+impl SettingsConfig {
+    /// Build from parsed `key = value` pairs; later keys win.
+    fn from_pairs(pairs: Vec<(String, Value)>) -> Result<Self, String> {
+        let mut cfg = Self::default();
+        for (key, value) in pairs {
+            assign_fields!(cfg, key, value, {
+                pad_end: as_bool,
+                loop_play: as_bool,
+                mic: as_bool,
+                sample_rate: as_f64,
+                yin_buffer_size: as_usize,
+                buffer_size: as_usize,
+                probability_threshold: as_f32,
+                gain_threshold_min: as_f32,
+                channels: as_i32,
+                interleaved: as_bool,
+                max_freq: as_f64,
+                min_freq: as_f64,
+                crossfade_period: as_usize,
+                lookahead_buffers: as_usize,
+                vis_filter_rate: as_f32,
+                visual_mode: as_bool,
+                window_width: as_u32,
+                window_height: as_u32,
+                window_x: as_i32,
+                window_y: as_i32,
+                mesh_vertices: as_usize,
+                mesh_triangles: as_usize,
+                cull_enabled: as_bool,
+                cull_max_distance: as_f32,
+                cull_behind_threshold: as_f32,
+                max_instance_lifetime: as_f32,
+                click_detection: as_bool,
+                audio_thread_count: as_usize,
+                parallel_voice_threshold: as_usize,
+            });
+        }
+        Ok(cfg)
+    }
 }
 
 impl SettingsConfig {
@@ -364,7 +421,7 @@ fn load_config_file(path: PathBuf) -> Option<SettingsConfig> {
     }
 
     match std::fs::read_to_string(&path) {
-        Ok(contents) => match toml::from_str(&contents) {
+        Ok(contents) => match config_parse::parse(&contents).and_then(SettingsConfig::from_pairs) {
             Ok(config) => Some(config),
             Err(e) => {
                 eprintln!("WARNING: Failed to parse config file {}: {}", path.display(), e);
@@ -421,7 +478,7 @@ fn load_all_configs() -> Option<SettingsConfig> {
     let mut merged = SettingsConfig::default();
 
     // Load global config from ~/.config/weresocool/config.toml
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = std::env::home_dir() {
         let config_path = home.join(".config").join("weresocool").join("config.toml");
         if let Some(config) = load_config_file(config_path) {
             apply_config_to_merged(&config, &mut merged);
@@ -485,4 +542,34 @@ fn merge_configs(dest: &mut SettingsConfig, source: SettingsConfig) {
     if source.click_detection.is_some() { dest.click_detection = source.click_detection; }
     if source.audio_thread_count.is_some() { dest.audio_thread_count = source.audio_thread_count; }
     if source.parallel_voice_threshold.is_some() { dest.parallel_voice_threshold = source.parallel_voice_threshold; }
+}
+
+#[cfg(test)]
+mod config_tests {
+    use super::*;
+
+    #[test]
+    fn from_pairs_fills_typed_fields_and_ignores_unknown() {
+        let pairs = config_parse::parse(
+            "sample_rate = 48000
+buffer_size = 1024
+pad_end = false
+window_x = -10
+something_else = 1
+",
+        )
+        .unwrap();
+        let cfg = SettingsConfig::from_pairs(pairs).unwrap();
+        assert_eq!(cfg.sample_rate, Some(48000.0));
+        assert_eq!(cfg.buffer_size, Some(1024));
+        assert_eq!(cfg.pad_end, Some(false));
+        assert_eq!(cfg.window_x, Some(-10));
+        assert_eq!(cfg.channels, None);
+    }
+
+    #[test]
+    fn from_pairs_rejects_wrong_types() {
+        let pairs = config_parse::parse("buffer_size = 1.5\n").unwrap();
+        assert!(SettingsConfig::from_pairs(pairs).is_err());
+    }
 }
