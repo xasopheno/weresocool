@@ -23,72 +23,74 @@ makedepends = ["cargo", "lame", "vorbis-tools"]
 depends = ["lame", "vorbis-tools"]
 provides = ["weresocool"]
 
-[target.'cfg(all(target_os = "windows", not(target_arch = "wasm32")))'.dependencies]
-weresocool_core = { path="core", version = "^2.0.0", features = ["windows"] }
-weresocool_error = { path = "error", version = "^2.0.0", features=["windows"] }
-[target.'cfg(all(target_os = "linux", not(target_arch = "wasm32")))'.dependencies]
-weresocool_core = { path="core", version = "^2.0.0", features = ["windows"] }
-weresocool_error = { path = "error", version = "^2.0.0", features=["windows"] }
-[target.'cfg(all(target_os = "macos", not(target_arch = "wasm32")))'.dependencies]
-weresocool_core = { path="core", version = "^2.0.0", features = ["app"] }
-weresocool_error = { path = "error", version = "^2.0.0", features=["app"] }
-
 [dependencies]
-weresocool_core = { path="core", version = "^2.0.0", default-features=false }
-weresocool_error = { path = "error", version = "^2.0.0", default-features=false } 
-weresocool_parser = { path = "parser", version = "^2.0.0", default-features=false, optional=true }
-weresocool_ast = { path = "ast", version = "^2.0.0", default-features=false, optional=true }
-weresocool_instrument = { path = "instrument", version = "^2.0.0", default-features=false, optional=true } 
-weresocool_portaudio = { version = "1.0.47", optional = true, git = "https://github.com/xasopheno/weresocool_portaudio"}
-weresocool_shared = { path = "shared", version = "^2.0.0" } 
+weresocool_core = { path = "core", version = "^2.0.0", default-features = false }
+weresocool_error = { path = "error", version = "^2.0.0", default-features = false }
+weresocool_parser = { path = "parser", version = "^2.0.0", default-features = false, optional = true }
+weresocool_ast = { path = "ast", version = "^2.0.0", default-features = false, optional = true }
+weresocool_instrument = { path = "instrument", version = "^2.0.0", default-features = false, optional = true }
+weresocool_portaudio = { version = "1.0.47", optional = true, git = "https://github.com/xasopheno/weresocool_portaudio" }
+weresocool_shared = { path = "shared", version = "^2.0.0" }
 weresocool_analyze = { path = "analyze", version = "^2.0.0" }
-weresocool_formatter = { path = "formatter", version = "^2.0.0", default-features=false, optional=true }
-clap = "4.5"
+weresocool_formatter = { path = "formatter", version = "^2.0.0", default-features = false, optional = true }
 thiserror = "2.0"
-notify = "6.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-term = "1.0"
 num-rational = "0.4"
 indexmap = { version = "2.6", features = ["serde"] }
-difference = "2.0"
-indoc = "2.0"
-colored = "2.1"
-rand = { version="0.8", features=["std"]}
+# CLI only (src/main.rs and its submodules); library consumers skip these.
+clap = { version = "4.5", optional = true }
+notify = { version = "6.1", optional = true }
+indoc = { version = "2.0", optional = true }
+colored = { version = "2.1", optional = true }
+rand = { version = "0.8", features = ["std"], optional = true }
 
 [dev-dependencies]
+pretty_assertions = "1.4"
+temp-dir = "0.1"
 assert_cmd = "2.0"
 hound = "3.5"
 zip = { version = "2.2", default-features = false }
-pretty_assertions = "1.4"
-temp-dir = "0.1"
+# bin/snapshot.rs diff printer
+term = "1.0"
+difference = "2.0"
 
 [features]
-default=["app"]
-app=[
+default = ["app", "cli"]
+# The `weresocool` binary. Off for library consumers.
+cli = [
+    "dep:clap",
+    "dep:notify",
+    "dep:indoc",
+    "dep:colored",
+    "dep:rand",
+    "dep:weresocool_formatter",
+    "dep:weresocool_portaudio",
+]
+app = [
     "weresocool_error/app",
     "weresocool_core/app",
     "weresocool_parser/app",
     "weresocool_instrument/app",
     "weresocool_ast/app",
-    "weresocool_core/app",
-    "weresocool_formatter/app",
-    "weresocool_portaudio",
+    "weresocool_formatter?/app",
+    "dep:weresocool_portaudio",
 ]
-windows=[
-    "weresocool_error/windows", 
+windows = [
+    "weresocool_error/windows",
     "weresocool_core/windows",
-    "weresocool_parser/app", 
-    "weresocool_instrument/app", 
+    "weresocool_parser/app",
+    "weresocool_instrument/app",
     "weresocool_ast/app",
-    "weresocool_portaudio",
+    "weresocool_formatter?/app",
+    "dep:weresocool_portaudio",
 ]
 wasm = [
     "weresocool_core/wasm",
-    "weresocool_ast/wasm", 
-    "weresocool_instrument/wasm", 
-    "weresocool_parser/wasm", 
-    "weresocool_error/wasm", 
+    "weresocool_ast/wasm",
+    "weresocool_instrument/wasm",
+    "weresocool_parser/wasm",
+    "weresocool_error/wasm",
 ]
 
 [workspace]
@@ -114,6 +116,7 @@ members = [
 [[bin]]
 name = "weresocool"
 path = "src/main.rs"
+required-features = ["cli"]
 
 # [[bin]]
 # name = "stems"

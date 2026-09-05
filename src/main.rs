@@ -20,7 +20,7 @@ use weresocool_portaudio::error::Error as PortAudioError;
 pub enum Error {
     #[error("{0}")]
     WereSoCoolError(#[from] WscError),
-    #[cfg(feature = "app")]
+    #[cfg(any(feature = "app", feature = "windows"))]
     #[error("{0}")]
     PortAudioError(#[from] PortAudioError),
     #[error("File watch error: {0}")]
