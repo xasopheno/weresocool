@@ -36,4 +36,6 @@ num-traits = "0.2"
 [features]
 default=["app"]
 app=["weresocool_error/app", "weresocool_ast/app"]
+# Forwarded so a wasm consumer can opt back into naga validation.
+wgsl=["weresocool_ast/wgsl"]
 wasm=["weresocool_error/wasm", "weresocool_ast/wasm"]

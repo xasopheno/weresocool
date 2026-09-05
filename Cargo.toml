@@ -75,6 +75,7 @@ app = [
     "weresocool_ast/app",
     "weresocool_formatter?/app",
     "dep:weresocool_portaudio",
+    "wgsl",
 ]
 windows = [
     "weresocool_error/windows",
@@ -84,7 +85,11 @@ windows = [
     "weresocool_ast/app",
     "weresocool_formatter?/app",
     "dep:weresocool_portaudio",
+    "wgsl",
 ]
+# naga-backed validation of `wgsl { }` blocks at parse time. Part of `app`;
+# wasm/iOS consumers can add it explicitly.
+wgsl = ["weresocool_ast/wgsl", "weresocool_parser/wgsl"]
 wasm = [
     "weresocool_core/wasm",
     "weresocool_ast/wasm",

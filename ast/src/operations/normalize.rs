@@ -135,27 +135,27 @@ impl Normalize for Op {
                 csv2d_to_normalform(path, scales.clone())?.apply_to_normal_form(input, defs)?;
             }
 
-            #[cfg(feature = "weresocool-from-sound")]
+            #[cfg(feature = "from-sound")]
             Op::FromSound { path, voices, fps } => {
                 crate::datagen::from_sound::from_sound_to_normalform(path, *voices, *fps)?
                     .apply_to_normal_form(input, defs)?;
             }
-            #[cfg(not(feature = "weresocool-from-sound"))]
+            #[cfg(not(feature = "from-sound"))]
             Op::FromSound { .. } => {
                 return Err(weresocool_error::Error::with_msg(
-                    "FromSound requires the weresocool-from-sound feature",
+                    "FromSound requires the from-sound feature",
                 ));
             }
 
-            #[cfg(feature = "weresocool_analyze")]
+            #[cfg(feature = "from-sound")]
             Op::FromSoundYin { path, fps } => {
                 crate::datagen::from_sound::from_sound_yin_to_normalform(path, *fps)?
                     .apply_to_normal_form(input, defs)?;
             }
-            #[cfg(not(feature = "weresocool_analyze"))]
+            #[cfg(not(feature = "from-sound"))]
             Op::FromSoundYin { .. } => {
                 return Err(weresocool_error::Error::with_msg(
-                    "FromSoundYin requires the weresocool_analyze feature",
+                    "FromSoundYin requires the from-sound feature",
                 ));
             }
 

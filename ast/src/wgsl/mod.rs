@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::ops::Mul;
+#[cfg(feature = "wgsl")]
 use naga::front::wgsl::Frontend;
 use num_rational::Rational64;
 
@@ -2813,6 +2814,7 @@ fn dummy_function() {
 }
 
 // Validate WGSL code (legacy interface)
+#[cfg(feature = "wgsl")]
 pub fn validate_wgsl(src: &str) -> Result<(), String> {
     let (patched, _) = prepare_for_naga(src);
     let mut parser = Frontend::new();
@@ -2831,6 +2833,7 @@ pub fn validate_wgsl(src: &str) -> Result<(), String> {
 /// * `src` - The WGSL code to validate (already compiled from DSL if applicable)
 /// * `block_start_line` - The line number where the WGSL block content starts in the original source
 /// * `original_source` - The original full source (for extracting context)
+#[cfg(feature = "wgsl")]
 pub fn validate_wgsl_with_position(
     src: &str,
     block_start_line: usize,
@@ -2896,6 +2899,24 @@ pub fn validate_wgsl_with_position(
     }
 }
 
+/// Without the `wgsl` feature (iOS / wasm audio-only builds) naga is not
+/// compiled in and WGSL blocks are accepted unchecked; the GPU host reports
+/// shader errors instead.
+#[cfg(not(feature = "wgsl"))]
+pub fn validate_wgsl(_src: &str) -> Result<(), String> {
+    Ok(())
+}
+
+/// See [`validate_wgsl`]: a no-op without the `wgsl` feature.
+#[cfg(not(feature = "wgsl"))]
+pub fn validate_wgsl_with_position(
+    _src: &str,
+    _block_start_line: usize,
+    _original_source: &str,
+) -> Result<(), WgslError> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2936,6 +2957,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "wgsl")]
     fn test_invalid_wgsl() {
         let code = r#"
             // This contains a syntax error:
