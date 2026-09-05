@@ -12,18 +12,13 @@ license = "GPL-3.0"
 weresocool_ast = { path = "../ast", version = "^2.0.0", default-features=false, optional=true }
 weresocool_error = { path = "../error", version = "^2.0.0", default-features=false, optional=true }
 weresocool_filter = { path = "../filter", version = "^2.0.0" }
-weresocool_parser = { path = "../parser", version = "^2.0.0", default-features=false, optional=true }
 weresocool_shared = { path = "../shared", version = "^2.0.0" }
 weresocool_synth = { path = "../weresocool_synth", version = "^2.0.0" }
-scop = { path = "../scop", version = "^2.0.0" }
 serde = { version = "1.0.164", features = ["derive"] }
-reverb = { path = "reverb", version = "^2.0.0" }
-rayon = "1.5.1"
 num-rational = "0.4.1"
-rand = { version="0.7.3", features=["wasm-bindgen"]}
 num-traits = "0.2.14"
 
 [features]
 default=["app"]
-app=["weresocool_ast/app", "weresocool_error/app", "weresocool_parser/app"]
-wasm=["weresocool_ast/wasm", "weresocool_error/wasm", "weresocool_parser/wasm"]
+app=["weresocool_ast/app", "weresocool_error/app"]
+wasm=["weresocool_ast/wasm", "weresocool_error/wasm"]

@@ -16,7 +16,6 @@ features = ["lexer"]
 weresocool_ast = { path = "../ast", version = "^2.0.0", default-features=false, optional=true }
 weresocool_error = { path = "../error", version = "^2.0.0", default-features=false, optional=true }
 weresocool_shared = { path = "../shared", version = "^2.0.0" }
-scop = { path = "../scop", version = "^2.0.0" }
 lalrpop-util = { version="0.22.2", features=["lexer"]}
 regex = "1.11"
 # rustc-style colored multi-line reports for the kintaro-DSL front end
@@ -27,10 +26,11 @@ colored = "2.1"
 # suggest `Fm`).
 strsim = "0.11"
 num-rational = "0.4"
-indexmap = "2.6"
 rand = { version="0.8", features=["std"]}
 path-clean = "1.0"
-uuid = { version = "1.11", features = ["serde", "v4"] }
+uuid = { version = "1.11", features = ["v4"] }
+
+[dev-dependencies]
 num-traits = "0.2"
 
 [features]

@@ -74,7 +74,6 @@ where
 #[cfg(test)]
 mod test {
     use super::*;
-    use hamcrest2::prelude::*;
 
     #[derive(Default, Debug, Clone, PartialEq)]
     struct TestStruct {
@@ -94,9 +93,9 @@ mod test {
         ops.insert("x", c.clone());
         ops.insert("z", d.clone());
 
-        assert_that!(ops.map.get("x").unwrap(), contains(vec![a, c]).exactly());
-        assert_that!(ops.map.get("y").unwrap(), contains(vec![b]).exactly());
-        assert_that!(ops.map.get("z").unwrap(), contains(vec![d]).exactly());
+        assert_eq!(ops.map.get("x").unwrap(), &vec![a, c]);
+        assert_eq!(ops.map.get("y").unwrap(), &vec![b]);
+        assert_eq!(ops.map.get("z").unwrap(), &vec![d]);
     }
 
     #[test]
@@ -120,11 +119,8 @@ mod test {
 
         ops1.join(ops2, |a, b| a.t.partial_cmp(&b.t).unwrap());
 
-        assert_that!(
-            ops1.map.get("x").unwrap(),
-            contains(vec![a, c, d]).in_order()
-        );
-        assert_that!(ops1.map.get("y").unwrap(), contains(vec![b, e]).in_order());
-        assert_that!(ops1.map.get("z").unwrap(), contains(vec![f]).in_order());
+        assert_eq!(ops1.map.get("x").unwrap(), &vec![a, c, d]);
+        assert_eq!(ops1.map.get("y").unwrap(), &vec![b, e]);
+        assert_eq!(ops1.map.get("z").unwrap(), &vec![f]);
     }
 }

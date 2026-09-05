@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod csv2d_tests {
-    use hamcrest2::prelude::*;
     use num_rational::Rational64;
 
     use crate::datagen::*;
@@ -11,7 +10,7 @@ mod csv2d_tests {
 
         let expected = vec![vec![2.5, 1.0], vec![1.0, 2.0], vec![1.5, 2.0]];
 
-        assert_that!(&result, contains(expected).exactly());
+        assert_eq!(result, expected);
     }
 
     #[test]

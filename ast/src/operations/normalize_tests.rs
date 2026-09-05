@@ -1,7 +1,6 @@
 #[cfg(test)]
 pub mod tests {
     extern crate num_rational;
-    extern crate pretty_assertions;
     use crate::{NameSet, NormalForm, Normalize, Op::*, OscType, PointOp, Term::*, Defs};
     use num_rational::{Ratio, Rational64};
 

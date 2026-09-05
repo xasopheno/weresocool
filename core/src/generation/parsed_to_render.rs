@@ -22,8 +22,8 @@ use weresocool_error::{Error, IdError};
 use weresocool_instrument::renderable::{
     nf_to_vec_renderable, renderables_to_render_voices, RenderOp, Renderable,
 };
-use weresocool_instrument::{Basis, Oscillator, StereoWaveform};
-use weresocool_parser::ParsedComposition;
+use weresocool_instrument::{Basis, Oscillator, StereoWaveform, VisualFrame};
+use weresocool_parser::{Init, ParsedComposition};
 use weresocool_shared::Settings;
 
 #[derive(Clone, Eq, PartialEq, Debug)]
@@ -150,7 +150,7 @@ pub fn parsed_to_render(
         _ => unimplemented!(),
     };
 
-    let basis = Basis::from_init(&parsed_composition.init);
+    let basis = basis_from_init(&parsed_composition.init);
 
     match return_type {
         RenderType::Visual => {
@@ -498,5 +498,24 @@ fn sort_vecs(vec_wav: &mut [StereoWaveform]) {
 pub fn sum_vec(a: &mut [f64], b: &[f64]) {
     for (ai, bi) in a.iter_mut().zip(b) {
         *ai += *bi;
+    }
+}
+
+/// Build the audio+visual `Basis` from a parsed composition's `Init` block.
+/// Lives here (not in `weresocool_synth`) so the synth crate does not depend on the parser.
+pub fn basis_from_init(init: &Init) -> Basis {
+    Basis {
+        frame: VisualFrame {
+            w: init.w,
+            h: init.h,
+            d: init.d,
+            light: init.light,
+        },
+        f: init.f,
+        g: init.g,
+        l: init.l,
+        p: init.p,
+        a: num_rational::Rational64::new(1, 1),
+        d: num_rational::Rational64::new(1, 1),
     }
 }

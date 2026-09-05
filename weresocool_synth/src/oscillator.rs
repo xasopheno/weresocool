@@ -1,6 +1,5 @@
 use crate::{stereo_waveform::StereoWaveform, voice::Voice, Offset, SynthOp};
 use num_rational::Rational64;
-use weresocool_parser::Init;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Oscillator {
@@ -36,20 +35,6 @@ pub struct VisualFrame {
     /// thing — the piece declaring its own visual basis — and both are
     /// read at the same moment by the renderer.
     pub light: Option<(Rational64, Rational64, Rational64)>,
-}
-
-impl Basis {
-    pub fn from_init(init: &Init) -> Self {
-        Self {
-            frame: VisualFrame { w: init.w, h: init.h, d: init.d, light: init.light },
-            f: init.f,
-            g: init.g,
-            l: init.l,
-            p: init.p,
-            a: Rational64::new(1, 1),
-            d: Rational64::new(1, 1),
-        }
-    }
 }
 
 impl Oscillator {
