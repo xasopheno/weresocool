@@ -4,11 +4,11 @@
 //!
 //! Keys are stored without spaces, matching CSS naming convention (e.g., "dustyteal")
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::collections::HashMap;
 
 /// XKCD color lookup table - keys have no spaces (matching CSS naming convention)
-pub static XKCD_COLORS: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|| {
+pub static XKCD_COLORS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
     let mut m = HashMap::with_capacity(949);
     m.insert("cloudyblue", "#acc2d9");
     m.insert("darkpastelgreen", "#56ae57");

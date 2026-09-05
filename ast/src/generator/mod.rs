@@ -2,6 +2,7 @@ mod apply_to_normal_form;
 pub mod coefs;
 mod generate;
 mod get_length_ratio;
+pub mod polynomial;
 mod substitute;
 
 use coefs::*;

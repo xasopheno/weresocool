@@ -1,5 +1,5 @@
 use num_rational::Rational64;
-use polynomials::*;
+use super::polynomial::Polynomial;
 use rand::{rngs::StdRng, seq::SliceRandom, Rng};
 use std::hash::{Hash, Hasher};
 use weresocool_error::Error;

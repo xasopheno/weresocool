@@ -1,6 +1,6 @@
 use crate::generation::Op4D;
 use csv::Writer;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::{BufWriter, Cursor};
@@ -13,9 +13,9 @@ use weresocool_lame::Lame;
 use weresocool_shared::{Settings, timing_print};
 
 // Diagnostic: track samples for discontinuity detection
-static TOTAL_SAMPLES: Lazy<AtomicU64> = Lazy::new(|| AtomicU64::new(0));
-static LAST_L: Lazy<AtomicI64> = Lazy::new(|| AtomicI64::new(0));
-static LAST_R: Lazy<AtomicI64> = Lazy::new(|| AtomicI64::new(0));
+static TOTAL_SAMPLES: LazyLock<AtomicU64> = LazyLock::new(|| AtomicU64::new(0));
+static LAST_L: LazyLock<AtomicI64> = LazyLock::new(|| AtomicI64::new(0));
+static LAST_R: LazyLock<AtomicI64> = LazyLock::new(|| AtomicI64::new(0));
 
 fn f32_to_i64(f: f32) -> i64 { (f * 1_000_000.0) as i64 }
 fn i64_to_f32(i: i64) -> f32 { i as f32 / 1_000_000.0 }

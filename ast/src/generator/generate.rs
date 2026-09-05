@@ -2,7 +2,7 @@ use crate::{
     generator::error_non_generator, handle_id_error, operations::Defs, Axis, CoefState, Coefs, GenOp, Generator, NormalForm, Normalize, Op, Term
 };
 use num_rational::Rational64;
-use polynomials::Polynomial;
+use super::polynomial::Polynomial;
 use rand::{rngs::StdRng, SeedableRng};
 use weresocool_error::Error;
 use weresocool_shared::helpers::{et_to_rational, f32_to_rational, r_to_f64};

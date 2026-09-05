@@ -1,6 +1,4 @@
-use std::str::FromStr;
 use std::hash::{Hash, Hasher};
-use colorgrad::Gradient;
 use dyn_clone::DynClone;
 use rand::prelude::*;
 use rand::seq::SliceRandom;
@@ -9,6 +7,7 @@ use indexmap::IndexMap;
 use num_rational::Rational64;
 // use indexmap::IndexMap;
 
+pub mod css;
 pub mod xkcd;
 pub use xkcd::{lookup_xkcd_color, all_xkcd_colors, XKCD_COLORS};
 
@@ -137,9 +136,9 @@ pub fn parse_color_set(colors: Vec<CssOrHex>, gradient: Option<(f32, f32, f32)>)
         })
         .collect();
 
-    // Validate colors: Accept XKCD names OR csscolorparser-valid colors
+    // Validate colors: Accept XKCD names OR CSS colors
     for color in &color_strings {
-        if lookup_xkcd_color(color).is_none() && csscolorparser::Color::from_str(color).is_err() {
+        if lookup_xkcd_color(color).is_none() && css::parse(color).is_none() {
             return Err(color.clone());
         }
     }
@@ -323,10 +322,11 @@ impl GenColor for ColorSet {
     fn update(&mut self) {}
 }
 
-/// Gradient color generator.
+/// Gradient color generator: a random point on an evenly spaced linear
+/// gradient through the given colors.
 #[derive(Clone, Debug)]
 pub struct GradientColor {
-    colors: Vec<String>,
+    stops: Vec<[f32; 4]>,
 }
 
 impl<'a> GradientColor {
@@ -334,29 +334,24 @@ impl<'a> GradientColor {
     where
         T: Into<Vec<&'a str>>,
     {
-        GradientColor {
-            colors: hex_strings.into().iter().map(|s| s.to_string()).collect(),
-        }
+        let stops = hex_strings
+            .into()
+            .iter()
+            .map(|s| {
+                let Color { r, g, b, a } = parse_css_color(s);
+                [r, g, b, a]
+            })
+            .collect();
+        GradientColor { stops }
     }
 }
 
 impl GenColor for GradientColor {
     fn generate_color(&self) -> Color {
-        let gradient = colorgrad::GradientBuilder::new()
-            .html_colors(self.colors.as_slice())
-            .build::<colorgrad::LinearGradient>()
-            .unwrap();
-
-        let mut rng = thread_rng();
-        let position: f32 = rng.gen_range(0.0..1.0);
-        let grad_color = gradient.at(position);
-
-        Color {
-            r: grad_color.r,
-            g: grad_color.g,
-            b: grad_color.b,
-            a: grad_color.a,
-        }
+        let position: f32 = thread_rng().gen_range(0.0..1.0);
+        let [r, g, b, a] = css::gradient_at(&self.stops, position)
+            .expect("GradientColor needs at least one color");
+        Color { r, g, b, a }
     }
 
     fn update(&mut self) {}
@@ -388,27 +383,13 @@ impl GenColor for ColorSets {
 }
 
 pub fn parse_css_color(s: &str) -> Color {
-    // Try XKCD lookup first
-    if let Some(hex) = lookup_xkcd_color(s) {
-        if let Ok(parsed) = csscolorparser::Color::from_str(hex) {
-            let [r, g, b, a] = parsed.to_array();
-            return Color { r, g, b, a };
-        }
-    }
-
-    // Fallback to csscolorparser (handles hex, rgb(), hsl(), CSS named colors)
-    match csscolorparser::Color::from_str(s) {
-        Ok(parsed_color) => {
-            let [r, g, b, a] = parsed_color.to_array();
-            Color { r, g, b, a }
-        }
-        Err(_) => Color {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 1.0,
-        },
-    }
+    // XKCD names first, then CSS (hex, rgb(), hsl(), named); black if neither.
+    let parsed = lookup_xkcd_color(s)
+        .and_then(css::parse)
+        .or_else(|| css::parse(s))
+        .unwrap_or([0.0, 0.0, 0.0, 1.0]);
+    let [r, g, b, a] = parsed;
+    Color { r, g, b, a }
 }
 
 
