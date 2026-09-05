@@ -10,4 +10,4 @@ license = "GPL-3.0"
 
 [dependencies]
 serde = { version = "1.0.164", features = ["derive"] }
-thiserror = "1.0.4"
+thiserror = "2.0"

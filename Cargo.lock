@@ -1516,8 +1516,8 @@ version = "2.0.0"
 dependencies = [
  "indexmap",
  "serde",
- "thiserror 1.0.69",
- "uuid 0.8.2",
+ "thiserror 2.0.17",
+ "uuid",
 ]
 
 [[package]]
@@ -1812,22 +1812,13 @@ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "uuid"
-version = "0.8.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc5cf98d8186244414c848017f0e2676b3fcb46807f6668a97dfe67359a3c4b7"
-dependencies = [
- "getrandom 0.2.16",
- "serde",
-]
-
-[[package]]
-name = "uuid"
 version = "1.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f87b8aa10b915a06587d0dec516c282ff295b475d94abf425d62b57710070a2"
 dependencies = [
  "getrandom 0.3.4",
  "js-sys",
+ "serde",
  "wasm-bindgen",
 ]
 
@@ -2034,7 +2025,7 @@ dependencies = [
  "scop",
  "serde",
  "serde_json",
- "uuid 1.18.1",
+ "uuid",
  "web-time",
  "weresocool_analyze",
  "weresocool_ast",
@@ -2114,7 +2105,7 @@ name = "weresocool_lame"
 version = "2.0.0"
 dependencies = [
  "serde",
- "thiserror 1.0.69",
+ "thiserror 2.0.17",
 ]
 
 [[package]]
@@ -2131,7 +2122,7 @@ dependencies = [
  "rand",
  "regex",
  "strsim",
- "uuid 1.18.1",
+ "uuid",
  "weresocool_ast",
  "weresocool_error",
  "weresocool_shared",
