@@ -4,7 +4,6 @@ mod generated_tests {
         generation::{RenderReturn, RenderType},
         interpretable::{InputType::Filename, Interpretable},
     };
-    use test_generator::test_resources;
     use weresocool_ast::Term;
     use weresocool_error::Error;
 
@@ -56,68 +55,95 @@ mod generated_tests {
         expect("src/testing/expect_tests/mod_mocks/simple_fail.socool");
     }
 
-    // #[test_resources("mocks/fit_gain/*.socool")]
-    // fn __fit_gain_generated_(resource: &str) {
-    // expect(resource);
-    // }
+    /// Run `expect` over every `.socool` in `dir`, collecting failures so one bad
+    /// mock does not hide the others. Replaces the old `test_resources` proc-macro
+    /// (which pinned syn 0.15 / proc-macro2 0.4 into the build).
+    fn run_mock_dir(dir: &str) {
+        let mut paths: Vec<String> = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("cannot read {dir}: {e}"))
+            .map(|entry| entry.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|ext| ext == "socool"))
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        paths.sort();
+        assert!(!paths.is_empty(), "no .socool mocks in {dir}");
 
-    #[test_resources("mocks/filter/*.socool")]
-    fn __filter_generated_(resource: &str) {
-        expect(resource);
+        let mut failures = Vec::new();
+        for path in &paths {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                expect_eq_internal(path)
+            }));
+            if !matches!(outcome, Ok(Ok(()))) {
+                failures.push(path.clone());
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} expect failure(s) in {dir}:\n  {}",
+            failures.len(),
+            failures.join("\n  ")
+        );
     }
 
-    #[test_resources("mocks/tags/*.socool")]
-    fn __tags_generated_(resource: &str) {
-        expect(resource);
+    // mocks/fit_gain is intentionally not run (was commented out before too).
+
+    #[test]
+    fn filter_generated() {
+        run_mock_dir("mocks/filter");
     }
 
-    #[test_resources("mocks/ops/*.socool")]
-    fn __ops_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn tags_generated() {
+        run_mock_dir("mocks/tags");
     }
 
-    #[test_resources("mocks/data/*.socool")]
-    fn __data_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn ops_generated() {
+        run_mock_dir("mocks/ops");
     }
 
-    #[test_resources("mocks/lambda/*.socool")]
-    fn __lambda_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn data_generated() {
+        run_mock_dir("mocks/data");
     }
 
-    #[test_resources("mocks/waveform/*.socool")]
-    fn __waveform_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn lambda_generated() {
+        run_mock_dir("mocks/lambda");
     }
 
-    #[test_resources("mocks/list/*.socool")]
-    fn __list_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn waveform_generated() {
+        run_mock_dir("mocks/waveform");
     }
 
-    #[test_resources("mocks/generator/*.socool")]
-    fn __gen_op_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn list_generated() {
+        run_mock_dir("mocks/list");
     }
 
-    #[test_resources("mocks/imports/*.socool")]
-    fn __imports_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn gen_op_generated() {
+        run_mock_dir("mocks/generator");
     }
 
-    #[test_resources("mocks/index/*.socool")]
-    fn __index_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn imports_generated() {
+        run_mock_dir("mocks/imports");
     }
 
-    #[test_resources("mocks/function/*.socool")]
-    fn __function_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn index_generated() {
+        run_mock_dir("mocks/index");
     }
 
-    #[test_resources("mocks/modby/*.socool")]
-    fn __modby_generated_(resource: &str) {
-        expect(resource);
+    #[test]
+    fn function_generated() {
+        run_mock_dir("mocks/function");
+    }
+
+    #[test]
+    fn modby_generated() {
+        run_mock_dir("mocks/modby");
     }
 }
