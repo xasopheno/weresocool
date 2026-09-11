@@ -1,0 +1,248 @@
+{ f: 165, l: 1/4, g: 1/2, p: 0 }
+
+-- effects_tour_5.socool — harmony and timbre made by the modules, in just
+-- intonation. Every ratio here is a ratio of f (E3), so sidebands,
+-- resonances and pitch-shifted grains land on the same lattice as the notes.
+--
+--   1 one note → a chord    grains at 5/4, 3/2, 7/4 grow a 4:5:6:7 chord from
+--                           a single sine
+--   2 noise → a chord       four combs at 4:5:6:7 pull a chord out of static,
+--                           then their tunings drift apart on Walks
+--   3 ring sidebands        a sine on 3/2 ring-modulated by 1, then 5/4, then
+--                           7/4: every sideband is a harmonic of E
+--   4 the harmonic series   a sine folded harder: harmonics arrive in order
+--   5 filter FM             a resonant filter's cutoff modulated AT the
+--                           fundamental, then at 3/2 of it: FM without an FM
+--   6 subharmonic           a chord through a comb tuned an octave and a
+--                           fifth below the root: the missing fundamental
+--   7 the 11-limit          I → ♭VII(7/4) → IV(11/8 lydian) → I through a
+--                           vowel bandpass on a Walk, a chorus, a hall
+--   8 timbre as melody      one note, its fold gain stepped by a
+--                           sample-and-hold every pulse
+--   9 overtone choir        static through eight combs on harmonics 1..8,
+--                           feedback 0.995, into a hall with size 1
+--  10 spiral                three grain streams on a frozen chord, each
+--                           pitch on a rising saw a third of a cycle apart:
+--                           a Shepard glissando that never arrives
+--  11 lattice               one sine through three ring modulators in a
+--                           row (1, 5/4, 3/2): each stage doubles the
+--                           partials, all of them on the lattice
+--  12 cathedral             the chord into a twelve-pulse delay at 0.97
+--                           feedback, a hall with size 1, the cutoff on a
+--                           Walk — and then nothing is played for the rest
+--                           of the file
+--
+-- Play: weresocool play effects_tour_5.socool
+
+x = { Silence 1 }
+rest = { x | Lm 4 }
+snap = { AD(1/32, 1/8, 2) }
+
+note = { Sine | Lm 12 | Gm 0.5 | snap }
+noise = { Noise | Fm 1 | Lm 12 | Gm 1.2 | snap }
+
+-- ── 1. one note → a chord ─────────────────────────────────────────────
+s1 = {
+    Seq [
+        note | Lm 1/2,
+        Overlay [
+            note,
+            note | Grain { size: 1/2, density: 16, pitch: 5/4, spray: 1/8, mix: 1 } | Pa 1/3,
+            note | Grain { size: 1/2, density: 16, pitch: 3/2, spray: 1/8, mix: 1 } | Pa -1/3,
+            note | Grain { size: 1/2, density: 16, pitch: 7/4, spray: 1/8, mix: 1 } | Gm 0.7
+        ],
+        rest
+    ]
+}
+
+-- ── 2. noise → a chord ────────────────────────────────────────────────
+combs = {
+    Overlay [
+        Comb { fm: 1, feedback: 199/200, damp: 1/3, mix: 1 },
+        Comb { fm: 5/4, feedback: 199/200, damp: 1/3, mix: 1 } | Pa 1/3,
+        Comb { fm: 3/2, feedback: 199/200, damp: 1/3, mix: 1 } | Pa -1/3,
+        Comb { fm: 7/4, feedback: 199/200, damp: 1/3, mix: 1 } | Gm 0.7
+    ]
+}
+drifting = {
+    Overlay [
+        Comb { fm: 1 ~ Lfo { rate: 1/16, depth: 1/8, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 },
+        Comb { fm: 5/4 ~ Lfo { rate: 1/12, depth: 1/6, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Pa 1/3,
+        Comb { fm: 3/2 ~ Lfo { rate: 1/20, depth: 1/4, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Pa -1/3,
+        Comb { fm: 7/4 ~ Lfo { rate: 1/10, depth: 1/4, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Gm 0.7
+    ]
+}
+s2 = {
+    Seq [
+        noise | Lm 1/3,
+        noise | combs | Drive { gain: 1, out: 1/3, shape: Clip },
+        noise | Lm 4/3 | drifting | Drive { gain: 1, out: 1/3, shape: Clip },
+        rest
+    ]
+}
+
+-- ── 3. ring sidebands ─────────────────────────────────────────────────
+-- carrier 3/2 × root. Ring by 1: sidebands 1/2 and 5/2. By 5/4: 1/4 and
+-- 11/4. By 7/4: -1/4 (folds to 1/4) and 13/4. All on the lattice.
+s3 = {
+    Seq [
+        note | Fm 3/2 | Lm 1/2 | Gm 0.7,
+        note | Fm 3/2 | Lm 1/2 | Gm 1.5 | Ring { fm: 1, depth: 1 },
+        note | Fm 3/2 | Lm 1/2 | Gm 1.5 | Ring { fm: 5/4, depth: 1 },
+        note | Fm 3/2 | Lm 1/2 | Gm 1.5 | Ring { fm: 7/4, depth: 1 },
+        note | Fm 3/2 | Gm 1.5 | Ring { fm: 1 ~ Lfo { rate: 1/24, depth: 3/4, shape: Tri }, depth: 1 } | Reverb { size: 3/5, mix: 1/4 },
+        rest
+    ]
+}
+
+-- ── 4. the harmonic series ────────────────────────────────────────────
+-- gain 1 → 40 on a triangle: at 1 the sine passes clean; each fold adds
+-- the next odd harmonics; by 40 it is a comb of them
+s4 = {
+    Seq [
+        note | Fm 1/2 | Lm 2 | Gm 0.6 | Drive { gain: 21 ~ Lfo { rate: 1/48, depth: -20, shape: Tri, phase: 1/4 }, out: 1/4, shape: Fold },
+        rest
+    ]
+}
+
+-- ── 5. filter FM ──────────────────────────────────────────────────────
+-- l is 1/4 s, so rate 41.25 cycles per pulse is 165 Hz: the cutoff swings
+-- once per period of the note. Then 3/2 of that.
+s5 = {
+    Seq [
+        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: 3 ~ Lfo { rate: 165/4, depth: 2, shape: Sine }, res: 4/5, drive: 3 },
+        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: 3 ~ Lfo { rate: 495/8, depth: 2, shape: Sine }, res: 4/5, drive: 3 },
+        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: 3 ~ Lfo { rate: 165/4, depth: 5/2, shape: Sine }, res: 3/4 ~ Lfo { rate: 1/24, depth: 1/4, shape: Tri }, drive: 4 },
+        rest
+    ]
+}
+
+-- ── 6. subharmonic ────────────────────────────────────────────────────
+chord = {
+    Sine
+    | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 1, 3/4, 1/3 }, { 3/2, -1, 3/4, -1/3 }, { 7/4, 0, 1/2, 0 }]
+    | Lm 12
+    | Gm 0.4
+    | snap
+}
+s6 = {
+    Seq [
+        chord | Lm 1/2,
+        chord | Comb { fm: 1/3, feedback: 99/100, damp: 1/2, mix: 3/5 } | Drive { gain: 1, out: 1/4, shape: Clip },
+        rest
+    ]
+}
+
+-- ── 7. the 11-limit ───────────────────────────────────────────────────
+vowel = {
+    Filter { mode: Bandpass, cutoff: 6 ~ Lfo { rate: 1/12, depth: 4, shape: Walk }, res: 3/5 }
+    | Delay { time: 1/6 ~ Lfo { rate: 1/24, depth: 1/12, shape: Tri }, feedback: 0, mix: 1/2 }
+    | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
+}
+pad = {
+    Saw
+    | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 2, 3/4, 1/3 }, { 3/2, -2, 3/4, -1/3 }, { 2/1, 1, 1/2, 1/2 }, { 11/4, -1, 1/3, -1/2 }]
+    | Seq [Fm 1 | Lm 8, Fm 7/8 | Lm 8, Fm 11/8 | Lm 8, Fm 1 | Lm 8]
+    | Gm 2.5
+    | snap
+}
+s7 = { Seq [pad | vowel, rest] }
+
+-- ── 8. timbre as melody ───────────────────────────────────────────────
+s8 = {
+    Seq [
+        note | Fm 1/2 | Lm 2 | Gm 0.6 | Drive { gain: 15 ~ Lfo { rate: 1, depth: 14, shape: Sh }, out: 1/4, shape: Fold } | Delay { time: 3, feedback: 1/2, mix: 1/3, cross: 1 },
+        rest
+    ]
+}
+
+-- ── 9. overtone choir ─────────────────────────────────────────────────
+choir = {
+    Overlay [
+        Comb { fm: 1, feedback: 199/200, damp: 1/4, mix: 1 },
+        Comb { fm: 2, feedback: 199/200, damp: 1/4, mix: 1 } | Pa 1/4,
+        Comb { fm: 3, feedback: 199/200, damp: 1/4, mix: 1 } | Pa -1/4,
+        Comb { fm: 4, feedback: 199/200, damp: 1/4, mix: 1 } | Gm 0.8,
+        Comb { fm: 5, feedback: 199/200, damp: 1/4, mix: 1 } | Gm 0.7 | Pa 1/2,
+        Comb { fm: 6, feedback: 199/200, damp: 1/4, mix: 1 } | Gm 0.6 | Pa -1/2,
+        Comb { fm: 7, feedback: 199/200, damp: 1/4, mix: 1 } | Gm 0.5 | Pa 1/3,
+        Comb { fm: 8, feedback: 199/200, damp: 1/4, mix: 1 } | Gm 0.4 | Pa -1/3
+    ]
+    | Drive { gain: 1, out: 1/4, shape: Clip }
+    | Reverb { size: 1, damp: 1/3, mix: 1/2 }
+    | Drive { gain: 1, out: 1/3, shape: Clip }
+}
+s9 = { Seq [noise | Fm 1/2 | Lm 4/3 | choir, rest | Lm 2] }
+
+-- ── 10. spiral ────────────────────────────────────────────────────────
+-- each stream's pitch rises 1 → 2 over sixteen pulses and snaps back; the
+-- three are a third of a cycle apart, and each stream's mix follows a
+-- triangle so it fades in low and out high: the ear keeps climbing.
+-- The buffer freezes at pulse 12 (the saw on freeze crosses 1/2 there),
+-- while the chord is still sounding, and the streams run on for 8 s
+stream_a = {
+    Grain {
+        size: 1/2,
+        density: 24,
+        pitch: 3/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Saw, phase: 0 },
+        spray: 1/4,
+        freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 5/16 },
+        mix: 1
+    }
+    | Drive { gain: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Tri, phase: 0 }, out: 1/3, shape: Clip }
+}
+stream_b = {
+    Grain {
+        size: 1/2,
+        density: 24,
+        pitch: 3/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Saw, phase: 1/3 },
+        spray: 1/4,
+        freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 1/8 },
+        mix: 1
+    }
+    | Drive { gain: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Tri, phase: 1/3 }, out: 1/3, shape: Clip }
+}
+stream_c = {
+    Grain {
+        size: 1/2,
+        density: 24,
+        pitch: 3/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Saw, phase: 2/3 },
+        spray: 1/4,
+        freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 1/8 },
+        mix: 1
+    }
+    | Drive { gain: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Tri, phase: 2/3 }, out: 1/3, shape: Clip }
+}
+s10 = {
+    Seq [
+        Overlay [
+            Seq [chord | Lm 4/3 | Gm 2, x | Lm 32] | stream_a,
+            Seq [chord | Lm 4/3 | Gm 2, x | Lm 32] | stream_b,
+            Seq [chord | Lm 4/3 | Gm 2, x | Lm 32] | stream_c
+        ]
+        | Reverb { size: 4/5, mix: 1/3 },
+        rest
+    ]
+}
+
+-- ── 11. lattice ───────────────────────────────────────────────────────
+s11 = {
+    Seq [
+        note | Lm 1/2,
+        note | Lm 1/2 | Gm 1.5 | Ring { fm: 1, depth: 1 },
+        note | Lm 1/2 | Gm 2 | Ring { fm: 1, depth: 1 } | Ring { fm: 5/4, depth: 1 },
+        note | Gm 2.5 | Ring { fm: 1, depth: 1 } | Ring { fm: 5/4, depth: 1 } | Ring { fm: 3/2, depth: 1 } | Reverb { size: 3/5, mix: 1/3 },
+        rest
+    ]
+}
+
+-- ── 12. cathedral ─────────────────────────────────────────────────────
+s12 = {
+    Seq [chord | Lm 2 | Gm 2.5, x | Lm 8]
+    | Delay { time: 12, feedback: 97/100, mix: 3/5, damp: 1/3, cross: 1 }
+    | Filter { cutoff: 4 ~ Lfo { rate: 1/32, depth: 3, shape: Walk }, res: 1/2 }
+    | Reverb { size: 1, damp: 1/3, mix: 1/2 }
+    | Drive { gain: 1, out: 1/2, shape: Clip }
+}
+
+main = { Seq [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12] }
