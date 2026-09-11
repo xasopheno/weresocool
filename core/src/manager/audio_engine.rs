@@ -538,7 +538,7 @@ fn render_one_voice(
     };
 
     let voice_rendered = if segmented {
-        let mut segs = render_segments(&mut audio_batch, &mut voice.oscillator, Some(offset));
+        let mut segs = render_segments(&mut audio_batch, &mut voice.oscillator, Some(offset), &mut voice.chain_fade);
         if voice.gain_mul != 1.0 {
             let g = voice.gain_mul;
             for seg in segs.iter_mut() {

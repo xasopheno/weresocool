@@ -16,13 +16,54 @@ fn same_chain(a: &[FxDef], b: &[FxDef]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.id == y.id)
 }
 
+/// Crossfade state for a voice whose effect chain changes between ops.
+///
+/// A voice's sound outlives its op: the gain smoother rings a few ms past
+/// a note, a drum rings for hundreds. Routing strictly by the current op's
+/// chain would move that ringing from "through the reverb at half dry"
+/// to "straight to master" in one sample — a click at every rest after a
+/// clap. So at a change the old chain fades out and the new one fades in
+/// over [`CHAIN_FADE_SECONDS`]; both paths stay continuous.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ChainFade {
+    /// Chain of the last op rendered; `None` before the first.
+    last: Option<Vec<FxDef>>,
+    /// The chain being faded OUT, while `remaining > 0`.
+    from: Vec<FxDef>,
+    remaining: usize,
+    total: usize,
+}
+
+pub const CHAIN_FADE_SECONDS: f64 = 0.02;
+
+impl ChainFade {
+    fn on_op(&mut self, chain: &[FxDef]) {
+        let changed = match &self.last {
+            Some(last) => !same_chain(last, chain),
+            None => false,
+        };
+        if changed {
+            // Fade out whatever is CURRENTLY sounding on the way to master:
+            // the old chain, or — mid-fade — the chain we were fading to.
+            self.from = self.last.clone().unwrap_or_default();
+            self.total = (CHAIN_FADE_SECONDS * weresocool_shared::Settings::global().sample_rate)
+                .round()
+                .max(1.0) as usize;
+            self.remaining = self.total;
+        }
+        self.last = Some(chain.to_vec());
+    }
+}
+
 /// Render a batch of ops like `Vec<RenderOp>::render`, but keep the output
 /// split wherever the effect chain changes. Voices with a single chain (the
-/// common case) come back as one segment.
+/// common case) come back as one segment. `fade` carries the chain-change
+/// crossfade across ops and batches.
 pub fn render_segments(
     ops: &mut [RenderOp],
     oscillator: &mut Oscillator,
     offset: Option<&Offset>,
+    fade: &mut ChainFade,
 ) -> Vec<Segment> {
     let mut segments: Vec<Segment> = Vec::new();
     let mut at = 0usize;
@@ -30,24 +71,51 @@ pub fn render_segments(
         if op.samples == 0 {
             continue;
         }
-        let wave = op.render(oscillator, offset);
+        let mut wave = op.render(oscillator, offset);
         let n = wave.l_buffer.len();
-        match segments.last_mut() {
-            Some(last)
-                if same_chain(&last.chain, &op.effects)
-                    && last.offset + last.audio.l_buffer.len() == at =>
-            {
-                last.audio.append(wave)
+        fade.on_op(&op.effects);
+
+        if fade.remaining > 0 {
+            // Split the first `k` samples: the old chain gets them fading
+            // out, the new chain gets them fading in.
+            let k = n.min(fade.remaining);
+            let done = fade.total - fade.remaining;
+            let mut out = StereoWaveform::new(k);
+            for i in 0..k {
+                let w_in = (done + i + 1) as f64 / fade.total as f64;
+                let w_out = 1.0 - w_in;
+                out.l_buffer[i] = wave.l_buffer[i] * w_out;
+                out.r_buffer[i] = wave.r_buffer[i] * w_out;
+                wave.l_buffer[i] *= w_in;
+                wave.r_buffer[i] *= w_in;
             }
-            _ => segments.push(Segment {
-                chain: op.effects.clone(),
-                offset: at,
-                audio: wave,
-            }),
+            fade.remaining -= k;
+            push_segment(&mut segments, &fade.from, at, out);
         }
+
+        push_segment(&mut segments, &op.effects, at, wave);
         at += n;
     }
     segments
+}
+
+fn push_segment(segments: &mut Vec<Segment>, chain: &[FxDef], at: usize, wave: StereoWaveform) {
+    let n = wave.l_buffer.len();
+    if n == 0 {
+        return;
+    }
+    match segments
+        .iter_mut()
+        .rev()
+        .find(|s| same_chain(&s.chain, chain))
+    {
+        Some(last) if last.offset + last.audio.l_buffer.len() == at => last.audio.append(wave),
+        _ => segments.push(Segment {
+            chain: chain.to_vec(),
+            offset: at,
+            audio: wave,
+        }),
+    }
 }
 
 /// Does any voice route through a bus effect? When false the mixer takes
@@ -71,6 +139,8 @@ pub struct RenderVoice {
     /// Cached `ops.iter().any(|op| !op.effects.is_empty())`, so the mixer
     /// can pick its path per block without walking every op.
     pub has_effects: bool,
+    /// Crossfade state for effect-chain changes (see `ChainFade`).
+    pub chain_fade: ChainFade,
 }
 
 fn ops_have_effects(ops: &[RenderOp]) -> bool {
@@ -86,6 +156,7 @@ impl Default for RenderVoice {
             oscillator: Oscillator::init(),
             gain_mul: 1.0,
             has_effects: false,
+            chain_fade: ChainFade::default(),
         }
     }
 }
@@ -99,6 +170,7 @@ impl RenderVoice {
             ops: ops.to_owned(),
             oscillator: Oscillator::init(),
             gain_mul: 1.0,
+            chain_fade: ChainFade::default(),
         }
     }
 
@@ -119,6 +191,7 @@ impl RenderVoice {
         // itself uses on construction; reusing it keeps the "fresh
         // voice" semantics identical.
         self.oscillator = Oscillator::init();
+        self.chain_fade = ChainFade::default();
 
         let mut cumulative: usize = 0;
         for i in 0..self.ops.len() {
@@ -226,7 +299,7 @@ impl RenderVoice {
         offset: Option<&Offset>,
     ) -> Option<Vec<Segment>> {
         let mut batch = self.get_batch(n_samples, None, false)?;
-        let mut segments = render_segments(&mut batch, &mut self.oscillator, offset);
+        let mut segments = render_segments(&mut batch, &mut self.oscillator, offset, &mut self.chain_fade);
         if self.gain_mul != 1.0 {
             let g = self.gain_mul;
             for seg in segments.iter_mut() {
@@ -255,6 +328,81 @@ pub fn renderables_to_render_voices(renderables: Vec<Vec<RenderOp>>) -> Vec<Rend
             ops,
             oscillator: Oscillator::init(),
             gain_mul: 1.0,
+            chain_fade: ChainFade::default(),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod chain_fade_tests {
+    use super::*;
+    use weresocool_shared::Settings;
+    use weresocool_synth::{DelayDef, FxKind, Signal};
+
+    fn fx(id: u64) -> FxDef {
+        FxDef {
+            id,
+            kind: FxKind::Delay(DelayDef {
+                time: Signal::constant(10.0),
+                feedback: Signal::constant(0.0),
+                mix: Signal::constant(0.5),
+                damp: Signal::constant(0.0),
+                cross: Signal::constant(0.0),
+            }),
+        }
+    }
+
+    fn note(chain: Vec<FxDef>, samples: usize) -> RenderOp {
+        let sr = Settings::global().sample_rate;
+        let mut op = RenderOp::init_fglps(220.0, (1.0, 1.0), samples as f64 / sr, 0.0, samples);
+        op.total_samples = samples;
+        op.gain_scalar = 1.0;
+        op.effects = chain;
+        op
+    }
+
+    #[test]
+    fn a_chain_change_crossfades_instead_of_switching() {
+        Settings::init_test();
+        let sr = Settings::global().sample_rate;
+        let fade_len = (CHAIN_FADE_SECONDS * sr).round() as usize;
+        let mut ops = vec![note(vec![fx(1)], 4000), note(vec![], 4000)];
+        let mut osc = Oscillator::init();
+        let mut fade = ChainFade::default();
+        let segs = render_segments(&mut ops, &mut osc, None, &mut fade);
+
+        // segment 0: chain [1] for the first op AND the fade-out tail of
+        // the second; segment 1: the dry chain, fading in from sample 4000.
+        assert_eq!(segs.len(), 2, "{:?}", segs.iter().map(|s| (s.chain.len(), s.offset, s.audio.l_buffer.len())).collect::<Vec<_>>());
+        let through_fx = &segs[0];
+        let dry = &segs[1];
+        assert_eq!(through_fx.chain.len(), 1);
+        assert_eq!(through_fx.offset, 0);
+        assert_eq!(through_fx.audio.l_buffer.len(), 4000 + fade_len);
+        assert!(dry.chain.is_empty());
+        assert_eq!(dry.offset, 4000);
+        assert_eq!(dry.audio.l_buffer.len(), 4000);
+
+        // Across the fade the two paths sum to the plain render.
+        let mut plain = vec![note(vec![], 4000), note(vec![], 4000)];
+        let full = plain.render(&mut Oscillator::init(), None);
+        for i in 0..fade_len {
+            let a = through_fx.audio.l_buffer[4000 + i] + dry.audio.l_buffer[i];
+            assert!((a - full.l_buffer[4000 + i]).abs() < 1e-12, "sample {i}");
+        }
+        // First faded sample is almost all old chain; last is almost all new.
+        let first_old = through_fx.audio.l_buffer[4000].abs();
+        let first_new = dry.audio.l_buffer[0].abs();
+        assert!(first_new <= first_old + 1e-12 || full.l_buffer[4000].abs() < 1e-9);
+        assert_eq!(fade.remaining, 0);
+    }
+
+    #[test]
+    fn no_fade_on_the_first_op_or_when_the_chain_is_unchanged() {
+        Settings::init_test();
+        let mut ops = vec![note(vec![fx(1)], 100), note(vec![fx(1)], 100)];
+        let segs = render_segments(&mut ops, &mut Oscillator::init(), None, &mut ChainFade::default());
+        assert_eq!(segs.len(), 1);
+        assert_eq!(segs[0].audio.l_buffer.len(), 200);
+    }
 }
