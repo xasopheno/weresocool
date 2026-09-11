@@ -134,11 +134,16 @@ impl Effect for Granular {
                     let k = self.spawned;
                     self.spawned += 1;
                     let len = size as usize;
-                    let back = spray * hash_unit(k) + size;
-                    // a forward grain reads [head - back, head - back + size);
-                    // a backward one starts at the newer end of that span
                     let head = self.written as f64;
-                    let start = if pitch >= 0.0 { head - back } else { head - back + size };
+                    let offset = spray * hash_unit(k);
+                    // A forward grain covers `size × rate` samples of the buffer
+                    // and must end no later than the head; a backward one starts
+                    // just behind the head and walks into the past.
+                    let start = if pitch >= 0.0 {
+                        head - offset - size * pitch.max(1.0)
+                    } else {
+                        head - offset - 1.0
+                    };
                     self.grains.push(Grain { start, rate: pitch, len, age: 0 });
                 }
             }
@@ -203,6 +208,21 @@ mod tests {
         let zc = zero_crossings(tail) as f64 / (tail.len() as f64 / sr);
         // 200 Hz has ~400 crossings per second; allow window smearing
         assert!(zc > 300.0 && zc < 500.0, "crossings/s {zc}");
+    }
+
+    #[test]
+    fn a_fast_grain_does_not_run_past_the_head() {
+        // at pitch 2 a grain reads twice its length of buffer; if it started
+        // only one length back it would read silence for its second half
+        let sr = 48_000.0;
+        let n = 96_000;
+        let mut g = Granular::new(def(4800.0, 20.0, 2.0), sr);
+        let mut l = sine(n, 100.0);
+        let mut r = l.clone();
+        let e_in: f64 = l[48_000..].iter().map(|x| x * x).sum();
+        g.process(&mut l, &mut r, 0);
+        let e_out: f64 = l[48_000..].iter().map(|x| x * x).sum();
+        assert!(e_out > 0.5 * e_in, "in {e_in} out {e_out}");
     }
 
     #[test]

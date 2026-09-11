@@ -1,173 +1,106 @@
-{ f: 110, l: 3/26, g: 1/2, p: 0 }
+{ f: 220, l: 1/4, g: 1/2, p: 0 }
 
--- effects_tour_4.socool — "Grainfield". Thirty-two bars at 130 bpm, no
--- build-up; the buffer modules are the vocabulary.
+-- effects_tour_4.socool — the buffer modules, exposed.
 --
---   1  cut       a broken beat; the hats are a stutter (a granular buffer
---                re-playing its last sixteenth, sixty-four grains a pulse),
---                the bass is a square through a crusher whose hold rate
---                jumps every pulse and whose bit depth wanders
---   2  ping      noise bursts through a comb resonator whose tuning jumps to
---                a random chord tone every half pulse: metal from static
---   3  hold      a sine pad frozen in a granular buffer, pitch stepping up
---                an octave and back — a square LFO on freeze holds and
---                releases it every two beats
---   4  rewind    the lead heard only through reverse grains half a beat long
---   5  shred     everything through one buffer of thirty-second-note grains,
---                sprayed across the last beat, pitch on a sample-and-hold
---   6  cloud     the drums drop; one bar records, then the whole mix is frozen
---                and smeared across that bar at density 64 — a cloud of what
---                just happened
---   7  drop      everything, the crusher at three bits
---   8  fall      grain pitch on a one-shot saw from 1 to 1/4 over four bars:
---                the whole mix slides down two octaves into the hall
+-- One plain source per section: first dry, so you know what went in, then
+-- through the module, then a rest. l is a quarter second.
+--
+--   Grain   1 stutter   2 buzz   3 up an octave   4 down   5 backwards
+--           6 smear     7 freeze
+--   Comb    8 noise becomes a tone   9 a melody from static
+--          10 a click becomes a string
+--   Crush  11 two bits   12 the hold rate falling: aliasing   13 bits on a Walk
+--   Walk   14 a filter cutoff on a drifting hand
 --
 -- Play: weresocool play effects_tour_4.socool
 
 x = { Silence 1 }
+rest = { x | Lm 4 }
 
--- ── dry voices, one bar each ─────────────────────────────────────────
+-- AD(1/32, 1/8, 2): a 30 ms attack instead of the default second, so
+-- the dry source hits at once
+-- (the engine plays saws, squares and noise about a third as loud as a
+-- sine at the same gain, hence the higher Gm here and on the bursts)
+tone = { Saw | Overlay [{ 1/1, 0, 1, 0 }, { 1/1, 2, 1/2, 1/2 }, { 1/1, -2, 1/2, -1/2 }] | Lm 8 | Gm 1.2 | AD(1/32, 1/8, 2) }
+chord = { Sine | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 0, 3/4, 1/3 }, { 3/2, 0, 3/4, -1/3 }, { 2/1, 0, 1/2, 0 }] | Lm 8 | Gm 0.5 | AD(1/32, 1/8, 2) }
+phrase = { Sine | Overlay [{ 2/1, 1, 1, 1/4 }, { 2/1, -1, 1, -1/4 }] | Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 2, Fm 5/3, Fm 3/2 | Lm 2] | Gm 0.5 | AD(1/32, 1/8, 2) }
+bursts = { Noise | Seq [Fm 1 | Lm 1/4, x | Lm 3/4] | Repeat 8 | Gm 1.2 }
+click = { Noise | Seq [Fm 1 | Lm 1/32, x | Lm 127/32] | Repeat 2 | Gm 1.5 }
 
-kick = {
+-- ── Grain ─────────────────────────────────────────────────────────────
+
+-- 1. stutter: a square on freeze stops the buffer every other pulse; while
+-- it is stopped the grains replay the same last eighth of a pulse, eight
+-- times a pulse. A held note becomes a machine gun, on and off.
+s1 = { Seq [tone, tone | Grain { size: 1/8, density: 8, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/2, depth: 1/2, shape: Square }, mix: 1 }, rest] }
+
+-- 2. buzz: frozen, with the grain shrunk to 1/64 of a pulse at 64 a pulse,
+-- the repetition rate itself becomes a pitch — 256 Hz on top of the note
+s2 = { Seq [tone | Grain { size: 1/64, density: 64, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/8, depth: 1/2, shape: Square, phase: 1/2 }, mix: 1 }, rest] }
+
+-- 3. up an octave: the same audio read back at twice the speed, in
+-- overlapping grains, so the pitch doubles and the length does not.
+s3 = { Seq [chord, chord | Grain { size: 1/2, density: 16, pitch: 2, spray: 1/8, mix: 1 }, rest] }
+
+-- 4. down two octaves
+s4 = { Seq [chord | Grain { size: 1/2, density: 16, pitch: 1/4, spray: 1/8, mix: 1 }, rest] }
+
+-- 5. backwards: grains two pulses long read in reverse, one at a time
+s5 = { Seq [phrase, phrase | Grain { size: 2, density: 1/2, pitch: -1, spray: 0, mix: 1 }, rest] }
+
+-- 6. smear: sixty-four grains a pulse sprayed across the last eight
+-- pulses — a melody becomes its own cloud
+s6 = { Seq [phrase | Grain { size: 1/2, density: 64, pitch: 1, spray: 8, mix: 1 }, rest] }
+
+-- 7. freeze: the buffer records for the phrase, then stops (a saw on
+-- freeze crosses 1/2 at the phrase's end) and the last eight pulses hang
+-- as a texture for eight more, pitch wandering on a Walk
+s7 = {
     Seq [
-        Kick 909 | Gm 0.9, x, x, x,
-        x, x, Kick 909 | Gm 0.7, x,
-        Kick 909 | Gm 0.9, x, x, x,
-        x, Kick 909 | Gm 0.6, x, x
+        phrase | Lm 2,
+        x | Lm 16
     ]
-    | Drive { gain: 2, out: 3/5, shape: Clip }
-}
-
-snare = {
-    Seq [x | Lm 4, Snare 909 | Gm 0.7, x | Lm 3, x | Lm 4, Snare 909 | Gm 0.7, x | Lm 2, Snare 909 | Gm 0.35]
-    | Pa 1/6
-}
-
-hats = {
-    Noise
-    | Seq [Fm 1 | Lm 1/2 | Pa 1/2, x | Lm 1/2, Fm 1 | Lm 1/2 | Gm 0.5 | Pa -1/2, x | Lm 1/2]
-    | Repeat 4
-    | Gm 0.15
-    | Filter { mode: Highpass, cutoff: 40, res: 1/2 }
-}
-
-bass = {
-    Square 1/4
-    | Fm 1/2
-    | Seq [Fm 1 | Lm 3, x, Fm 1 | Lm 2, Fm 6/5 | Lm 2, x | Lm 2, Fm 1 | Lm 2, Fm 3/4 | Lm 2, Fm 9/10 | Lm 2]
-    | Gm 0.5
-}
-
--- noise bursts on the off-sixteenths, the raw material for the comb
-static = {
-    Noise
-    | Seq [x, Fm 1 | Lm 1/2 | Pa 1/2, x | Lm 1/2, x, Fm 1 | Lm 1/2 | Gm 0.6 | Pa -1/2, x | Lm 1/2, x, Fm 1 | Lm 1/2 | Pa 1/3, x | Lm 1/2, x, Fm 1 | Lm 1/2 | Gm 0.6 | Pa -1/3, x | Lm 1/2, Fm 1 | Lm 1/2, x | Lm 1/2, x, x]
-    | Gm 0.3
-}
-
--- two bars
-pad = {
-    Sine
-    | Overlay [{ 2/1, 0, 1, 1/3 }, { 5/2, 2, 1/2, -1/3 }, { 3/1, -2, 1/2, 0 }, { 4/1, 1, 1/3, 1/2 }]
-    | Seq [Fm 1 | Lm 16, Fm 4/5 | Lm 16]
-    | Gm 0.25
-}
-
--- two bars
-lead = {
-    Square 1/3
-    | Overlay [{ 4/1, 2, 1, 1/4 }, { 4/1, -2, 1, -1/4 }]
-    | Seq [
-        Fm 1 | Lm 3, Fm 6/5 | Lm 1, Fm 3/2 | Lm 4, x | Lm 2, Fm 9/5 | Lm 2, Fm 2 | Lm 4,
-        Fm 3/2 | Lm 2, Fm 6/5 | Lm 2, Fm 1 | Lm 4, x | Lm 2, Fm 4/5 | Lm 2, Fm 1 | Lm 4
-    ]
-    | Gm 0.3
-}
-
--- ── modules ──────────────────────────────────────────────────────────
-
-stutter = { Grain { size: 1/16, density: 64, pitch: 1, spray: 0, mix: 1 } }
-
-alias = {
-    Crush { bits: 5 ~ Lfo { rate: 1/16, depth: 3, shape: Walk }, rate: 12 ~ Lfo { rate: 1, depth: 8, shape: Sh }, mix: 1 }
-    | Filter { cutoff: 6, res: 1/2, drive: 3 }
-    | Drive { gain: 3, out: 1/3, shape: Tanh }
-}
-
-ping = {
-    Comb { fm: 2 ~ Lfo { rate: 2, depth: 1, shape: Sh }, feedback: 99/100, damp: 1/3, mix: 1 }
-    | Drive { gain: 1, out: 1/4, shape: Clip }
-    | Delay { time: 3, feedback: 2/5, mix: 1/3, damp: 1/2, cross: 1 }
-}
-
-hold = {
-    Grain {
-        size: 1/2,
-        density: 16,
-        pitch: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Sh },
-        spray: 1/4,
-        freeze: 1/2 ~ Lfo { rate: 1/8, depth: 1/2, shape: Square },
+    | Grain {
+        size: 1,
+        density: 32,
+        pitch: 1 ~ Lfo { rate: 1/8, depth: 1/2, shape: Walk },
+        spray: 8,
+        freeze: 1/2 ~ Lfo { rate: 1/32, depth: 1/2, shape: Saw },
         mix: 1
     }
-    | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
-}
-
-rewind = {
-    Grain { size: 2, density: 2, pitch: -1, spray: 2, mix: 1 }
-    | Delay { time: 6, feedback: 1/2, mix: 1/3, cross: 1 }
     | Reverb { size: 3/5, mix: 1/4 }
 }
 
-shred = {
-    Grain { size: 1/32, density: 96, pitch: 1 ~ Lfo { rate: 1, depth: 1, shape: Sh }, spray: 4, mix: 1 }
+-- ── Comb ──────────────────────────────────────────────────────────────
+
+-- 8. noise becomes a tone: a comb tuned to f with feedback 0.99. The
+-- same bursts, dry then through it.
+s8 = { Seq [bursts, bursts | Comb { fm: 1, feedback: 99/100, damp: 1/3, mix: 1 }, rest] }
+
+-- 9. a melody from static: the tuning jumps to a random ratio each burst
+s9 = { Seq [bursts | Comb { fm: 2 ~ Lfo { rate: 1, depth: 1, shape: Sh }, feedback: 99/100, damp: 1/4, mix: 1 }, rest] }
+
+-- 10. a click becomes a string: one 8 ms burst of noise, feedback 0.995
+s10 = { Seq [click, click | Comb { fm: 1/2, feedback: 199/200, damp: 2/5, mix: 1 }, rest] }
+
+-- ── Crush ─────────────────────────────────────────────────────────────
+
+-- 11. two bits: the phrase, driven up to the rails first, quantised to
+-- four levels (at two bits anything under a quarter of full scale is zero)
+s11 = { Seq [phrase, phrase | Drive { gain: 6, out: 1, shape: Clip } | Crush { bits: 2, mix: 1 } | Drive { gain: 1, out: 1/3, shape: Clip }, rest] }
+
+-- 12. the hold rate falling from 40 f to 2 f over the phrase: the
+-- harmonics fold back down as aliases, a descent that is not a pitch
+s12 = { Seq [phrase | Drive { gain: 4, out: 1, shape: Tanh } | Crush { bits: 12, rate: 21 ~ Lfo { rate: 1/8, depth: -19, shape: Saw }, mix: 1 } | Drive { gain: 1, out: 1/3, shape: Clip }, rest] }
+
+-- 13. bits on a Walk between 2 and 10, two cycles per pulse
+s13 = { Seq [chord | Crush { bits: 6 ~ Lfo { rate: 2, depth: 4, shape: Walk }, mix: 1 }, rest] }
+
+-- ── Walk ──────────────────────────────────────────────────────────────
+
+-- 14. a resonant lowpass with its cutoff on a drifting hand
+s14 = { Seq [tone | Lm 2 | Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Walk }, res: 4/5, drive: 2 }, rest] }
+
+main = {
+    Seq [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14]
 }
-
-cloud = {
-    -- unfrozen for the first bar (a saw on freeze crosses 1/2 a quarter
-    -- cycle in), then held for three
-    Grain { size: 1, density: 64, pitch: 1 ~ Lfo { rate: 1/4, depth: 1/2, shape: Walk }, spray: 16, freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 1/4 }, mix: 1 }
-    | Filter { cutoff: 8 ~ Lfo { rate: 1/64, depth: 6, shape: Tri }, res: 3/5 }
-    | Reverb { size: 9/10, damp: 1/2, mix: 2/5 }
-}
-
-fall = {
-    Grain { size: 1/4, density: 32, pitch: 5/8 ~ Lfo { rate: 1/128, depth: -3/8, shape: Saw, phase: 1/2 }, spray: 1/8, mix: 1 }
-    | Reverb { size: 1, damp: 1/2, mix: 2/5 }
-    | Drive { gain: 1, out: 1/2, shape: Clip }
-}
-
-bars4(v) = { v | Repeat 4 }
-
--- ── 1. cut ───────────────────────────────────────────────────────────
-s1 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias)] }
-
--- ── 2. ping ──────────────────────────────────────────────────────────
-s2 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), bars4(static | ping)] }
-
--- ── 3. hold ──────────────────────────────────────────────────────────
-s3 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), bars4(static | ping), pad | Repeat 2 | hold] }
-
--- ── 4. rewind ────────────────────────────────────────────────────────
-s4 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), pad | Repeat 2 | hold, lead | Repeat 2 | rewind] }
-
--- ── 5. shred ─────────────────────────────────────────────────────────
-s5 = {
-    Overlay [bars4(kick), bars4(snare), bars4(hats), bars4(bass | alias), bars4(static | ping), lead | Repeat 2]
-    | shred
-}
-
--- ── 6. cloud ─────────────────────────────────────────────────────────
-s6 = { Overlay [bars4(bass | Gm 0.5 | alias), pad | Repeat 2, lead | Repeat 2 | Gm 0.5] | cloud }
-
--- ── 7. drop ──────────────────────────────────────────────────────────
-three = {
-    Crush { bits: 3, rate: 16 ~ Lfo { rate: 1/2, depth: 12, shape: Sh }, mix: 1 }
-    | Filter { cutoff: 8, res: 1/2, drive: 2 }
-    | Drive { gain: 3, out: 1/2, shape: Tanh }
-}
-s7 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | three), bars4(static | ping), pad | Repeat 2 | hold, lead | Repeat 2 | rewind] }
-
--- ── 8. fall ──────────────────────────────────────────────────────────
-s8 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), bars4(static | ping), lead | Repeat 2] | fall }
-
-main = { Seq [s1, s2, s3, s4, s5, s6, s7, s8] }
