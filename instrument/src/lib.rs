@@ -14,3 +14,5 @@ pub use self::{
     renderable::render_voice::{renderables_to_render_voices, RenderVoice},
     renderable::RenderOp,
 };
+/// The bus-effects router; re-exported so `core` needs no direct synth dependency.
+pub use weresocool_synth::BusTree;

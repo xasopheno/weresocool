@@ -13,7 +13,9 @@ use weresocool_ast::{
 use weresocool_error::Error;
 use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
-use weresocool_synth::{DistortionDef, Offset};
+use std::hash::{Hash, Hasher};
+use weresocool_ast::effects::{EffectDef, ModParam};
+use weresocool_synth::{DelayDef, DistortionDef, FxDef, FxKind, LfoDef, LfoShape, Offset, ReverbDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -39,6 +41,11 @@ pub struct RenderOp {
     pub names: Vec<String>,
     pub filters: Vec<BiquadFilterDef>,
     pub distortions: Vec<DistortionDef>,
+    /// Bus effect chain in signal order — NOT rendered by the voice. The
+    /// mixer routes this op's audio through shared instances keyed by the
+    /// chain. See `weresocool_synth::effects`.
+    #[serde(default)]
+    pub effects: Vec<FxDef>,
     pub next_out: bool,
     pub follows: Vec<FollowNF>,
     /// Scalar gain (pre-pan), derived from g * basis.g
@@ -179,6 +186,7 @@ impl RenderOp {
             names: Vec::new(),
             filters: Vec::new(),
             distortions: Vec::new(),
+            effects: Vec::new(),
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -210,6 +218,7 @@ impl RenderOp {
             names: Vec::new(),
             filters: Vec::new(),
             distortions: Vec::new(),
+            effects: Vec::new(),
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -240,6 +249,7 @@ impl RenderOp {
             names: Vec::new(),
             filters: Vec::new(),
             distortions: Vec::new(),
+            effects: Vec::new(),
             follows: Vec::new(),
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -277,6 +287,7 @@ impl RenderOp {
             names: vec![],
             filters,
             distortions: vec![],
+            effects: vec![],
             follows: vec![],
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -535,6 +546,11 @@ fn pointop_to_renderop(
                 },
             })
             .collect(),
+        effects: point_op
+            .effects
+            .iter()
+            .map(|e| effect_to_fx(e, basis, sample_rate))
+            .collect(),
         next_out,
         follows: point_op.follows.clone(),
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
@@ -545,6 +561,55 @@ fn pointop_to_renderop(
     *time += point_op.l * basis.l;
 
     render_op
+}
+
+/// Project a written effect into render units. `time` (in `l` units) and an
+/// LFO `rate` (cycles per `l`) scale by `basis.l`, like every other length
+/// in the language; the instance id is a hash of the written, basis-scaled
+/// parameters so identical settings share one running effect.
+fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    def.hash(&mut hasher);
+    basis.l.hash(&mut hasher);
+    let id = hasher.finish();
+
+    let l_seconds = r_to_f64(basis.l);
+    let signal = |p: &ModParam, scale: f64| Signal {
+        base: r_to_f64(p.base) * scale,
+        lfo: p.lfo.as_ref().map(|l| LfoDef {
+            rate_hz: r_to_f64(l.rate) / l_seconds,
+            depth: r_to_f64(l.depth) * scale,
+            phase: r_to_f64(l.phase),
+            shape: match l.shape {
+                weresocool_ast::LfoShape::Sine => LfoShape::Sine,
+                weresocool_ast::LfoShape::Triangle => LfoShape::Triangle,
+                weresocool_ast::LfoShape::Saw => LfoShape::Saw,
+                weresocool_ast::LfoShape::Square => LfoShape::Square,
+            },
+        }),
+    };
+
+    let kind = match def {
+        EffectDef::Delay(p) => {
+            let p = p.resolved();
+            FxKind::Delay(DelayDef {
+                time: signal(&p.time, l_seconds * sample_rate),
+                feedback: signal(&p.feedback, 1.0),
+                mix: signal(&p.mix, 1.0),
+                damp: signal(&p.damp, 1.0),
+                cross: signal(&p.cross, 1.0),
+            })
+        }
+        EffectDef::Reverb(p) => {
+            let p = p.resolved();
+            FxKind::Reverb(ReverbDef {
+                size: signal(&p.size, 1.0),
+                damp: signal(&p.damp, 1.0),
+                mix: signal(&p.mix, 1.0),
+            })
+        }
+    };
+    FxDef { id, kind }
 }
 
 pub fn point_op_to_gains(

@@ -1,5 +1,60 @@
 use crate::renderable::{Offset, RenderOp, Renderable};
 use crate::{Oscillator, StereoWaveform};
+use weresocool_synth::FxDef;
+
+/// One run of a voice's rendered audio that shares a bus-effect chain,
+/// positioned `offset` samples into the block it was rendered for. The
+/// mixer routes it with `BusTree::add(&chain, offset, &audio)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Segment {
+    pub chain: Vec<FxDef>,
+    pub offset: usize,
+    pub audio: StereoWaveform,
+}
+
+fn same_chain(a: &[FxDef], b: &[FxDef]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.id == y.id)
+}
+
+/// Render a batch of ops like `Vec<RenderOp>::render`, but keep the output
+/// split wherever the effect chain changes. Voices with a single chain (the
+/// common case) come back as one segment.
+pub fn render_segments(
+    ops: &mut [RenderOp],
+    oscillator: &mut Oscillator,
+    offset: Option<&Offset>,
+) -> Vec<Segment> {
+    let mut segments: Vec<Segment> = Vec::new();
+    let mut at = 0usize;
+    for op in ops.iter_mut() {
+        if op.samples == 0 {
+            continue;
+        }
+        let wave = op.render(oscillator, offset);
+        let n = wave.l_buffer.len();
+        match segments.last_mut() {
+            Some(last)
+                if same_chain(&last.chain, &op.effects)
+                    && last.offset + last.audio.l_buffer.len() == at =>
+            {
+                last.audio.append(wave)
+            }
+            _ => segments.push(Segment {
+                chain: op.effects.clone(),
+                offset: at,
+                audio: wave,
+            }),
+        }
+        at += n;
+    }
+    segments
+}
+
+/// Does any voice route through a bus effect? When false the mixer takes
+/// the plain-sum path, byte-for-byte what it did before effects existed.
+pub fn voices_have_effects(voices: &[RenderVoice]) -> bool {
+    voices.iter().any(|v| v.has_effects)
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderVoice {
@@ -13,6 +68,13 @@ pub struct RenderVoice {
     /// Not part of the parsed material, so it survives a `seek` but resets to
     /// unity on a fresh render (the host re-applies it).
     pub gain_mul: f64,
+    /// Cached `ops.iter().any(|op| !op.effects.is_empty())`, so the mixer
+    /// can pick its path per block without walking every op.
+    pub has_effects: bool,
+}
+
+fn ops_have_effects(ops: &[RenderOp]) -> bool {
+    ops.iter().any(|op| !op.effects.is_empty())
 }
 
 impl Default for RenderVoice {
@@ -23,6 +85,7 @@ impl Default for RenderVoice {
             ops: vec![],
             oscillator: Oscillator::init(),
             gain_mul: 1.0,
+            has_effects: false,
         }
     }
 }
@@ -32,6 +95,7 @@ impl RenderVoice {
         Self {
             sample_index: 0,
             op_index: 0,
+            has_effects: ops_have_effects(ops),
             ops: ops.to_owned(),
             oscillator: Oscillator::init(),
             gain_mul: 1.0,
@@ -112,6 +176,7 @@ impl RenderVoice {
                 names: current_op.names.clone(),
                 filters: current_op.filters.clone(),
                 distortions: current_op.distortions.clone(),
+                effects: current_op.effects.clone(),
                 osc_type: current_op.osc_type.clone(),
                 follows: current_op.follows.clone(),
                 ext: current_op.ext.clone(),
@@ -126,6 +191,7 @@ impl RenderVoice {
                 names: current_op.names.clone(),
                 filters: current_op.filters.clone(),
                 distortions: current_op.distortions.clone(),
+                effects: current_op.effects.clone(),
                 osc_type: current_op.osc_type.clone(),
                 follows: current_op.follows.clone(),
                 ext: current_op.ext.clone(),
@@ -151,6 +217,29 @@ impl RenderVoice {
 
         batch.map(|mut b| b.render(&mut self.oscillator, offset))
     }
+
+    /// `render_batch`, split per effect chain, with this voice's `gain_mul`
+    /// applied. `None` when the voice has run out of ops.
+    pub fn render_batch_segments(
+        &mut self,
+        n_samples: usize,
+        offset: Option<&Offset>,
+    ) -> Option<Vec<Segment>> {
+        let mut batch = self.get_batch(n_samples, None, false)?;
+        let mut segments = render_segments(&mut batch, &mut self.oscillator, offset);
+        if self.gain_mul != 1.0 {
+            let g = self.gain_mul;
+            for seg in segments.iter_mut() {
+                for s in seg.audio.l_buffer.iter_mut() {
+                    *s *= g;
+                }
+                for s in seg.audio.r_buffer.iter_mut() {
+                    *s *= g;
+                }
+            }
+        }
+        Some(segments)
+    }
 }
 
 pub fn renderables_to_render_voices(renderables: Vec<Vec<RenderOp>>) -> Vec<RenderVoice> {
@@ -162,6 +251,7 @@ pub fn renderables_to_render_voices(renderables: Vec<Vec<RenderOp>>) -> Vec<Rend
         .map(|ops| RenderVoice {
             sample_index: 0,
             op_index: 0,
+            has_effects: ops_have_effects(&ops),
             ops,
             oscillator: Oscillator::init(),
             gain_mul: 1.0,

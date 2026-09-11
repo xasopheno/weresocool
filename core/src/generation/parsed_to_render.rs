@@ -349,6 +349,10 @@ pub fn render(
 pub fn render_from_voices(mut voices: Vec<weresocool_instrument::renderable::RenderVoice>) -> StereoWaveform {
     let buffer_size = Settings::global().buffer_size;
 
+    if weresocool_instrument::renderable::render_voice::voices_have_effects(&voices) {
+        return render_from_voices_through_bus(voices, buffer_size);
+    }
+
     let mut result = StereoWaveform::new(0);
     loop {
         #[cfg(feature = "app")]
@@ -369,6 +373,62 @@ pub fn render_from_voices(mut voices: Vec<weresocool_instrument::renderable::Ren
 
     result
 }
+
+/// The effects path of `render_from_voices`: every voice's per-op segments
+/// go through one `BusTree` per block, and after the last voice ends the
+/// bus keeps running on silence until its tails have faded (capped), so a
+/// final reverb is printed, not cut.
+fn render_from_voices_through_bus(
+    mut voices: Vec<weresocool_instrument::renderable::RenderVoice>,
+    buffer_size: usize,
+) -> StereoWaveform {
+    use weresocool_instrument::BusTree;
+
+    let sample_rate = Settings::global().sample_rate;
+    let mut bus = BusTree::new(sample_rate);
+    let mut result = StereoWaveform::new(0);
+    let mut clock: u64 = 0;
+    let tail_cap = (MAX_TAIL_SECONDS * sample_rate) as usize;
+    let mut tail_rendered = 0usize;
+
+    loop {
+        #[cfg(feature = "app")]
+        let iter = voices.par_iter_mut();
+        #[cfg(feature = "wasm")]
+        let iter = voices.iter_mut();
+        let batches: Vec<_> = iter
+            .filter_map(|voice| voice.render_batch_segments(buffer_size, None))
+            .collect();
+
+        let block_len = batches
+            .iter()
+            .flatten()
+            .map(|s| s.offset + s.audio.l_buffer.len())
+            .max()
+            .unwrap_or(0);
+
+        let len = if block_len > 0 {
+            block_len
+        } else if bus.is_ringing() && tail_rendered < tail_cap {
+            tail_rendered += buffer_size;
+            buffer_size
+        } else {
+            break;
+        };
+
+        bus.begin_block(len);
+        for seg in batches.iter().flatten() {
+            bus.add(&seg.chain, seg.offset, &seg.audio);
+        }
+        result.append(bus.finish_block(clock));
+        clock += len as u64;
+    }
+
+    result
+}
+
+/// Longest tail rendered after the last voice ends, offline and live.
+pub const MAX_TAIL_SECONDS: f64 = 30.0;
 
 #[cfg(feature = "app")]
 fn stems_to_zip(

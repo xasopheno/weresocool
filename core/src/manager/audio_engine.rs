@@ -6,9 +6,10 @@ use crate::generation::{sum_all_waveforms, Normalizer};
 use crate::manager::resizeable_2d_vec::Resizeable2DVec;
 use weresocool_ast::follow::evaluate::EvaluateAction;
 use weresocool_instrument::{Offset, RenderOp, StereoWaveform};
-use weresocool_instrument::renderable::render_voice::RenderVoice;
+use weresocool_instrument::renderable::render_voice::{render_segments, RenderVoice, Segment};
 use weresocool_instrument::renderable::Renderable;
 use weresocool_shared::{Settings, timing_print};
+use weresocool_instrument::BusTree;
 
 // NOTE: real-time audio rendering is intentionally **serial**. Earlier
 // versions of this file ran the per-voice loop on a dedicated rayon pool
@@ -41,6 +42,10 @@ pub struct AudioEngine {
     /// subscribed visualizer keeps its accumulated state (the painting doesn't
     /// wipe every cycle). `None` = loop the whole render as usual.
     loop_region: Option<(usize, usize)>,
+    /// Bus effects (delay, reverb). Instances are keyed by their written
+    /// parameters, so they survive render swaps (watch mode) and seeks with
+    /// their tails intact. Built lazily at the current sample rate.
+    bus: Option<BusTree>,
 }
 
 /// Length of the post-seek gain ramp in samples. ~5 ms at 44.1 kHz.
@@ -64,6 +69,30 @@ impl AudioEngine {
             seek_ramp_remaining: 0,
             seek_ramp_total: 0,
             loop_region: None,
+            bus: None,
+        }
+    }
+
+    /// The bus tree at the current sample rate (rebuilt if the rate changed
+    /// since it was made — a host may re-init `Settings` after `new`).
+    fn bus(&mut self) -> &mut BusTree {
+        let sample_rate = Settings::global().sample_rate;
+        if self.bus.as_ref().is_none_or(|b| b.sample_rate() != sample_rate) {
+            self.bus = Some(BusTree::new(sample_rate));
+        }
+        self.bus.as_mut().expect("just ensured")
+    }
+
+    fn bus_is_ringing(&self) -> bool {
+        self.bus.as_ref().is_some_and(|b| b.is_ringing())
+    }
+
+    /// Position on the piece clock — what LFOs read. In loop playback the
+    /// absolute count keeps growing while the voices restart, so fold it.
+    fn piece_clock(&self, loop_play: bool) -> u64 {
+        match (loop_play, self.total_samples()) {
+            (true, Some(total)) if total > 0 => (self.samples_processed % total) as u64,
+            _ => self.samples_processed as u64,
         }
     }
 
@@ -179,6 +208,12 @@ impl AudioEngine {
                             0
                         };
 
+                        // Voices that route through bus effects come back
+                        // as per-chain segments; otherwise the plain sum
+                        // below is exactly the pre-effects mixer.
+                        let segmented = render_voices.iter().any(|v| v.has_effects);
+                        let mut segments: Vec<Segment> = Vec::new();
+
                         // Render each voice serially. See the file-level note —
                         // rayon is intentionally absent from the real-time path.
                         let per_voice: Vec<PerVoiceOutput> = render_voices
@@ -193,6 +228,7 @@ impl AudioEngine {
                                     &offset,
                                     collect_viz_ops,
                                     vis_threshold,
+                                    segmented,
                                 )
                             })
                             .collect();
@@ -212,7 +248,10 @@ impl AudioEngine {
                                 any_data_rendered = true;
                                 samples_rendered = samples_rendered.max(batch_samples);
                                 midi_ops.extend(midi_batch);
-                                rendered_per_voice.push(voice_rendered);
+                                match voice_rendered {
+                                    VoiceAudio::Whole(w) => rendered_per_voice.push(w),
+                                    VoiceAudio::Segments(s) => segments.extend(s),
+                                }
                                 if collect_viz_ops {
                                     total_ops.extend_at(voice_index, viz_ops);
                                 }
@@ -220,14 +259,36 @@ impl AudioEngine {
                         }
 
                         if any_data_rendered && samples_rendered > 0 {
-                            // Mix all voices (NormalForm ensures they have the same length)
-                            let batch_sw = sum_all_waveforms(rendered_per_voice);
+                            let batch_sw = if segmented {
+                                let clock = self.piece_clock(loop_play);
+                                let bus = self.bus();
+                                bus.begin_block(samples_rendered);
+                                for seg in &segments {
+                                    bus.add(&seg.chain, seg.offset, &seg.audio);
+                                }
+                                bus.finish_block(clock)
+                            } else {
+                                // Mix all voices (NormalForm ensures they have the same length)
+                                sum_all_waveforms(rendered_per_voice)
+                            };
                             combined_sw.append(batch_sw);
                             // Advance absolute playhead samples
                             self.samples_processed = self.samples_processed.saturating_add(samples_rendered);
                             (samples_rendered, false)
                         } else if any_data_rendered {
                             (0, false)
+                        } else if !next_exists && self.bus_is_ringing() && remaining_buffer_size > 0 {
+                            // Every voice is done but a delay or reverb is
+                            // still sounding: run the bus on silence so the
+                            // tail plays out instead of being cut. Bounded
+                            // by the tree dropping quiet nodes.
+                            let clock = self.piece_clock(loop_play);
+                            let bus = self.bus();
+                            bus.begin_block(remaining_buffer_size);
+                            let tail = bus.finish_block(clock);
+                            combined_sw.append(tail);
+                            self.samples_processed = self.samples_processed.saturating_add(remaining_buffer_size);
+                            (remaining_buffer_size, false)
                         } else {
                             // All voices have finished
                             (0, true)
@@ -437,8 +498,15 @@ struct PerVoiceOutput {
 struct VoiceRenderData {
     batch_samples: usize,
     midi_batch: Vec<RenderOp>,
-    voice_rendered: StereoWaveform,
+    voice_rendered: VoiceAudio,
     viz_ops: Vec<RenderOp>,
+}
+
+enum VoiceAudio {
+    /// The whole batch, for the plain-sum mixer.
+    Whole(StereoWaveform),
+    /// Split by effect chain, for the bus tree.
+    Segments(Vec<Segment>),
 }
 
 /// Pure (modulo each voice's own oscillator + indices) per-voice work.
@@ -451,6 +519,7 @@ fn render_one_voice(
     offset: &Offset,
     collect_viz_ops: bool,
     vis_threshold: usize,
+    segmented: bool,
 ) -> PerVoiceOutput {
     let Some(batch) = voice.get_batch(remaining_buffer_size, None, loop_play) else {
         return PerVoiceOutput { voice_index, rendered: None };
@@ -468,16 +537,29 @@ fn render_one_voice(
         (Vec::new(), batch)
     };
 
-    let mut voice_rendered = audio_batch.render(&mut voice.oscillator, Some(offset));
+    let voice_rendered = if segmented {
+        let mut segs = render_segments(&mut audio_batch, &mut voice.oscillator, Some(offset));
+        if voice.gain_mul != 1.0 {
+            let g = voice.gain_mul;
+            for seg in segs.iter_mut() {
+                for s in seg.audio.l_buffer.iter_mut() { *s *= g; }
+                for s in seg.audio.r_buffer.iter_mut() { *s *= g; }
+            }
+        }
+        VoiceAudio::Segments(segs)
+    } else {
+        let mut whole = audio_batch.render(&mut voice.oscillator, Some(offset));
 
-    // Runtime per-voice fader (DAW mixer volume): scale the AUDIO only, leaving
-    // the viz ops below at their rendered gain so the fader doesn't resize the
-    // painting. Skip the multiply at unity — the overwhelmingly common case.
-    if voice.gain_mul != 1.0 {
-        let g = voice.gain_mul;
-        for s in voice_rendered.l_buffer.iter_mut() { *s *= g; }
-        for s in voice_rendered.r_buffer.iter_mut() { *s *= g; }
-    }
+        // Runtime per-voice fader (DAW mixer volume): scale the AUDIO only, leaving
+        // the viz ops below at their rendered gain so the fader doesn't resize the
+        // painting. Skip the multiply at unity — the overwhelmingly common case.
+        if voice.gain_mul != 1.0 {
+            let g = voice.gain_mul;
+            for s in whole.l_buffer.iter_mut() { *s *= g; }
+            for s in whole.r_buffer.iter_mut() { *s *= g; }
+        }
+        VoiceAudio::Whole(whole)
+    };
 
     let viz_ops = if collect_viz_ops {
         audio_batch

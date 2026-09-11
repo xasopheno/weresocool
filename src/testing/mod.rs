@@ -83,8 +83,17 @@ fn generate_render_hashes(p: &str) -> CompositionHashes {
     let renderable = nf_to_vec_renderable(&normal_form, &mut parsed.defs, &origin)
         .expect("nf_to_vec_renderable failing when generating_render_hashes");
 
-    let vec_wav = generate_waveforms(renderable, false);
-    let mut result = sum_all_waveforms(vec_wav);
+    // Pieces that route through bus effects must go through the real
+    // mixer; everything else keeps the historical unchunked render so the
+    // corpus hashes stay comparable.
+    let mut result = if renderable.iter().flatten().any(|op| !op.effects.is_empty()) {
+        crate::generation::parsed_to_render::render_from_voices(
+            weresocool_instrument::renderable::render_voice::renderables_to_render_voices(renderable),
+        )
+    } else {
+        let vec_wav = generate_waveforms(renderable, false);
+        sum_all_waveforms(vec_wav)
+    };
     let pop_check = pop_check(&result);
 
     result.normalize();
