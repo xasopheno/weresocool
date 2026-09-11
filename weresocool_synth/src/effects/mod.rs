@@ -66,6 +66,42 @@ impl Signal {
     }
 }
 
+/// A one-pole slew on a control value. A stepped modulator (`Sh`,
+/// `Square`) into a resonant filter or a gain clicks on a rack too; the
+/// rack's answer is a slew limiter, and so is ours: every modulated
+/// parameter passes through one of these with a [`SLEW_SECONDS`] time
+/// constant. Per-sample state, so block size still cannot leak in. Starts
+/// AT the first target, so an unmodulated parameter is untouched.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Slew {
+    y: f64,
+    coef: f64,
+    started: bool,
+}
+
+pub const SLEW_SECONDS: f64 = 0.003;
+
+impl Slew {
+    pub fn new(sample_rate: f64) -> Self {
+        Self {
+            y: 0.0,
+            coef: 1.0 - (-1.0 / (SLEW_SECONDS * sample_rate)).exp(),
+            started: false,
+        }
+    }
+
+    #[inline(always)]
+    pub fn next(&mut self, target: f64) -> f64 {
+        if !self.started {
+            self.started = true;
+            self.y = target;
+        } else {
+            self.y += (target - self.y) * self.coef;
+        }
+        self.y
+    }
+}
+
 /// Feedback delay parameters, in render units.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct DelayDef {

@@ -1,4 +1,4 @@
-use super::{Effect, FxKind, Signal};
+use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -32,11 +32,22 @@ pub struct Svf {
     sample_rate: f64,
     ic1: [f64; 2],
     ic2: [f64; 2],
+    fc: Slew,
+    res: Slew,
+    drive: Slew,
 }
 
 impl Svf {
     pub fn new(def: FilterDef, sample_rate: f64) -> Self {
-        Self { def, sample_rate, ic1: [0.0; 2], ic2: [0.0; 2] }
+        Self {
+            def,
+            sample_rate,
+            ic1: [0.0; 2],
+            ic2: [0.0; 2],
+            fc: Slew::new(sample_rate),
+            res: Slew::new(sample_rate),
+            drive: Slew::new(sample_rate),
+        }
     }
 
     #[inline(always)]
@@ -72,9 +83,9 @@ impl Effect for Svf {
         let max_fc = sr * 0.45;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let fc = def.cutoff_hz.at(s, sr).clamp(20.0, max_fc);
-            let res = def.res.at(s, sr).clamp(0.0, 1.0);
-            let drive = def.drive.at(s, sr).max(0.0);
+            let fc = self.fc.next(def.cutoff_hz.at(s, sr).clamp(20.0, max_fc));
+            let res = self.res.next(def.res.at(s, sr).clamp(0.0, 1.0));
+            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
             let g = (PI * fc / sr).tan();
             // k = 2 is no resonance; 0.1 is a scream that does not run away.
             let k = 2.0 - 1.9 * res;

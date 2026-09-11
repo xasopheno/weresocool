@@ -1,4 +1,4 @@
-use super::{Effect, FxKind, ReverbDef};
+use super::{Effect, FxKind, ReverbDef, Slew};
 
 /// Dattorro plate reverb (the vendored `reverb` crate) as a bus effect:
 /// mono-summed input, true stereo tank output, wet/dry mix outside.
@@ -7,6 +7,9 @@ pub struct ReverbFx {
     def: ReverbDef,
     sample_rate: f64,
     inner: reverb::Reverb,
+    size: Slew,
+    damp: Slew,
+    mix: Slew,
 }
 
 impl ReverbFx {
@@ -15,6 +18,9 @@ impl ReverbFx {
             def,
             sample_rate,
             inner: reverb::Reverb::new(),
+            size: Slew::new(sample_rate),
+            damp: Slew::new(sample_rate),
+            mix: Slew::new(sample_rate),
         };
         fx.apply(def.size.base, def.damp.base);
         fx
@@ -46,9 +52,11 @@ impl Effect for ReverbFx {
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             if tank_modulated {
-                self.apply(def.size.at(s, sr), def.damp.at(s, sr));
+                let size = self.size.next(def.size.at(s, sr));
+                let damp = self.damp.next(def.damp.at(s, sr));
+                self.apply(size, damp);
             }
-            let mix = def.mix.at(s, sr).clamp(0.0, 1.0);
+            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
             let input = ((l[i] + r[i]) * 0.5) as f32;
             let (wl, wr) = self.inner.calc_sample_stereo(input);
             l[i] = l[i] * (1.0 - mix) + wl as f64 * mix;

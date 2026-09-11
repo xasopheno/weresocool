@@ -1,4 +1,4 @@
-use super::{Effect, FxKind, Signal};
+use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -25,11 +25,13 @@ pub struct DriveDef {
 pub struct Drive {
     def: DriveDef,
     sample_rate: f64,
+    gain: Slew,
+    out: Slew,
 }
 
 impl Drive {
     pub fn new(def: DriveDef, sample_rate: f64) -> Self {
-        Self { def, sample_rate }
+        Self { def, sample_rate, gain: Slew::new(sample_rate), out: Slew::new(sample_rate) }
     }
 
     #[inline(always)]
@@ -63,8 +65,8 @@ impl Effect for Drive {
         let def = self.def;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let gain = def.gain.at(s, sr);
-            let out = def.out.at(s, sr);
+            let gain = self.gain.next(def.gain.at(s, sr));
+            let out = self.out.next(def.out.at(s, sr));
             l[i] = Self::shape(def.shape, l[i] * gain) * out;
             r[i] = Self::shape(def.shape, r[i] * gain) * out;
         }

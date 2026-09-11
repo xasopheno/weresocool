@@ -1,4 +1,4 @@
-use super::{DelayDef, Effect, FxKind, Signal};
+use super::{DelayDef, Effect, FxKind, Signal, Slew};
 use std::f64::consts::TAU;
 
 /// Stereo feedback delay with a fractional (linearly interpolated) read
@@ -22,6 +22,10 @@ pub struct Delay {
     damp_l: f64,
     damp_r: f64,
     started: bool,
+    feedback: Slew,
+    mix: Slew,
+    cross: Slew,
+    damp: Slew,
 }
 
 /// Hard ceiling on a delay line: 60 s at any sample rate.
@@ -44,6 +48,10 @@ impl Delay {
             damp_l: 0.0,
             damp_r: 0.0,
             started: false,
+            feedback: Slew::new(sample_rate),
+            mix: Slew::new(sample_rate),
+            cross: Slew::new(sample_rate),
+            damp: Slew::new(sample_rate),
         };
         d.ensure_capacity(Self::needed_capacity(&def.time, sample_rate));
         d
@@ -130,10 +138,10 @@ impl Effect for Delay {
             } else {
                 self.time += (target - self.time) * self.time_slew;
             }
-            let feedback = def.feedback.at(s, sr).clamp(0.0, MAX_FEEDBACK);
-            let mix = def.mix.at(s, sr).clamp(0.0, 1.0);
-            let damp = Self::damp_coef(def.damp.at(s, sr), sr);
-            let cross = def.cross.at(s, sr).clamp(0.0, 1.0);
+            let feedback = self.feedback.next(def.feedback.at(s, sr).clamp(0.0, MAX_FEEDBACK));
+            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
+            let damp = Self::damp_coef(self.damp.next(def.damp.at(s, sr)), sr);
+            let cross = self.cross.next(def.cross.at(s, sr).clamp(0.0, 1.0));
 
             let wet_l = Self::read(&self.buf_l, self.write, self.time);
             let wet_r = Self::read(&self.buf_r, self.write, self.time);

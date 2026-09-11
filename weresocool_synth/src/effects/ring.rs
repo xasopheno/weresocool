@@ -1,4 +1,4 @@
-use super::{Effect, FxKind, Signal};
+use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
@@ -19,11 +19,12 @@ pub struct Ring {
     def: RingDef,
     sample_rate: f64,
     phase: f64,
+    depth: Slew,
 }
 
 impl Ring {
     pub fn new(def: RingDef, sample_rate: f64) -> Self {
-        Self { def, sample_rate, phase: 0.0 }
+        Self { def, sample_rate, phase: 0.0, depth: Slew::new(sample_rate) }
     }
 }
 
@@ -40,7 +41,7 @@ impl Effect for Ring {
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let rate = def.rate_hz.at(s, sr).max(0.0);
-            let depth = def.depth.at(s, sr).clamp(0.0, 1.0);
+            let depth = self.depth.next(def.depth.at(s, sr).clamp(0.0, 1.0));
             let m = (TAU * self.phase).sin();
             let g = (1.0 - depth) + depth * m;
             l[i] *= g;
