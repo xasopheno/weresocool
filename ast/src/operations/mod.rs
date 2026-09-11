@@ -387,6 +387,22 @@ impl Normalize for NormalForm {
         input: &mut NormalForm,
         _defs: &mut Defs,
     ) -> Result<(), Error> {
+        // A one-point NF is a TRANSFORM (`d = { Gm 1/2 }`, a filter, an
+        // effect patch), not material. Apply it to every point in place so
+        // the running NF keeps its shape. The general product below turns
+        // each op of the input into its own voice — right for stacking
+        // material, wrong for a transform: `Seq [...] | d` would play the
+        // sequence as a chord. Same-file defs already dodge this by staying
+        // `Term::Op` (see `process_op_table`); imported defs arrive as `Nf`
+        // and need the same meaning. For a one-point input the two paths
+        // agree exactly.
+        if let [voice] = self.operations.as_slice() {
+            if let [point] = voice.as_slice() {
+                input.fmap_mut(|op| *op = &*op * point);
+                input.length_ratio *= point.l;
+                return Ok(());
+            }
+        }
         *input *= self;
         Ok(())
     }

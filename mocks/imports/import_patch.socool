@@ -1,0 +1,12 @@
+import mocks/imports/patches.socool
+{ f: 220, l: 1, g: 1, p: 0 }
+
+main = {
+   Seq [Fm 1, Fm 9/8] | patches.space
+}
+
+expect = {
+   Seq [Fm 1, Fm 9/8]
+   | Delay { time: 3/8, feedback: 2/3, mix: 1/3 }
+   | Reverb { size: 4/5, mix: 1/4 }
+}
