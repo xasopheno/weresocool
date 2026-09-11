@@ -1,179 +1,164 @@
-{ f: 110, l: 1/12, g: 1/2, p: 0 }
+{ f: 110, l: 1/8, g: 1/2, p: 0 }
 
--- effects_tour_7.socool — "Port Rhombus". Sixty-four bars at 180 bpm,
--- sixteen pulses to a bar, A2, just intonation. Squarepusher in modules:
--- a fusion slap bass that will not sit still, jazz chords on a Rhodes
--- that is an FM sine, a break that gets chopped and re-ordered like a
--- sampler full of Amen, and a bass solo nobody asked for.
+-- effects_tour_7.socool — "Nave". Forty-eight bars at 120 bpm, sixteen
+-- pulses to a bar, A2, just intonation. About being in a space. The same
+-- tune the whole way; what changes is the room it is in, how far away it
+-- is, and what else is in there with it.
 --
---   1–8    the groove: bass, kit, chord stabs
---   9–16   the break starts getting cut: every fourth bar the kit goes
---          through a grain chopper (quarter-pulse slices re-ordered at
---          random across the last bar), snare rolls at the bar ends
---  17–24   bass solo: 32nd-note runs, chorused, the kit at half
---  25–32   chords out front, a 7♯11 on a hall; the break shredded
---  33–40   breakdown: chords frozen in a grain buffer, pitch on a Walk,
---          then a reverse crash and two bars of bass alone
---  41–56   all of it; the bass through a fold (slap distortion), hats
---          ring-modulated, snare at five bits, chopper on every bar
---  57–64   outro: the solo alone into a hall
+--   1–8    close: the tune dry, a tiny room, a heartbeat
+--   9–16   a plate; a pad appears a long way off (dark, mostly reverb);
+--          every second bar the tune is thrown into a five-pulse ping-pong
+--  17–24   the cut — two bars of nothing but the throw and the plate — then
+--          the tune far away and walking toward you over four bars: its
+--          lowpass opens and its reverb drains on the same saw
+--  25–32   the hall: tune, its answer a fifth down, the pad, a soft kit,
+--          each in its own ping-pong (3, 5, 7 pulses) whose cross-feed
+--          drifts from straight to bouncing over the section; two combs
+--          tuned to the room's modes ring under it all
+--  33–40   suspended: everything frozen in a grain buffer at bar 33 and
+--          held, pitch on a slow Walk, smeared across the last two bars; a
+--          subharmonic comb under it; a reverse cymbal at the end
+--  41–48   return: the tune close and dry again, one heartbeat, then the
+--          last phrase thrown into the hall; the hall rings out
 --
 -- Play: weresocool play effects_tour_7.socool
 
 x = { Silence 1 }
+snap = { AD(1/32, 1/4, 2) }
 
--- ── bass ──────────────────────────────────────────────────────────────
--- a saw and a sine an octave apart; the pluck is a filter envelope fired
--- every pulse (a saw LFO one pulse long, negative depth) with a chorus
-bass_tone = { Overlay [Saw | Gm 1, Sine | Fm 2 | Gm 0.3] | Fm 1/2 | AD(1/64, 1/8, 2) }
-pluck = {
-    Filter { cutoff: 8 ~ Lfo { rate: 1, depth: -6, shape: Saw }, res: 3/5, drive: 4 }
-    | Delay { time: 1/4 ~ Lfo { rate: 1/24, depth: 1/8, shape: Tri }, feedback: 0, mix: 2/5 }
-}
--- two bars of the line: sixteenths with rests, octave jumps, chromatic
--- neighbours on the lattice (16/15, 45/32), a slide-up at the end
-line = {
-    bass_tone
+-- ── material ──────────────────────────────────────────────────────────
+pair = { Overlay [{ 2/1, 3, 1, 1/3 }, { 2/1, -3, 1, -1/3 }, { 4/1, 0, 1/5, 0 }] }
+tune = {
+    Sine
+    | pair
     | Seq [
-        Fm 1, x, Fm 1 | Gm 0.6, Fm 2, x, Fm 3/2, Fm 16/15 | Gm 0.6, Fm 1,
-        x, Fm 6/5, Fm 5/4, x, Fm 2 | Gm 0.8, x, Fm 4/3, Fm 45/32 | Gm 0.7,
-        Fm 3/2, x, Fm 3/2 | Gm 0.6, Fm 3, x, Fm 9/4 | Gm 0.8, Fm 2, x,
-        Fm 5/3, Fm 8/5 | Gm 0.6, Fm 3/2, x, Fm 1 | Lm 2, Fm 9/8 | Lm 2
+        Fm 5/4 | Lm 3, Fm 3/2 | Lm 1, Fm 5/3 | Lm 2, Fm 3/2 | Lm 2, Fm 5/4 | Lm 4, Fm 9/8 | Lm 2, x | Lm 2,
+        Fm 1 | Lm 3, Fm 9/8 | Lm 1, Fm 5/4 | Lm 2, Fm 9/8 | Lm 2, Fm 1 | Lm 4, Fm 5/6 | Lm 2, x | Lm 2
     ]
-    | Gm 1.2
-    | pluck
+    | Gm 0.4
+    | snap
 }
--- the solo, two bars: 32nds, runs up and down the lattice
-solo = {
-    bass_tone
-    | Seq [
-        Fm 1, Fm 9/8, Fm 5/4, Fm 4/3, Fm 3/2, Fm 5/3, Fm 15/8, Fm 2,
-        Fm 9/4, Fm 2, Fm 15/8, Fm 5/3, Fm 3/2, Fm 4/3, Fm 5/4, Fm 9/8,
-        Fm 1, Fm 16/15, Fm 9/8, Fm 6/5, Fm 5/4, Fm 4/3, Fm 45/32, Fm 3/2,
-        Fm 8/5, Fm 5/3, Fm 16/9, Fm 15/8, Fm 2, Fm 3, Fm 5/2, Fm 2
+answer = { tune | Fm 2/3 | Gm 0.8 }
+pad = {
+    Saw
+    | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 2, 3/4, 1/3 }, { 3/2, -2, 3/4, -1/3 }, { 7/4, 1, 1/2, 1/2 }]
+    | Seq [Fm 1 | Lm 16, Fm 5/6 | Lm 16, Fm 3/4 | Lm 16, Fm 1 | Lm 16]
+    | Gm 0.9
+    | snap
+}
+heartbeat = { Seq [Kick 909 | Gm 0.7, x | Lm 7, Kick 909 | Gm 0.5, x | Lm 7] }
+kit = {
+    Overlay [
+        Seq [Kick 909 | Gm 0.7, x | Lm 7, Kick 909 | Gm 0.5, x | Lm 5, Kick 909 | Gm 0.4, x],
+        Seq [x | Lm 4, Snare 909 | Gm 0.5, x | Lm 7, Snare 909 | Gm 0.5, x | Lm 3] | Pa 1/6,
+        Seq [x | Lm 2, HiHat 909 | Gm 0.25 | Pa 1/2, x | Lm 2, HiHat 909 | Gm 0.15 | Pa -1/2, x | Lm 2] | Repeat 2
     ]
-    | Lm 1/2
-    | Repeat 2
-    | Gm 1.2
-    | pluck
 }
-slap = { Drive { gain: 12, out: 1/5, shape: Fold } }
+cymbal = { Seq [x | Lm 8, OpenHat 909 | Gm 0.8 | Lm 8] | Grain { size: 8, density: 1/8, pitch: -1, spray: 0, mix: 1 } }
 
--- ── chords ────────────────────────────────────────────────────────────
--- a Rhodes: a sine with a little FM at 1× and a soft 2× partial
-rhodes = { Overlay [FmOsc [(1, 2/3)] | Gm 1, Sine | Fm 2 | Gm 0.15] | AD(1/32, 1/2, 2) }
-maj9 = { rhodes | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 1, 1, 1/3 }, { 3/2, 0, 1, -1/3 }, { 15/8, -1, 1, 1/4 }, { 9/4, 0, 3/4, -1/4 }] }
-min11 = { rhodes | Overlay [{ 1/1, 0, 1, 0 }, { 6/5, 1, 1, 1/3 }, { 3/2, 0, 1, -1/3 }, { 9/5, -1, 1, 1/4 }, { 8/3, 0, 3/4, -1/4 }] }
-sharp11 = { rhodes | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 1, 1, 1/3 }, { 7/4, 0, 1, -1/3 }, { 45/16, -1, 3/4, 1/4 }, { 9/4, 0, 3/4, -1/4 }] }
--- two bars of stabs: Amaj9 · Dmin11 (4/3) · G♯7♯11 (15/16) · Amaj9
-stabs = {
-    Seq [
-        maj9 | Lm 3, x, maj9 | Lm 2 | Gm 0.7, x | Lm 2,
-        min11 | Fm 4/3 | Lm 3, x | Lm 3, min11 | Fm 4/3 | Lm 2,
-        sharp11 | Fm 15/16 | Lm 3, x, sharp11 | Fm 15/16 | Lm 2 | Gm 0.7, x | Lm 2,
-        maj9 | Lm 4, x | Lm 4
+-- ── rooms ─────────────────────────────────────────────────────────────
+tiny = { Reverb { size: 1/5, damp: 1/2, mix: 1/6 } }
+plate = {
+    Delay { time: 1/4 ~ Lfo { rate: 1/32, depth: 1/8, shape: Tri }, feedback: 0, mix: 2/5 }
+    | Reverb { size: 3/5, damp: 2/5, mix: 1/3 }
+}
+-- far: dark, quiet, almost all reverb
+far = {
+    Filter { cutoff: 5/2, res: 1/5 }
+    | Drive { gain: 1, out: 1/2, shape: Tanh }
+    | Reverb { size: 1, damp: 3/5, mix: 3/4 }
+}
+-- approach: over sixty-four pulses (four bars) the lowpass opens from 2
+-- to 18 times f; the reverb mix drains from 1 on a slower saw (eight
+-- bars) so the hall is still emptying as the tune arrives, and its saw
+-- never wraps while the hall holds anything — a size-1 hall stores four
+-- bars of energy, and a mix that jumps back to 1 would dump it
+-- (phase 1/2: the approach begins two bars — half a cycle — into its
+-- section, and the LFO runs on the piece clock)
+approach = {
+    Filter { cutoff: 10 ~ Lfo { rate: 1/64, depth: 8, shape: Saw, phase: 1/2 }, res: 1/4 }
+    | Reverb { size: 4/5, damp: 1/2, mix: 1/2 ~ Lfo { rate: 1/128, depth: -1/2, shape: Saw, phase: 3/4 } }
+    | Drive { gain: 1, out: 1/2, shape: Tanh }
+}
+throw = { Delay { time: 5, feedback: 7/10, mix: 3/5, damp: 1/2, cross: 1 } | Reverb { size: 3/5, mix: 1/3 } }
+-- the hall's three ping-pongs: their cross-feed drifts 0 → 1 across the
+-- section, so the echoes start on the side they were sent from and end up
+-- bouncing
+bounce3 = { Delay { time: 3, feedback: 1/2, mix: 2/5, damp: 1/2, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw } } }
+bounce5 = { Delay { time: 5, feedback: 3/5, mix: 2/5, damp: 1/2, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw } } }
+bounce7 = { Delay { time: 7, feedback: 3/5, mix: 2/5, damp: 3/5, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw } } }
+hall = { Reverb { size: 9/10, damp: 1/2, mix: 2/5 } }
+-- the room's modes: two combs low in the mix, an octave and a twelfth below
+modes = {
+    Overlay [
+        Comb { fm: 1/2, feedback: 49/50, damp: 1/2, mix: 1 } | Gm 0.15,
+        Comb { fm: 1/3, feedback: 49/50, damp: 1/2, mix: 1 } | Gm 0.12 | Pa 1/4
     ]
-    | Gm 0.5
 }
-lush = {
-    Delay { time: 1/3 ~ Lfo { rate: 1/24, depth: 1/6, shape: Tri }, feedback: 0, mix: 1/2 }
-    | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
+suspend = {
+    Grain { size: 2, density: 32, pitch: 1 ~ Lfo { rate: 1/32, depth: 1/6, shape: Walk }, spray: 12, freeze: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw, phase: 5/16 }, mix: 1 }
+    | Reverb { size: 1, damp: 1/2, mix: 1/2 }
 }
-
--- ── the kit, one bar each ─────────────────────────────────────────────
-kick = {
-    Seq [Kick 909 | Gm 0.9, x, x, Kick 909 | Gm 0.6, x, x, Kick 909 | Gm 0.8, x, x, x, Kick 909 | Gm 0.9, x, x, Kick 909 | Gm 0.6, x, x]
-    | Drive { gain: 2, out: 3/5, shape: Clip }
+under = { Comb { fm: 1/4, feedback: 99/100, damp: 3/5, mix: 1 } | Drive { gain: 1, out: 1/4, shape: Clip } }
+cathedral = {
+    Delay { time: 12, feedback: 19/20, mix: 3/5, damp: 1/3, cross: 1 }
+    | Reverb { size: 1, damp: 1/3, mix: 1/2 }
+    | Drive { gain: 1, out: 2/5, shape: Clip }
 }
-snare = {
-    Seq [x | Lm 4, Snare 909 | Gm 0.8, x | Lm 2, Snare 909 | Gm 0.35, x | Lm 4, Snare 909 | Gm 0.8, x | Lm 3]
-    | Pa 1/8
-}
-hats = {
-    Seq [HiHat 909 | Gm 0.5 | Pa 1/2, HiHat 909 | Gm 0.2 | Pa -1/2, HiHat 909 | Gm 0.35 | Pa 1/2, Seq [HiHat 909 | Gm 0.25 | Lm 1/3] | Repeat 3]
-    | Repeat 4
-    | Fm 9/8
-}
--- a bar that ends in a roll: 32nd snares for the last beat, rising
-roll_bar = {
-    Seq [
-        x | Lm 4, Snare 909 | Gm 0.8, x | Lm 2, Snare 909 | Gm 0.35, x | Lm 4,
-        Seq [Snare 909 | Gm 0.5 | Lm 1/2, Snare 909 | Gm 0.6 | Lm 1/2, Snare 909 | Gm 0.7 | Lm 1/2, Snare 909 | Gm 0.8 | Lm 1/2] | Repeat 2
-    ]
-    | Pa 1/8
-}
-crash = { Crash 909 | Gm 0.6 | Lm 8 }
-kit = { Overlay [kick, snare, hats] }
-kit_roll = { Overlay [kick, roll_bar, hats] }
-
--- ── the samplers ──────────────────────────────────────────────────────
--- the chopper: quarter-pulse slices of the last bar, re-ordered at random
--- (spray 16 pulses), pitch a fifth either way on a sample-and-hold
-chop = { Grain { size: 1/4, density: 4, pitch: 1 ~ Lfo { rate: 1/2, depth: 1/2, shape: Sh }, spray: 16, mix: 1 } }
-shredder = { Grain { size: 1/16, density: 32, pitch: 1 ~ Lfo { rate: 1, depth: 1, shape: Sh }, spray: 2, mix: 1 } }
-five = { Crush { bits: 5, rate: 16 ~ Lfo { rate: 1/2, depth: 8, shape: Sh }, mix: 1 } | Drive { gain: 2, out: 1/2, shape: Tanh } }
-ringhats = { Ring { fm: 5/4 ~ Lfo { rate: 4, depth: 1, shape: Sh }, depth: 1 } }
-freezer = {
-    Grain { size: 1, density: 24, pitch: 1 ~ Lfo { rate: 1/8, depth: 1/4, shape: Walk }, spray: 8, freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 1/4 }, mix: 1 }
-    | Reverb { size: 9/10, damp: 1/2, mix: 2/5 }
-}
-backwards = { Grain { size: 8, density: 1/8, pitch: -1, spray: 0, mix: 1 } }
-hall = { Reverb { size: 1, damp: 1/2, mix: 1/2 } | Drive { gain: 1, out: 2/5, shape: Clip } }
 
 -- ── form ──────────────────────────────────────────────────────────────
 -- 1–8
-a = { Overlay [line | Repeat 4, kit | Repeat 8, stabs | Repeat 4 | lush] }
+a = { Overlay [tune | Repeat 4 | tiny, heartbeat | Repeat 8 | tiny] }
 
--- 9–16: kit, roll, kit, chopped; twice
+-- 9–16
 b = {
     Overlay [
-        line | Repeat 4,
-        Seq [kit, kit, kit_roll, kit | chop] | Repeat 2,
-        stabs | Repeat 4 | lush
+        tune | Repeat 4 | plate,
+        pad | Repeat 2 | far,
+        heartbeat | Repeat 8 | tiny,
+        Seq [x | Lm 16, tune | Lm 1/2 | throw] | Repeat 4
     ]
 }
 
--- 17–24: solo; kick and hats only, at half
+-- 17–24: two bars of the tails, then the approach (bars 19–22), then two
+-- bars close
 c = {
-    Overlay [
-        solo | Repeat 4,
-        Seq [kick, kick, kick, kick | chop] | Repeat 2 | Gm 0.6,
-        hats | Repeat 8 | Gm 0.5,
-        Seq [x | Lm 112, roll_bar]
+    Seq [
+        x | Lm 32,
+        tune | Repeat 2 | approach,
+        Overlay [tune | tiny, heartbeat | Repeat 2 | tiny]
     ]
 }
 
--- 25–32: chords out front, the break shredded on the even bars
+-- 25–32
 d = {
     Overlay [
-        stabs | Repeat 4 | Gm 1.4 | lush,
-        line | Repeat 4 | Gm 0.8,
-        Seq [kit, kit | shredder] | Repeat 4,
-        Seq [x | Lm 120, crash]
+        tune | Repeat 4 | bounce3 | hall,
+        Seq [x | Lm 16, answer | Repeat 3 | Lm 1, x | Lm 16] | bounce5 | hall,
+        pad | Repeat 2 | bounce7 | hall,
+        kit | Repeat 8 | Gm 0.8 | hall,
+        Overlay [tune | Repeat 4, pad | Repeat 2] | modes
     ]
+    | Drive { gain: 1, out: 2/5, shape: Tanh }
 }
 
--- 33–40: chords frozen (the buffer records bar 33, holds 34–36), a reverse
--- crash, then two bars of the line alone
+-- 33–40
 e = {
-    Seq [
-        Overlay [stabs | Repeat 2 | Gm 3 | freezer, Seq [x | Lm 56, crash | backwards]],
-        Overlay [line | Gm 1.2, Seq [x | Lm 16, kit_roll]]
-    ]
-}
-
--- 41–56: everything, dirty
-f = {
     Overlay [
-        line | Repeat 8 | slap,
-        Overlay [kick | Repeat 16, Seq [snare, snare, snare, roll_bar] | Repeat 4 | five] | chop,
-        hats | Repeat 16 | ringhats,
-        stabs | Repeat 8 | lush,
-        Seq [x | Lm 248, crash]
+        Overlay [tune | Repeat 4, answer | Repeat 4 | Gm 0.7, pad | Repeat 2] | suspend,
+        pad | Repeat 2 | Gm 0.6 | under,
+        Seq [x | Lm 112, cymbal]
+    ]
+    | Drive { gain: 1, out: 1/2, shape: Tanh }
+}
+
+-- 41–48
+f = {
+    Seq [
+        Overlay [tune | Repeat 2 | tiny, heartbeat | Repeat 4 | tiny],
+        Overlay [tune | tiny, heartbeat | Repeat 2 | tiny],
+        tune | cathedral
     ]
 }
 
--- 57–64: the solo, alone, into the hall
-g = { Overlay [solo | Repeat 4, Seq [x | Lm 120, crash | backwards]] | hall }
-
-main = { Seq [a, b, c, d, e, f, g] }
+main = { Seq [a, b, c, d, e, f] }
