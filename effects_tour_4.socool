@@ -1,0 +1,173 @@
+{ f: 110, l: 3/26, g: 1/2, p: 0 }
+
+-- effects_tour_4.socool — "Grainfield". Thirty-two bars at 130 bpm, no
+-- build-up; the buffer modules are the vocabulary.
+--
+--   1  cut       a broken beat; the hats are a stutter (a granular buffer
+--                re-playing its last sixteenth, sixty-four grains a pulse),
+--                the bass is a square through a crusher whose hold rate
+--                jumps every pulse and whose bit depth wanders
+--   2  ping      noise bursts through a comb resonator whose tuning jumps to
+--                a random chord tone every half pulse: metal from static
+--   3  hold      a sine pad frozen in a granular buffer, pitch stepping up
+--                an octave and back — a square LFO on freeze holds and
+--                releases it every two beats
+--   4  rewind    the lead heard only through reverse grains half a beat long
+--   5  shred     everything through one buffer of thirty-second-note grains,
+--                sprayed across the last beat, pitch on a sample-and-hold
+--   6  cloud     the drums drop; one bar records, then the whole mix is frozen
+--                and smeared across that bar at density 64 — a cloud of what
+--                just happened
+--   7  drop      everything, the crusher at three bits
+--   8  fall      grain pitch on a one-shot saw from 1 to 1/4 over four bars:
+--                the whole mix slides down two octaves into the hall
+--
+-- Play: weresocool play effects_tour_4.socool
+
+x = { Silence 1 }
+
+-- ── dry voices, one bar each ─────────────────────────────────────────
+
+kick = {
+    Seq [
+        Kick 909 | Gm 0.9, x, x, x,
+        x, x, Kick 909 | Gm 0.7, x,
+        Kick 909 | Gm 0.9, x, x, x,
+        x, Kick 909 | Gm 0.6, x, x
+    ]
+    | Drive { gain: 2, out: 3/5, shape: Clip }
+}
+
+snare = {
+    Seq [x | Lm 4, Snare 909 | Gm 0.7, x | Lm 3, x | Lm 4, Snare 909 | Gm 0.7, x | Lm 2, Snare 909 | Gm 0.35]
+    | Pa 1/6
+}
+
+hats = {
+    Noise
+    | Seq [Fm 1 | Lm 1/2 | Pa 1/2, x | Lm 1/2, Fm 1 | Lm 1/2 | Gm 0.5 | Pa -1/2, x | Lm 1/2]
+    | Repeat 4
+    | Gm 0.15
+    | Filter { mode: Highpass, cutoff: 40, res: 1/2 }
+}
+
+bass = {
+    Square 1/4
+    | Fm 1/2
+    | Seq [Fm 1 | Lm 3, x, Fm 1 | Lm 2, Fm 6/5 | Lm 2, x | Lm 2, Fm 1 | Lm 2, Fm 3/4 | Lm 2, Fm 9/10 | Lm 2]
+    | Gm 0.5
+}
+
+-- noise bursts on the off-sixteenths, the raw material for the comb
+static = {
+    Noise
+    | Seq [x, Fm 1 | Lm 1/2 | Pa 1/2, x | Lm 1/2, x, Fm 1 | Lm 1/2 | Gm 0.6 | Pa -1/2, x | Lm 1/2, x, Fm 1 | Lm 1/2 | Pa 1/3, x | Lm 1/2, x, Fm 1 | Lm 1/2 | Gm 0.6 | Pa -1/3, x | Lm 1/2, Fm 1 | Lm 1/2, x | Lm 1/2, x, x]
+    | Gm 0.3
+}
+
+-- two bars
+pad = {
+    Sine
+    | Overlay [{ 2/1, 0, 1, 1/3 }, { 5/2, 2, 1/2, -1/3 }, { 3/1, -2, 1/2, 0 }, { 4/1, 1, 1/3, 1/2 }]
+    | Seq [Fm 1 | Lm 16, Fm 4/5 | Lm 16]
+    | Gm 0.25
+}
+
+-- two bars
+lead = {
+    Square 1/3
+    | Overlay [{ 4/1, 2, 1, 1/4 }, { 4/1, -2, 1, -1/4 }]
+    | Seq [
+        Fm 1 | Lm 3, Fm 6/5 | Lm 1, Fm 3/2 | Lm 4, x | Lm 2, Fm 9/5 | Lm 2, Fm 2 | Lm 4,
+        Fm 3/2 | Lm 2, Fm 6/5 | Lm 2, Fm 1 | Lm 4, x | Lm 2, Fm 4/5 | Lm 2, Fm 1 | Lm 4
+    ]
+    | Gm 0.3
+}
+
+-- ── modules ──────────────────────────────────────────────────────────
+
+stutter = { Grain { size: 1/16, density: 64, pitch: 1, spray: 0, mix: 1 } }
+
+alias = {
+    Crush { bits: 5 ~ Lfo { rate: 1/16, depth: 3, shape: Walk }, rate: 12 ~ Lfo { rate: 1, depth: 8, shape: Sh }, mix: 1 }
+    | Filter { cutoff: 6, res: 1/2, drive: 3 }
+    | Drive { gain: 3, out: 1/3, shape: Tanh }
+}
+
+ping = {
+    Comb { fm: 2 ~ Lfo { rate: 2, depth: 1, shape: Sh }, feedback: 99/100, damp: 1/3, mix: 1 }
+    | Drive { gain: 1, out: 1/4, shape: Clip }
+    | Delay { time: 3, feedback: 2/5, mix: 1/3, damp: 1/2, cross: 1 }
+}
+
+hold = {
+    Grain {
+        size: 1/2,
+        density: 16,
+        pitch: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Sh },
+        spray: 1/4,
+        freeze: 1/2 ~ Lfo { rate: 1/8, depth: 1/2, shape: Square },
+        mix: 1
+    }
+    | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
+}
+
+rewind = {
+    Grain { size: 2, density: 2, pitch: -1, spray: 2, mix: 1 }
+    | Delay { time: 6, feedback: 1/2, mix: 1/3, cross: 1 }
+    | Reverb { size: 3/5, mix: 1/4 }
+}
+
+shred = {
+    Grain { size: 1/32, density: 96, pitch: 1 ~ Lfo { rate: 1, depth: 1, shape: Sh }, spray: 4, mix: 1 }
+}
+
+cloud = {
+    -- unfrozen for the first bar (a saw on freeze crosses 1/2 a quarter
+    -- cycle in), then held for three
+    Grain { size: 1, density: 64, pitch: 1 ~ Lfo { rate: 1/4, depth: 1/2, shape: Walk }, spray: 16, freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 1/4 }, mix: 1 }
+    | Filter { cutoff: 8 ~ Lfo { rate: 1/64, depth: 6, shape: Tri }, res: 3/5 }
+    | Reverb { size: 9/10, damp: 1/2, mix: 2/5 }
+}
+
+fall = {
+    Grain { size: 1/4, density: 32, pitch: 5/8 ~ Lfo { rate: 1/128, depth: -3/8, shape: Saw, phase: 1/2 }, spray: 1/8, mix: 1 }
+    | Reverb { size: 1, damp: 1/2, mix: 2/5 }
+    | Drive { gain: 1, out: 1/2, shape: Clip }
+}
+
+bars4(v) = { v | Repeat 4 }
+
+-- ── 1. cut ───────────────────────────────────────────────────────────
+s1 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias)] }
+
+-- ── 2. ping ──────────────────────────────────────────────────────────
+s2 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), bars4(static | ping)] }
+
+-- ── 3. hold ──────────────────────────────────────────────────────────
+s3 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), bars4(static | ping), pad | Repeat 2 | hold] }
+
+-- ── 4. rewind ────────────────────────────────────────────────────────
+s4 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), pad | Repeat 2 | hold, lead | Repeat 2 | rewind] }
+
+-- ── 5. shred ─────────────────────────────────────────────────────────
+s5 = {
+    Overlay [bars4(kick), bars4(snare), bars4(hats), bars4(bass | alias), bars4(static | ping), lead | Repeat 2]
+    | shred
+}
+
+-- ── 6. cloud ─────────────────────────────────────────────────────────
+s6 = { Overlay [bars4(bass | Gm 0.5 | alias), pad | Repeat 2, lead | Repeat 2 | Gm 0.5] | cloud }
+
+-- ── 7. drop ──────────────────────────────────────────────────────────
+three = {
+    Crush { bits: 3, rate: 16 ~ Lfo { rate: 1/2, depth: 12, shape: Sh }, mix: 1 }
+    | Filter { cutoff: 8, res: 1/2, drive: 2 }
+    | Drive { gain: 3, out: 1/2, shape: Tanh }
+}
+s7 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | three), bars4(static | ping), pad | Repeat 2 | hold, lead | Repeat 2 | rewind] }
+
+-- ── 8. fall ──────────────────────────────────────────────────────────
+s8 = { Overlay [bars4(kick), bars4(snare), bars4(hats | stutter), bars4(bass | alias), bars4(static | ping), lead | Repeat 2] | fall }
+
+main = { Seq [s1, s2, s3, s4, s5, s6, s7, s8] }
