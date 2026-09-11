@@ -24,6 +24,24 @@ pub enum LfoShape {
     Triangle,
     Saw,
     Square,
+    /// `Sh`: sample-and-hold — a new random level each cycle, held.
+    SampleHold,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub enum FilterMode {
+    #[default]
+    Lowpass,
+    Bandpass,
+    Highpass,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub enum DriveShape {
+    #[default]
+    Tanh,
+    Fold,
+    Clip,
 }
 
 /// `Lfo { rate: 1/4, depth: 1/16, shape: Tri, phase: 1/4 }`
@@ -76,8 +94,38 @@ pub struct ReverbParams {
     pub mix: Option<ModParam>,
 }
 
+/// `Filter { cutoff: 4 ~ Lfo { … }, res: 3/4, drive: 2, mode: Lowpass }`
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct FilterParams {
+    /// Cutoff as a ratio of `f`, like `Lowpass`.
+    pub cutoff: Option<ModParam>,
+    /// Resonance 0..1.
+    pub res: Option<ModParam>,
+    /// Input drive; 0 bypasses the saturator.
+    pub drive: Option<ModParam>,
+    pub mode: Option<FilterMode>,
+}
+
+/// `Drive { gain: 4, out: 1/2, shape: Fold }`
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct DriveParams {
+    pub gain: Option<ModParam>,
+    pub out: Option<ModParam>,
+    pub shape: Option<DriveShape>,
+}
+
+/// `Ring { fm: 3/2, depth: 1 }` — the modulator is `fm × f` Hz.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct RingParams {
+    pub fm: Option<ModParam>,
+    pub depth: Option<ModParam>,
+}
+
 pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix"];
+pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode"];
+pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
+pub const RING_KEYS: &[&str] = &["fm", "depth"];
 pub const LFO_KEYS: &[&str] = &["rate", "depth", "shape", "phase"];
 
 fn r(n: i64, d: i64) -> Rational64 {
@@ -120,6 +168,60 @@ impl ReverbParams {
     }
 }
 
+impl FilterParams {
+    /// `cutoff 4, res 1/2, drive 1, mode Lowpass`.
+    pub fn resolved(&self) -> ResolvedFilter {
+        ResolvedFilter {
+            cutoff: or_default(&self.cutoff, 4, 1),
+            res: or_default(&self.res, 1, 2),
+            drive: or_default(&self.drive, 1, 1),
+            mode: self.mode.unwrap_or_default(),
+        }
+    }
+}
+
+impl DriveParams {
+    /// `gain 2, out 1/2, shape Tanh`.
+    pub fn resolved(&self) -> ResolvedDrive {
+        ResolvedDrive {
+            gain: or_default(&self.gain, 2, 1),
+            out: or_default(&self.out, 1, 2),
+            shape: self.shape.unwrap_or_default(),
+        }
+    }
+}
+
+impl RingParams {
+    /// `fm 3/2, depth 1`.
+    pub fn resolved(&self) -> ResolvedRing {
+        ResolvedRing {
+            fm: or_default(&self.fm, 3, 2),
+            depth: or_default(&self.depth, 1, 1),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedFilter {
+    pub cutoff: ModParam,
+    pub res: ModParam,
+    pub drive: ModParam,
+    pub mode: FilterMode,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedDrive {
+    pub gain: ModParam,
+    pub out: ModParam,
+    pub shape: DriveShape,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedRing {
+    pub fm: ModParam,
+    pub depth: ModParam,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub struct ResolvedDelay {
     pub time: ModParam,
@@ -141,4 +243,7 @@ pub struct ResolvedReverb {
 pub enum EffectDef {
     Delay(DelayParams),
     Reverb(ReverbParams),
+    Filter(FilterParams),
+    Drive(DriveParams),
+    Ring(RingParams),
 }

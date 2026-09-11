@@ -1,4 +1,4 @@
-use super::{Delay, Effect, FxDef, FxKind, ReverbFx};
+use super::{Delay, Drive, Effect, FxDef, FxKind, ReverbFx, Ring, Svf};
 use crate::StereoWaveform;
 use std::collections::HashMap;
 
@@ -30,6 +30,9 @@ struct Node {
 enum FxState {
     Delay(Delay),
     Reverb(ReverbFx),
+    Filter(Svf),
+    Drive(Drive),
+    Ring(Ring),
 }
 
 impl FxState {
@@ -37,6 +40,9 @@ impl FxState {
         match kind {
             FxKind::Delay(d) => FxState::Delay(Delay::new(*d, sample_rate)),
             FxKind::Reverb(r) => FxState::Reverb(ReverbFx::new(*r, sample_rate)),
+            FxKind::Filter(f) => FxState::Filter(Svf::new(*f, sample_rate)),
+            FxKind::Drive(d) => FxState::Drive(Drive::new(*d, sample_rate)),
+            FxKind::Ring(r) => FxState::Ring(Ring::new(*r, sample_rate)),
         }
     }
 
@@ -44,6 +50,9 @@ impl FxState {
         match self {
             FxState::Delay(d) => d,
             FxState::Reverb(r) => r,
+            FxState::Filter(f) => f,
+            FxState::Drive(d) => d,
+            FxState::Ring(r) => r,
         }
     }
 }

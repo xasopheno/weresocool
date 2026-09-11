@@ -17,15 +17,21 @@
 
 pub mod bus;
 pub mod delay;
+pub mod drive;
+pub mod filter;
 pub mod lfo;
 pub mod reverb;
+pub mod ring;
 
 use serde::{Deserialize, Serialize};
 
 pub use bus::BusTree;
 pub use delay::Delay;
+pub use drive::{Drive, DriveShape};
+pub use filter::{FilterMode, Svf};
 pub use lfo::{LfoDef, LfoShape};
 pub use reverb::ReverbFx;
+pub use ring::Ring;
 
 /// A parameter value: a constant, optionally wobbled by an LFO. The LFO is
 /// additive in the parameter's own units (`depth` is samples for a delay
@@ -91,7 +97,14 @@ pub struct ReverbDef {
 pub enum FxKind {
     Delay(DelayDef),
     Reverb(ReverbDef),
+    Filter(filter::FilterDef),
+    Drive(drive::DriveDef),
+    Ring(ring::RingDef),
 }
+
+pub use drive::DriveDef;
+pub use filter::FilterDef;
+pub use ring::RingDef;
 
 /// One effect on an op's chain: its parameters, and an `id` that is a hash
 /// of those parameters as written (basis-scaled rationals). Same settings ⇒

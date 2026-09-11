@@ -175,6 +175,18 @@ pub enum Op {
     Delay {
         params: crate::effects::DelayParams,
     },
+    /// Bus state-variable filter with drive — see `crate::effects`.
+    Filter {
+        params: crate::effects::FilterParams,
+    },
+    /// Bus waveshaper — see `crate::effects`.
+    Drive {
+        params: crate::effects::DriveParams,
+    },
+    /// Bus ring modulator — see `crate::effects`.
+    Ring {
+        params: crate::effects::RingParams,
+    },
     Wavefolder {
         threshold: Rational64,
         stages: i64,

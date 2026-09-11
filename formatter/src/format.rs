@@ -862,18 +862,51 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
 
         Op::Reverb { params } => format_effect_op(arena, "Reverb", {
             let mut v = vec![];
-            if let Some(ref p) = params.size { v.push(("size", p)); }
-            if let Some(ref p) = params.damp { v.push(("damp", p)); }
-            if let Some(ref p) = params.mix { v.push(("mix", p)); }
+            if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             v
         }),
         Op::Delay { params } => format_effect_op(arena, "Delay", {
             let mut v = vec![];
-            if let Some(ref p) = params.time { v.push(("time", p)); }
-            if let Some(ref p) = params.feedback { v.push(("feedback", p)); }
-            if let Some(ref p) = params.mix { v.push(("mix", p)); }
-            if let Some(ref p) = params.damp { v.push(("damp", p)); }
-            if let Some(ref p) = params.cross { v.push(("cross", p)); }
+            if let Some(ref p) = params.time { v.push(("time", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.feedback { v.push(("feedback", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.cross { v.push(("cross", FxPrint::Mod(p))); }
+            v
+        }),
+        Op::Filter { params } => format_effect_op(arena, "Filter", {
+            let mut v = vec![];
+            if let Some(ref p) = params.cutoff { v.push(("cutoff", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.res { v.push(("res", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            if let Some(m) = params.mode {
+                v.push(("mode", FxPrint::Word(match m {
+                    weresocool_ast::FilterMode::Lowpass => "Lowpass",
+                    weresocool_ast::FilterMode::Bandpass => "Bandpass",
+                    weresocool_ast::FilterMode::Highpass => "Highpass",
+                })));
+            }
+            v
+        }),
+        Op::Drive { params } => format_effect_op(arena, "Drive", {
+            let mut v = vec![];
+            if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.out { v.push(("out", FxPrint::Mod(p))); }
+            if let Some(sh) = params.shape {
+                v.push(("shape", FxPrint::Word(match sh {
+                    weresocool_ast::DriveShape::Tanh => "Tanh",
+                    weresocool_ast::DriveShape::Fold => "Fold",
+                    weresocool_ast::DriveShape::Clip => "Clip",
+                })));
+            }
+            v
+        }),
+        Op::Ring { params } => format_effect_op(arena, "Ring", {
+            let mut v = vec![];
+            if let Some(ref p) = params.fm { v.push(("fm", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.depth { v.push(("depth", FxPrint::Mod(p))); }
             v
         }),
 
@@ -1201,10 +1234,15 @@ fn format_drum_op<'a>(
 
 /// `Delay`, or `Delay { time: 3/8 ~ Lfo { rate: 1/4, depth: 1/16 }, mix: 1/2 }`.
 /// Only keys that were written are printed, so output round-trips.
+enum FxPrint<'p> {
+    Mod(&'p weresocool_ast::ModParam),
+    Word(&'static str),
+}
+
 fn format_effect_op<'a>(
     arena: &'a Arena<'a>,
     name: &'static str,
-    params: Vec<(&'static str, &weresocool_ast::ModParam)>,
+    params: Vec<(&'static str, FxPrint<'_>)>,
 ) -> DocBuilder<'a, Arena<'a>> {
     if params.is_empty() {
         return arena.text(name);
@@ -1212,10 +1250,11 @@ fn format_effect_op<'a>(
     let docs: Vec<_> = params
         .into_iter()
         .map(|(key, p)| {
-            arena
-                .text(key)
-                .append(arena.text(": "))
-                .append(format_mod_param(arena, p))
+            let value = match p {
+                FxPrint::Mod(m) => format_mod_param(arena, m),
+                FxPrint::Word(w) => arena.text(w),
+            };
+            arena.text(key).append(arena.text(": ")).append(value)
         })
         .collect();
     arena
@@ -1240,6 +1279,7 @@ fn format_mod_param<'a>(
         weresocool_ast::LfoShape::Triangle => Some("Tri"),
         weresocool_ast::LfoShape::Saw => Some("Saw"),
         weresocool_ast::LfoShape::Square => Some("Square"),
+        weresocool_ast::LfoShape::SampleHold => Some("Sh"),
     };
     if let Some(s) = shape {
         parts.push(arena.text("shape: ").append(arena.text(s)));

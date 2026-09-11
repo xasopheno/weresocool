@@ -15,7 +15,7 @@ use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam};
-use weresocool_synth::{DelayDef, DistortionDef, FxDef, FxKind, LfoDef, LfoShape, Offset, ReverbDef, Signal};
+use weresocool_synth::{DelayDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -571,9 +571,11 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     def.hash(&mut hasher);
     basis.l.hash(&mut hasher);
+    basis.f.hash(&mut hasher);
     let id = hasher.finish();
 
     let l_seconds = r_to_f64(basis.l);
+    let f_hz = r_to_f64(basis.f);
     let signal = |p: &ModParam, scale: f64| Signal {
         base: r_to_f64(p.base) * scale,
         lfo: p.lfo.as_ref().map(|l| LfoDef {
@@ -585,6 +587,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
                 weresocool_ast::LfoShape::Triangle => LfoShape::Triangle,
                 weresocool_ast::LfoShape::Saw => LfoShape::Saw,
                 weresocool_ast::LfoShape::Square => LfoShape::Square,
+                weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
             },
         }),
     };
@@ -606,6 +609,38 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
                 size: signal(&p.size, 1.0),
                 damp: signal(&p.damp, 1.0),
                 mix: signal(&p.mix, 1.0),
+            })
+        }
+        EffectDef::Filter(p) => {
+            let p = p.resolved();
+            FxKind::Filter(FilterDef {
+                cutoff_hz: signal(&p.cutoff, f_hz),
+                res: signal(&p.res, 1.0),
+                drive: signal(&p.drive, 1.0),
+                mode: match p.mode {
+                    weresocool_ast::FilterMode::Lowpass => FilterMode::Lowpass,
+                    weresocool_ast::FilterMode::Bandpass => FilterMode::Bandpass,
+                    weresocool_ast::FilterMode::Highpass => FilterMode::Highpass,
+                },
+            })
+        }
+        EffectDef::Drive(p) => {
+            let p = p.resolved();
+            FxKind::Drive(DriveDef {
+                gain: signal(&p.gain, 1.0),
+                out: signal(&p.out, 1.0),
+                shape: match p.shape {
+                    weresocool_ast::DriveShape::Tanh => DriveShape::Tanh,
+                    weresocool_ast::DriveShape::Fold => DriveShape::Fold,
+                    weresocool_ast::DriveShape::Clip => DriveShape::Clip,
+                },
+            })
+        }
+        EffectDef::Ring(p) => {
+            let p = p.resolved();
+            FxKind::Ring(RingDef {
+                rate_hz: signal(&p.fm, f_hz),
+                depth: signal(&p.depth, 1.0),
             })
         }
     };

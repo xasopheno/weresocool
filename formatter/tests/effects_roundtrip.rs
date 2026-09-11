@@ -108,3 +108,16 @@ fn lfo_prints_only_non_default_keys() {
     assert!(out.contains("phase: 1/4"), "output:\n{}", out);
     assert_roundtrip("Reverb { mix: 1/4 ~ Lfo { rate: 1/16, depth: 1/8, shape: Square } }");
 }
+
+#[test]
+fn filter_drive_ring_print_words_and_roundtrip() {
+    let out = fmt_ast(&wrap("Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, mode: Bandpass }"));
+    assert!(out.contains("shape: Sh"), "output:\n{}", out);
+    assert!(out.contains("mode: Bandpass"), "output:\n{}", out);
+    assert_roundtrip("Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, drive: 2, mode: Bandpass }");
+    assert_roundtrip("Drive { gain: 4, out: 1/2, shape: Fold }");
+    assert_roundtrip("Ring { fm: 7/4 ~ Lfo { rate: 1/32, depth: 1/4, shape: Tri }, depth: 4/5 }");
+    for body in ["Filter", "Drive", "Ring"] {
+        assert_roundtrip(body);
+    }
+}

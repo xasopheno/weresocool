@@ -998,13 +998,21 @@ fn param_error<T, V>(location: usize, msg: String) -> Result<V, lalrpop_util::Pa
     })
 }
 
-fn take_param<T>(
+/// One `key: value` inside an effect block — a (modulatable) number, or a
+/// word such as `Bandpass` or `Fold`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EffectVal {
+    Mod(weresocool_ast::ModParam),
+    Word(&'static str),
+}
+
+fn take_params<T>(
     location: usize,
     op: &str,
     keys: &[&str],
-    kv: Vec<(String, weresocool_ast::ModParam)>,
-) -> Result<Vec<Option<weresocool_ast::ModParam>>, lalrpop_util::ParseError<usize, T, String>> {
-    let mut out: Vec<Option<weresocool_ast::ModParam>> = vec![None; keys.len()];
+    kv: Vec<(String, EffectVal)>,
+) -> Result<Vec<Option<EffectVal>>, lalrpop_util::ParseError<usize, T, String>> {
+    let mut out: Vec<Option<EffectVal>> = vec![None; keys.len()];
     for (name, value) in kv {
         let Some(i) = keys.iter().position(|k| *k == name) else {
             return param_error(
@@ -1020,29 +1028,105 @@ fn take_param<T>(
     Ok(out)
 }
 
+fn num<T>(
+    location: usize,
+    op: &str,
+    key: &str,
+    v: Option<EffectVal>,
+) -> Result<Option<weresocool_ast::ModParam>, lalrpop_util::ParseError<usize, T, String>> {
+    match v {
+        Some(EffectVal::Mod(m)) => Ok(Some(m)),
+        Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
+        None => Ok(None),
+    }
+}
+
+fn word<T>(
+    location: usize,
+    op: &str,
+    key: &str,
+    v: Option<EffectVal>,
+    allowed: &[&str],
+) -> Result<Option<&'static str>, lalrpop_util::ParseError<usize, T, String>> {
+    match v {
+        Some(EffectVal::Word(w)) if allowed.contains(&w) => Ok(Some(w)),
+        Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` is one of {}, not `{}`", op, key, allowed.join(", "), w)),
+        Some(EffectVal::Mod(_)) => param_error(location, format!("{} `{}` is one of {}, not a number", op, key, allowed.join(", "))),
+        None => Ok(None),
+    }
+}
+
 pub fn delay_params<T>(
     location: usize,
-    kv: Vec<(String, weresocool_ast::ModParam)>,
+    kv: Vec<(String, EffectVal)>,
 ) -> Result<weresocool_ast::DelayParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_param(location, "Delay", weresocool_ast::effects::DELAY_KEYS, kv)?;
+    let mut v = take_params(location, "Delay", weresocool_ast::effects::DELAY_KEYS, kv)?;
     Ok(weresocool_ast::DelayParams {
-        time: v[0].take(),
-        feedback: v[1].take(),
-        mix: v[2].take(),
-        damp: v[3].take(),
-        cross: v[4].take(),
+        time: num(location, "Delay", "time", v[0].take())?,
+        feedback: num(location, "Delay", "feedback", v[1].take())?,
+        mix: num(location, "Delay", "mix", v[2].take())?,
+        damp: num(location, "Delay", "damp", v[3].take())?,
+        cross: num(location, "Delay", "cross", v[4].take())?,
     })
 }
 
 pub fn reverb_params<T>(
     location: usize,
-    kv: Vec<(String, weresocool_ast::ModParam)>,
+    kv: Vec<(String, EffectVal)>,
 ) -> Result<weresocool_ast::ReverbParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_param(location, "Reverb", weresocool_ast::effects::REVERB_KEYS, kv)?;
+    let mut v = take_params(location, "Reverb", weresocool_ast::effects::REVERB_KEYS, kv)?;
     Ok(weresocool_ast::ReverbParams {
-        size: v[0].take(),
-        damp: v[1].take(),
-        mix: v[2].take(),
+        size: num(location, "Reverb", "size", v[0].take())?,
+        damp: num(location, "Reverb", "damp", v[1].take())?,
+        mix: num(location, "Reverb", "mix", v[2].take())?,
+    })
+}
+
+pub fn filter_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::FilterParams, lalrpop_util::ParseError<usize, T, String>> {
+    use weresocool_ast::FilterMode;
+    let mut v = take_params(location, "Filter", weresocool_ast::effects::FILTER_KEYS, kv)?;
+    let mode = word(location, "Filter", "mode", v[3].take(), &["Lowpass", "Bandpass", "Highpass"])?.map(|w| match w {
+        "Bandpass" => FilterMode::Bandpass,
+        "Highpass" => FilterMode::Highpass,
+        _ => FilterMode::Lowpass,
+    });
+    Ok(weresocool_ast::FilterParams {
+        cutoff: num(location, "Filter", "cutoff", v[0].take())?,
+        res: num(location, "Filter", "res", v[1].take())?,
+        drive: num(location, "Filter", "drive", v[2].take())?,
+        mode,
+    })
+}
+
+pub fn drive_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::DriveParams, lalrpop_util::ParseError<usize, T, String>> {
+    use weresocool_ast::DriveShape;
+    let mut v = take_params(location, "Drive", weresocool_ast::effects::DRIVE_KEYS, kv)?;
+    let shape = word(location, "Drive", "shape", v[2].take(), &["Tanh", "Fold", "Clip"])?.map(|w| match w {
+        "Fold" => DriveShape::Fold,
+        "Clip" => DriveShape::Clip,
+        _ => DriveShape::Tanh,
+    });
+    Ok(weresocool_ast::DriveParams {
+        gain: num(location, "Drive", "gain", v[0].take())?,
+        out: num(location, "Drive", "out", v[1].take())?,
+        shape,
+    })
+}
+
+pub fn ring_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::RingParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Ring", weresocool_ast::effects::RING_KEYS, kv)?;
+    Ok(weresocool_ast::RingParams {
+        fm: num(location, "Ring", "fm", v[0].take())?,
+        depth: num(location, "Ring", "depth", v[1].take())?,
     })
 }
 
@@ -1090,7 +1174,7 @@ pub fn lfo_def<T>(
     let shape = match shape {
         Some(LfoArg::Shape(s)) => s,
         Some(LfoArg::Num(_)) => {
-            return param_error(location, "Lfo `shape` is Sine, Tri, Saw or Square".to_string())
+            return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square or Sh".to_string())
         }
         None => weresocool_ast::LfoShape::Sine,
     };

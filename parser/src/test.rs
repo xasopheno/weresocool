@@ -517,6 +517,69 @@ pub mod test {
         let msg = parse_error_message("Reverb { mix: 1/4, mix: 1/2 }");
         assert!(msg.contains("given twice"), "{msg}");
     }
+
+    #[test]
+    fn filter_with_mode_word() {
+        let mut s = mock_init();
+        s.push_str("Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, mode: Bandpass }");
+        test_parsed_operation(
+            s,
+            Filter {
+                params: weresocool_ast::FilterParams {
+                    cutoff: Some(weresocool_ast::ModParam {
+                        base: r(4, 1),
+                        lfo: Some(weresocool_ast::Lfo {
+                            rate: r(1, 4),
+                            depth: r(3, 1),
+                            shape: weresocool_ast::LfoShape::SampleHold,
+                            phase: r(0, 1),
+                        }),
+                    }),
+                    res: constant(4, 5),
+                    drive: None,
+                    mode: Some(weresocool_ast::FilterMode::Bandpass),
+                },
+            },
+        );
+    }
+
+    #[test]
+    fn drive_and_ring() {
+        let mut s = mock_init();
+        s.push_str("Drive { gain: 4, shape: Fold }");
+        test_parsed_operation(
+            s,
+            Drive {
+                params: weresocool_ast::DriveParams {
+                    gain: constant(4, 1),
+                    out: None,
+                    shape: Some(weresocool_ast::DriveShape::Fold),
+                },
+            },
+        );
+        let mut s = mock_init();
+        s.push_str("Ring { fm: 7/4, depth: 1/2 }");
+        test_parsed_operation(
+            s,
+            Ring {
+                params: weresocool_ast::RingParams {
+                    fm: constant(7, 4),
+                    depth: constant(1, 2),
+                },
+            },
+        );
+    }
+
+    #[test]
+    fn a_word_where_a_number_belongs_is_an_error() {
+        let msg = parse_error_message("Filter { cutoff: Bandpass }");
+        assert!(msg.contains("wants a number"), "{msg}");
+        let msg = parse_error_message("Filter { mode: 3 }");
+        assert!(msg.contains("is one of Lowpass, Bandpass, Highpass"), "{msg}");
+        let msg = parse_error_message("Drive { shape: Lowpass }");
+        assert!(msg.contains("not `Lowpass`"), "{msg}");
+    }
+
 }
 
 mod tests {

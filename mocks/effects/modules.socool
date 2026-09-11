@@ -1,0 +1,18 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+rack = {
+  Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, mode: Bandpass }
+  | Drive { gain: 4, shape: Fold }
+  | Ring { fm: 7/4 }
+}
+
+main = {
+  Seq [Fm 1, Fm 3/2] | rack
+}
+
+expect = {
+  Seq [
+    Fm 1 | Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, mode: Bandpass } | Drive { gain: 4, shape: Fold } | Ring { fm: 7/4 },
+    Fm 3/2 | Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, mode: Bandpass } | Drive { gain: 4, shape: Fold } | Ring { fm: 7/4 }
+  ]
+}

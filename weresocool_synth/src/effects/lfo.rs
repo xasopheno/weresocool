@@ -8,6 +8,19 @@ pub enum LfoShape {
     Triangle,
     Saw,
     Square,
+    /// A new random level every cycle, held: the sample-and-hold of every
+    /// modular. Deterministic — the level is a hash of the cycle index.
+    SampleHold,
+}
+
+#[inline(always)]
+fn hash_to_unit(mut x: u64) -> f64 {
+    // splitmix64 finaliser
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    (x >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
 }
 
 /// A low-frequency oscillator on the piece clock.
@@ -51,6 +64,7 @@ impl LfoDef {
                     -1.0
                 }
             }
+            LfoShape::SampleHold => hash_to_unit(cycles.floor() as i64 as u64),
         };
         self.depth * wave
     }
@@ -84,6 +98,17 @@ mod tests {
         assert!(l.at(0, 48_000.0).abs() < 1e-12);
         assert!((l.at(12_000, 48_000.0) - 1.0).abs() < 1e-12);
         assert!(l.at(48_000, 48_000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn sample_hold_holds_within_a_cycle_and_changes_between() {
+        let l = lfo(LfoShape::SampleHold, 0.0);
+        let sr = 48_000.0;
+        let a = l.at(0, sr);
+        assert!((l.at(20_000, sr) - a).abs() < 1e-12, "held for the cycle");
+        let b = l.at(48_000, sr);
+        assert!((a - b).abs() > 1e-6, "new level next cycle");
+        assert!(a.abs() <= 1.0 && b.abs() <= 1.0);
     }
 
     #[test]

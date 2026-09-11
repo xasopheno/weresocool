@@ -32,7 +32,7 @@
   "./src/testing/snapshot_tests/bus_effects.socool": {
     "op": 4769162885201359937,
     "normal_form": 1590140980242729208,
-    "stereo_waveform": -1.070226183,
+    "stereo_waveform": 0.026917909,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/fit_length_ratio.socool": {
@@ -116,7 +116,7 @@
   "./src/testing/snapshot_tests/render_op_get_batch.socool": {
     "op": 13107740739722880315,
     "normal_form": 8873588796719185221,
-    "stereo_waveform": 829.78716324,
+    "stereo_waveform": 802.11628237,
     "pop_check": false
   },
   "./src/testing/snapshot_tests/render_op_get_batch_simple.socool": {

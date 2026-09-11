@@ -245,6 +245,21 @@ impl Normalize for Op {
                     .push(crate::effects::EffectDef::Delay(params.clone()))
             }),
 
+            Op::Filter { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Filter(params.clone()))
+            }),
+
+            Op::Drive { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Drive(params.clone()))
+            }),
+
+            Op::Ring { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Ring(params.clone()))
+            }),
+
             Op::Wavefolder {
                 threshold,
                 stages,
