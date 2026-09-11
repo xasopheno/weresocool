@@ -1,0 +1,35 @@
+{ f: 311.127, l: 1, g: 1/2, p: 0 }
+
+space = {
+  Delay { time: 3/8, feedback: 3/5, mix: 1/3, damp: 1/2, cross: 1 }
+  | Reverb { size: 4/5, damp: 1/3, mix: 1/4 }
+}
+
+wobble = {
+  Delay { time: 1/24 ~ Lfo { rate: 1/8, depth: 1/96, shape: Tri }, feedback: 1/4, mix: 1/2 }
+}
+
+melody = {
+  O[
+    (3/2, 0, 1/2, 1/2),
+    (3/2, 3, 1/2, -1/2),
+    (1/1, 0, 1, 1),
+    (1/1, 2, 1, -1),
+  ]
+  | Seq [Fm 1, Fm 9/8, Fm 5/4, Fm 3/2 | Lm 2, Fm 0 | Lm 3]
+}
+
+bass = {
+  Saw
+  | Fm 1/4
+  | Seq [Fm 1 | Lm 2, Fm 3/4 | Lm 2, Fm 2/3 | Lm 4]
+  | Lowpass 4 1
+  | wobble
+}
+
+main = {
+  Overlay [
+    melody | space,
+    bass | Reverb { size: 4/5, damp: 1/3, mix: 1/4 },
+  ]
+}
