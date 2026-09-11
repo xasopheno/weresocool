@@ -11,7 +11,7 @@
 --                at 0.9 feedback: the repeats warp in pitch
 --   4  metal     arp and pad ring-modulated against a modulator that jumps
 --                to a random ratio every sixteenth
---   5  wall      everything but the kick through ONE wavefolder at gain 80:
+--   5  wall      everything but the kick through ONE wavefolder at gain 25:
 --                the voices intermodulate inside the fold
 --   6  gate      kick and sub only; the sub's filter trilled by a 16 Hz
 --                square, the hall chopped by a half-pulse square on its mix
@@ -172,7 +172,7 @@ s4 = {
     ]
 }
 
--- ── 5. wall: everything but the kick through one fold at gain 80 ─────
+-- ── 5. wall: everything but the kick through one fold at gain 25 ─────
 s5 = {
     Overlay [
         bars4(kick),
@@ -180,7 +180,7 @@ s5 = {
             bars4(sub | warm), bars4(hats | band), bars4(claps),
             bars4(acid | pluck), bars4(arp | shimmer), pad | Repeat 2 | drift
         ]
-        | Drive { gain: 80, out: 1/6, shape: Fold }
+        | Drive { gain: 25, out: 1/6, shape: Fold }
         | Reverb { size: 1/2, mix: 1/5 }
     ]
 }
@@ -197,13 +197,13 @@ s6 = { Overlay [bars4(kick), bars4(sub | trill), bars4(hats | Gm 0.5 | band)] }
 -- ── 7. shatter ───────────────────────────────────────────────────────
 shatter = {
     Filter { cutoff: 6 ~ Lfo { rate: 2, depth: 5, shape: Sh }, res: 19/20, drive: 6 }
-    | Drive { gain: 40, out: 1/6, shape: Fold }
+    | Drive { gain: 40, out: 1/8, shape: Fold }
     | Delay { time: 3, feedback: 1/2, mix: 1/4, damp: 1/2, cross: 1 }
 }
 scream = {
     Filter { cutoff: 8 ~ Lfo { rate: 1, depth: 7, shape: Sh }, res: 9/10, drive: 6 }
     | Delay { time: 1/8 ~ Lfo { rate: 3, depth: 1/10, shape: Tri }, feedback: 19/20, mix: 1/2 }
-    | Drive { gain: 6, out: 1/5, shape: Tanh }
+    | Drive { gain: 6, out: 1/8, shape: Tanh }
 }
 edge = {
     Filter { mode: Bandpass, cutoff: 60 ~ Lfo { rate: 1, depth: 50, shape: Sh }, res: 1 }
@@ -225,8 +225,8 @@ s8 = {
         bars4(acid | pluck), bars4(arp | shimmer), pad | Repeat 2 | drift
     ]
     | Delay { time: 7/2 ~ Lfo { rate: 1/128, depth: 5/2, shape: Saw, phase: 1/2 }, feedback: 19/20, mix: 3/5, damp: 1/3, cross: 1 }
-    | Drive { gain: 1, out: 1/2, shape: Clip }
     | Reverb { size: 1, damp: 1/2, mix: 2/5 }
+    | Drive { gain: 1, out: 2/5, shape: Clip }
 }
 
 main = {
