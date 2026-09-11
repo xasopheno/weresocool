@@ -31,6 +31,18 @@ main = {
 | `Filter { … }` | `cutoff` (ratio of `f`), `res` (0..1), `drive`, `mode: Lowpass\|Bandpass\|Highpass` | `4, 1/2, 1, Lowpass` |
 | `Drive { … }` | `gain`, `out`, `shape: Tanh\|Fold\|Clip` | `2, 1/2, Tanh` |
 | `Ring { … }` | `fm` (modulator as a ratio of `f`), `depth` (0..1) | `3/2, 1` |
+| `Comb { … }` | `fm` (resonance as a ratio of `f`), `feedback` (0..0.995), `damp`, `mix` | `1, 9/10, 1/2, 1/2` |
+| `Crush { … }` | `bits` (1..16), `rate` (sample-hold rate as a ratio of `f`; 0 = off), `mix` | `8, 0, 1` |
+| `Grain { … }` | `size` (in `l`), `density` (grains per `l`), `pitch` (−1 = backwards), `spray` (in `l`), `freeze` (0/1), `mix` | `1/8, 8, 1, 0, 0, 1/2` |
+
+`Comb` is a delay one period long with high feedback: noise in, a tone
+out; a click in, a plucked string. `Crush` quantises and sample-holds, both
+modulatable, so the aliasing sweeps. `Grain` records what passes through
+into a four-second buffer and plays it back as a cloud of windowed grains:
+`spray: 0, density: 8, size: 1/8` is a stutter, `pitch: 2` a shimmer,
+`pitch: -1` reverse, a big `spray` with high `density` a smear, and a
+square LFO on `freeze` a rhythmic hold. Every grain's random choices are a
+hash of its index, so the cloud renders the same every time.
 
 `Filter` is a 12 dB/oct state-variable filter with a tanh drive in front;
 `res: 1` is on the edge of ringing. `Drive` is a waveshaper on the whole
@@ -59,9 +71,11 @@ Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }
 
 - `rate` is in cycles per `l`, so a faster piece wobbles faster with it.
 - `depth` is the peak excursion in the key's own units.
-- `shape` is `Sine` (default), `Tri`, `Saw`, `Square` or `Sh` — sample-and-hold,
-  a new random level every cycle, held. The levels are a hash of the cycle
-  index, so a piece renders the same steps every time.
+- `shape` is `Sine` (default), `Tri`, `Saw`, `Square`, `Sh` or `Walk`. `Sh` is
+  sample-and-hold: a new random level every cycle, held. `Walk` glides
+  between those levels, a hand drifting on a knob. The levels are a hash
+  of the cycle index, so a piece renders the same every time.
+- Sidechain pumping needs no module: `Drive { gain: 1 ~ Lfo { rate: 1/4, depth: -1/2, shape: Saw } }`.
 - `phase` is a starting offset in cycles.
 
 The LFO reads the piece clock (the absolute sample position), so a render

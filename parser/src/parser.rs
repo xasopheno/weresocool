@@ -1130,6 +1130,46 @@ pub fn ring_params<T>(
     })
 }
 
+pub fn comb_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::CombParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Comb", weresocool_ast::effects::COMB_KEYS, kv)?;
+    Ok(weresocool_ast::CombParams {
+        fm: num(location, "Comb", "fm", v[0].take())?,
+        feedback: num(location, "Comb", "feedback", v[1].take())?,
+        damp: num(location, "Comb", "damp", v[2].take())?,
+        mix: num(location, "Comb", "mix", v[3].take())?,
+    })
+}
+
+pub fn crush_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::CrushParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Crush", weresocool_ast::effects::CRUSH_KEYS, kv)?;
+    Ok(weresocool_ast::CrushParams {
+        bits: num(location, "Crush", "bits", v[0].take())?,
+        rate: num(location, "Crush", "rate", v[1].take())?,
+        mix: num(location, "Crush", "mix", v[2].take())?,
+    })
+}
+
+pub fn grain_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::GrainParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Grain", weresocool_ast::effects::GRAIN_KEYS, kv)?;
+    Ok(weresocool_ast::GrainParams {
+        size: num(location, "Grain", "size", v[0].take())?,
+        density: num(location, "Grain", "density", v[1].take())?,
+        pitch: num(location, "Grain", "pitch", v[2].take())?,
+        spray: num(location, "Grain", "spray", v[3].take())?,
+        freeze: num(location, "Grain", "freeze", v[4].take())?,
+        mix: num(location, "Grain", "mix", v[5].take())?,
+    })
+}
+
 /// `Lfo { rate, depth [, shape, phase] }`. `rate` and `depth` are required:
 /// an LFO with neither is a typo, not a modulation.
 pub fn lfo_def<T>(
@@ -1174,7 +1214,7 @@ pub fn lfo_def<T>(
     let shape = match shape {
         Some(LfoArg::Shape(s)) => s,
         Some(LfoArg::Num(_)) => {
-            return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square or Sh".to_string())
+            return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square, Sh or Walk".to_string())
         }
         None => weresocool_ast::LfoShape::Sine,
     };

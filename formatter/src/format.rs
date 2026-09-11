@@ -909,6 +909,31 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.depth { v.push(("depth", FxPrint::Mod(p))); }
             v
         }),
+        Op::Comb { params } => format_effect_op(arena, "Comb", {
+            let mut v = vec![];
+            if let Some(ref p) = params.fm { v.push(("fm", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.feedback { v.push(("feedback", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            v
+        }),
+        Op::Crush { params } => format_effect_op(arena, "Crush", {
+            let mut v = vec![];
+            if let Some(ref p) = params.bits { v.push(("bits", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.rate { v.push(("rate", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            v
+        }),
+        Op::Grain { params } => format_effect_op(arena, "Grain", {
+            let mut v = vec![];
+            if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.density { v.push(("density", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.pitch { v.push(("pitch", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.spray { v.push(("spray", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.freeze { v.push(("freeze", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            v
+        }),
 
         // AD envelope
         Op::AD { attack, decay, asr } => {
@@ -1280,6 +1305,7 @@ fn format_mod_param<'a>(
         weresocool_ast::LfoShape::Saw => Some("Saw"),
         weresocool_ast::LfoShape::Square => Some("Square"),
         weresocool_ast::LfoShape::SampleHold => Some("Sh"),
+        weresocool_ast::LfoShape::Walk => Some("Walk"),
     };
     if let Some(s) = shape {
         parts.push(arena.text("shape: ").append(arena.text(s)));

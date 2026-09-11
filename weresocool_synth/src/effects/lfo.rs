@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum LfoShape {
@@ -11,6 +11,8 @@ pub enum LfoShape {
     /// A new random level every cycle, held: the sample-and-hold of every
     /// modular. Deterministic — the level is a hash of the cycle index.
     SampleHold,
+    /// The same random levels, glided between: a hand drifting on a knob.
+    Walk,
 }
 
 #[inline(always)]
@@ -65,6 +67,14 @@ impl LfoDef {
                 }
             }
             LfoShape::SampleHold => hash_to_unit(cycles.floor() as i64 as u64),
+            LfoShape::Walk => {
+                let k = cycles.floor();
+                let a = hash_to_unit(k as i64 as u64);
+                let b = hash_to_unit((k + 1.0) as i64 as u64);
+                let t = cycles - k;
+                let w = 0.5 - 0.5 * (PI * t).cos();
+                a + (b - a) * w
+            }
         };
         self.depth * wave
     }

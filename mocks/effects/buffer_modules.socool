@@ -1,0 +1,18 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+cloud = {
+  Grain { size: 1/8, density: 8, pitch: 2, spray: 1/2 }
+  | Comb { fm: 3/2, feedback: 19/20 }
+  | Crush { bits: 6, rate: 8 }
+}
+
+main = {
+  Seq [Fm 1, Fm 3/2] | cloud
+}
+
+expect = {
+  Seq [
+    Fm 1 | Grain { size: 1/8, density: 8, pitch: 2, spray: 1/2 } | Comb { fm: 3/2, feedback: 19/20 } | Crush { bits: 6, rate: 8 },
+    Fm 3/2 | Grain { size: 1/8, density: 8, pitch: 2, spray: 1/2 } | Comb { fm: 3/2, feedback: 19/20 } | Crush { bits: 6, rate: 8 }
+  ]
+}

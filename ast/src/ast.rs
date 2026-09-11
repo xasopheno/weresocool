@@ -187,6 +187,18 @@ pub enum Op {
     Ring {
         params: crate::effects::RingParams,
     },
+    /// Bus comb resonator tuned to `fm × f` — see `crate::effects`.
+    Comb {
+        params: crate::effects::CombParams,
+    },
+    /// Bus bit/rate crusher — see `crate::effects`.
+    Crush {
+        params: crate::effects::CrushParams,
+    },
+    /// Bus granular buffer — see `crate::effects`.
+    Grain {
+        params: crate::effects::GrainParams,
+    },
     Wavefolder {
         threshold: Rational64,
         stages: i64,

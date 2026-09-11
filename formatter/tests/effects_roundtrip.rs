@@ -121,3 +121,13 @@ fn filter_drive_ring_print_words_and_roundtrip() {
         assert_roundtrip(body);
     }
 }
+
+#[test]
+fn comb_crush_grain_roundtrip() {
+    assert_roundtrip("Comb { fm: 3/2, feedback: 19/20, damp: 1/3, mix: 1/2 }");
+    assert_roundtrip("Crush { bits: 6 ~ Lfo { rate: 1/8, depth: 4, shape: Walk }, rate: 8, mix: 1 }");
+    assert_roundtrip("Grain { size: 1/8, density: 8, pitch: -1, spray: 1/2, freeze: 1, mix: 1/2 }");
+    for body in ["Comb", "Crush", "Grain"] {
+        assert_roundtrip(body);
+    }
+}

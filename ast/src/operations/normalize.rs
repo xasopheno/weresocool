@@ -260,6 +260,21 @@ impl Normalize for Op {
                     .push(crate::effects::EffectDef::Ring(params.clone()))
             }),
 
+            Op::Comb { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Comb(params.clone()))
+            }),
+
+            Op::Crush { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Crush(params.clone()))
+            }),
+
+            Op::Grain { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Grain(params.clone()))
+            }),
+
             Op::Wavefolder {
                 threshold,
                 stages,

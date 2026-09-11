@@ -15,7 +15,7 @@ use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam};
-use weresocool_synth::{DelayDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
+use weresocool_synth::{CombDef, CrushDef, DelayDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -588,6 +588,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
                 weresocool_ast::LfoShape::Saw => LfoShape::Saw,
                 weresocool_ast::LfoShape::Square => LfoShape::Square,
                 weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
+                weresocool_ast::LfoShape::Walk => LfoShape::Walk,
             },
         }),
     };
@@ -641,6 +642,35 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
             FxKind::Ring(RingDef {
                 rate_hz: signal(&p.fm, f_hz),
                 depth: signal(&p.depth, 1.0),
+            })
+        }
+        EffectDef::Comb(p) => {
+            let p = p.resolved();
+            FxKind::Comb(CombDef {
+                rate_hz: signal(&p.fm, f_hz),
+                feedback: signal(&p.feedback, 1.0),
+                damp: signal(&p.damp, 1.0),
+                mix: signal(&p.mix, 1.0),
+            })
+        }
+        EffectDef::Crush(p) => {
+            let p = p.resolved();
+            FxKind::Crush(CrushDef {
+                bits: signal(&p.bits, 1.0),
+                rate_hz: signal(&p.rate, f_hz),
+                mix: signal(&p.mix, 1.0),
+            })
+        }
+        EffectDef::Grain(p) => {
+            let p = p.resolved();
+            let samples_per_l = l_seconds * sample_rate;
+            FxKind::Grain(GrainDef {
+                size: signal(&p.size, samples_per_l),
+                density: signal(&p.density, 1.0 / l_seconds),
+                pitch: signal(&p.pitch, 1.0),
+                spray: signal(&p.spray, samples_per_l),
+                freeze: signal(&p.freeze, 1.0),
+                mix: signal(&p.mix, 1.0),
             })
         }
     };

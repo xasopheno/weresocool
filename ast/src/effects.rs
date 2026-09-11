@@ -26,6 +26,8 @@ pub enum LfoShape {
     Square,
     /// `Sh`: sample-and-hold — a new random level each cycle, held.
     SampleHold,
+    /// `Walk`: the same random levels, glided between.
+    Walk,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
@@ -121,6 +123,38 @@ pub struct RingParams {
     pub depth: Option<ModParam>,
 }
 
+/// `Comb { fm: 1, feedback: 19/20, damp: 1/2, mix: 1/2 }` — a resonator tuned to `fm × f`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct CombParams {
+    pub fm: Option<ModParam>,
+    pub feedback: Option<ModParam>,
+    pub damp: Option<ModParam>,
+    pub mix: Option<ModParam>,
+}
+
+/// `Crush { bits: 6, rate: 8, mix: 1 }` — `rate` is a sample-hold rate as a ratio of `f`; 0 is off.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct CrushParams {
+    pub bits: Option<ModParam>,
+    pub rate: Option<ModParam>,
+    pub mix: Option<ModParam>,
+}
+
+/// `Grain { size: 1/8, density: 8, pitch: 2, spray: 1/2, freeze: 0, mix: 1/2 }`
+/// — `size` and `spray` in `l` units, `density` in grains per `l`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct GrainParams {
+    pub size: Option<ModParam>,
+    pub density: Option<ModParam>,
+    pub pitch: Option<ModParam>,
+    pub spray: Option<ModParam>,
+    pub freeze: Option<ModParam>,
+    pub mix: Option<ModParam>,
+}
+
+pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix"];
+pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
+pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
 pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode"];
@@ -201,6 +235,68 @@ impl RingParams {
     }
 }
 
+impl CombParams {
+    /// `fm 1, feedback 9/10, damp 1/2, mix 1/2`.
+    pub fn resolved(&self) -> ResolvedComb {
+        ResolvedComb {
+            fm: or_default(&self.fm, 1, 1),
+            feedback: or_default(&self.feedback, 9, 10),
+            damp: or_default(&self.damp, 1, 2),
+            mix: or_default(&self.mix, 1, 2),
+        }
+    }
+}
+
+impl CrushParams {
+    /// `bits 8, rate 0 (off), mix 1`.
+    pub fn resolved(&self) -> ResolvedCrush {
+        ResolvedCrush {
+            bits: or_default(&self.bits, 8, 1),
+            rate: or_default(&self.rate, 0, 1),
+            mix: or_default(&self.mix, 1, 1),
+        }
+    }
+}
+
+impl GrainParams {
+    /// `size 1/8, density 8, pitch 1, spray 0, freeze 0, mix 1/2`.
+    pub fn resolved(&self) -> ResolvedGrain {
+        ResolvedGrain {
+            size: or_default(&self.size, 1, 8),
+            density: or_default(&self.density, 8, 1),
+            pitch: or_default(&self.pitch, 1, 1),
+            spray: or_default(&self.spray, 0, 1),
+            freeze: or_default(&self.freeze, 0, 1),
+            mix: or_default(&self.mix, 1, 2),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedComb {
+    pub fm: ModParam,
+    pub feedback: ModParam,
+    pub damp: ModParam,
+    pub mix: ModParam,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedCrush {
+    pub bits: ModParam,
+    pub rate: ModParam,
+    pub mix: ModParam,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedGrain {
+    pub size: ModParam,
+    pub density: ModParam,
+    pub pitch: ModParam,
+    pub spray: ModParam,
+    pub freeze: ModParam,
+    pub mix: ModParam,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub struct ResolvedFilter {
     pub cutoff: ModParam,
@@ -246,4 +342,7 @@ pub enum EffectDef {
     Filter(FilterParams),
     Drive(DriveParams),
     Ring(RingParams),
+    Comb(CombParams),
+    Crush(CrushParams),
+    Grain(GrainParams),
 }

@@ -16,9 +16,12 @@
 //! directly.
 
 pub mod bus;
+pub mod comb;
+pub mod crush;
 pub mod delay;
 pub mod drive;
 pub mod filter;
+pub mod grain;
 pub mod lfo;
 pub mod reverb;
 pub mod ring;
@@ -26,7 +29,10 @@ pub mod ring;
 use serde::{Deserialize, Serialize};
 
 pub use bus::BusTree;
+pub use comb::{Comb, CombDef};
+pub use crush::{Crush, CrushDef};
 pub use delay::Delay;
+pub use grain::{GrainDef, Granular};
 pub use drive::{Drive, DriveShape};
 pub use filter::{FilterMode, Svf};
 pub use lfo::{LfoDef, LfoShape};
@@ -136,6 +142,9 @@ pub enum FxKind {
     Filter(filter::FilterDef),
     Drive(drive::DriveDef),
     Ring(ring::RingDef),
+    Comb(comb::CombDef),
+    Crush(crush::CrushDef),
+    Grain(grain::GrainDef),
 }
 
 pub use drive::DriveDef;

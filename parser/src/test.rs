@@ -580,6 +580,35 @@ pub mod test {
         assert!(msg.contains("not `Lowpass`"), "{msg}");
     }
 
+
+    #[test]
+    fn comb_crush_grain_and_walk() {
+        let mut s = mock_init();
+        s.push_str("Grain { size: 1/8, density: 8, pitch: -1, spray: 1/2 ~ Lfo { rate: 1/16, depth: 1/4, shape: Walk }, freeze: 1 }");
+        test_parsed_operation(
+            s,
+            Grain {
+                params: weresocool_ast::GrainParams {
+                    size: constant(1, 8),
+                    density: constant(8, 1),
+                    pitch: constant(-1, 1),
+                    spray: Some(weresocool_ast::ModParam {
+                        base: r(1, 2),
+                        lfo: Some(weresocool_ast::Lfo { rate: r(1, 16), depth: r(1, 4), shape: weresocool_ast::LfoShape::Walk, phase: r(0, 1) }),
+                    }),
+                    freeze: constant(1, 1),
+                    mix: None,
+                },
+            },
+        );
+        let mut s = mock_init();
+        s.push_str("Comb { fm: 3/2, feedback: 19/20 }");
+        test_parsed_operation(s, Comb { params: weresocool_ast::CombParams { fm: constant(3, 2), feedback: constant(19, 20), damp: None, mix: None } });
+        let mut s = mock_init();
+        s.push_str("Crush { bits: 6, rate: 8 }");
+        test_parsed_operation(s, Crush { params: weresocool_ast::CrushParams { bits: constant(6, 1), rate: constant(8, 1), mix: None } });
+    }
+
 }
 
 mod tests {

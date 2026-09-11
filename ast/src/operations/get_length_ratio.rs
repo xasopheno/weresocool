@@ -50,6 +50,9 @@ impl GetLengthRatio for Op {
             | Op::Filter { .. }
             | Op::Drive { .. }
             | Op::Ring { .. }
+            | Op::Comb { .. }
+            | Op::Crush { .. }
+            | Op::Grain { .. }
             | Op::TransposeM { .. }
             | Op::TransposeA { .. }
             | Op::PanA { .. }
