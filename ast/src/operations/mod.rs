@@ -212,6 +212,11 @@ pub struct PointOp {
     pub filters: Vec<BiquadFilterDef>,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
+    /// Bus effects (delay, reverb) in signal order. Unlike everything else on
+    /// this struct they are NOT rendered per voice: the renderer routes the
+    /// voice's audio through shared instances keyed by this chain. See
+    /// `crate::effects`.
+    pub effects: Vec<crate::effects::EffectDef>,
     /// Should fade out to nothing
     pub is_out: bool,
     pub follows: Vec<crate::follow::types::FollowNF>,
@@ -245,6 +250,7 @@ impl Default for PointOp {
             names: NameSet::new(),
             filters: vec![],
             distortions: vec![],
+            effects: vec![],
             is_out: false,
             follows: vec![],
             ext: Ext::default(),
@@ -426,6 +432,12 @@ impl Mul<PointOp> for PointOp {
                 .chain(&other.distortions)
                 .copied()
                 .collect(),
+            effects: self
+                .effects
+                .iter()
+                .chain(&other.effects)
+                .cloned()
+                .collect(),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -479,6 +491,12 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .chain(&other.distortions)
                 .copied()
                 .collect(),
+            effects: self
+                .effects
+                .iter()
+                .chain(&other.effects)
+                .cloned()
+                .collect(),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -529,6 +547,12 @@ impl MulAssign for PointOp {
                 .iter()
                 .chain(&other.distortions)
                 .copied()
+                .collect(),
+            effects: self
+                .effects
+                .iter()
+                .chain(&other.effects)
+                .cloned()
                 .collect(),
             is_out: other.is_out,
             follows: self
@@ -590,6 +614,12 @@ impl PointOp {
                 .iter()
                 .chain(&other.distortions)
                 .copied()
+                .collect(),
+            effects: self
+                .effects
+                .iter()
+                .chain(&other.effects)
+                .cloned()
                 .collect(),
             is_out: other.is_out,
             follows: self

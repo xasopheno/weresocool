@@ -412,6 +412,111 @@ pub mod test {
             panic!("Expected WGSL operation, got something else")
         }
     }
+
+    // ── Bus effects ──────────────────────────────────────────────────────
+
+    fn r(n: i64, d: i64) -> num_rational::Rational64 {
+        num_rational::Rational64::new(n, d)
+    }
+
+    fn constant(n: i64, d: i64) -> Option<weresocool_ast::ModParam> {
+        Some(weresocool_ast::ModParam::constant(r(n, d)))
+    }
+
+    #[test]
+    fn delay_bare() {
+        let mut s = mock_init();
+        s.push_str("Delay");
+        test_parsed_operation(s, Delay { params: Default::default() });
+    }
+
+    #[test]
+    fn delay_with_params() {
+        let mut s = mock_init();
+        s.push_str("Delay { time: 3/8, feedback: 1/2, cross: 1 }");
+        test_parsed_operation(
+            s,
+            Delay {
+                params: weresocool_ast::DelayParams {
+                    time: constant(3, 8),
+                    feedback: constant(1, 2),
+                    cross: constant(1, 1),
+                    ..Default::default()
+                },
+            },
+        );
+    }
+
+    #[test]
+    fn reverb_legacy_rational_is_mix() {
+        let mut s = mock_init();
+        s.push_str("Reverb 1/2");
+        test_parsed_operation(
+            s,
+            Reverb {
+                params: weresocool_ast::ReverbParams {
+                    mix: constant(1, 2),
+                    ..Default::default()
+                },
+            },
+        );
+    }
+
+    #[test]
+    fn param_with_lfo() {
+        let mut s = mock_init();
+        s.push_str("Reverb { size: 1/2 ~ Lfo { rate: 1/4, depth: 1/8, shape: Tri, phase: 1/4 } }");
+        test_parsed_operation(
+            s,
+            Reverb {
+                params: weresocool_ast::ReverbParams {
+                    size: Some(weresocool_ast::ModParam {
+                        base: r(1, 2),
+                        lfo: Some(weresocool_ast::Lfo {
+                            rate: r(1, 4),
+                            depth: r(1, 8),
+                            shape: weresocool_ast::LfoShape::Triangle,
+                            phase: r(1, 4),
+                        }),
+                    }),
+                    ..Default::default()
+                },
+            },
+        );
+    }
+
+    fn parse_error_message(body: &str) -> String {
+        let mut defs: weresocool_ast::Defs = Default::default();
+        let mut s = mock_init();
+        s.push_str(body);
+        s.push('}');
+        match socool::SoCoolParser::new().parse(&mut defs, &s) {
+            Ok(_) => panic!("`{}` should not parse", body),
+            Err(lalrpop_util::ParseError::User { error }) => error,
+            Err(e) => panic!("`{}`: expected a User error, got {:?}", body, e),
+        }
+    }
+
+    #[test]
+    fn unknown_effect_key_is_an_error_naming_the_keys() {
+        let msg = parse_error_message("Delay { tiem: 1/4 }");
+        assert!(msg.contains("unknown Delay key `tiem`"), "{msg}");
+        assert!(msg.contains("time, feedback, mix, damp, cross"), "{msg}");
+    }
+
+    #[test]
+    fn lfo_requires_rate_and_depth() {
+        let msg = parse_error_message("Delay { time: 1/4 ~ Lfo { depth: 1/8 } }");
+        assert!(msg.contains("needs `rate`"), "{msg}");
+        let msg = parse_error_message("Delay { time: 1/4 ~ Lfo { rate: 1/8 } }");
+        assert!(msg.contains("needs `depth`"), "{msg}");
+    }
+
+    #[test]
+    fn duplicate_key_is_an_error() {
+        let msg = parse_error_message("Reverb { mix: 1/4, mix: 1/2 }");
+        assert!(msg.contains("given twice"), "{msg}");
+    }
 }
 
 mod tests {
@@ -441,4 +546,5 @@ mod tests {
         // Verify that the WGSL code was inserted into the defs.wgsl map
         assert_eq!(defs.wgsl.map.len(), 1);
     }
+
 }

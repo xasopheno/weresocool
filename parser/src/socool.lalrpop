@@ -32,13 +32,18 @@ use weresocool_ast::{
         CrashParams,
         ShakerParams,
         CowbellParams,
+        DelayParams,
+        ReverbParams,
+        ModParam,
+        Lfo,
+        LfoShape,
 };
 use weresocool_ast::follow::types::{
   Follow, FollowRule, FollowCondition, FollowAction, FollowVariable, FollowExpr, FollowComparison, FollowSimpleCondition, FollowAndCondition
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_repeat_recursively, validate_drum_preset};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_repeat_recursively, validate_drum_preset, delay_params, reverb_params, lfo_def, LfoArg};
 use crate::indices::{et, random_seed};
 use crate::float_to_rational::helpers::*;
 use regex::Regex;
@@ -553,7 +558,13 @@ BaseOperation: Term = {
     "Xa" <a:Rational> => Term::Op(Ext(LayerXa { a })),
     "Ya" <a:Rational> => Term::Op(Ext(LayerYa { a })),
     "Rz" <a:Rational> => Term::Op(Ext(LayerRz { a })),
-    "Reverb" <m:Rational> => Term::Op(Reverb {m: Some(m)}),
+    // Bus effects. `Reverb 1` is the old spelling, kept as sugar for
+    // `Reverb { mix: 1 }`. Unknown keys are a parse error naming the keys.
+    "Reverb" => Term::Op(Reverb { params: ReverbParams::default() }),
+    "Reverb" <m:Rational> => Term::Op(Reverb { params: ReverbParams { mix: Some(ModParam::constant(m)), ..Default::default() } }),
+    <start:@L> "Reverb" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Reverb { params: reverb_params(start, kv)? })),
+    "Delay" => Term::Op(Delay { params: DelayParams::default() }),
+    <start:@L> "Delay" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Delay { params: delay_params(start, kv)? })),
     "Wavefolder" "(" <threshold:Rational> "," <stages:Int> <gains:("," Rational "," Rational)?> ")" => {
         let (input_gain, output_gain) = gains
             .map(|(_, i, _, o)| (i, o))
@@ -1107,6 +1118,32 @@ CowbellParam: (String, Rational64) = {
 };
 
 Ints = Comma<Int>;
+
+// `key: 3/8` or `key: 3/8 ~ Lfo { rate: 1/4, depth: 1/16 }`
+EffectParam: (String, ModParam) = {
+    <name: Name> ":" <value: ModValue> => (name, value),
+};
+
+ModValue: ModParam = {
+    <base: Rational> => ModParam::constant(base),
+    <base: Rational> "~" <lfo: LfoBlock> => ModParam { base, lfo: Some(lfo) },
+};
+
+LfoBlock: Lfo = {
+    <start:@L> "Lfo" "{" <kv: Comma<LfoParam>> "}" =>? lfo_def(start, kv),
+};
+
+LfoParam: (String, LfoArg) = {
+    <name: Name> ":" <value: Rational> => (name, LfoArg::Num(value)),
+    <name: Name> ":" <shape: LfoShapeTok> => (name, LfoArg::Shape(shape)),
+};
+
+LfoShapeTok: LfoShape = {
+    "Sine" => LfoShape::Sine,
+    r"Triangle|Tri" => LfoShape::Triangle,
+    r"Saw" => LfoShape::Saw,
+    r"Square|Pulse" => LfoShape::Square,
+};
 
 Rational: Rational64 = {
     <n: Float> => f32_to_rational(n),

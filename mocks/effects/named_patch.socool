@@ -1,0 +1,16 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+patch = {
+  Delay { time: 1/4, mix: 1/2 }
+  | Reverb { size: 3/4 }
+}
+
+main = {
+  Seq [Fm 1, Fm 3/2] | patch
+}
+
+expect = {
+  Seq [Fm 1, Fm 3/2]
+  | Delay { time: 1/4, mix: 1/2 }
+  | Reverb { size: 3/4 }
+}

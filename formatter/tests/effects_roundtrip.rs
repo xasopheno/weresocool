@@ -1,0 +1,110 @@
+//! Tests for the bus-effect syntax: `Delay`, `Reverb`, their `{ key: value }`
+//! blocks and `~ Lfo { … }` modulation.
+//!
+//! `format_source` preserves each definition's original text, so the
+//! AST-printing arms are exercised through `format_parsed`, which has no
+//! source to copy from (its output is checked for content only: that
+//! printer drops a bare def's braces, a pre-existing limitation). The
+//! source path must re-parse and be idempotent.
+
+use weresocool_formatter::{FormatConfig, format_parsed, format_source};
+use weresocool_parser::parse_for_format;
+
+fn wrap(body: &str) -> String {
+    format!("{{ f: 220, l: 1, g: 1, p: 0 }}\n\nmain = {{ {} }}\n", body)
+}
+
+fn fmt_source(src: &str) -> String {
+    format_source(src, &FormatConfig::default()).expect("format should succeed")
+}
+
+/// Print from the AST alone (no source spans to copy).
+fn fmt_ast(src: &str) -> String {
+    let lines: Vec<String> = src.lines().map(|s| s.to_string()).collect();
+    let parsed =
+        parse_for_format(lines).unwrap_or_else(|e| panic!("parse failed for:\n{}\n{:?}", src, e));
+    format_parsed(&parsed.composition, &FormatConfig::default())
+}
+
+/// format → re-parse → format must be a fixed point.
+fn assert_roundtrip(body: &str) {
+    let once = fmt_source(&wrap(body));
+    let twice = fmt_source(&once);
+    assert_eq!(once, twice, "source format not idempotent for `{}`", body);
+    // and the AST printer's text must itself be parseable inside a def
+    let printed = fmt_ast(&wrap(body));
+    let body_line = printed
+        .lines()
+        .find(|l| l.starts_with("main = "))
+        .expect("main printed");
+    let reparse = wrap(body_line.trim_start_matches("main = "));
+    let _ = fmt_source(&reparse);
+}
+
+#[test]
+fn bare_effects_print_without_braces() {
+    for body in ["Delay", "Reverb"] {
+        let out = fmt_ast(&wrap(body));
+        assert!(out.contains(body), "output:\n{}", out);
+        assert!(
+            !out.contains(&format!("{} {{", body)),
+            "no empty braces:\n{}",
+            out
+        );
+        assert_roundtrip(body);
+    }
+}
+
+#[test]
+fn params_print_as_written() {
+    let out = fmt_ast(&wrap("Delay { time: 3/8, feedback: 1/2 }"));
+    assert!(
+        out.contains("Delay { time: 3/8, feedback: 1/2 }"),
+        "output:\n{}",
+        out
+    );
+    assert!(
+        !out.contains("mix"),
+        "unwritten keys stay unwritten:\n{}",
+        out
+    );
+    assert_roundtrip("Delay { time: 3/8, feedback: 1/2, mix: 0.25, damp: 1, cross: 1 }");
+    assert_roundtrip("Reverb { size: 4/5, damp: 1/3, mix: 1/4 }");
+}
+
+#[test]
+fn legacy_reverb_prints_as_a_mix_key() {
+    let out = fmt_ast(&wrap("Reverb 1"));
+    assert!(out.contains("Reverb { mix: 1 }"), "output:\n{}", out);
+    assert_roundtrip("Reverb 1");
+}
+
+#[test]
+fn lfo_prints_only_non_default_keys() {
+    let out = fmt_ast(&wrap(
+        "Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64 } }",
+    ));
+    assert!(
+        out.contains("time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64 }"),
+        "output:\n{}",
+        out
+    );
+    assert!(
+        !out.contains("shape"),
+        "default shape is not printed:\n{}",
+        out
+    );
+    assert!(
+        !out.contains("phase"),
+        "zero phase is not printed:\n{}",
+        out
+    );
+    assert_roundtrip("Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64 } }");
+
+    let out = fmt_ast(&wrap(
+        "Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }",
+    ));
+    assert!(out.contains("shape: Tri"), "output:\n{}", out);
+    assert!(out.contains("phase: 1/4"), "output:\n{}", out);
+    assert_roundtrip("Reverb { mix: 1/4 ~ Lfo { rate: 1/16, depth: 1/8, shape: Square } }");
+}

@@ -983,6 +983,120 @@ fn handle_whitespace_and_imports(lines: Vec<String>) -> Result<(Vec<String>, Str
 /// type so the lalrpop action's `?` can convert the error directly. Unknown
 /// names get an error listing the available presets — much better UX than
 /// a silent fallback (typos should never quietly change the sound).
+/// One `key: value` inside `Lfo { … }` — a number, or a shape name.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LfoArg {
+    Num(Rational64),
+    Shape(weresocool_ast::LfoShape),
+}
+
+fn param_error<T, V>(location: usize, msg: String) -> Result<V, lalrpop_util::ParseError<usize, T, String>> {
+    // `location:param:` marker — rendered with line/column like the drum
+    // preset errors (see `extract_preset_error`).
+    Err(lalrpop_util::ParseError::User {
+        error: format!("{}:param:{}", location, msg),
+    })
+}
+
+fn take_param<T>(
+    location: usize,
+    op: &str,
+    keys: &[&str],
+    kv: Vec<(String, weresocool_ast::ModParam)>,
+) -> Result<Vec<Option<weresocool_ast::ModParam>>, lalrpop_util::ParseError<usize, T, String>> {
+    let mut out: Vec<Option<weresocool_ast::ModParam>> = vec![None; keys.len()];
+    for (name, value) in kv {
+        let Some(i) = keys.iter().position(|k| *k == name) else {
+            return param_error(
+                location,
+                format!("unknown {} key `{}` — keys: {}", op, name, keys.join(", ")),
+            );
+        };
+        if out[i].is_some() {
+            return param_error(location, format!("{} key `{}` given twice", op, name));
+        }
+        out[i] = Some(value);
+    }
+    Ok(out)
+}
+
+pub fn delay_params<T>(
+    location: usize,
+    kv: Vec<(String, weresocool_ast::ModParam)>,
+) -> Result<weresocool_ast::DelayParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_param(location, "Delay", weresocool_ast::effects::DELAY_KEYS, kv)?;
+    Ok(weresocool_ast::DelayParams {
+        time: v[0].take(),
+        feedback: v[1].take(),
+        mix: v[2].take(),
+        damp: v[3].take(),
+        cross: v[4].take(),
+    })
+}
+
+pub fn reverb_params<T>(
+    location: usize,
+    kv: Vec<(String, weresocool_ast::ModParam)>,
+) -> Result<weresocool_ast::ReverbParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_param(location, "Reverb", weresocool_ast::effects::REVERB_KEYS, kv)?;
+    Ok(weresocool_ast::ReverbParams {
+        size: v[0].take(),
+        damp: v[1].take(),
+        mix: v[2].take(),
+    })
+}
+
+/// `Lfo { rate, depth [, shape, phase] }`. `rate` and `depth` are required:
+/// an LFO with neither is a typo, not a modulation.
+pub fn lfo_def<T>(
+    location: usize,
+    kv: Vec<(String, LfoArg)>,
+) -> Result<weresocool_ast::Lfo, lalrpop_util::ParseError<usize, T, String>> {
+    use weresocool_ast::effects::LFO_KEYS;
+    let mut rate = None;
+    let mut depth = None;
+    let mut shape = None;
+    let mut phase = None;
+    for (name, value) in kv {
+        let slot: &mut Option<LfoArg> = match name.as_str() {
+            "rate" => &mut rate,
+            "depth" => &mut depth,
+            "shape" => &mut shape,
+            "phase" => &mut phase,
+            _ => {
+                return param_error(
+                    location,
+                    format!("unknown Lfo key `{}` — keys: {}", name, LFO_KEYS.join(", ")),
+                )
+            }
+        };
+        if slot.is_some() {
+            return param_error(location, format!("Lfo key `{}` given twice", name));
+        }
+        *slot = Some(value);
+    }
+    let num = |name: &str, v: Option<LfoArg>| match v {
+        Some(LfoArg::Num(r)) => Ok(Some(r)),
+        Some(LfoArg::Shape(_)) => param_error(location, format!("Lfo `{}` wants a number", name)),
+        None => Ok(None),
+    };
+    let rate = num("rate", rate)?.ok_or_else(|| lalrpop_util::ParseError::User {
+        error: format!("{}:param:Lfo needs `rate` (cycles per l)", location),
+    })?;
+    let depth = num("depth", depth)?.ok_or_else(|| lalrpop_util::ParseError::User {
+        error: format!("{}:param:Lfo needs `depth`", location),
+    })?;
+    let phase = num("phase", phase)?.unwrap_or_else(|| Rational64::new(0, 1));
+    let shape = match shape {
+        Some(LfoArg::Shape(s)) => s,
+        Some(LfoArg::Num(_)) => {
+            return param_error(location, "Lfo `shape` is Sine, Tri, Saw or Square".to_string())
+        }
+        None => weresocool_ast::LfoShape::Sine,
+    };
+    Ok(weresocool_ast::Lfo { rate, depth, shape, phase })
+}
+
 pub fn validate_drum_preset<T>(
     location: usize,
     drum: &str,
@@ -1017,7 +1131,9 @@ fn extract_preset_error(
     source_map: &SourceMap,
 ) -> Option<(usize, usize, String)> {
     let (loc_str, rest) = err_str.split_once(':')?;
-    let msg = rest.strip_prefix("preset:")?;
+    let msg = rest
+        .strip_prefix("preset:")
+        .or_else(|| rest.strip_prefix("param:"))?;
     let loc = loc_str.parse::<usize>().ok()?;
     let start = source_map.to_original(loc);
     let mut line: usize = 0;

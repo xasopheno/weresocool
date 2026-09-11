@@ -4,6 +4,7 @@ pub mod ast;
 pub mod color;
 pub mod datagen;
 pub mod drum_presets;
+pub mod effects;
 pub mod follow;
 pub mod generator;
 pub mod lists;
@@ -23,6 +24,7 @@ pub use crate::{
         RandColor, RandColorSet,
     },
     datagen::Scale,
+    effects::{DelayParams, EffectDef, Lfo, LfoShape, ModParam, ReverbParams},
     generator::{
         coefs::{Coef, Coefs},
         Axis, CoefState, GenOp, Generator,

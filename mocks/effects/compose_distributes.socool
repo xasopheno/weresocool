@@ -1,0 +1,12 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+main = {
+  Delay { time: 3/8, feedback: 1/2 } | Seq [Fm 1, Fm 9/8]
+}
+
+expect = {
+  Seq [
+    Delay { time: 3/8, feedback: 1/2 } | Fm 1,
+    Delay { time: 3/8, feedback: 1/2 } | Fm 9/8
+  ]
+}

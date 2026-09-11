@@ -166,8 +166,14 @@ pub enum Op {
     Length {
         m: Rational64,
     },
+    /// Bus reverb — see `crate::effects`. `Reverb 1` is sugar for
+    /// `Reverb { mix: 1 }`.
     Reverb {
-        m: Option<Rational64>,
+        params: crate::effects::ReverbParams,
+    },
+    /// Bus feedback delay — see `crate::effects`.
+    Delay {
+        params: crate::effects::DelayParams,
     },
     Wavefolder {
         threshold: Rational64,

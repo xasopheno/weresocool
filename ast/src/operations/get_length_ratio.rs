@@ -46,6 +46,7 @@ impl GetLengthRatio for Op {
             | Op::FInvert {}
             | Op::Reverse {}
             | Op::Reverb { .. }
+            | Op::Delay { .. }
             | Op::TransposeM { .. }
             | Op::TransposeA { .. }
             | Op::PanA { .. }

@@ -1,0 +1,16 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+wobble = {
+  Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }
+}
+
+main = {
+  Overlay [Fm 1, Fm 5/4] | wobble
+}
+
+expect = {
+  Overlay [
+    Fm 1 | Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } },
+    Fm 5/4 | Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }
+  ]
+}

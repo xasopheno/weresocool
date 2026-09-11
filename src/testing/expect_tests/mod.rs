@@ -93,6 +93,11 @@ mod generated_tests {
     }
 
     #[test]
+    fn effects_generated() {
+        run_mock_dir("mocks/effects");
+    }
+
+    #[test]
     fn tags_generated() {
         run_mock_dir("mocks/tags");
     }

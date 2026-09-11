@@ -860,13 +860,22 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Ext(ExtOp::LayerYa { a }) => format_single_rational_op(arena, "Ya", a),
         Op::Ext(ExtOp::LayerRz { a }) => format_single_rational_op(arena, "Rz", a),
 
-        Op::Reverb { m } => {
-            if let Some(val) = m {
-                format_single_rational_op(arena, "Reverb", val)
-            } else {
-                arena.text("Reverb")
-            }
-        }
+        Op::Reverb { params } => format_effect_op(arena, "Reverb", {
+            let mut v = vec![];
+            if let Some(ref p) = params.size { v.push(("size", p)); }
+            if let Some(ref p) = params.damp { v.push(("damp", p)); }
+            if let Some(ref p) = params.mix { v.push(("mix", p)); }
+            v
+        }),
+        Op::Delay { params } => format_effect_op(arena, "Delay", {
+            let mut v = vec![];
+            if let Some(ref p) = params.time { v.push(("time", p)); }
+            if let Some(ref p) = params.feedback { v.push(("feedback", p)); }
+            if let Some(ref p) = params.mix { v.push(("mix", p)); }
+            if let Some(ref p) = params.damp { v.push(("damp", p)); }
+            if let Some(ref p) = params.cross { v.push(("cross", p)); }
+            v
+        }),
 
         // AD envelope
         Op::AD { attack, decay, asr } => {
@@ -1188,6 +1197,59 @@ fn format_drum_op<'a>(
         }
         _ => head,
     }
+}
+
+/// `Delay`, or `Delay { time: 3/8 ~ Lfo { rate: 1/4, depth: 1/16 }, mix: 1/2 }`.
+/// Only keys that were written are printed, so output round-trips.
+fn format_effect_op<'a>(
+    arena: &'a Arena<'a>,
+    name: &'static str,
+    params: Vec<(&'static str, &weresocool_ast::ModParam)>,
+) -> DocBuilder<'a, Arena<'a>> {
+    if params.is_empty() {
+        return arena.text(name);
+    }
+    let docs: Vec<_> = params
+        .into_iter()
+        .map(|(key, p)| {
+            arena
+                .text(key)
+                .append(arena.text(": "))
+                .append(format_mod_param(arena, p))
+        })
+        .collect();
+    arena
+        .text(name)
+        .append(arena.text(" { "))
+        .append(arena.intersperse(docs, arena.text(", ")))
+        .append(arena.text(" }"))
+}
+
+fn format_mod_param<'a>(
+    arena: &'a Arena<'a>,
+    p: &weresocool_ast::ModParam,
+) -> DocBuilder<'a, Arena<'a>> {
+    let base = format_rational(arena, &p.base);
+    let Some(lfo) = &p.lfo else { return base };
+    let mut parts = vec![
+        arena.text("rate: ").append(format_rational(arena, &lfo.rate)),
+        arena.text("depth: ").append(format_rational(arena, &lfo.depth)),
+    ];
+    let shape = match lfo.shape {
+        weresocool_ast::LfoShape::Sine => None,
+        weresocool_ast::LfoShape::Triangle => Some("Tri"),
+        weresocool_ast::LfoShape::Saw => Some("Saw"),
+        weresocool_ast::LfoShape::Square => Some("Square"),
+    };
+    if let Some(s) = shape {
+        parts.push(arena.text("shape: ").append(arena.text(s)));
+    }
+    if *lfo.phase.numer() != 0 {
+        parts.push(arena.text("phase: ").append(format_rational(arena, &lfo.phase)));
+    }
+    base.append(arena.text(" ~ Lfo { "))
+        .append(arena.intersperse(parts, arena.text(", ")))
+        .append(arena.text(" }"))
 }
 
 fn format_osc_op<'a>(

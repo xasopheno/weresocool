@@ -235,10 +235,14 @@ impl Normalize for Op {
                 }
             }
 
-            Op::Reverb { m } => input.fmap_mut(|op| {
-                if m.is_some() {
-                    op.reverb = *m
-                }
+            Op::Reverb { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Reverb(params.clone()))
+            }),
+
+            Op::Delay { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Delay(params.clone()))
             }),
 
             Op::Wavefolder {
