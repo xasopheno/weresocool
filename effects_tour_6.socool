@@ -1,0 +1,180 @@
+{ f: 110, l: 3/34, g: 1/2, p: 0 }
+
+-- effects_tour_6.socool — "Cornish Acid". Forty-eight bars at 170 bpm,
+-- sixteen pulses to a bar, A2, just intonation. Aphex in eight modules:
+-- a melancholy melody on detuned pairs that never stops being pretty, drums
+-- that get cut, rushed, crushed and thrown around, an acid line that argues
+-- with itself, and a bar or two of sudden silence where you least want it.
+--
+--   1–8    the melody alone, chorused, in a hall; a reverse cymbal at the end
+--   9–16   the break comes in: kick, snare, ratcheting hats, rushes at the
+--          bar ends (a snare stuttered by the grain buffer, 32 a pulse)
+--  17–24   the acid: a saw through a filter stepped by a sample-and-hold
+--          every eighth, folded, on a dotted-eighth ping-pong
+--  25–32   drill: the whole kit through a grain shredder, pitch stepping,
+--          hats ring-modulated, the snare crushed to four bits; the melody
+--          up an octave through reverse grains
+--  33–36   a bar of the melody alone, then the pad — every drum a stutter
+--          of the last one; then two bars of silence with the delay tail
+--  37–48   everything; the acid's echo time bent; the last bar a rush into
+--          the hall, and the hall rings out
+--
+-- Play: weresocool play effects_tour_6.socool
+
+x = { Silence 1 }
+snap = { AD(1/32, 1/8, 2) }
+
+-- ── material ──────────────────────────────────────────────────────────
+
+-- the melody: two bars, a detuned pair with a soft octave, all on the
+-- lattice; the second bar answers the first a fifth down
+pair = { Overlay [{ 2/1, 3, 1, 1/3 }, { 2/1, -3, 1, -1/3 }, { 4/1, 0, 1/5, 0 }] }
+tune = {
+    Sine
+    | pair
+    | Seq [
+        Fm 5/4 | Lm 3, Fm 3/2 | Lm 1, Fm 5/3 | Lm 2, Fm 3/2 | Lm 2, Fm 5/4 | Lm 4, Fm 9/8 | Lm 2, x | Lm 2,
+        Fm 1 | Lm 3, Fm 9/8 | Lm 1, Fm 5/4 | Lm 2, Fm 9/8 | Lm 2, Fm 1 | Lm 4, Fm 5/6 | Lm 2, x | Lm 2
+    ]
+    | Gm 0.4
+    | snap
+}
+
+-- the pad: four bars, a 7-limit chord that moves under the tune
+pad = {
+    Saw
+    | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 2, 3/4, 1/3 }, { 3/2, -2, 3/4, -1/3 }, { 7/4, 1, 1/2, 1/2 }]
+    | Seq [Fm 1 | Lm 16, Fm 5/6 | Lm 16, Fm 3/4 | Lm 16, Fm 1 | Lm 16]
+    | Gm 0.6
+    | snap
+}
+
+-- the kit, one bar each
+kick = {
+    Seq [Kick 909 | Gm 0.9, x, x, x, x, x, Kick 909 | Gm 0.7, x, Kick 909 | Gm 0.9, x, x, x, x, Kick 909 | Gm 0.6, x, x]
+    | Drive { gain: 2, out: 3/5, shape: Clip }
+}
+snare = {
+    Seq [x | Lm 4, Snare 909 | Gm 0.8, x | Lm 3, x | Lm 4, Snare 909 | Gm 0.8, x | Lm 2, Snare 909 | Gm 0.4]
+    | Pa 1/8
+}
+-- ratchets: the last hat of each beat is four 64ths
+hats = {
+    Seq [
+        HiHat 909 | Gm 0.5 | Pa 1/2, HiHat 909 | Gm 0.25 | Pa -1/2, HiHat 909 | Gm 0.4 | Pa 1/2,
+        Seq [HiHat 909 | Gm 0.3 | Lm 1/4] | Repeat 4
+    ]
+    | Repeat 4
+    | Fm 9/8
+}
+-- a rush: a snare stuttered by the grain buffer, thirty-two grains a pulse,
+-- pitch climbing a fifth over the beat
+rush = {
+    Seq [x | Lm 12, Snare 909 | Gm 0.9 | Lm 4]
+    | Grain { size: 1/32, density: 32, pitch: 1 ~ Lfo { rate: 1/4, depth: 1/2, shape: Saw, phase: 1/2 }, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Square, phase: 1/4 }, mix: 1 }
+}
+-- a reverse cymbal: an open hat read backwards over a beat
+rev = {
+    Seq [x | Lm 12, OpenHat 909 | Gm 0.8 | Lm 4]
+    | Grain { size: 4, density: 1/4, pitch: -1, spray: 0, mix: 1 }
+}
+
+-- the acid: sixteenths with rests and accents, an octave under the root
+acid = {
+    Saw
+    | Fm 1/2
+    | Seq [
+        Fm 1, x, Fm 1 | Gm 0.6, Fm 3/2, x, Fm 1, x, Fm 9/8 | Gm 0.7,
+        Fm 1, x, Fm 6/5, Fm 1 | Gm 0.6, x, Fm 2 | Gm 0.8, x, Fm 1 | Gm 0.5
+    ]
+    | Gm 1.2
+    | Pa -1/6
+}
+
+-- ── modules ───────────────────────────────────────────────────────────
+
+lush = {
+    Delay { time: 1/5 ~ Lfo { rate: 1/24, depth: 1/10, shape: Tri }, feedback: 0, mix: 1/2 }
+    | Reverb { size: 4/5, damp: 1/2, mix: 2/5 }
+}
+squelch = {
+    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    | Drive { gain: 14, out: 1/5, shape: Fold }
+    | Delay { time: 3, feedback: 2/5, mix: 1/5, damp: 3/4, cross: 1 }
+}
+bent = {
+    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    | Drive { gain: 14, out: 1/5, shape: Fold }
+    | Delay { time: 3 ~ Lfo { rate: 1/8, depth: 2, shape: Tri }, feedback: 4/5, mix: 1/3, damp: 1/2, cross: 1 }
+}
+shred = { Grain { size: 1/16, density: 32, pitch: 1 ~ Lfo { rate: 1, depth: 1, shape: Sh }, spray: 1, mix: 1 } }
+four = { Crush { bits: 4, rate: 12, mix: 1 } | Drive { gain: 2, out: 1/2, shape: Tanh } }
+ringhats = { Ring { fm: 7/4 ~ Lfo { rate: 2, depth: 1, shape: Sh }, depth: 1 } }
+backwards = { Grain { size: 2, density: 1/2, pitch: -2, spray: 1, mix: 1 } | Reverb { size: 3/5, mix: 1/3 } }
+stutter = { Grain { size: 1/8, density: 8, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/2, depth: 1/2, shape: Square }, mix: 1 } }
+hall = { Reverb { size: 1, damp: 1/2, mix: 1/2 } }
+throw = { Delay { time: 6, feedback: 3/4, mix: 3/5, damp: 1/2, cross: 1 } }
+
+bars4(v) = { v | Repeat 4 }
+bars8(v) = { v | Repeat 8 }
+
+-- ── 1–8 ───────────────────────────────────────────────────────────────
+a = { Overlay [tune | Repeat 4 | lush, Seq [x | Lm 112, rev]] }
+
+-- ── 9–16 ──────────────────────────────────────────────────────────────
+b = {
+    Overlay [
+        tune | Repeat 4 | lush,
+        pad | Repeat 2 | Gm 0.5 | lush,
+        bars8(kick), bars8(snare), bars8(hats),
+        Seq [x | Lm 48, rush, x | Lm 48, rush]
+    ]
+}
+
+-- ── 17–24 ─────────────────────────────────────────────────────────────
+c = {
+    Overlay [
+        tune | Repeat 4 | lush,
+        bars8(kick), bars8(snare), bars8(hats),
+        bars8(acid | squelch),
+        Seq [x | Lm 112, rush]
+    ]
+}
+
+-- ── 25–32: drill ──────────────────────────────────────────────────────
+d = {
+    Overlay [
+        tune | Fm 2 | Repeat 4 | backwards,
+        Overlay [bars8(kick), bars8(snare | four)] | shred,
+        bars8(hats | ringhats),
+        bars8(acid | squelch),
+        Seq [rush, x | Lm 48, rush, x | Lm 48]
+    ]
+}
+
+-- ── 33–36: the cut ────────────────────────────────────────────────────
+e = {
+    Seq [
+        Overlay [tune | Lm 1/2 | lush, Seq [kick, x | Lm 16] | stutter, Seq [snare, x | Lm 16] | stutter],
+        Overlay [pad | Lm 1/2 | Gm 0.7 | lush, Seq [x | Lm 16, rev]]
+    ]
+    | throw
+}
+gap = { x | Lm 32 }
+
+-- ── 37–48 ─────────────────────────────────────────────────────────────
+f = {
+    Overlay [
+        tune | Repeat 6 | lush,
+        pad | Repeat 3 | Gm 0.5 | lush,
+        Seq [kick | Repeat 11, kick | shred],
+        Seq [snare | Repeat 11, snare | four],
+        Seq [hats | Repeat 11, hats | ringhats],
+        Seq [acid | Repeat 11 | bent, x | Lm 16],
+        Seq [x | Lm 48, rush, x | Lm 48, rush, x | Lm 32, rush | Lm 2]
+    ]
+    | hall
+    | Drive { gain: 1, out: 2/5, shape: Clip }
+}
+
+main = { Seq [a, b, c, d, e, gap, f] }
