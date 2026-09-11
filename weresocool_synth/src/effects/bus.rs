@@ -50,8 +50,10 @@ impl FxState {
 
 /// A node is dropped after this much silent, unfed output.
 pub const QUIET_SECONDS: f64 = 2.0;
-/// Output below this peak counts as silence for tail tracking (≈ -140 dBFS).
-const SILENCE: f64 = 1e-7;
+/// Output below this peak counts as silence for tail tracking (-100 dBFS —
+/// a plate keeps ringing far below audibility, and every second of that is a
+/// second of near-empty audio at the end of a print).
+const SILENCE: f64 = 1e-5;
 
 impl BusTree {
     pub fn new(sample_rate: f64) -> Self {
