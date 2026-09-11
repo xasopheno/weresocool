@@ -1,0 +1,137 @@
+{ f: 220, l: 1/4, g: 1/3, p: 0 }
+
+-- effects_tour.socool — every bus effect feature, one per section.
+--
+-- l is a quarter second. Every delay `time` and every LFO `rate` below is
+-- written in that unit, the same way `Lm` and note lengths are — so if you
+-- change the header to l: 1/8 the whole tour, echoes included, doubles up.
+--
+-- Play: weresocool play effects_tour.socool
+
+x = { Silence 1 }
+rest = { x | Lm 8 }
+
+-- the material: a four-note motif on a detuned octave pair plus a fifth,
+-- and a sustained chord for the modulation sections
+motif = {
+    Overlay [
+        { 2/1, 2, 1/2, 1/2 },
+        { 2/1, -2, 1/2, -1/2 },
+        { 3/2, 0, 1/4, 0 }
+    ]
+    | Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 9/4 | Lm 2, x | Lm 3]
+}
+
+chord = {
+    Overlay [
+        { 1/1, 0, 1, 0 },
+        { 5/4, 3, 1/2, 1/2 }, { 5/4, -3, 1/2, -1/2 },
+        { 3/2, 0, 1/2, 0 },
+        { 15/8, 2, 1/3, 1/3 }
+    ]
+    | Lm 8
+}
+
+-- ── 1. dry ──────────────────────────────────────────────────────────
+s1 = { Seq [motif, rest] }
+
+-- ── 2. Delay: one echo ──────────────────────────────────────────────
+-- time: 3 is three quarter-pulses — a dotted eighth. No feedback, so
+-- each note comes back exactly once, at a third of its level.
+s2 = { Seq [motif | Delay { time: 3, feedback: 0, mix: 1/3 }, rest] }
+
+-- ── 3. feedback + damp ──────────────────────────────────────────────
+-- feedback: 3/5 — each repeat is 60% of the last. damp: 4/5 darkens the
+-- feedback path, so later repeats lose their top the way tape does.
+s3 = { Seq [motif | Delay { time: 3, feedback: 3/5, mix: 1/3, damp: 4/5 }, rest] }
+
+-- ── 4. cross: ping-pong ─────────────────────────────────────────────
+-- cross: 1 sends each side's feedback to the other side. Repeats
+-- alternate left and right.
+s4 = { Seq [motif | Delay { time: 3, feedback: 3/5, mix: 1/3, damp: 1/2, cross: 1 }, rest] }
+
+-- ── 5. chorus: an LFO on the delay time ─────────────────────────────
+-- A 20 ms delay whose time wobbles ±10 ms on a slow triangle: the delayed
+-- copy detunes against the dry one and the chord swims. rate: 1/16 is one
+-- cycle every sixteen pulses (four seconds).
+s5 = {
+    Seq [
+        chord | Delay {
+            time: 1/12 ~ Lfo { rate: 1/16, depth: 1/24, shape: Tri },
+            feedback: 0,
+            mix: 1/2
+        },
+        rest
+    ]
+}
+
+-- ── 6. flanger: shorter, with feedback ──────────────────────────────
+-- Under 10 ms the delay stops sounding like a copy and starts combing
+-- the spectrum; feedback sharpens the comb; the LFO sweeps it.
+s6 = {
+    Seq [
+        chord | Delay {
+            time: 1/40 ~ Lfo { rate: 1/8, depth: 1/50 },
+            feedback: 7/10,
+            mix: 1/2
+        },
+        rest
+    ]
+}
+
+-- ── 7. Reverb: room, then hall ──────────────────────────────────────
+-- size is the tank decay. The same motif in a small bright room, then in
+-- a long dark hall.
+s7 = {
+    Seq [
+        motif | Reverb { size: 1/4, damp: 1/3, mix: 1/3 },
+        rest,
+        motif | Reverb { size: 9/10, damp: 3/5, mix: 1/3 },
+        rest
+    ]
+}
+
+-- ── 8. any key takes an LFO ─────────────────────────────────────────
+-- Here the reverb MIX breathes from fully dry to fully wet and back over
+-- four seconds. depth is in the key's own units: 1/2 ± 1/2.
+s8 = {
+    Seq [
+        chord | Lm 2 | Reverb { size: 3/4, mix: 1/2 ~ Lfo { rate: 1/16, depth: 1/2 } },
+        rest
+    ]
+}
+
+-- ── 9. sharing: one reverb, two ways in ─────────────────────────────
+-- The high motif goes through a delay INTO the reverb; the low one goes
+-- into the same reverb directly. One reverb instance, two cables in —
+-- the echoes and the bass sit in the same room.
+s9 = {
+    Seq [
+        Overlay [
+            motif | Delay { time: 3, feedback: 1/2, mix: 1/2 },
+            motif | Fm 1/2 | Gm 3/4
+        ]
+        | Reverb { size: 3/5, mix: 1/3 },
+        rest
+    ]
+}
+
+-- ── 10. a patch is a def ────────────────────────────────────────────
+-- Name a chain, pipe into it. Order is signal order: delay first, then
+-- the echoes go into the reverb. Import it from another file with
+-- `import path/to/patches.socool` and write `| patches.space`.
+space = {
+    Delay { time: 3, feedback: 1/2, mix: 1/3, cross: 1 }
+    | Reverb { size: 3/5, mix: 1/4 }
+}
+
+s10 = { Seq [motif | space, rest] }
+
+-- ── 11. the tail ────────────────────────────────────────────────────
+-- The piece's last note is not the end of the piece: the hall rings out
+-- until it fades, offline and live alike.
+s11 = { chord | Lm 2 | Reverb { size: 9/10, damp: 1/2, mix: 1/2 } }
+
+main = {
+    Seq [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11]
+}
