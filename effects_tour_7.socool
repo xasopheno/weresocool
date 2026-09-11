@@ -1,44 +1,52 @@
-{ f: 110, l: 1/8, g: 1/2, p: 0 }
+{ f: 110, l: 3/34, g: 1/2, p: 0 }
 
--- effects_tour_7.socool — "Nave". Forty-eight bars at 120 bpm, sixteen
--- pulses to a bar, A2, just intonation. About being in a space. The same
--- tune the whole way; what changes is the room it is in, how far away it
--- is, and what else is in there with it.
+-- effects_tour_7.socool — "Fields". Forty-eight bars at 170 bpm, A2, just
+-- intonation. The dimensionality of Cornish Acid, dug into: the same tune
+-- exists at three time scales at once and in four spaces, and every layer
+-- has a rhythm of its own.
 --
---   1–8    close: the tune dry, a tiny room, a heartbeat
---   9–16   a plate; a pad appears a long way off (dark, mostly reverb);
---          every second bar the tune is thrown into a five-pulse ping-pong
---  17–24   the cut — two bars of nothing but the throw and the plate — then
---          the tune far away and walking toward you over four bars: its
---          lowpass opens and its reverb drains on the same saw
---  25–32   the hall: tune, its answer a fifth down, the pad, a soft kit,
---          each in its own ping-pong (3, 5, 7 pulses) whose cross-feed
---          drifts from straight to bouncing over the section; two combs
---          tuned to the room's modes ring under it all
---  33–40   suspended: everything frozen in a grain buffer at bar 33 and
---          held, pitch on a slow Walk, smeared across the last two bars; a
---          subharmonic comb under it; a reverse cymbal at the end
---  41–48   return: the tune close and dry again, one heartbeat, then the
---          last phrase thrown into the hall; the hall rings out
+--   the tune        two bars, detuned pair, chorused, in a hall
+--   the shadow      the tune three times slower and an octave down, far
+--                   away (dark, mostly reverb): the same melody as weather
+--   the answer      the tune a fifth down, a bar behind, in a 5-pulse
+--                   ping-pong whose cross-feed drifts
+--   the constellation
+--                   the tune two octaves up, scattered: each note becomes
+--                   grains a pitch on a sample-and-hold picks (unison, an
+--                   octave, a twelfth), into a 7-pulse ping-pong
+--   the cloud       the pad frozen in a grain buffer, sprayed across two
+--                   bars, pitch on a Walk, in a hall with size 1
+--   the choir       static through combs on the tune's key (1, 3/2, 2,
+--                   5/2, 3), an overtone field under everything
+--   the ground      the acid line and the break from Cornish Acid, in a
+--                   small room, with the rushes
+--
+--   1–8    fields: shadow, cloud, choir. No pulse.
+--   9–16   the tune arrives; the answer; a heartbeat
+--  17–24   the ground: kit, acid, rushes; the constellation
+--  25–32   everything; the cut at 31–32: tails only
+--  33–40   the fields again with the kit gone; the delays bend; the
+--          constellation thickens; a rush
+--  41–48   everything, and the last bar a rush into the hall
 --
 -- Play: weresocool play effects_tour_7.socool
 
 x = { Silence 1 }
-snap = { AD(1/32, 1/4, 2) }
+snap = { AD(1/32, 1/8, 2) }
 
 -- ── material ──────────────────────────────────────────────────────────
 pair = { Overlay [{ 2/1, 3, 1, 1/3 }, { 2/1, -3, 1, -1/3 }, { 4/1, 0, 1/5, 0 }] }
-tune = {
-    Sine
-    | pair
-    | Seq [
+melody = {
+    Seq [
         Fm 5/4 | Lm 3, Fm 3/2 | Lm 1, Fm 5/3 | Lm 2, Fm 3/2 | Lm 2, Fm 5/4 | Lm 4, Fm 9/8 | Lm 2, x | Lm 2,
         Fm 1 | Lm 3, Fm 9/8 | Lm 1, Fm 5/4 | Lm 2, Fm 9/8 | Lm 2, Fm 1 | Lm 4, Fm 5/6 | Lm 2, x | Lm 2
     ]
-    | Gm 0.4
-    | snap
 }
-answer = { tune | Fm 2/3 | Gm 0.8 }
+tune = { Sine | pair | melody | Gm 0.4 | snap }
+-- six bars: the tune at a third of the speed, an octave down
+shadow = { Sine | pair | melody | Lm 3 | Fm 1/2 | Gm 0.4 }
+answer = { tune | Fm 2/3 | Gm 0.7 }
+high = { Sine | pair | melody | Fm 4 | Gm 0.5 | snap }
 pad = {
     Saw
     | Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 2, 3/4, 1/3 }, { 3/2, -2, 3/4, -1/3 }, { 7/4, 1, 1/2, 1/2 }]
@@ -46,119 +54,132 @@ pad = {
     | Gm 0.9
     | snap
 }
-heartbeat = { Seq [Kick 909 | Gm 0.7, x | Lm 7, Kick 909 | Gm 0.5, x | Lm 7] }
-kit = {
-    Overlay [
-        Seq [Kick 909 | Gm 0.7, x | Lm 7, Kick 909 | Gm 0.5, x | Lm 5, Kick 909 | Gm 0.4, x],
-        Seq [x | Lm 4, Snare 909 | Gm 0.5, x | Lm 7, Snare 909 | Gm 0.5, x | Lm 3] | Pa 1/6,
-        Seq [x | Lm 2, HiHat 909 | Gm 0.25 | Pa 1/2, x | Lm 2, HiHat 909 | Gm 0.15 | Pa -1/2, x | Lm 2] | Repeat 2
-    ]
-}
-cymbal = { Seq [x | Lm 8, OpenHat 909 | Gm 0.8 | Lm 8] | Grain { size: 8, density: 1/8, pitch: -1, spray: 0, mix: 1 } }
+static = { Noise | Fm 1 | Gm 0.9 }
 
--- ── rooms ─────────────────────────────────────────────────────────────
-tiny = { Reverb { size: 1/5, damp: 1/2, mix: 1/6 } }
-plate = {
-    Delay { time: 1/4 ~ Lfo { rate: 1/32, depth: 1/8, shape: Tri }, feedback: 0, mix: 2/5 }
-    | Reverb { size: 3/5, damp: 2/5, mix: 1/3 }
+kick = {
+    Seq [Kick 909 | Gm 0.9, x, x, x, x, x, Kick 909 | Gm 0.7, x, Kick 909 | Gm 0.9, x, x, x, x, Kick 909 | Gm 0.6, x, x]
+    | Drive { gain: 2, out: 3/5, shape: Clip }
 }
--- far: dark, quiet, almost all reverb
+snare = { Seq [x | Lm 4, Snare 909 | Gm 0.8, x | Lm 3, x | Lm 4, Snare 909 | Gm 0.8, x | Lm 2, Snare 909 | Gm 0.4] | Pa 1/8 }
+hats = {
+    Seq [HiHat 909 | Gm 0.5 | Pa 1/2, HiHat 909 | Gm 0.25 | Pa -1/2, HiHat 909 | Gm 0.4 | Pa 1/2, Seq [HiHat 909 | Gm 0.3 | Lm 1/4] | Repeat 4]
+    | Repeat 4
+    | Fm 9/8
+}
+heartbeat = { Seq [Kick 909 | Gm 0.6, x | Lm 7, Kick 909 | Gm 0.4, x | Lm 7] | Drive { gain: 2, out: 3/5, shape: Clip } }
+rush = {
+    Seq [x | Lm 12, Snare 909 | Gm 0.9 | Lm 4]
+    | Grain { size: 1/32, density: 32, pitch: 1 ~ Lfo { rate: 1/4, depth: 1/2, shape: Saw, phase: 1/2 }, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Square, phase: 1/4 }, mix: 1 }
+}
+acid = {
+    Saw
+    | Fm 1/2
+    | Seq [Fm 1, x, Fm 1 | Gm 0.6, Fm 3/2, x, Fm 1, x, Fm 9/8 | Gm 0.7, Fm 1, x, Fm 6/5, Fm 1 | Gm 0.6, x, Fm 2 | Gm 0.8, x, Fm 1 | Gm 0.5]
+    | Gm 1.2
+    | Pa -1/6
+}
+
+-- ── spaces ────────────────────────────────────────────────────────────
+lush = {
+    Delay { time: 1/5 ~ Lfo { rate: 1/24, depth: 1/10, shape: Tri }, feedback: 0, mix: 1/2 }
+    | Reverb { size: 4/5, damp: 1/2, mix: 2/5 }
+}
 far = {
-    Filter { cutoff: 5/2, res: 1/5 }
+    Filter { cutoff: 3, res: 1/5 }
     | Drive { gain: 1, out: 1/2, shape: Tanh }
     | Reverb { size: 1, damp: 3/5, mix: 3/4 }
-}
--- approach: over sixty-four pulses (four bars) the lowpass opens from 2
--- to 18 times f; the reverb mix drains from 1 on a slower saw (eight
--- bars) so the hall is still emptying as the tune arrives, and its saw
--- never wraps while the hall holds anything — a size-1 hall stores four
--- bars of energy, and a mix that jumps back to 1 would dump it
--- (phase 1/2: the approach begins two bars — half a cycle — into its
--- section, and the LFO runs on the piece clock)
-approach = {
-    Filter { cutoff: 10 ~ Lfo { rate: 1/64, depth: 8, shape: Saw, phase: 1/2 }, res: 1/4 }
-    | Reverb { size: 4/5, damp: 1/2, mix: 1/2 ~ Lfo { rate: 1/128, depth: -1/2, shape: Saw, phase: 3/4 } }
     | Drive { gain: 1, out: 1/2, shape: Tanh }
 }
-throw = { Delay { time: 5, feedback: 7/10, mix: 3/5, damp: 1/2, cross: 1 } | Reverb { size: 3/5, mix: 1/3 } }
--- the hall's three ping-pongs: their cross-feed drifts 0 → 1 across the
--- section, so the echoes start on the side they were sent from and end up
--- bouncing
-bounce3 = { Delay { time: 3, feedback: 1/2, mix: 2/5, damp: 1/2, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw } } }
-bounce5 = { Delay { time: 5, feedback: 3/5, mix: 2/5, damp: 1/2, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw } } }
-bounce7 = { Delay { time: 7, feedback: 3/5, mix: 2/5, damp: 3/5, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw } } }
-hall = { Reverb { size: 9/10, damp: 1/2, mix: 2/5 } }
--- the room's modes: two combs low in the mix, an octave and a twelfth below
-modes = {
-    Overlay [
-        Comb { fm: 1/2, feedback: 49/50, damp: 1/2, mix: 1 } | Gm 0.15,
-        Comb { fm: 1/3, feedback: 49/50, damp: 1/2, mix: 1 } | Gm 0.12 | Pa 1/4
-    ]
+five = { Delay { time: 5, feedback: 3/5, mix: 1/2, damp: 1/2, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Tri } } | Reverb { size: 3/5, mix: 1/4 } }
+scatter = {
+    Grain { size: 1/2, density: 12, pitch: 2 ~ Lfo { rate: 1, depth: 1, shape: Sh }, spray: 1/4, mix: 1 }
+    | Delay { time: 7, feedback: 2/3, mix: 1/2, damp: 2/5, cross: 1 }
+    | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
 }
-suspend = {
-    Grain { size: 2, density: 32, pitch: 1 ~ Lfo { rate: 1/32, depth: 1/6, shape: Walk }, spray: 12, freeze: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw, phase: 5/16 }, mix: 1 }
+scatter_thick = {
+    Grain { size: 1/2, density: 24, pitch: 2 ~ Lfo { rate: 2, depth: 1, shape: Sh }, spray: 1, mix: 1 }
+    | Delay { time: 7 ~ Lfo { rate: 1/32, depth: 2, shape: Tri }, feedback: 3/4, mix: 1/2, damp: 2/5, cross: 1 }
+    | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
+}
+cloud = {
+    Grain { size: 2, density: 32, pitch: 1 ~ Lfo { rate: 1/32, depth: 1/4, shape: Walk }, spray: 32, freeze: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw, phase: 3/8 }, mix: 1 }
     | Reverb { size: 1, damp: 1/2, mix: 1/2 }
+    | Drive { gain: 1, out: 1/8, shape: Tanh }
 }
-under = { Comb { fm: 1/4, feedback: 99/100, damp: 3/5, mix: 1 } | Drive { gain: 1, out: 1/4, shape: Clip } }
-cathedral = {
-    Delay { time: 12, feedback: 19/20, mix: 3/5, damp: 1/3, cross: 1 }
-    | Reverb { size: 1, damp: 1/3, mix: 1/2 }
-    | Drive { gain: 1, out: 2/5, shape: Clip }
+choir = {
+    Overlay [
+        Comb { fm: 1, feedback: 199/200, damp: 2/5, mix: 1 },
+        Comb { fm: 3/2, feedback: 199/200, damp: 2/5, mix: 1 } | Pa 1/3,
+        Comb { fm: 2, feedback: 199/200, damp: 2/5, mix: 1 } | Pa -1/3,
+        Comb { fm: 5/2, feedback: 199/200, damp: 2/5, mix: 1 } | Gm 0.7 | Pa 1/2,
+        Comb { fm: 3, feedback: 199/200, damp: 2/5, mix: 1 } | Gm 0.6 | Pa -1/2
+    ]
+    | Drive { gain: 1, out: 1/16, shape: Clip }
+    | Reverb { size: 9/10, damp: 1/2, mix: 1/2 }
 }
+room = { Reverb { size: 2/5, damp: 1/2, mix: 1/5 } }
+squelch = {
+    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    | Drive { gain: 14, out: 1/5, shape: Fold }
+    | Delay { time: 3, feedback: 2/5, mix: 1/5, damp: 3/4, cross: 1 }
+}
+bent = {
+    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    | Drive { gain: 14, out: 1/5, shape: Fold }
+    | Delay { time: 3 ~ Lfo { rate: 1/8, depth: 2, shape: Tri }, feedback: 4/5, mix: 1/3, damp: 1/2, cross: 1 }
+}
+hall = { Reverb { size: 1, damp: 1/2, mix: 1/2 } | Drive { gain: 1, out: 2/5, shape: Clip } }
+
+-- ── layers, eight bars each ───────────────────────────────────────────
+-- the pad's chord cycle is four bars; the cloud freezes at bar 1.5 of
+-- each eight (its saw crosses 1/2 there) and releases at the eighth
+field_shadow = { Seq [shadow, shadow | Fm 4/3] | Lm 2/3 | far }
+field_cloud = { pad | Repeat 2 | cloud }
+field_choir = { static | Lm 128 | Gm 0.5 | choir }
+line_tune = { tune | Repeat 4 | lush }
+line_answer = { Seq [x | Lm 16, answer | Repeat 3, answer | Lm 1/2] | five }
+line_stars = { high | Repeat 4 | scatter }
+line_stars_thick = { high | Repeat 4 | scatter_thick }
+ground_kit = { Overlay [kick | Repeat 8, snare | Repeat 8, hats | Repeat 8] | room }
+ground_acid = { acid | Repeat 8 | squelch }
+ground_acid_bent = { acid | Repeat 8 | bent }
+rushes = { Seq [x | Lm 48, rush, x | Lm 48, rush] }
+beat = { heartbeat | Repeat 8 | room }
+
+-- six-bar versions, for the section that cuts to its tails
+field_shadow6 = { Seq [shadow, shadow | Fm 4/3] | Lm 1/2 | far }
+field_cloud6 = { pad | Lm 3/2 | cloud }
+field_choir6 = { static | Lm 96 | Gm 0.5 | choir }
+line_tune6 = { tune | Repeat 3 | lush }
+line_answer6 = { Seq [x | Lm 16, answer | Repeat 2, answer | Lm 1/2] | five }
+line_stars6 = { high | Repeat 3 | scatter }
+ground_kit6 = { Overlay [kick | Repeat 6, snare | Repeat 6, hats | Repeat 6] | room }
+ground_acid6 = { acid | Repeat 6 | squelch }
 
 -- ── form ──────────────────────────────────────────────────────────────
--- 1–8
-a = { Overlay [tune | Repeat 4 | tiny, heartbeat | Repeat 8 | tiny] }
-
--- 9–16
-b = {
-    Overlay [
-        tune | Repeat 4 | plate,
-        pad | Repeat 2 | far,
-        heartbeat | Repeat 8 | tiny,
-        Seq [x | Lm 16, tune | Lm 1/2 | throw] | Repeat 4
-    ]
-}
-
--- 17–24: two bars of the tails, then the approach (bars 19–22), then two
--- bars close
-c = {
-    Seq [
-        x | Lm 32,
-        tune | Repeat 2 | approach,
-        Overlay [tune | tiny, heartbeat | Repeat 2 | tiny]
-    ]
-}
-
--- 25–32
+a = { Overlay [field_shadow, field_cloud, field_choir] }
+b = { Overlay [field_shadow, field_cloud, field_choir, line_tune, line_answer, beat] }
+c = { Overlay [field_shadow, field_cloud | Gm 0.7, field_choir, line_tune, line_answer, line_stars, ground_kit, ground_acid, rushes] }
+-- six bars of everything, then the cut: two bars of nothing played —
+-- what you hear is the delays, the halls, and the cloud, still frozen
 d = {
-    Overlay [
-        tune | Repeat 4 | bounce3 | hall,
-        Seq [x | Lm 16, answer | Repeat 3 | Lm 1, x | Lm 16] | bounce5 | hall,
-        pad | Repeat 2 | bounce7 | hall,
-        kit | Repeat 8 | Gm 0.8 | hall,
-        Overlay [tune | Repeat 4, pad | Repeat 2] | modes
-    ]
-    | Drive { gain: 1, out: 2/5, shape: Tanh }
-}
-
--- 33–40
-e = {
-    Overlay [
-        Overlay [tune | Repeat 4, answer | Repeat 4 | Gm 0.7, pad | Repeat 2] | suspend,
-        pad | Repeat 2 | Gm 0.6 | under,
-        Seq [x | Lm 112, cymbal]
-    ]
-    | Drive { gain: 1, out: 1/2, shape: Tanh }
-}
-
--- 41–48
-f = {
     Seq [
-        Overlay [tune | Repeat 2 | tiny, heartbeat | Repeat 4 | tiny],
-        Overlay [tune | tiny, heartbeat | Repeat 2 | tiny],
-        tune | cathedral
+        Overlay [
+            field_shadow6, field_cloud6 | Gm 0.7, field_choir6, line_tune6, line_answer6, line_stars6,
+            ground_kit6, ground_acid6,
+            Seq [x | Lm 48, rush, x | Lm 24, rush | Lm 1/2]
+        ],
+        x | Lm 32
     ]
 }
+e = { Overlay [field_shadow, field_cloud, field_choir, line_tune, line_answer, line_stars_thick, ground_acid_bent | Gm 0.6, Seq [x | Lm 112, rush]] }
+f = {
+    Overlay [
+        field_shadow, field_cloud | Gm 0.7, field_choir, line_tune, line_answer, line_stars_thick,
+        ground_kit, ground_acid_bent,
+        Seq [x | Lm 48, rush, x | Lm 48, rush | Lm 1/2, x | Lm 8]
+    ]
+}
+g = { Overlay [line_tune | Lm 1/4, Seq [rush | Lm 1/2, x | Lm 8] | Lm 1] | hall }
 
-main = { Seq [a, b, c, d, e, f] }
+main = { Seq [a, b, c, d, e, f, g] }
