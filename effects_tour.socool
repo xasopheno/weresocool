@@ -127,11 +127,43 @@ space = {
 
 s10 = { Seq [motif | space, rest] }
 
--- ── 11. the tail ────────────────────────────────────────────────────
+-- ── 11. Filter: a resonant lowpass stepped by a sample-and-hold ─────
+-- cutoff is a ratio of f, like Lowpass. `shape: Sh` picks a new random
+-- level every cycle and holds it: here a new cutoff every pulse. This is
+-- the modular move; a saw is all it needs.
+s11 = {
+    Seq [
+        Saw | Fm 1/2 | Overlay [Lm 8, Seq [Fm 1, Fm 1, Fm 3/2, Fm 1] | Repeat 2]
+            | Filter { cutoff: 4 ~ Lfo { rate: 1, depth: 3, shape: Sh }, res: 4/5, drive: 2 },
+        rest
+    ]
+}
+
+-- ── 12. Drive: the whole bus through a wavefolder ───────────────────
+-- gain rides a slow LFO, so the fold opens and closes on the sustained
+-- chord — a static tone that moves.
+s12 = {
+    Seq [
+        chord | Drive { gain: 3 ~ Lfo { rate: 1/16, depth: 5/2, shape: Tri }, out: 2/5, shape: Fold },
+        rest
+    ]
+}
+
+-- ── 13. Ring: sum and difference tones ──────────────────────────────
+-- The modulator sits at 7/4 of f and drifts a quarter either way; at
+-- full depth only the sidebands remain.
+s13 = {
+    Seq [
+        motif | Ring { fm: 7/4 ~ Lfo { rate: 1/16, depth: 1/4, shape: Tri }, depth: 1 },
+        rest
+    ]
+}
+
+-- ── 14. the tail ────────────────────────────────────────────────────
 -- The piece's last note is not the end of the piece: the hall rings out
 -- until it fades, offline and live alike.
-s11 = { chord | Lm 2 | Reverb { size: 9/10, damp: 1/2, mix: 1/2 } }
+s14 = { chord | Lm 2 | Reverb { size: 9/10, damp: 1/2, mix: 1/2 } }
 
 main = {
-    Seq [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11]
+    Seq [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14]
 }

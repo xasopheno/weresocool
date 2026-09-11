@@ -6,3 +6,6 @@ socool_ast/target
 parser/ast
 *.iml
 *.DS_Store
+# kintaro writes a run log next to the piece it plays
+*.socool.log
+*.socool.log.prev
