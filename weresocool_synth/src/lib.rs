@@ -3,6 +3,7 @@
 
 mod asr;
 pub mod distortion;
+pub mod effects;
 mod frequency;
 mod gain;
 mod loudness;
@@ -19,6 +20,7 @@ mod asr_test;
 // Re-export key types
 pub use self::{
     distortion::{DistortionDef, process_distortions},
+    effects::{BusTree, DelayDef, FxDef, FxKind, LfoDef, LfoShape, ReverbDef, Signal},
     oscillator::{Basis, Oscillator},
     stereo_waveform::{Normalize, StereoWaveform},
     voice::Voice,

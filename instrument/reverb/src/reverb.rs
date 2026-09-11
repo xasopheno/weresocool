@@ -231,6 +231,50 @@ impl Reverb {
     /// @param[out] out1    wet output sample 1
     /// @param[out] out2    wet output sample 2
     /// @param[ in] gain    gain of output
+    /// Compute the wet STEREO pair from a dry mono input. Same tank as
+    /// `calc_sample`, but the two taps are returned separately instead of
+    /// averaged, and there is no gain-gated reset — the bus keeps a reverb
+    /// alive across notes on purpose.
+    pub fn calc_sample_stereo(&mut self, input: f32) -> (f32, f32) {
+        let mut value = self.pre_delay.get_write_and_step(input * 0.5);
+        value = self.one_pole.call(value);
+        value = self.all_pass_in_1.allpass(value, self.delay_feed_1);
+        value = self.all_pass_in_2.allpass(value, self.delay_feed_1);
+        value = self.all_pass_in_3.allpass(value, self.delay_feed_2);
+        value = self.all_pass_in_4.allpass(value, self.delay_feed_2);
+
+        let mut a = value + self.delay_22.back() * self.decay;
+        let mut b = value + self.delay_12.back() * self.decay;
+
+        a = self.all_pass_decay_11.allpass(a, -self.decay_1);
+        a = self.delay_11.get_write_and_step(a);
+        a = self.one_pole_1.call(a) * self.decay;
+        a = self.all_pass_decay_12.allpass(a, self.decay_2);
+        self.delay_12.write(a);
+
+        b = self.all_pass_decay_21.allpass(b, -self.decay_1);
+        b = self.delay_21.get_write_and_step(b);
+        b = self.one_pole_2.call(b) * self.decay;
+        b = self.all_pass_decay_22.allpass(b, self.decay_2);
+        self.delay_22.write(b);
+
+        let output_1 = self.delay_21.read(266) + self.delay_21.read(2974)
+            - self.all_pass_decay_22.read(1913)
+            + self.delay_22.read(1996)
+            - self.delay_11.read(1990)
+            - self.all_pass_decay_12.read(187)
+            - self.delay_12.read(1066);
+
+        let output_2 = self.delay_11.read(353) + self.delay_11.read(3627)
+            - self.all_pass_decay_12.read(1228)
+            + self.delay_12.read(2673)
+            - self.delay_21.read(2111)
+            - self.all_pass_decay_22.read(335)
+            - self.delay_22.read(121);
+
+        (output_1, output_2)
+    }
+
     pub fn calc_sample(&mut self, input: f32, gain: f32) -> f32 {
         if self.last_gain == 0.0 && gain != 0.0 {
             self.reset()
