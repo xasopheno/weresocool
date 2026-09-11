@@ -1,31 +1,96 @@
-{ f: 110, l: 15/124, g: 1/3, p: 0 }
+{ f: 110, l: 15/124, g: 1/2, p: 0 }
 
--- effects_tour_3.socool — "Undertow". One groove, thirty-two bars, deep.
+-- effects_tour_3.socool — "Undertow". Thirty-two bars, no build-up.
+-- Everything is in from the first bar; every four bars the rack is
+-- re-patched to a new extreme. 124 bpm, A2, just intonation.
 --
--- 124 bpm sixteenths (l = 15/124 s, sixteen pulses to a bar), A2 root,
--- everything in just intonation. No note has an envelope of its own; every
--- pluck, every sweep, every step is a module on the bus:
---
---   pluck    a resonant lowpass whose cutoff is a saw LFO ONE PULSE long
---            with negative depth: it fires from open to closed on every
---            sixteenth, whether or not a note is there. Notes that land on
---            it are plucked; rests let the filter breathe on the delay tail.
---   shimmer  the arp through a filter stepped by a sample-and-hold every
---            eighth, into a wavefolder whose gain opens 6 → 30 over sixteen
---            bars (a sine a quarter-turn behind; the filter peaks near 0.15,
---            so 6 just touches the fold and 30 folds four deep), into a
---            long ping-pong.
---   band     hats are white noise through a bandpass that picks a new band
---            every eighth, resonance near ringing.
---   drift    the pad ring-modulated against 3/2 of the root, the modulator
---            wandering a half either way over eight bars, a lowpass
---            breathing under it, a chorus, a room.
+--   1  slam      the full groove, every pluck a bus module
+--   2  growl     the acid's cutoff modulated at 33 Hz — audio-rate FM of
+--                a filter — while the arp's filter steps every sixteenth
+--   3  tape      the acid's echo with its time bent two pulses either way
+--                at 0.9 feedback: the repeats warp in pitch
+--   4  metal     arp and pad ring-modulated against a modulator that jumps
+--                to a random ratio every sixteenth
+--   5  wall      everything but the kick through ONE wavefolder at gain 80:
+--                the voices intermodulate inside the fold
+--   6  gate      kick and sub only; the sub's filter trilled by a 16 Hz
+--                square, the hall chopped by a half-pulse square on its mix
+--   7  shatter   sample-and-hold twice a pulse at resonance 0.95, a flanger
+--                at 0.95 feedback on the arp, the hats' bandpass at res 1
+--   8  collapse  the whole mix into a delay whose time sweeps from one pulse
+--                to six over four bars at 0.95 feedback, into a hall with
+--                size 1 — the tail is the last movement
 --
 -- Play: weresocool play effects_tour_3.socool
 
 x = { Silence 1 }
 
--- ── modules ─────────────────────────────────────────────────────────
+-- ── dry voices, one bar each ─────────────────────────────────────────
+
+kick = {
+    Seq [
+        Kick 909 | Gm 0.9, x, x, x,
+        Kick 909 | Gm 0.9, x, x, x,
+        Kick 909 | Gm 0.9, x, x, x,
+        Kick 909 | Gm 0.9, x, x, Kick 909 | Gm 0.45
+    ]
+    | Drive { gain: 2, out: 3/5, shape: Clip }
+}
+
+sub = {
+    Sine
+    | Fm 1/4
+    | Seq [Fm 1 | Lm 6, x | Lm 2, Fm 1 | Lm 4, Fm 3/2 | Lm 2, Fm 1 | Lm 2]
+    | Gm 0.6
+}
+
+hats = {
+    Noise
+    | Seq [
+        Fm 1 | Lm 1/2 | Pa 1/2, x | Lm 1/2,
+        Fm 1 | Lm 1/2 | Gm 0.5 | Pa -1/2, x | Lm 1/2
+    ]
+    | Repeat 4
+    | Gm 0.2
+}
+
+claps = {
+    Seq [x | Lm 4, Clap 909 | Gm 0.5, x | Lm 3, x | Lm 4, Clap 909 | Gm 0.5, x | Lm 3]
+}
+
+acid = {
+    Saw
+    | Fm 1/2
+    | Seq [
+        Fm 1, x, Fm 1 | Gm 0.6, Fm 3/2,
+        x, Fm 1, x, Fm 9/8 | Gm 0.7,
+        Fm 1, x, Fm 6/5, Fm 1 | Gm 0.6,
+        x, Fm 2 | Gm 0.8, x, Fm 1 | Gm 0.5
+    ]
+    | Gm 0.55
+    | Pa -1/6
+}
+
+arp = {
+    Saw
+    | Overlay [{ 2/1, 0, 1, 1/3 }, { 2/1, 3, 1/2, -1/3 }]
+    | Seq [
+        Fm 1 | Lm 2, Fm 6/5 | Lm 2, Fm 3/2 | Lm 2, Fm 2 | Lm 2,
+        Fm 9/5 | Lm 2, Fm 3/2 | Lm 2, Fm 6/5 | Lm 2, Fm 9/8 | Lm 2
+    ]
+    | Gm 0.3
+    | Pa 1/5
+}
+
+-- two bars
+pad = {
+    Square 1/3
+    | Overlay [{ 1/1, 0, 1, 0 }, { 3/2, 2, 1/2, 1/2 }, { 9/5, -2, 1/2, -1/2 }]
+    | Seq [Fm 1 | Lm 16, Fm 4/3 | Lm 16]
+    | Gm 0.15
+}
+
+-- ── the modules, base settings ───────────────────────────────────────
 
 pluck = {
     Filter { cutoff: 5 ~ Lfo { rate: 1, depth: -4, shape: Saw }, res: 4/5, drive: 3 }
@@ -34,7 +99,7 @@ pluck = {
 
 shimmer = {
     Filter { cutoff: 8 ~ Lfo { rate: 1/2, depth: 6, shape: Sh }, res: 7/10, drive: 6 }
-    | Drive { gain: 18 ~ Lfo { rate: 1/256, depth: 12, shape: Sine, phase: 3/4 }, out: 1/5, shape: Fold }
+    | Drive { gain: 30, out: 1/5, shape: Fold }
     | Delay { time: 6, feedback: 1/2, mix: 1/3, damp: 1/2, cross: 1 }
 }
 
@@ -51,110 +116,119 @@ drift = {
 }
 
 warm = { Drive { gain: 4, out: 3/10, shape: Tanh } }
-punch = { Drive { gain: 2, out: 3/5, shape: Clip } }
 room = { Reverb { size: 2/5, damp: 1/2, mix: 1/4 } }
 
--- ── one bar of each voice ───────────────────────────────────────────
+bars4(v) = { v | Repeat 4 }
 
-kick = {
-    Seq [
-        Kick 909 | Gm 0.9, x, x, x,
-        Kick 909 | Gm 0.9, x, x, x,
-        Kick 909 | Gm 0.9, x, x, x,
-        Kick 909 | Gm 0.9, x, x, Kick 909 | Gm 0.45
-    ]
-    | punch
-}
-
-sub = {
-    Sine
-    | Fm 1/4
-    | Seq [Fm 1 | Lm 6, x | Lm 2, Fm 1 | Lm 4, Fm 3/2 | Lm 2, Fm 1 | Lm 2]
-    | Gm 0.6
-    | warm
-}
-
--- eighth-note hats, alternating sides, the second of each pair softer
-hats = {
-    Noise
-    | Seq [
-        Fm 1 | Lm 1/2 | Pa 1/2, x | Lm 1/2,
-        Fm 1 | Lm 1/2 | Gm 0.5 | Pa -1/2, x | Lm 1/2
-    ]
-    | Repeat 4
-    | Gm 0.2
-    | band
-}
-
-claps = {
-    Seq [x | Lm 4, Clap 909 | Gm 0.5, x | Lm 3, x | Lm 4, Clap 909 | Gm 0.5, x | Lm 3]
-    | room
-}
-
--- the acid line: sixteenths with rests and accents, an octave under the root
-acid = {
-    Saw
-    | Fm 1/2
-    | Seq [
-        Fm 1, x, Fm 1 | Gm 0.6, Fm 3/2,
-        x, Fm 1, x, Fm 9/8 | Gm 0.7,
-        Fm 1, x, Fm 6/5, Fm 1 | Gm 0.6,
-        x, Fm 2 | Gm 0.8, x, Fm 1 | Gm 0.5
-    ]
-    | Gm 0.55
-    | Pa -1/6
-    | pluck
-}
-
--- the arp: eighths, an octave up, detuned pair
-arp = {
-    Saw
-    | Overlay [{ 2/1, 0, 1, 1/3 }, { 2/1, 3, 1/2, -1/3 }]
-    | Seq [
-        Fm 1 | Lm 2, Fm 6/5 | Lm 2, Fm 3/2 | Lm 2, Fm 2 | Lm 2,
-        Fm 9/5 | Lm 2, Fm 3/2 | Lm 2, Fm 6/5 | Lm 2, Fm 9/8 | Lm 2
-    ]
-    | Gm 0.3
-    | Pa 1/5
-    | shimmer
-}
-
--- two bars
-pad = {
-    Square 1/3
-    | Overlay [{ 1/1, 0, 1, 0 }, { 3/2, 2, 1/2, 1/2 }, { 9/5, -2, 1/2, -1/2 }]
-    | Seq [Fm 1 | Lm 16, Fm 4/3 | Lm 16]
-    | Gm 0.15
-    | drift
-}
-
--- ── form: 8 + 8 + 8 + 8 bars, then the undertow ─────────────────────
-
-bars8(v) = { v | Repeat 8 }
-
-a = { Overlay [bars8(kick), bars8(sub), bars8(hats)] }
-
-b = { Overlay [bars8(kick), bars8(sub), bars8(hats), bars8(acid)] }
-
-c = {
-    Overlay [bars8(kick), bars8(sub), bars8(hats), bars8(acid), bars8(arp), bars8(claps), pad | Repeat 4]
-}
-
--- the kick and sub drop out for the last two bars; the rest keeps going
-d = {
+-- ── 1. slam ──────────────────────────────────────────────────────────
+s1 = {
     Overlay [
-        Seq [kick | Repeat 6, x | Lm 32],
-        Seq [sub | Repeat 6, x | Lm 32],
-        bars8(hats), bars8(acid), bars8(arp), bars8(claps), pad | Repeat 4
+        bars4(kick), bars4(sub | warm), bars4(hats | band), bars4(claps | room),
+        bars4(acid | pluck), bars4(arp | shimmer), pad | Repeat 2 | drift
     ]
 }
 
--- two bars of sub and acid alone, into a hall, then the tail
-undertow = {
-    Overlay [sub | Repeat 2, acid | Repeat 2, Seq [Kick 909 | Gm 0.9 | punch, x | Lm 31]]
-    | Reverb { size: 9/10, damp: 1/2, mix: 2/5 }
+-- ── 2. growl: cutoff at 33 Hz (rate 4 per pulse), the arp stepping every
+-- sixteenth ─────────────────────────────────────────────────────────
+growl = {
+    Filter { cutoff: 4 ~ Lfo { rate: 4, depth: 3, shape: Sine }, res: 9/10, drive: 4 }
+    | Drive { gain: 20, out: 1/5, shape: Fold }
+    | Delay { time: 3, feedback: 1/3, mix: 1/6, damp: 3/4, cross: 1 }
+}
+step16 = {
+    Filter { cutoff: 8 ~ Lfo { rate: 1, depth: 7, shape: Sh }, res: 9/10, drive: 6 }
+    | Drive { gain: 30, out: 1/5, shape: Fold }
+    | Delay { time: 6, feedback: 1/2, mix: 1/3, damp: 1/2, cross: 1 }
+}
+s2 = {
+    Overlay [
+        bars4(kick), bars4(sub | warm), bars4(hats | band), bars4(claps | room),
+        bars4(acid | growl), bars4(arp | step16), pad | Repeat 2 | drift
+    ]
+}
+
+-- ── 3. tape: the acid's delay time bent ±2 pulses at 0.9 feedback ────
+tape = {
+    Filter { cutoff: 5 ~ Lfo { rate: 1, depth: -4, shape: Saw }, res: 4/5, drive: 3 }
+    | Delay { time: 3 ~ Lfo { rate: 1/4, depth: 2, shape: Tri }, feedback: 9/10, mix: 1/2, damp: 1/2, cross: 1 }
+}
+s3 = {
+    Overlay [
+        bars4(kick), bars4(sub | warm), bars4(hats | band), bars4(claps | room),
+        bars4(acid | tape), bars4(arp | shimmer), pad | Repeat 2 | drift
+    ]
+}
+
+-- ── 4. metal: a modulator that jumps to a random ratio every sixteenth ─
+metal = {
+    Ring { fm: 2 ~ Lfo { rate: 1, depth: 3/2, shape: Sh }, depth: 1 }
+    | Delay { time: 6, feedback: 1/2, mix: 1/3, damp: 1/2, cross: 1 }
+    | Reverb { size: 3/5, mix: 1/4 }
+}
+s4 = {
+    Overlay [
+        bars4(kick), bars4(sub | warm), bars4(hats | band), bars4(claps | room),
+        bars4(acid | pluck), bars4(arp | metal), pad | Repeat 2 | metal
+    ]
+}
+
+-- ── 5. wall: everything but the kick through one fold at gain 80 ─────
+s5 = {
+    Overlay [
+        bars4(kick),
+        Overlay [
+            bars4(sub | warm), bars4(hats | band), bars4(claps),
+            bars4(acid | pluck), bars4(arp | shimmer), pad | Repeat 2 | drift
+        ]
+        | Drive { gain: 80, out: 1/6, shape: Fold }
+        | Reverb { size: 1/2, mix: 1/5 }
+    ]
+}
+
+-- ── 6. gate: kick and sub; the sub trilled by a 16 Hz square on its
+-- cutoff, the hall chopped by a square on its mix ────────────────────
+trill = {
+    Filter { cutoff: 2 ~ Lfo { rate: 2, depth: 3/2, shape: Square }, res: 1, drive: 6 }
+    | Drive { gain: 1, out: 1/8, shape: Clip }
+    | Reverb { size: 1, damp: 1/3, mix: 1/2 ~ Lfo { rate: 1/2, depth: 1/2, shape: Square } }
+}
+s6 = { Overlay [bars4(kick), bars4(sub | trill), bars4(hats | Gm 0.5 | band)] }
+
+-- ── 7. shatter ───────────────────────────────────────────────────────
+shatter = {
+    Filter { cutoff: 6 ~ Lfo { rate: 2, depth: 5, shape: Sh }, res: 19/20, drive: 6 }
+    | Drive { gain: 40, out: 1/6, shape: Fold }
+    | Delay { time: 3, feedback: 1/2, mix: 1/4, damp: 1/2, cross: 1 }
+}
+scream = {
+    Filter { cutoff: 8 ~ Lfo { rate: 1, depth: 7, shape: Sh }, res: 9/10, drive: 6 }
+    | Delay { time: 1/8 ~ Lfo { rate: 3, depth: 1/10, shape: Tri }, feedback: 19/20, mix: 1/2 }
+    | Drive { gain: 6, out: 1/5, shape: Tanh }
+}
+edge = {
+    Filter { mode: Bandpass, cutoff: 60 ~ Lfo { rate: 1, depth: 50, shape: Sh }, res: 1 }
+    | Drive { gain: 1, out: 1/6, shape: Clip }
+    | Delay { time: 3/2, feedback: 3/5, mix: 1/3, cross: 1 }
+}
+s7 = {
+    Overlay [
+        bars4(kick), bars4(sub | warm), bars4(hats | edge), bars4(claps | room),
+        bars4(acid | shatter), bars4(arp | scream), pad | Repeat 2 | metal
+    ]
+}
+
+-- ── 8. collapse: the mix into a delay whose time sweeps 1 → 6 pulses
+-- over the four bars at 0.95 feedback, then a hall with size 1 ───────
+s8 = {
+    Overlay [
+        bars4(kick), bars4(sub | warm), bars4(hats | band), bars4(claps),
+        bars4(acid | pluck), bars4(arp | shimmer), pad | Repeat 2 | drift
+    ]
+    | Delay { time: 7/2 ~ Lfo { rate: 1/128, depth: 5/2, shape: Saw, phase: 1/2 }, feedback: 19/20, mix: 3/5, damp: 1/3, cross: 1 }
+    | Drive { gain: 1, out: 1/2, shape: Clip }
+    | Reverb { size: 1, damp: 1/2, mix: 2/5 }
 }
 
 main = {
-    Seq [a, b, c, d, undertow]
+    Seq [s1, s2, s3, s4, s5, s6, s7, s8]
 }
