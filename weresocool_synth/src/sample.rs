@@ -980,7 +980,12 @@ impl Waveform for OscType {
                 let sign = if phase.sin() > pulse_width { -1. } else { 1. };
                 sign * info.gain
             }
-            OscType::Saw => 2.0 * (phase / TAU - 0.5_f64.floor()) * info.gain,
+            // `phase` is in [0, TAU): a ramp from -1 to 1 with no DC. (This
+            // used to read `phase / TAU - 0.5_f64.floor()`, and `.floor()`
+            // binds to the literal, so it subtracted zero: a saw from 0 to 2
+            // with a DC offset of the whole gain, and a thump at every note
+            // boundary.)
+            OscType::Saw => (2.0 * (phase / TAU) - 1.0) * info.gain,
             OscType::Noise => phase.sin() * info.gain,
 
             // ═════════════════════════════════════════════════════════════════════
@@ -2298,5 +2303,29 @@ impl Waveform for OscType {
                     * pre.gain_trim
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod saw_tests {
+    use super::*;
+
+    #[test]
+    fn saw_is_centred_and_spans_minus_one_to_one() {
+        let info = SampleInfo { frequency: 100.0, gain: 1.0, sample_index: 0, total_samples: 1, sample_rate: 48_000.0 };
+        let mut state = DrumState::default();
+        let n = 4800; // ten cycles
+        let mut sum = 0.0;
+        let mut lo = f64::MAX;
+        let mut hi = f64::MIN;
+        for i in 0..n {
+            let phase = (TAU * 100.0 * i as f64 / 48_000.0) % TAU;
+            let s = OscType::Saw.generate_sample(info, phase, &mut state);
+            sum += s;
+            lo = lo.min(s);
+            hi = hi.max(s);
+        }
+        assert!((sum / n as f64).abs() < 0.01, "mean {}", sum / n as f64);
+        assert!(lo < -0.99 && hi > 0.99, "range {lo}..{hi}");
     }
 }
