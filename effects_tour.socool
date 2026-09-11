@@ -140,11 +140,11 @@ s11 = {
 }
 
 -- ── 12. Drive: the whole bus through a wavefolder ───────────────────
--- gain rides a slow LFO, so the fold opens and closes on the sustained
--- chord — a static tone that moves.
+-- gain rides a slow LFO between 4 and 20 (the chord peaks near 0.25, so
+-- that is from a light fold to a hard one): a static tone that moves.
 s12 = {
     Seq [
-        chord | Drive { gain: 3 ~ Lfo { rate: 1/16, depth: 5/2, shape: Tri }, out: 2/5, shape: Fold },
+        chord | Drive { gain: 12 ~ Lfo { rate: 1/16, depth: 8, shape: Tri }, out: 1/5, shape: Fold },
         rest
     ]
 }
