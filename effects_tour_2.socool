@@ -149,7 +149,7 @@ movement_2 = { Overlay [melody, bass, kick, hats, pad] }
 
 acid = {
     Filter { cutoff: 4 ~ Lfo { rate: 1/2, depth: 3, shape: Sh }, res: 4/5, drive: 3 }
-    | Drive { gain: 2, out: 2/5, shape: Fold }
+    | Drive { gain: 16, out: 1/5, shape: Fold }
     | Delay { time: 3, feedback: 1/2, mix: 1/4, damp: 3/4, cross: 1 }
 }
 

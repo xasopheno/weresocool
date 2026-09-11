@@ -21,7 +21,7 @@ x = { Silence 1 }
 -- dotted-eighth ping-pong.
 acid = {
     Filter { cutoff: 6 ~ Lfo { rate: 1/4, depth: 5, shape: Sh }, res: 17/20, drive: 3 }
-    | Drive { gain: 5/2, out: 2/5, shape: Fold }
+    | Drive { gain: 14, out: 1/5, shape: Fold }
     | Delay { time: 3, feedback: 2/5, mix: 1/5, damp: 3/4, cross: 1 }
 }
 
