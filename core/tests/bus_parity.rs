@@ -93,7 +93,9 @@ fn offline_and_live_renders_match_sample_for_sample() {
         ol.len(),
         ll.len()
     );
-    let n = ol.len().min(ll.len());
+    // Each channel is trimmed to its OWN trailing silence, so the four can end
+    // at four different samples. Compare across the shortest of them.
+    let n = ol.len().min(or.len()).min(ll.len()).min(lr.len());
     let mut first_inexact = None;
     for i in 0..n {
         assert!(

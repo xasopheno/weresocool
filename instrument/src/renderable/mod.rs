@@ -15,7 +15,7 @@ use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam};
-use weresocool_synth::{CombDef, CrushDef, DelayDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
+use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -661,6 +661,17 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
                 mix: signal(&p.mix, 1.0),
             })
         }
+        EffectDef::Limit(p) => {
+            let p = p.resolved();
+            let seconds = l_seconds * sample_rate;
+            FxKind::Limit(LimitDef {
+                gain: signal(&p.gain, 1.0),
+                ceiling: signal(&p.ceiling, 1.0),
+                release: signal(&p.release, seconds),
+                // A delay line's length, not a knob: the base value only.
+                lookahead: r_to_f64(p.lookahead.base) * seconds,
+            })
+        }
         EffectDef::Grain(p) => {
             let p = p.resolved();
             let samples_per_l = l_seconds * sample_rate;
@@ -818,20 +829,31 @@ fn create_render_ops(
     }
 
     if pad_end {
-        let filters = if let Some(last_op) = vec_point_op.last() {
-            last_op.filters.to_vec()
-        } else {
-            vec![]
-        };
-        result.push(
-            RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
-                1.0,
-                OscType::None,
-                None,
-                filters,
-                sample_rate,
+        let (filters, effects) = match vec_point_op.last() {
+            Some(last_op) => (
+                last_op.filters.to_vec(),
+                last_op
+                    .effects
+                    .iter()
+                    .map(|e| effect_to_fx(e, basis, sample_rate))
+                    .collect(),
             ),
+            None => (vec![], vec![]),
+        };
+        let mut pad = RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
+            1.0,
+            OscType::None,
+            None,
+            filters,
+            sample_rate,
         );
+        // This pad IS the last note's release, so it belongs in the space the
+        // note was in. Filters were already carried forward for exactly that
+        // reason; the bus chain has to be too. Without it the release leaves
+        // the chain and lands dry on the master — which is how a limiter could
+        // cap a note and then let the note's own tail through at full height.
+        pad.effects = effects;
+        result.push(pad);
     }
 
     result
