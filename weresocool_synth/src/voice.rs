@@ -5,14 +5,12 @@ use crate::{
     Offset, SynthOp,
 };
 
-use reverb::Reverb;
 use weresocool_ast::{OscType, ASR};
 use weresocool_filter::*;
 use weresocool_shared::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Voice {
-    // pub reverb: ReverbState,
     pub index: usize,
     pub past: VoiceState,
     pub current: VoiceState,
@@ -51,7 +49,6 @@ pub struct VoiceState {
     pub frequency: f64,
     pub gain: f64,
     pub osc_type: OscType,
-    // pub reverb: Option<f64>,
 }
 
 impl VoiceState {
@@ -60,7 +57,6 @@ impl VoiceState {
             frequency: 0.0,
             gain: 0.0,
             osc_type: OscType::None,
-            // reverb: None,
         }
     }
 
@@ -70,26 +66,10 @@ impl VoiceState {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct ReverbState {
-    model: Reverb,
-    state: Option<f64>,
-}
-
-impl ReverbState {
-    pub fn init() -> Self {
-        Self {
-            model: Reverb::new(),
-            state: None,
-        }
-    }
-}
-
 impl Voice {
     pub fn init(index: usize) -> Self {
         Self {
             index,
-            // reverb: ReverbState::init(),
             past: VoiceState::init(),
             current: VoiceState::init(),
             offset_past: VoiceState::init(),
@@ -159,12 +139,9 @@ impl Voice {
             op.total_samples(),
         ) * loudness;
 
-        // self.reverb
         // .model
-        // .update(self.current.reverb.unwrap_or(0.0) as f32);
 
         let gain_factor = op_gain * offset.gain;
-        // let apply_reverb = self.reverb.state.map_or(false, |s| s > 0.0);
 
         let sound_to_silence = self.sound_to_silence();
         let silence_to_sound = self.silence_to_sound();
@@ -387,9 +364,7 @@ impl Voice {
                 }
             }
 
-            // if apply_reverb && gain > 0.0 {
             // new_sample = self
-            // .reverb
             // .model
             // .calc_sample(new_sample as f32, gain as f32)
             // .into();
@@ -427,7 +402,6 @@ impl Voice {
         if op.sample_index() == 0 {
             self.update_current_and_past(op);
             self.update_osc_type(op);
-            // self.update_reverb(op);
             self.update_attack_decay_asr(op);
 
             if self.should_update_filters(op) {
@@ -477,7 +451,6 @@ impl Voice {
         self.past.frequency = self.current.frequency;
         self.current.frequency = op.frequency();
         self.past.osc_type = self.current.osc_type.clone();
-        // self.past.reverb = self.current.reverb;
 
         self.past.gain = self.past_gain_from_op(op);
         self.current.gain = self.current_gain_from_op(op);
@@ -511,14 +484,9 @@ impl Voice {
         self.current.osc_type = op.oscillator_type().clone();
     }
 
-    // fn update_reverb<Op: SynthOp>(&mut self, op: &Op) {
-    // self.reverb.state = if self.past.reverb.is_some() && op.reverb().is_none() {
-    // self.past.reverb
     // } else {
-    // op.reverb()
     // };
 
-    // self.current.reverb = op.reverb();
     // }
 
     fn update_attack_decay_asr<Op: SynthOp>(&mut self, op: &Op) {
