@@ -609,6 +609,27 @@ pub mod test {
         test_parsed_operation(s, Crush { params: weresocool_ast::CrushParams { bits: constant(6, 1), rate: constant(8, 1), mix: None } });
     }
 
+
+    #[test]
+    fn limit_params_parse() {
+        let mut s = mock_init();
+        s.push_str("Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }");
+        test_parsed_operation(
+            s,
+            Limit {
+                params: weresocool_ast::LimitParams {
+                    gain: constant(2, 1),
+                    ceiling: constant(49, 50),
+                    release: constant(1, 16),
+                    lookahead: constant(1, 64),
+                },
+            },
+        );
+        let msg = parse_error_message("Limit { cieling: 1/2 }");
+        assert!(msg.contains("unknown Limit key `cieling`"), "{msg}");
+        assert!(msg.contains("gain, ceiling, release, lookahead"), "{msg}");
+    }
+
 }
 
 mod tests {

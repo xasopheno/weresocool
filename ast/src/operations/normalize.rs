@@ -275,6 +275,11 @@ impl Normalize for Op {
                     .push(crate::effects::EffectDef::Grain(params.clone()))
             }),
 
+            Op::Limit { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Limit(params.clone()))
+            }),
+
             Op::Wavefolder {
                 threshold,
                 stages,

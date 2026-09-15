@@ -1,4 +1,4 @@
-use super::{Comb, Crush, Delay, Drive, Effect, FxDef, FxKind, Granular, ReverbFx, Ring, Svf};
+use super::{Comb, Crush, Delay, Drive, Effect, FxDef, FxKind, Granular, Limit, ReverbFx, Ring, Svf};
 use crate::StereoWaveform;
 use std::collections::HashMap;
 
@@ -36,6 +36,7 @@ enum FxState {
     Comb(Comb),
     Crush(Crush),
     Grain(Box<Granular>),
+    Limit(Limit),
 }
 
 impl FxState {
@@ -49,6 +50,7 @@ impl FxState {
             FxKind::Comb(c) => FxState::Comb(Comb::new(*c, sample_rate)),
             FxKind::Crush(c) => FxState::Crush(Crush::new(*c, sample_rate)),
             FxKind::Grain(g) => FxState::Grain(Box::new(Granular::new(*g, sample_rate))),
+            FxKind::Limit(x) => FxState::Limit(Limit::new(*x, sample_rate)),
         }
     }
 
@@ -62,6 +64,7 @@ impl FxState {
             FxState::Comb(c) => c,
             FxState::Crush(c) => c,
             FxState::Grain(g) => g.as_mut(),
+            FxState::Limit(x) => x,
         }
     }
 }

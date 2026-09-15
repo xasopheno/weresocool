@@ -53,6 +53,7 @@ impl GetLengthRatio for Op {
             | Op::Comb { .. }
             | Op::Crush { .. }
             | Op::Grain { .. }
+            | Op::Limit { .. }
             | Op::TransposeM { .. }
             | Op::TransposeA { .. }
             | Op::PanA { .. }

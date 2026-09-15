@@ -199,6 +199,10 @@ pub enum Op {
     Grain {
         params: crate::effects::GrainParams,
     },
+    /// Bus brick-wall limiter — see `crate::effects`.
+    Limit {
+        params: crate::effects::LimitParams,
+    },
     Wavefolder {
         threshold: Rational64,
         stages: i64,

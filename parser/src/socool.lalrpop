@@ -43,13 +43,14 @@ use weresocool_ast::{
         CombParams,
         CrushParams,
         GrainParams,
+        LimitParams,
 };
 use weresocool_ast::follow::types::{
   Follow, FollowRule, FollowCondition, FollowAction, FollowVariable, FollowExpr, FollowComparison, FollowSimpleCondition, FollowAndCondition
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_repeat_recursively, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, lfo_def, LfoArg, EffectVal};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_repeat_recursively, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, lfo_def, LfoArg, EffectVal};
 use crate::indices::{et, random_seed};
 use crate::float_to_rational::helpers::*;
 use regex::Regex;
@@ -583,6 +584,8 @@ BaseOperation: Term = {
     <start:@L> "Crush" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Crush { params: crush_params(start, kv)? })),
     "Grain" => Term::Op(Grain { params: GrainParams::default() }),
     <start:@L> "Grain" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Grain { params: grain_params(start, kv)? })),
+    "Limit" => Term::Op(Limit { params: LimitParams::default() }),
+    <start:@L> "Limit" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Limit { params: limit_params(start, kv)? })),
     "Wavefolder" "(" <threshold:Rational> "," <stages:Int> <gains:("," Rational "," Rational)?> ")" => {
         let (input_gain, output_gain) = gains
             .map(|(_, i, _, o)| (i, o))

@@ -1,0 +1,14 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+wall = { Limit { gain: 2, ceiling: 49/50 } }
+
+main = {
+  Seq [Fm 1, Fm 3/2] | wall
+}
+
+expect = {
+  Seq [
+    Fm 1 | Limit { gain: 2, ceiling: 49/50 },
+    Fm 3/2 | Limit { gain: 2, ceiling: 49/50 }
+  ]
+}

@@ -152,6 +152,18 @@ pub struct GrainParams {
     pub mix: Option<ModParam>,
 }
 
+/// `Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }` — a
+/// brick wall. `release` and `lookahead` are in `l` units; `ceiling` is a
+/// fraction of full scale; `gain` is how hard you drive into it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct LimitParams {
+    pub gain: Option<ModParam>,
+    pub ceiling: Option<ModParam>,
+    pub release: Option<ModParam>,
+    pub lookahead: Option<ModParam>,
+}
+
+pub const LIMIT_KEYS: &[&str] = &["gain", "ceiling", "release", "lookahead"];
 pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix"];
 pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
@@ -272,6 +284,26 @@ impl GrainParams {
     }
 }
 
+impl LimitParams {
+    /// `gain 1, ceiling 49/50, release 1/16, lookahead 1/64`.
+    pub fn resolved(&self) -> ResolvedLimit {
+        ResolvedLimit {
+            gain: or_default(&self.gain, 1, 1),
+            ceiling: or_default(&self.ceiling, 49, 50),
+            release: or_default(&self.release, 1, 16),
+            lookahead: or_default(&self.lookahead, 1, 64),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedLimit {
+    pub gain: ModParam,
+    pub ceiling: ModParam,
+    pub release: ModParam,
+    pub lookahead: ModParam,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub struct ResolvedComb {
     pub fm: ModParam,
@@ -345,4 +377,5 @@ pub enum EffectDef {
     Comb(CombParams),
     Crush(CrushParams),
     Grain(GrainParams),
+    Limit(LimitParams),
 }

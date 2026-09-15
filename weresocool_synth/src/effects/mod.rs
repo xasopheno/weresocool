@@ -22,6 +22,7 @@ pub mod delay;
 pub mod drive;
 pub mod filter;
 pub mod grain;
+pub mod limit;
 pub mod lfo;
 pub mod reverb;
 pub mod ring;
@@ -35,6 +36,7 @@ pub use delay::Delay;
 pub use grain::{GrainDef, Granular};
 pub use drive::{Drive, DriveShape};
 pub use filter::{FilterMode, Svf};
+pub use limit::{Limit, LimitDef};
 pub use lfo::{LfoDef, LfoShape};
 pub use reverb::ReverbFx;
 pub use ring::Ring;
@@ -145,6 +147,7 @@ pub enum FxKind {
     Comb(comb::CombDef),
     Crush(crush::CrushDef),
     Grain(grain::GrainDef),
+    Limit(limit::LimitDef),
 }
 
 pub use drive::DriveDef;

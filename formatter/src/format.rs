@@ -924,6 +924,14 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             v
         }),
+        Op::Limit { params } => format_effect_op(arena, "Limit", {
+            let mut v = vec![];
+            if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.ceiling { v.push(("ceiling", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.release { v.push(("release", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.lookahead { v.push(("lookahead", FxPrint::Mod(p))); }
+            v
+        }),
         Op::Grain { params } => format_effect_op(arena, "Grain", {
             let mut v = vec![];
             if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }

@@ -1170,6 +1170,19 @@ pub fn grain_params<T>(
     })
 }
 
+pub fn limit_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::LimitParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Limit", weresocool_ast::effects::LIMIT_KEYS, kv)?;
+    Ok(weresocool_ast::LimitParams {
+        gain: num(location, "Limit", "gain", v[0].take())?,
+        ceiling: num(location, "Limit", "ceiling", v[1].take())?,
+        release: num(location, "Limit", "release", v[2].take())?,
+        lookahead: num(location, "Limit", "lookahead", v[3].take())?,
+    })
+}
+
 /// `Lfo { rate, depth [, shape, phase] }`. `rate` and `depth` are required:
 /// an LFO with neither is a typo, not a modulation.
 pub fn lfo_def<T>(

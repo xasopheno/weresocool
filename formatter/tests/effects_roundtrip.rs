@@ -131,3 +131,12 @@ fn comb_crush_grain_roundtrip() {
         assert_roundtrip(body);
     }
 }
+
+#[test]
+fn limit_roundtrips() {
+    let out = fmt_ast(&wrap("Limit { gain: 2, ceiling: 49/50 }"));
+    assert!(out.contains("Limit { gain: 2, ceiling: 49/50 }"), "output:\n{}", out);
+    assert!(!out.contains("release"), "unwritten keys stay unwritten:\n{}", out);
+    assert_roundtrip("Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }");
+    assert_roundtrip("Limit");
+}

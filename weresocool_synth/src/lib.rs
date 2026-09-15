@@ -20,7 +20,7 @@ mod asr_test;
 // Re-export key types
 pub use self::{
     distortion::{DistortionDef, process_distortions},
-    effects::{BusTree, CombDef, CrushDef, DelayDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, ReverbDef, RingDef, Signal},
+    effects::{BusTree, CombDef, CrushDef, DelayDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LimitDef, LfoShape, ReverbDef, RingDef, Signal},
     oscillator::{Basis, Oscillator},
     stereo_waveform::{Normalize, StereoWaveform},
     voice::Voice,
