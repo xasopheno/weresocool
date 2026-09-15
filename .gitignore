@@ -9,3 +9,4 @@ parser/ast
 # kintaro writes a run log next to the piece it plays
 *.socool.log
 *.socool.log.prev
+.gstack/
