@@ -40,7 +40,7 @@ impl BiquadFilterDef {
                 r_to_f64(self.cutoff_frequency),
                 r_to_f64(self.q_factor),
             ),
-            BiquadFilterType::Bandpass => highpass_filter(
+            BiquadFilterType::Bandpass => bandpass_filter(
                 self.hash.clone(),
                 r_to_f64(self.cutoff_frequency),
                 r_to_f64(self.q_factor),
