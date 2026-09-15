@@ -34,6 +34,19 @@ main = {
 | `Comb { … }` | `fm` (resonance as a ratio of `f`), `feedback` (0..0.995), `damp`, `mix` | `1, 9/10, 1/2, 1/2` |
 | `Crush { … }` | `bits` (1..16), `rate` (sample-hold rate as a ratio of `f`; 0 = off), `mix` | `8, 0, 1` |
 | `Grain { … }` | `size` (in `l`), `density` (grains per `l`), `pitch` (−1 = backwards), `spray` (in `l`), `freeze` (0/1), `mix` | `1/8, 8, 1, 0, 0, 1/2` |
+| `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
+
+`Limit` is a brick wall with lookahead. Nothing leaves above `ceiling`,
+and it gets there without the sound a bare clamp makes: the signal is
+delayed by `lookahead` while the gain is computed from peaks that have not
+arrived, so the gain is already down when the transient lands. Drive it with
+`gain`. Channels are linked, so limiting never pulls the image sideways.
+`lookahead` is a delay line's length rather than a knob, so it is read once
+and an LFO on it does nothing.
+
+`Reverb`'s `size` is the room. Every delay in the plate is stated in seconds
+and scaled by it, so a bigger room takes longer to answer as well as longer
+to fade, and an LFO on `size` sweeps the walls.
 
 `Comb` is a delay one period long with high feedback: noise in, a tone
 out; a click in, a plucked string. `Crush` quantises and sample-holds, both
