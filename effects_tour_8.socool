@@ -1,0 +1,218 @@
+{ f: 110, l: 1, g: 1/2, p: 0 }
+
+-- effects_tour_8.socool — textures, from what the language can do now.
+--
+-- `l` is ONE SECOND here on purpose, because `Mod`'s rate is cycles per `l`.
+-- So every `rate:` below reads directly in Hz: `rate: 165` is 165 times a
+-- second. Under about 20 that is a wobble you follow. Over it, it stops being
+-- rhythm and becomes timbre, and the same op is doing both.
+--
+--   1  index      a sine FM'd by itself, the depth climbing: one op turns a
+--                 pure tone into a bell and then into a clang
+--   2  through    the same, driven far enough that the frequency goes
+--                 NEGATIVE each cycle — through-zero FM, which folds the
+--                 spectrum back over itself
+--   3  burble     forty random pitches a second, held: sample-and-hold at
+--                 audio rate is a texture, not a sequence
+--   4  choir      six unisons, each drifting on its own Walk from its own
+--                 phase — a living unison no chorus can fake
+--   5  torn       the pan modulated at 180 Hz: the tone is not placed, it is
+--                 shredded between the ears
+--   6  beating    Fa is in Hz, so one depth beats every note of a chord at
+--                 the SAME rate — something Fm cannot say
+--   7  pumping    a square tremolo driven twenty times into the wall: the
+--                 limiter's release becomes the rhythm
+--   8  walls      a drone in a room whose size is on an LFO — the reflections
+--                 arrive earlier and later as the walls move
+--   9  suspended  a cloud frozen in that moving room
+--  10  all        everything, into the wall
+--
+-- Play: weresocool play effects_tour_8.socool
+
+x = { Silence 1 }
+rest = { x | Lm 2 }
+snap = { AD(1/64, 1/8, 2) }
+
+-- ── 1. index ──────────────────────────────────────────────────────────
+-- 165 Hz against a 110 Hz carrier is a 3:2 ratio, so the sidebands land on
+-- the harmonic series and the tone stays musical however hard it is driven.
+-- What climbs is the INDEX — depth × f / rate — which is how many sidebands
+-- carry real energy. Here that runs 1/6, 2/3, 8/3 and 8.
+one = {
+    Seq [
+        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 1/4 },
+        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 1 },
+        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 4 },
+        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 12 }
+    ]
+    | Gm 0.7
+    | snap
+}
+s1 = { Seq [one, rest] }
+
+-- ── 2. through ────────────────────────────────────────────────────────
+-- depth 4 swings ±440 Hz around 110, so the frequency spends part of every
+-- cycle below zero. The phase runs backwards there and the spectrum folds.
+s2 = {
+    Seq [
+        Sine | Lm 3 | Gm 0.7 | snap | Mod { on: Fm, rate: 55, depth: 4 },
+        Sine | Lm 3 | Gm 0.7 | snap | Mod { on: Fm, rate: 55/2, depth: 8, shape: Tri },
+        rest
+    ]
+}
+
+-- ── 3. burble ─────────────────────────────────────────────────────────
+-- Sh holds each random level for a whole cycle, so at 40 Hz you get forty
+-- flat steps a second. Not glissando, not melody: grain.
+s3 = {
+    Seq [
+        Saw | Fm 2 | Lm 3 | Gm 1.6 | snap
+        | Mod { on: Fm, rate: 40, depth: 3/2, shape: Sh }
+        | Filter { cutoff: 6, res: 3/5, drive: 2 },
+        Saw | Fm 2 | Lm 3 | Gm 1.6 | snap
+        | Mod { on: Fm, rate: 7, depth: 3/2, shape: Sh }
+        | Filter { cutoff: 6, res: 4/5, drive: 3 },
+        rest
+    ]
+}
+
+-- ── 4. choir ──────────────────────────────────────────────────────────
+-- Same note six times. Each drifts by at most a fortieth of a semitone, on
+-- its own slow random walk, from its own starting phase. Nothing is in tune
+-- with anything and nothing is out of tune.
+voice_a = { Sine | Mod { on: Fm, rate: 1/6, depth: 1/64, shape: Walk } }
+voice_b = { Sine | Mod { on: Fm, rate: 1/7, depth: 1/64, shape: Walk, phase: 1/6 } | Pa 1/2 }
+voice_c = { Sine | Mod { on: Fm, rate: 1/5, depth: 1/64, shape: Walk, phase: 2/6 } | Pa -1/2 }
+voice_d = { Sine | Mod { on: Fm, rate: 1/8, depth: 1/64, shape: Walk, phase: 3/6 } | Pa 1/4 }
+voice_e = { Sine | Mod { on: Fm, rate: 1/9, depth: 1/64, shape: Walk, phase: 4/6 } | Pa -1/4 }
+voice_f = { Sine | Mod { on: Fm, rate: 1/4, depth: 1/64, shape: Walk, phase: 5/6 } }
+s4 = {
+    Seq [
+        Overlay [voice_a, voice_b, voice_c, voice_d, voice_e, voice_f]
+        | Overlay [Fm 2, Fm 3, Fm 4, Fm 6]
+        | Lm 8
+        | Gm 0.5
+        | snap
+        | Reverb { size: 4/5, damp: 1/2, mix: 1/3 },
+        rest
+    ]
+}
+
+-- ── 5. torn ───────────────────────────────────────────────────────────
+-- Pan is a tilt between the two channels, and nothing said it had to be
+-- slow. At 180 Hz the tilt is faster than the ear can place, and what you
+-- hear is not a position but a texture with a hole in the middle.
+s5 = {
+    Seq [
+        Sine | Fm 2 | Lm 2 | Gm 1.2 | snap | Mod { on: Pa, rate: 180, depth: 1 },
+        Saw | Lm 2 | Gm 2.4 | snap | Mod { on: Pa, rate: 23, depth: 1, shape: Square },
+        Noise | Lm 2 | Gm 2.4 | snap | Mod { on: Pa, rate: 400, depth: 1 }
+        | Filter { mode: Bandpass, cutoff: 16, res: 19/20 },
+        rest
+    ]
+    | Limit { gain: 1, ceiling: 7/10 }
+}
+
+-- ── 6. beating ────────────────────────────────────────────────────────
+-- `Fa` is in Hz outright, so a depth of 2 beats a low note and a high note
+-- at exactly the same rate. Write the same thing with `Fm` and the top of
+-- the chord shimmers while the bottom lumbers.
+chord = {
+    Overlay [{ 1/1, 0, 1, 0 }, { 5/4, 0, 1, 1/3 }, { 3/2, 0, 1, -1/3 }, { 15/8, 0, 3/4, 0 }, { 3/1, 0, 1/2, 1/4 }]
+    | Lm 4
+    | Gm 0.5
+    | snap
+}
+s6 = {
+    Seq [
+        Sine | chord | Mod { on: Fa, rate: 1/4, depth: 2 },
+        Sine | chord | Mod { on: Fm, rate: 1/4, depth: 1/50 },
+        rest
+    ]
+}
+
+-- ── 7. pumping ────────────────────────────────────────────────────────
+-- A square tremolo is a gate. Drive the gate twenty times into a wall with a
+-- very fast release and the limiter stops being safety and starts being the
+-- envelope — every gap it re-opens is an audible swell.
+s7 = {
+    Seq [
+        Overlay [Saw | Fm 1/2 | Gm 1.5, Sine | Gm 1.5, Square 1/3 | Fm 3/2 | Gm 0.8]
+        | Lm 6
+        | snap
+        | Mod { on: Gm, rate: 6, depth: 1, shape: Square }
+        | Limit { gain: 20, ceiling: 7/10, release: 1/200 },
+        rest
+    ]
+}
+
+-- ── 8. walls ──────────────────────────────────────────────────────────
+-- Every delay in the plate is a length in seconds now, and `size` scales all
+-- of them. On an LFO the room grows and shrinks, so the reflections arrive
+-- earlier and later: the walls are moving, not just the decay.
+s8 = {
+    Seq [
+        Overlay [Sine | Gm 1, Sine | Fm 3/2 | Gm 0.6, Sine | Fm 5/2 | Gm 0.3]
+        | Seq [Fm 1 | Lm 4, Fm 5/6 | Lm 4]
+        | Gm 0.5
+        | snap
+        | Reverb { size: 1/2 ~ Lfo { rate: 1/12, depth: 1/2, shape: Tri }, damp: 1/3, mix: 4/5 }
+        | Limit { gain: 2, ceiling: 4/5 },
+        rest
+    ]
+}
+
+-- ── 9. suspended ──────────────────────────────────────────────────────
+-- The buffer records one bar and then holds. What is held gets smeared
+-- across four seconds of grains, inside the room that is still breathing.
+-- A SQUARE on freeze, so the buffer alternates four seconds recording and
+-- four seconds held no matter where the section lands on the piece clock.
+-- The notes keep coming underneath, so there is always something to catch.
+-- (A saw here froze it while the buffer happened to hold silence, and the
+-- section rendered nothing at all.)
+s9 = {
+    Seq [
+        Overlay [Sine | Gm 1, Sine | Fm 6/5 | Gm 0.7, Sine | Fm 7/4 | Gm 0.5]
+        | Seq [Fm 1 | Lm 2, Fm 6/5 | Lm 2, Fm 3/2 | Lm 2, Fm 1 | Lm 2]
+        | Gm 0.6
+        | snap
+        | Grain {
+            size: 1/2,
+            density: 24,
+            pitch: 1 ~ Lfo { rate: 1/16, depth: 1/3, shape: Walk },
+            spray: 2,
+            freeze: 1/2 ~ Lfo { rate: 1/8, depth: 1/2, shape: Square },
+            mix: 1
+        }
+        | Reverb { size: 3/4 ~ Lfo { rate: 1/16, depth: 1/4, shape: Tri }, damp: 1/2, mix: 3/5 }
+        | Limit { gain: 3, ceiling: 4/5 },
+        rest
+    ]
+}
+
+-- ── 10. all ───────────────────────────────────────────────────────────
+-- The FM tone, the burble, the torn noise and the choir at once, through one
+-- moving room and one wall. Nothing here is louder than section one; the
+-- limiter is what makes that true.
+s10 = {
+    Overlay [
+        Sine | Lm 10 | Gm 0.6 | snap | Mod { on: Fm, rate: 165, depth: 1 },
+        Saw | Fm 1/4 | Lm 10 | Gm 0.9 | snap
+            | Mod { on: Fm, rate: 13, depth: 2, shape: Sh }
+            | Filter { cutoff: 8, res: 4/5, drive: 3 },
+        Noise | Lm 10 | Gm 0.8 | snap
+            | Mod { on: Pa, rate: 300, depth: 1 }
+            | Filter { mode: Bandpass, cutoff: 24 ~ Lfo { rate: 1/10, depth: 16, shape: Tri }, res: 19/20 },
+        Overlay [voice_a, voice_b, voice_c] | Overlay [Fm 4, Fm 6] | Lm 10 | Gm 0.25 | snap
+    ]
+    | Reverb { size: 1/2 ~ Lfo { rate: 1/20, depth: 1/2, shape: Tri }, damp: 1/2, mix: 1/2 }
+    | Limit { gain: 6, ceiling: 4/5, release: 1/50 }
+}
+
+-- One wall across the whole piece. Sections are in SEQUENCE, but their tails
+-- are not: a reverb still ringing when the next section starts lands on the
+-- master beside it, and two sections each capped at 4/5 sum past full scale.
+-- Every point in the piece carries this `Limit`, and because an instance is
+-- its written parameters, all of them route into the SAME one. That is what a
+-- master bus is here.
+main = { Seq [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10] | Limit { gain: 1, ceiling: 9/10 } }
