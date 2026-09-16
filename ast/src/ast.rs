@@ -207,6 +207,10 @@ pub enum Op {
     Mod {
         modulation: crate::effects::Modulation,
     },
+    /// Per-voice placement in the room — see `crate::effects::Placement`.
+    At {
+        placement: crate::effects::Placement,
+    },
     Wavefolder {
         threshold: Rational64,
         stages: i64,

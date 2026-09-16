@@ -150,3 +150,13 @@ fn mod_roundtrips() {
     assert_roundtrip("Mod { on: Pa, rate: 1/8, depth: 1, shape: Tri, phase: 1/4 }");
     assert_roundtrip("Mod { on: Gm, rate: 2, depth: 1/2, shape: Sh }");
 }
+
+#[test]
+fn at_roundtrips() {
+    let out = fmt_ast(&wrap("At { x: 1/2, z: 2 }"));
+    assert!(out.contains("At { x: 1/2, z: 2 }"), "output:\n{}", out);
+    assert!(!out.contains("y:"), "an omitted axis is not invented:\n{}", out);
+    assert_roundtrip("At { x: 1/2, z: 2 }");
+    assert_roundtrip("At { x: 0, y: -3/2, z: 5/4 }");
+    assert_roundtrip("At { x: 0 ~ Lfo { rate: 1/4, depth: 2 }, z: 0 ~ Lfo { rate: 1/4, depth: 2, phase: 1/4 } }");
+}

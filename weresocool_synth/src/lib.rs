@@ -5,6 +5,7 @@ mod asr;
 pub mod distortion;
 pub mod effects;
 pub mod modulation;
+pub mod spatial;
 mod frequency;
 mod gain;
 mod loudness;
@@ -27,6 +28,7 @@ pub use self::{
     voice::Voice,
 };
 pub use modulation::{ModDef, ModTarget};
+pub use spatial::{PlacementDef, Spatializer};
 
 // Re-export from dependencies
 pub use weresocool_ast::{OscType, ASR};
@@ -93,6 +95,12 @@ pub trait SynthOp: Send + Sync {
     /// place. See `crate::modulation`.
     fn modulations(&self) -> &[modulation::ModDef] {
         &[]
+    }
+
+    /// Where this op sits in the room, if it was placed. `None` leaves the
+    /// voice's output exactly as it was. See `crate::spatial`.
+    fn placement(&self) -> Option<&spatial::PlacementDef> {
+        None
     }
 
     /// Absolute position of this op's first sample in the piece. The clock the

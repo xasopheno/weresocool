@@ -29,6 +29,10 @@ pub struct Voice {
     pub osc_crossfade_index: usize,
     pub smoothed_gain: f64,  // Exponentially smoothed gain for click-free transitions
     pub drum_state: DrumState,  // Per-voice biquad filter states for drum synth
+    /// The ear. Built on first use, because a `Voice` is created before the
+    /// sample rate is known and a placement is rare enough not to pay for
+    /// itself in every voice that never moves.
+    pub spatializer: Option<crate::spatial::Spatializer>,
 }
 
 #[derive(Clone, Debug, PartialEq, Copy)]
@@ -95,6 +99,7 @@ impl Voice {
                 s.noise_delay_samples = (index as u32) * 3;
                 s
             },
+            spatializer: None,
         }
     }
 
@@ -208,6 +213,7 @@ impl Voice {
         let sample_index_base = if any_drum { drum_base } else { op_sample_index };
         let mods = op.modulations();
         let mod_start = op.modulation_start();
+        let placement = op.placement().copied();
         let mut last_gain_at_end = 0.0_f64;
         let mut last_freq_at_end = f_target;
 
@@ -383,11 +389,17 @@ impl Voice {
                 }
             }
 
-            // new_sample = self
-            // .model
-            // .calc_sample(new_sample as f32, gain as f32)
-            // .into();
-            // }
+            // PLACE IT. Last, on the finished sample, because everything
+            // above is what the source does and this is what the room and
+            // the head do to it on the way to this ear. `self.index` IS the
+            // ear: voice 0 is left, voice 1 is right, and the two run the
+            // same position to opposite conclusions.
+            if let Some(ref def) = placement {
+                let sp = self
+                    .spatializer
+                    .get_or_insert_with(|| crate::spatial::Spatializer::new(sample_rate));
+                new_sample = sp.process(def, self.index, mod_start + index as u64, new_sample);
+            }
 
             *sample += new_sample;
         }

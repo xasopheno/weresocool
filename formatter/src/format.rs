@@ -952,6 +952,13 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             }
             v
         }),
+        Op::At { placement } => format_effect_op(arena, "At", {
+            let mut v = vec![];
+            if let Some(ref p) = placement.x { v.push(("x", FxPrint::Mod(p))); }
+            if let Some(ref p) = placement.y { v.push(("y", FxPrint::Mod(p))); }
+            if let Some(ref p) = placement.z { v.push(("z", FxPrint::Mod(p))); }
+            v
+        }),
         Op::Limit { params } => format_effect_op(arena, "Limit", {
             let mut v = vec![];
             if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }

@@ -1,4 +1,4 @@
-# Bus effects: `Delay`, `Reverb`, `Lfo`
+# Effects: the bus, the voice, and the room
 
 Effects are ordinary ops. They ride the pipe like `Fm` or `Lowpass`, they
 live in definitions, and definitions import like anything else. What is
@@ -35,6 +35,13 @@ main = {
 | `Crush { … }` | `bits` (1..16), `rate` (sample-hold rate as a ratio of `f`; 0 = off), `mix` | `8, 0, 1` |
 | `Grain { … }` | `size` (in `l`), `density` (grains per `l`), `pitch` (−1 = backwards), `spray` (in `l`), `freeze` (0/1), `mix` | `1/8, 8, 1, 0, 0, 1/2` |
 | `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
+
+Two ops ride the VOICE rather than the bus:
+
+| op | keys | defaults |
+|---|---|---|
+| `Mod { … }` | `on: Fm\|Fa\|Gm\|Pa`, `rate`, `depth`, `shape`, `phase` | `on`, `rate`, `depth` required |
+| `At { … }` | `x` (right), `y` (up), `z` (forward), each modulatable | `0, 0, 1` |
 
 `Limit` is a brick wall with lookahead. Nothing leaves above `ceiling`,
 and it gets there without the sound a bare clamp makes: the signal is
@@ -108,6 +115,70 @@ product.
 Like the bus LFOs, a `Mod` reads the absolute piece clock. Two voices carrying
 the same one agree exactly, and `phase` is how you pull them apart. Not `Lm`:
 the timeline stays rational, or seeking and the visuals lose the plot.
+
+## At: a place in the room
+
+```
+thing | At { x: 1/2, y: 0, z: 2 }
+```
+
+The listener is at the origin, `x` to the right, `y` up, `z` forward, and the
+distance `r = sqrt(x² + y² + z²)` has `r = 1` as the reference where nothing is
+changed. Every key is optional: `x` and `y` default to 0 and `z` to 1, which is
+dead ahead at the reference distance.
+
+`Pa` tilts a level between two channels. `At` drives the cues a head actually
+uses, which are three unrelated mechanisms and not one knob:
+
+- **Left and right** is an interaural time difference, up to about 660
+  microseconds, plus a head shadow that takes level and treble off the far ear.
+  The time difference is what turns a pan position into a direction.
+- **Up and down** is a notch the outer ear cuts somewhere between 6 and 11 kHz,
+  whose centre climbs as a source rises. There is no time or level cue for
+  height at all — every point on a cone around the ear axis shares both.
+- **Near and far** is a `1/r` level law and an air-absorption lowpass.
+
+Every coordinate takes `~ Lfo`, and that is the point. A position that moves is
+far easier to place than one that stands still, and two LFOs a quarter cycle
+apart trace a circle around the head:
+
+```
+At { x: 0 ~ Lfo { rate: 1/4, depth: 1 },
+     z: 0 ~ Lfo { rate: 1/4, depth: 1, phase: 1/4 } }
+```
+
+Different rate ratios give different figures, `Tri` gives straight edges and
+corners, `Sh` teleports between points, `Walk` drifts. Moving the source also
+bends its pitch as the delay changes, which is not an artefact — it is what
+happens to a passing car.
+
+Unlike `Mod`, `At` does **not** concatenate: a point is in one place, so the
+outer `At` replaces the inner, the rule `osc_type` follows.
+
+**Headphones.** All of this is binaural. On speakers each ear hears both
+channels and it collapses to a slightly odd stereo mix.
+
+Three honest limits:
+
+- **Front and back are not separable.** `z: 2` and `z: -2` share a cone of
+  confusion, and telling them apart needs an individualised ear model or head
+  tracking. Motion resolves it; a static rear placement will not read.
+- **Height is personal.** The notch is a function of the shape of your ear.
+  Some listeners get it strongly and some not at all.
+- **Simultaneous sources fuse.** Expect three to five concurrent positions
+  before a constellation stops being a shape and becomes a texture.
+
+What is missing is the strongest distance cue there is: the ratio of direct to
+reverberant sound. That needs a send, many voices feeding one shared room by
+different amounts, and the bus shares an instance per written parameter set, so
+a per-voice send level would mint one reverb per distinct distance. For now put
+one shared `| Reverb` after the placed voices and let level and air absorption
+carry the rest.
+
+Localisation runs on onsets and on broadband spectrum, so give it something to
+work with. A sine carries almost no positional information: no edges for the
+ears to compare and no high end for the notch to cut. Noise, plucks and clicks
+place; pure tones do not. `spatial.socool` is the tour.
 
 ## Modulation
 

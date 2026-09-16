@@ -221,6 +221,10 @@ pub struct PointOp {
     /// Concatenates like `effects`, because fm/g/pa themselves compose
     /// algebraically and a modulated rational has no product.
     pub modulations: Vec<crate::effects::Modulation>,
+    /// Where this point sits in the room, if it was placed. Unlike
+    /// `modulations` this does NOT concatenate: a point is in one place, so
+    /// the outer `At` wins, the same rule `osc_type` and `phase` follow.
+    pub placement: Option<crate::effects::Placement>,
     /// Should fade out to nothing
     pub is_out: bool,
     pub follows: Vec<crate::follow::types::FollowNF>,
@@ -256,6 +260,7 @@ impl Default for PointOp {
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
+            placement: None,
             is_out: false,
             follows: vec![],
             ext: Ext::default(),
@@ -465,6 +470,7 @@ impl Mul<PointOp> for PointOp {
                 .chain(&other.modulations)
                 .cloned()
                 .collect(),
+            placement: other.placement.clone().or_else(|| self.placement.clone()),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -530,6 +536,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .chain(&other.modulations)
                 .cloned()
                 .collect(),
+            placement: other.placement.clone().or_else(|| self.placement.clone()),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -593,6 +600,7 @@ impl MulAssign for PointOp {
                 .chain(&other.modulations)
                 .cloned()
                 .collect(),
+            placement: other.placement.clone().or_else(|| self.placement.clone()),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -666,6 +674,7 @@ impl PointOp {
                 .chain(&other.modulations)
                 .cloned()
                 .collect(),
+            placement: other.placement.clone().or_else(|| self.placement.clone()),
             is_out: other.is_out,
             follows: self
                 .follows

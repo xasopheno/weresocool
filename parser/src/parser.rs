@@ -1444,3 +1444,19 @@ mod tests {
         }
     }
 }
+
+/// `At { x: 1/2, y: 0, z: 2 }` — a place in the room. Every key is optional
+/// and every one takes `~ Lfo { … }`, because a position that moves is far
+/// easier to hear than one that stands still. Omitted: `x` and `y` are 0 and
+/// `z` is 1, the reference distance dead ahead.
+pub fn at_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::Placement, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "At", weresocool_ast::effects::AT_KEYS, kv)?;
+    Ok(weresocool_ast::Placement {
+        x: num(location, "At", "x", v[0].take())?,
+        y: num(location, "At", "y", v[1].take())?,
+        z: num(location, "At", "z", v[2].take())?,
+    })
+}

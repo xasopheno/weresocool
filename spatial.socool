@@ -1,0 +1,161 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- spatial.socool — drawing in three dimensions.
+--
+-- HEADPHONES. All of this is binaural; on speakers each ear hears both
+-- signals and the whole thing collapses to a slightly odd stereo mix.
+--
+-- `At { x, y, z }` places a note in a room. The listener is at the origin,
+-- `x` to the right, `y` up, `z` forward, and distance 1 is where nothing is
+-- changed. Every coordinate takes `~ Lfo`, so a position is a PATH, and that
+-- is the part that matters: a moving source is far easier to place than a
+-- still one, and a path is a thing you can follow rather than a spot you
+-- have to find.
+--
+-- The material is deliberately ugly — filtered noise and clicks. Localisation
+-- runs on onsets and on broadband spectrum. A sine carries almost no
+-- positional information at all: it has no edges for the ears to compare and
+-- no high end for the outer ear to notch. If you want to hear WHERE, you
+-- have to give the ears something to work with.
+--
+--   1  line        left to right and back, one object, continuous
+--   2  dots        the same line sampled as thirty clicks a second
+--   3  circle      two LFOs a quarter cycle apart, around the head
+--   4  near        straight in and straight out again
+--   5  rise        straight up — the weakest axis, and the most personal
+--   6  spiral      the circle again, climbing
+--   7  eight       x at one rate against z at two: a figure in the floor
+--   8  three       a held constellation, and where it stops being a shape
+--
+-- Play: weresocool play spatial.socool
+
+x = { Silence 1 }
+rest = { x | Lm 1 }
+snap = { AD(1/64, 1/8, 2) }
+
+-- Broadband, because that is what the ears can locate. The bandpass keeps it
+-- from being pure hiss without taking the top off, which the elevation notch
+-- needs.
+grit = { Noise | Filter { mode: Bandpass, cutoff: 8, res: 2/5, drive: 1 } }
+
+-- ── 1. line ───────────────────────────────────────────────────────────
+-- A triangle on x is a constant-speed sweep with a corner at each end. One
+-- object, four seconds, ear to ear and back twice. This is the axis the
+-- brain trusts most: an interaural delay, up to about 660 microseconds, and
+-- the head shadow behind it.
+s1 = {
+    Seq [
+        grit | Lm 4 | Gm 1.2 | snap
+        | At { x: 0 ~ Lfo { rate: 1/2, depth: 2, shape: Tri }, z: 1/2 },
+        rest
+    ]
+}
+
+-- ── 2. dots ───────────────────────────────────────────────────────────
+-- The same sweep, but the sound is thirty clicks a second instead of one
+-- continuous band. The LFO runs on the PIECE clock, not on each note, so
+-- every click catches the path a little further along. A line drawn as a row
+-- of points rather than as a stroke — and onsets are the strongest
+-- positional cue there is, so this reads harder than section 1 does.
+tick = { grit | Lm 1/30 | Gm 1.6 | AD(1/200, 1/60, 2) }
+s2 = {
+    Seq [
+        Seq [tick] | Repeat 120
+        | At { x: 0 ~ Lfo { rate: 1/2, depth: 2, shape: Tri }, z: 1/2 },
+        rest
+    ]
+}
+
+-- ── 3. circle ─────────────────────────────────────────────────────────
+-- Two LFOs at the same rate, a quarter cycle apart, on x and z. That is a
+-- circle, and it is the whole trick of this op. Front and back are NOT
+-- separable — every point on a cone around the ear axis shares a delay and a
+-- level, so a static source behind you sounds like one in front. Motion is
+-- what resolves it: you cannot tell where it IS, but you can tell it went
+-- round.
+s3 = {
+    Seq [
+        grit | Lm 8 | Gm 1.2 | snap
+        | At { x: 0 ~ Lfo { rate: 1/4, depth: 3/2 },
+               z: 0 ~ Lfo { rate: 1/4, depth: 3/2, phase: 1/4 } },
+        rest
+    ]
+}
+
+-- ── 4. near ───────────────────────────────────────────────────────────
+-- Distance is a 1/r level law and an air-absorption lowpass that takes the
+-- top off as it goes. What is missing is the strongest distance cue of all,
+-- the ratio of direct sound to reverberant, which needs a send bus this
+-- architecture does not have yet. So: one shared room after the object, and
+-- the object moves through it.
+s4 = {
+    Seq [
+        grit | Lm 8 | Gm 1.6 | snap
+        | At { x: 1/3, z: 5/2 ~ Lfo { rate: 1/8, depth: 9/4, shape: Tri } }
+        | Reverb { size: 3/5, damp: 1/2, mix: 1/3 },
+        rest
+    ]
+}
+
+-- ── 5. rise ───────────────────────────────────────────────────────────
+-- Up is carried by one thing only: a notch the outer ear cuts somewhere
+-- between 6 and 11 kHz, whose centre climbs as a source rises. There is no
+-- time cue and no level cue for height. The shape of that notch is the shape
+-- of YOUR ear, so this is the axis that is different for every listener, and
+-- for some people it does not work at all. Listen for the colour changing
+-- rather than for a position.
+s5 = {
+    Seq [
+        Seq [tick] | Repeat 180
+        | At { y: 0 ~ Lfo { rate: 1/6, depth: 2, shape: Tri }, z: 1 },
+        rest
+    ]
+}
+
+-- ── 6. spiral ─────────────────────────────────────────────────────────
+-- The circle from 3, climbing. Three LFOs on three axes. If height reads for
+-- you at all, this is where it reads: the two strong axes carry the object
+-- and the weak one only has to say which way it is drifting.
+s6 = {
+    Seq [
+        Seq [tick] | Repeat 360
+        | At { x: 0 ~ Lfo { rate: 1/3, depth: 3/2 },
+               z: 0 ~ Lfo { rate: 1/3, depth: 3/2, phase: 1/4 },
+               y: 0 ~ Lfo { rate: 1/12, depth: 3/2, shape: Saw } },
+        rest
+    ]
+}
+
+-- ── 7. eight ──────────────────────────────────────────────────────────
+-- x at one rate against z at twice it. A Lissajous figure: the object
+-- crosses its own path in the middle and swings wide at the sides. Different
+-- rate ratios give different figures — that is the whole vocabulary of
+-- shapes, and it costs one number.
+s7 = {
+    Seq [
+        Seq [tick] | Repeat 240
+        | At { x: 0 ~ Lfo { rate: 1/4, depth: 3/2 },
+               z: 3/2 ~ Lfo { rate: 1/2, depth: 1 } },
+        rest
+    ]
+}
+
+-- ── 8. three ──────────────────────────────────────────────────────────
+-- Not a path: a constellation. Three objects, held, at three corners, each
+-- pulsing at its own rate so the ear can take them one at a time. Three is
+-- about where this stops working — simultaneous sources fuse, and somewhere
+-- between three and five a constellation stops being a shape and becomes a
+-- texture. That is a property of hearing, not of the code, which is why it is
+-- worth pushing until it breaks.
+corner_l = { grit | At { x: -3/2, y: -1/2, z: 1 } | Mod { on: Gm, rate: 3, depth: 1, shape: Square } }
+corner_r = { grit | At { x: 3/2, y: -1/2, z: 1 } | Mod { on: Gm, rate: 5, depth: 1, shape: Square } }
+corner_u = { grit | At { x: 0, y: 3/2, z: 2 } | Mod { on: Gm, rate: 7, depth: 1, shape: Square } }
+s8 = {
+    Overlay [corner_l, corner_r, corner_u]
+    | Lm 8
+    | Gm 1.2
+    | snap
+    | Reverb { size: 1/2, damp: 3/5, mix: 1/5 }
+}
+
+main = { Seq [s1, s2, s3, s4, s5, s6, s7, s8] | Limit { gain: 3, ceiling: 9/10 } }

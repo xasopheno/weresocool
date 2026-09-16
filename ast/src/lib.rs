@@ -24,7 +24,7 @@ pub use crate::{
         RandColor, RandColorSet,
     },
     datagen::Scale,
-    effects::{CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FilterMode, FilterParams, GrainParams, Lfo, LfoShape, LimitParams, ModParam, ModTarget, Modulation, ReverbParams, RingParams},
+    effects::{CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FilterMode, FilterParams, GrainParams, Lfo, LfoShape, LimitParams, ModParam, ModTarget, Modulation, Placement, ReverbParams, RingParams},
     generator::{
         coefs::{Coef, Coefs},
         Axis, CoefState, GenOp, Generator,

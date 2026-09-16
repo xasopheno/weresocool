@@ -15,7 +15,7 @@ use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Modulation};
-use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModDef, ModTarget, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
+use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModDef, ModTarget, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -50,6 +50,11 @@ pub struct RenderOp {
     /// the voice: the oscillator reads it per sample.
     #[serde(default)]
     pub modulations: Vec<ModDef>,
+    /// Where this op sits in the room, if it was placed. Per voice, like
+    /// `modulations` — the two voices ARE the two ears, so each reads the
+    /// same position and disagrees about it exactly as a head does.
+    #[serde(default)]
+    pub placement: Option<PlacementDef>,
     pub next_out: bool,
     pub follows: Vec<FollowNF>,
     /// Scalar gain (pre-pan), derived from g * basis.g
@@ -192,6 +197,7 @@ impl RenderOp {
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
+            placement: None,
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -225,6 +231,7 @@ impl RenderOp {
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
+            placement: None,
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -257,6 +264,7 @@ impl RenderOp {
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
+            placement: None,
             follows: Vec::new(),
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -296,6 +304,7 @@ impl RenderOp {
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
+            placement: None,
             follows: vec![],
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -448,6 +457,11 @@ impl weresocool_synth::SynthOp for RenderOp {
         &self.modulations
     }
 
+    #[inline(always)]
+    fn placement(&self) -> Option<&PlacementDef> {
+        self.placement.as_ref()
+    }
+
     /// Absolute position of this op's first sample. `t` is the note's start in
     /// seconds and `index` how far into it this batch begins.
     #[inline(always)]
@@ -576,6 +590,10 @@ fn pointop_to_renderop(
             .iter()
             .map(|m| modulation_to_def(m, basis, sample_rate))
             .collect(),
+        placement: point_op
+            .placement
+            .as_ref()
+            .map(|p| placement_to_def(p, basis)),
         next_out,
         follows: point_op.follows.clone(),
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
@@ -716,6 +734,39 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 /// Project a written modulation into render units. `rate` is cycles per `l`
 /// like every other LFO; `depth` lands in the target's own units — `Fm`'s
 /// ratio of `f` becomes Hz here so the voice has one frequency path.
+/// Project a written position into render units. The coordinates are plain
+/// world units — metres, near enough — and only the LFO rate needs scaling,
+/// from cycles per `l` into Hz, like every other rate in the language.
+fn placement_to_def(p: &weresocool_ast::Placement, basis: &Basis) -> PlacementDef {
+    let (x, y, z) = p.resolved();
+    let l_seconds = r_to_f64(basis.l);
+    let signal = |m: weresocool_ast::ModParam| Signal {
+        base: r_to_f64(m.base),
+        lfo: m.lfo.map(|l| LfoDef {
+            rate_hz: r_to_f64(l.rate) / l_seconds,
+            depth: r_to_f64(l.depth),
+            phase: r_to_f64(l.phase),
+            shape: lfo_shape_to_def(l.shape),
+        }),
+    };
+    PlacementDef {
+        x: signal(x),
+        y: signal(y),
+        z: signal(z),
+    }
+}
+
+fn lfo_shape_to_def(s: weresocool_ast::LfoShape) -> LfoShape {
+    match s {
+        weresocool_ast::LfoShape::Sine => LfoShape::Sine,
+        weresocool_ast::LfoShape::Triangle => LfoShape::Triangle,
+        weresocool_ast::LfoShape::Saw => LfoShape::Saw,
+        weresocool_ast::LfoShape::Square => LfoShape::Square,
+        weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
+        weresocool_ast::LfoShape::Walk => LfoShape::Walk,
+    }
+}
+
 fn modulation_to_def(m: &Modulation, basis: &Basis, _sample_rate: f64) -> ModDef {
     let l_seconds = r_to_f64(basis.l);
     let f_hz = r_to_f64(basis.f);
@@ -884,7 +935,7 @@ fn create_render_ops(
     }
 
     if pad_end {
-        let (filters, effects, modulations) = match vec_point_op.last() {
+        let (filters, effects, modulations, placement) = match vec_point_op.last() {
             Some(last_op) => (
                 last_op.filters.to_vec(),
                 last_op
@@ -897,8 +948,9 @@ fn create_render_ops(
                     .iter()
                     .map(|m| modulation_to_def(m, basis, sample_rate))
                     .collect(),
+                last_op.placement.as_ref().map(|p| placement_to_def(p, basis)),
             ),
-            None => (vec![], vec![], vec![]),
+            None => (vec![], vec![], vec![], None),
         };
         let mut pad = RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
             1.0,
@@ -914,6 +966,7 @@ fn create_render_ops(
         // cap a note and then let the note's own tail through at full height.
         pad.effects = effects;
         pad.modulations = modulations;
+        pad.placement = placement;
         result.push(pad);
     }
 

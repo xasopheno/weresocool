@@ -284,6 +284,13 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.modulations.push(modulation.clone()))
             }
 
+            // A point is in ONE place, so the last `At` wins rather than
+            // stacking — unlike `Mod`, which concatenates because several
+            // wobbles on one parameter are a coherent thing to ask for.
+            Op::At { placement } => {
+                input.fmap_mut(|op| op.placement = Some(placement.clone()))
+            }
+
             Op::Wavefolder {
                 threshold,
                 stages,
