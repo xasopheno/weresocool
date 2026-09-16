@@ -163,6 +163,28 @@ pub struct LimitParams {
     pub lookahead: Option<ModParam>,
 }
 
+/// What a `Mod` moves. `Fm` and `Fa` both reach the note's frequency; the
+/// difference is only whether depth was written as a ratio of `f` or in Hz.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub enum ModTarget {
+    #[default]
+    Fm,
+    Fa,
+    Gm,
+    Pa,
+}
+
+/// `Mod { on: Fm, rate: 1/4, depth: 1/16, shape: Tri, phase: 0 }` — an LFO on
+/// one of the note's own parameters. Composes by concatenation, like filters
+/// and effects, because the parameters themselves compose algebraically and a
+/// modulated rational has no product.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct Modulation {
+    pub target: ModTarget,
+    pub lfo: Lfo,
+}
+
+pub const MOD_KEYS: &[&str] = &["on", "rate", "depth", "shape", "phase"];
 pub const LIMIT_KEYS: &[&str] = &["gain", "ceiling", "release", "lookahead"];
 pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix"];
 pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];

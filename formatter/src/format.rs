@@ -924,6 +924,34 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             v
         }),
+        Op::Mod { modulation } => format_effect_op(arena, "Mod", {
+            let mut v = vec![(
+                "on",
+                FxPrint::Word(match modulation.target {
+                    weresocool_ast::ModTarget::Fm => "Fm",
+                    weresocool_ast::ModTarget::Fa => "Fa",
+                    weresocool_ast::ModTarget::Gm => "Gm",
+                    weresocool_ast::ModTarget::Pa => "Pa",
+                }),
+            )];
+            v.push(("rate", FxPrint::Num(&modulation.lfo.rate)));
+            v.push(("depth", FxPrint::Num(&modulation.lfo.depth)));
+            let shape = match modulation.lfo.shape {
+                weresocool_ast::LfoShape::Sine => None,
+                weresocool_ast::LfoShape::Triangle => Some("Tri"),
+                weresocool_ast::LfoShape::Saw => Some("Saw"),
+                weresocool_ast::LfoShape::Square => Some("Square"),
+                weresocool_ast::LfoShape::SampleHold => Some("Sh"),
+                weresocool_ast::LfoShape::Walk => Some("Walk"),
+            };
+            if let Some(sh) = shape {
+                v.push(("shape", FxPrint::Word(sh)));
+            }
+            if *modulation.lfo.phase.numer() != 0 {
+                v.push(("phase", FxPrint::Num(&modulation.lfo.phase)));
+            }
+            v
+        }),
         Op::Limit { params } => format_effect_op(arena, "Limit", {
             let mut v = vec![];
             if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
@@ -1269,6 +1297,7 @@ fn format_drum_op<'a>(
 /// Only keys that were written are printed, so output round-trips.
 enum FxPrint<'p> {
     Mod(&'p weresocool_ast::ModParam),
+    Num(&'p Rational64),
     Word(&'static str),
 }
 
@@ -1285,6 +1314,7 @@ fn format_effect_op<'a>(
         .map(|(key, p)| {
             let value = match p {
                 FxPrint::Mod(m) => format_mod_param(arena, m),
+                FxPrint::Num(n) => format_rational(arena, n),
                 FxPrint::Word(w) => arena.text(w),
             };
             arena.text(key).append(arena.text(": ")).append(value)

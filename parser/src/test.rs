@@ -630,6 +630,39 @@ pub mod test {
         assert!(msg.contains("gain, ceiling, release, lookahead"), "{msg}");
     }
 
+
+    #[test]
+    fn mod_parses_target_and_shape() {
+        let mut s = mock_init();
+        s.push_str("Mod { on: Gm, rate: 1/4, depth: 1/8, shape: Tri, phase: 1/4 }");
+        test_parsed_operation(
+            s,
+            Mod {
+                modulation: weresocool_ast::Modulation {
+                    target: weresocool_ast::ModTarget::Gm,
+                    lfo: weresocool_ast::Lfo {
+                        rate: r(1, 4),
+                        depth: r(1, 8),
+                        shape: weresocool_ast::LfoShape::Triangle,
+                        phase: r(1, 4),
+                    },
+                },
+            },
+        );
+    }
+
+    #[test]
+    fn mod_insists_on_a_target_and_a_size() {
+        let msg = parse_error_message("Mod { rate: 1/4, depth: 1/8 }");
+        assert!(msg.contains("needs `on`"), "{msg}");
+        let msg = parse_error_message("Mod { on: Fm, depth: 1/8 }");
+        assert!(msg.contains("needs `rate`"), "{msg}");
+        let msg = parse_error_message("Mod { on: Fm, rate: 1/4 }");
+        assert!(msg.contains("needs `depth`"), "{msg}");
+        let msg = parse_error_message("Mod { on: Lowpass, rate: 1, depth: 1 }");
+        assert!(msg.contains("is one of Fm, Fa, Gm, Pa"), "{msg}");
+    }
+
 }
 
 mod tests {

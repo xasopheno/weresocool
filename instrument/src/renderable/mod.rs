@@ -14,8 +14,8 @@ use weresocool_error::Error;
 use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
-use weresocool_ast::effects::{EffectDef, ModParam};
-use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
+use weresocool_ast::effects::{EffectDef, ModParam, Modulation};
+use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModDef, ModTarget, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, ReverbDef, RingDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -46,6 +46,10 @@ pub struct RenderOp {
     /// chain. See `weresocool_synth::effects`.
     #[serde(default)]
     pub effects: Vec<FxDef>,
+    /// Per-voice modulation riding this op. Unlike `effects` this never leaves
+    /// the voice: the oscillator reads it per sample.
+    #[serde(default)]
+    pub modulations: Vec<ModDef>,
     pub next_out: bool,
     pub follows: Vec<FollowNF>,
     /// Scalar gain (pre-pan), derived from g * basis.g
@@ -187,6 +191,7 @@ impl RenderOp {
             filters: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
+            modulations: Vec::new(),
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -219,6 +224,7 @@ impl RenderOp {
             filters: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
+            modulations: Vec::new(),
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -250,6 +256,7 @@ impl RenderOp {
             filters: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
+            modulations: Vec::new(),
             follows: Vec::new(),
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -288,6 +295,7 @@ impl RenderOp {
             filters,
             distortions: vec![],
             effects: vec![],
+            modulations: vec![],
             follows: vec![],
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -436,6 +444,18 @@ impl weresocool_synth::SynthOp for RenderOp {
     }
 
     #[inline(always)]
+    fn modulations(&self) -> &[ModDef] {
+        &self.modulations
+    }
+
+    /// Absolute position of this op's first sample. `t` is the note's start in
+    /// seconds and `index` how far into it this batch begins.
+    #[inline(always)]
+    fn modulation_start(&self) -> u64 {
+        (self.t * Settings::global().sample_rate) as u64 + self.index as u64
+    }
+
+    #[inline(always)]
     fn distortions(&self) -> &[DistortionDef] {
         &self.distortions
     }
@@ -550,6 +570,11 @@ fn pointop_to_renderop(
             .effects
             .iter()
             .map(|e| effect_to_fx(e, basis, sample_rate))
+            .collect(),
+        modulations: point_op
+            .modulations
+            .iter()
+            .map(|m| modulation_to_def(m, basis, sample_rate))
             .collect(),
         next_out,
         follows: point_op.follows.clone(),
@@ -686,6 +711,36 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
         }
     };
     FxDef { id, kind }
+}
+
+/// Project a written modulation into render units. `rate` is cycles per `l`
+/// like every other LFO; `depth` lands in the target's own units — `Fm`'s
+/// ratio of `f` becomes Hz here so the voice has one frequency path.
+fn modulation_to_def(m: &Modulation, basis: &Basis, _sample_rate: f64) -> ModDef {
+    let l_seconds = r_to_f64(basis.l);
+    let f_hz = r_to_f64(basis.f);
+    let (target, depth_scale) = match m.target {
+        weresocool_ast::ModTarget::Fm => (ModTarget::Frequency, f_hz),
+        weresocool_ast::ModTarget::Fa => (ModTarget::Frequency, 1.0),
+        weresocool_ast::ModTarget::Gm => (ModTarget::Gain, 1.0),
+        weresocool_ast::ModTarget::Pa => (ModTarget::Pan, 1.0),
+    };
+    ModDef {
+        target,
+        lfo: LfoDef {
+            rate_hz: r_to_f64(m.lfo.rate) / l_seconds,
+            depth: r_to_f64(m.lfo.depth) * depth_scale,
+            phase: r_to_f64(m.lfo.phase),
+            shape: match m.lfo.shape {
+                weresocool_ast::LfoShape::Sine => LfoShape::Sine,
+                weresocool_ast::LfoShape::Triangle => LfoShape::Triangle,
+                weresocool_ast::LfoShape::Saw => LfoShape::Saw,
+                weresocool_ast::LfoShape::Square => LfoShape::Square,
+                weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
+                weresocool_ast::LfoShape::Walk => LfoShape::Walk,
+            },
+        },
+    }
 }
 
 pub fn point_op_to_gains(
@@ -829,7 +884,7 @@ fn create_render_ops(
     }
 
     if pad_end {
-        let (filters, effects) = match vec_point_op.last() {
+        let (filters, effects, modulations) = match vec_point_op.last() {
             Some(last_op) => (
                 last_op.filters.to_vec(),
                 last_op
@@ -837,8 +892,13 @@ fn create_render_ops(
                     .iter()
                     .map(|e| effect_to_fx(e, basis, sample_rate))
                     .collect(),
+                last_op
+                    .modulations
+                    .iter()
+                    .map(|m| modulation_to_def(m, basis, sample_rate))
+                    .collect(),
             ),
-            None => (vec![], vec![]),
+            None => (vec![], vec![], vec![]),
         };
         let mut pad = RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
             1.0,
@@ -853,6 +913,7 @@ fn create_render_ops(
         // the chain and lands dry on the master — which is how a limiter could
         // cap a note and then let the note's own tail through at full height.
         pad.effects = effects;
+        pad.modulations = modulations;
         result.push(pad);
     }
 

@@ -203,6 +203,10 @@ pub enum Op {
     Limit {
         params: crate::effects::LimitParams,
     },
+    /// Per-voice modulation — see `crate::effects::Modulation`.
+    Mod {
+        modulation: crate::effects::Modulation,
+    },
     Wavefolder {
         threshold: Rational64,
         stages: i64,

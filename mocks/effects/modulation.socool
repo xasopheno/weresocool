@@ -1,0 +1,17 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+wobble = {
+  Mod { on: Fm, rate: 1/4, depth: 1/16 }
+  | Mod { on: Gm, rate: 1/2, depth: 1/4, shape: Tri }
+}
+
+main = {
+  Seq [Fm 1, Fm 3/2] | wobble
+}
+
+expect = {
+  Seq [
+    Fm 1 | Mod { on: Fm, rate: 1/4, depth: 1/16 } | Mod { on: Gm, rate: 1/2, depth: 1/4, shape: Tri },
+    Fm 3/2 | Mod { on: Fm, rate: 1/4, depth: 1/16 } | Mod { on: Gm, rate: 1/2, depth: 1/4, shape: Tri }
+  ]
+}

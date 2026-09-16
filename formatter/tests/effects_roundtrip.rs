@@ -140,3 +140,13 @@ fn limit_roundtrips() {
     assert_roundtrip("Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }");
     assert_roundtrip("Limit");
 }
+
+#[test]
+fn mod_roundtrips() {
+    let out = fmt_ast(&wrap("Mod { on: Fm, rate: 1/4, depth: 1/16 }"));
+    assert!(out.contains("Mod { on: Fm, rate: 1/4, depth: 1/16 }"), "output:\n{}", out);
+    assert!(!out.contains("shape"), "a sine shape is not printed:\n{}", out);
+    assert_roundtrip("Mod { on: Fm, rate: 1/4, depth: 1/16 }");
+    assert_roundtrip("Mod { on: Pa, rate: 1/8, depth: 1, shape: Tri, phase: 1/4 }");
+    assert_roundtrip("Mod { on: Gm, rate: 2, depth: 1/2, shape: Sh }");
+}

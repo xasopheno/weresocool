@@ -88,6 +88,7 @@ impl TimedOp {
             filters: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
+            modulations: Vec::new(),
             //TODO
             is_out: false,
             follows: vec![],

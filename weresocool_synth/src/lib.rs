@@ -4,6 +4,7 @@
 mod asr;
 pub mod distortion;
 pub mod effects;
+pub mod modulation;
 mod frequency;
 mod gain;
 mod loudness;
@@ -25,6 +26,7 @@ pub use self::{
     stereo_waveform::{Normalize, StereoWaveform},
     voice::Voice,
 };
+pub use modulation::{ModDef, ModTarget};
 
 // Re-export from dependencies
 pub use weresocool_ast::{OscType, ASR};
@@ -86,6 +88,18 @@ pub trait SynthOp: Send + Sync {
 
     /// Distortion effects to apply (wavefolder, etc.) - stackable
     fn distortions(&self) -> &[DistortionDef];
+
+    /// Per-voice modulation riding this op — an LFO on its own pitch, gain or
+    /// place. See `crate::modulation`.
+    fn modulations(&self) -> &[modulation::ModDef] {
+        &[]
+    }
+
+    /// Absolute position of this op's first sample in the piece. The clock the
+    /// modulations read, so it must not restart per note or per block.
+    fn modulation_start(&self) -> u64 {
+        0
+    }
 
     // State tracking
 

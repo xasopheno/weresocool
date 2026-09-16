@@ -74,6 +74,41 @@ The modular reading: `Filter { cutoff: 6 ~ Lfo { rate: 1/4, depth: 5, shape: Sh 
 is a resonant filter with a sample-and-hold stepping its cutoff every
 quarter note. See `modular.socool` for a whole rack.
 
+## Mod: modulation that belongs to the note
+
+A bus effect's parameter can wobble because a bus effect is a running machine
+with somewhere to keep state. A note's own pitch, loudness and place could
+not: those resolve from a point once per op and hold flat, so the smallest
+wobble you could write was one note long. `Mod` rides the op instead.
+
+```
+Sine | Mod { on: Fm, rate: 1/4, depth: 1/16 }              -- vibrato
+Saw  | Mod { on: Gm, rate: 2, depth: 1/2, shape: Tri }     -- tremolo
+pad  | Mod { on: Pa, rate: 1/8, depth: 1 }                 -- it walks across
+```
+
+| key | |
+|---|---|
+| `on` | `Fm`, `Fa`, `Gm` or `Pa`. Required. |
+| `rate` | cycles per `l`, like every other LFO. Required. |
+| `depth` | in the target's own units. Required. |
+| `shape` | `Sine` (default), `Tri`, `Saw`, `Square`, `Sh`, `Walk`. |
+| `phase` | starting offset in cycles. |
+
+`on: Fm` is a ratio of `f`, so `depth: 1/16` at `f: 220` swings about ±14 Hz.
+`on: Fa` is in Hz outright. `on: Gm` is a factor, so `depth: 1/2` runs from
+half to one and a half. `on: Pa` is a tilt between the channels, added on top
+of whatever pan the point already has.
+
+`Mod` composes by concatenation, the way filters and effects do, so two of
+them stack and one written on a def reaches everything piped into it. It has
+to: `Fm 2 | Fm 3` must still be `fm = 6`, and a modulated rational has no
+product.
+
+Like the bus LFOs, a `Mod` reads the absolute piece clock. Two voices carrying
+the same one agree exactly, and `phase` is how you pull them apart. Not `Lm`:
+the timeline stays rational, or seeking and the visuals lose the plot.
+
 ## Modulation
 
 Any key takes a value or a value wobbled by an LFO:

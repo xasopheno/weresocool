@@ -1183,6 +1183,63 @@ pub fn limit_params<T>(
     })
 }
 
+/// `Mod { on: Fm, rate: 1/4, depth: 1/16 [, shape, phase] }`. `on`, `rate` and
+/// `depth` are required: a modulation with no target or no size is a typo, and
+/// silently doing nothing is the worst way to report one.
+pub fn mod_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::Modulation, lalrpop_util::ParseError<usize, T, String>> {
+    use weresocool_ast::{LfoShape, ModTarget};
+    let mut v = take_params(location, "Mod", weresocool_ast::effects::MOD_KEYS, kv)?;
+
+    let on = word(location, "Mod", "on", v[0].take(), &["Fm", "Fa", "Gm", "Pa"])?;
+    let Some(on) = on else {
+        return param_error(location, "Mod needs `on` — one of Fm, Fa, Gm, Pa".to_string());
+    };
+    let target = match on {
+        "Fa" => ModTarget::Fa,
+        "Gm" => ModTarget::Gm,
+        "Pa" => ModTarget::Pa,
+        _ => ModTarget::Fm,
+    };
+
+    let rate = num(location, "Mod", "rate", v[1].take())?;
+    let depth = num(location, "Mod", "depth", v[2].take())?;
+    let Some(rate) = rate else {
+        return param_error(location, "Mod needs `rate` (cycles per l)".to_string());
+    };
+    let Some(depth) = depth else {
+        return param_error(location, "Mod needs `depth`".to_string());
+    };
+
+    let shape = match word(
+        location,
+        "Mod",
+        "shape",
+        v[3].take(),
+        &["Sine", "Tri", "Saw", "Square", "Sh", "Walk"],
+    )? {
+        Some("Tri") => LfoShape::Triangle,
+        Some("Saw") => LfoShape::Saw,
+        Some("Square") => LfoShape::Square,
+        Some("Sh") => LfoShape::SampleHold,
+        Some("Walk") => LfoShape::Walk,
+        _ => LfoShape::Sine,
+    };
+    let phase = num(location, "Mod", "phase", v[4].take())?;
+
+    Ok(weresocool_ast::Modulation {
+        target,
+        lfo: weresocool_ast::Lfo {
+            rate: rate.base,
+            depth: depth.base,
+            shape,
+            phase: phase.map_or_else(|| Rational64::new(0, 1), |p| p.base),
+        },
+    })
+}
+
 /// `Lfo { rate, depth [, shape, phase] }`. `rate` and `depth` are required:
 /// an LFO with neither is a typo, not a modulation.
 pub fn lfo_def<T>(

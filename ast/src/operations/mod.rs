@@ -217,6 +217,10 @@ pub struct PointOp {
     /// voice's audio through shared instances keyed by this chain. See
     /// `crate::effects`.
     pub effects: Vec<crate::effects::EffectDef>,
+    /// Per-voice modulation (an LFO on this point's own pitch, gain or place).
+    /// Concatenates like `effects`, because fm/g/pa themselves compose
+    /// algebraically and a modulated rational has no product.
+    pub modulations: Vec<crate::effects::Modulation>,
     /// Should fade out to nothing
     pub is_out: bool,
     pub follows: Vec<crate::follow::types::FollowNF>,
@@ -251,6 +255,7 @@ impl Default for PointOp {
             filters: vec![],
             distortions: vec![],
             effects: vec![],
+            modulations: vec![],
             is_out: false,
             follows: vec![],
             ext: Ext::default(),
@@ -454,6 +459,12 @@ impl Mul<PointOp> for PointOp {
                 .chain(&other.effects)
                 .cloned()
                 .collect(),
+            modulations: self
+                .modulations
+                .iter()
+                .chain(&other.modulations)
+                .cloned()
+                .collect(),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -513,6 +524,12 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .chain(&other.effects)
                 .cloned()
                 .collect(),
+            modulations: self
+                .modulations
+                .iter()
+                .chain(&other.modulations)
+                .cloned()
+                .collect(),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -568,6 +585,12 @@ impl MulAssign for PointOp {
                 .effects
                 .iter()
                 .chain(&other.effects)
+                .cloned()
+                .collect(),
+            modulations: self
+                .modulations
+                .iter()
+                .chain(&other.modulations)
                 .cloned()
                 .collect(),
             is_out: other.is_out,
@@ -635,6 +658,12 @@ impl PointOp {
                 .effects
                 .iter()
                 .chain(&other.effects)
+                .cloned()
+                .collect(),
+            modulations: self
+                .modulations
+                .iter()
+                .chain(&other.modulations)
                 .cloned()
                 .collect(),
             is_out: other.is_out,

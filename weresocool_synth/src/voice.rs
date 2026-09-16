@@ -206,6 +206,8 @@ impl Voice {
             self.drum_state.note_sample
         };
         let sample_index_base = if any_drum { drum_base } else { op_sample_index };
+        let mods = op.modulations();
+        let mod_start = op.modulation_start();
         let mut last_gain_at_end = 0.0_f64;
         let mut last_freq_at_end = f_target;
 
@@ -266,6 +268,23 @@ impl Voice {
                 // exponential smoother here collapsed every fade (however
                 // long) into an ~11 ms glide, which broke fade rendering.
                 gain_at_index(self.offset_past.gain, gain_factor, index, sample_limit)
+            };
+
+            // Per-voice modulation, read off the piece clock so two voices
+            // carrying the same `Mod` agree and `phase` is what separates them.
+            let (frequency, gain) = if mods.is_empty() {
+                (frequency, gain)
+            } else {
+                let (mut f, mut g) = (frequency, gain);
+                crate::modulation::apply(
+                    mods,
+                    self.index,
+                    mod_start + index as u64,
+                    sample_rate,
+                    &mut f,
+                    &mut g,
+                );
+                (f, g)
             };
 
             let info = SampleInfo {
