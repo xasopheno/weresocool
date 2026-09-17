@@ -10,6 +10,12 @@ pub struct Segment {
     pub chain: Vec<FxDef>,
     pub offset: usize,
     pub audio: StereoWaveform,
+    /// Per-sample gain for the shared room, empty when this segment sends
+    /// nothing. Routed with `BusTree::add_send`, which is a SINGLE node fed by
+    /// every voice — the per-voice part is this scalar, not an instance.
+    pub send: Vec<f64>,
+    /// The room to send to. Present only when `send` is.
+    pub room: Option<weresocool_synth::ReverbDef>,
 }
 
 fn same_chain(a: &[FxDef], b: &[FxDef]) -> bool {
@@ -71,7 +77,13 @@ pub fn render_segments(
         if op.samples == 0 {
             continue;
         }
-        let mut wave = op.render(oscillator, offset);
+        let rendered = op.render_with_send(oscillator, offset);
+        let mut wave = rendered.audio;
+        let mut send = rendered.send;
+        let room = if send.is_empty() { None } else { op.room };
+        if room.is_none() {
+            send.clear();
+        }
         let n = wave.l_buffer.len();
         fade.on_op(&op.effects);
 
@@ -90,16 +102,28 @@ pub fn render_segments(
                 wave.r_buffer[i] *= w_in;
             }
             fade.remaining -= k;
-            push_segment(&mut segments, &fade.from, at, out);
+            // The send follows the audio it belongs to, so the faded-out copy
+            // takes the first `k` gains and the faded-in copy keeps the rest.
+            // The fade itself is already in the samples; scaling the gains too
+            // would apply it twice.
+            let out_send: Vec<f64> = send.iter().take(k).copied().collect();
+            push_segment(&mut segments, &fade.from, at, out, out_send, room);
         }
 
-        push_segment(&mut segments, &op.effects, at, wave);
+        push_segment(&mut segments, &op.effects, at, wave, send, room);
         at += n;
     }
     segments
 }
 
-fn push_segment(segments: &mut Vec<Segment>, chain: &[FxDef], at: usize, wave: StereoWaveform) {
+fn push_segment(
+    segments: &mut Vec<Segment>,
+    chain: &[FxDef],
+    at: usize,
+    wave: StereoWaveform,
+    send: Vec<f64>,
+    room: Option<weresocool_synth::ReverbDef>,
+) {
     let n = wave.l_buffer.len();
     if n == 0 {
         return;
@@ -109,11 +133,29 @@ fn push_segment(segments: &mut Vec<Segment>, chain: &[FxDef], at: usize, wave: S
         .rev()
         .find(|s| same_chain(&s.chain, chain))
     {
-        Some(last) if last.offset + last.audio.l_buffer.len() == at => last.audio.append(wave),
+        Some(last) if last.offset + last.audio.l_buffer.len() == at => {
+            // Appending to a run: the send has to stay the same length as the
+            // audio, so a segment that sent nothing still contributes silence
+            // rather than shortening the envelope under everything after it.
+            if !last.send.is_empty() || !send.is_empty() {
+                last.send.resize(last.audio.l_buffer.len(), 0.0);
+                if send.is_empty() {
+                    last.send.resize(last.audio.l_buffer.len() + n, 0.0);
+                } else {
+                    last.send.extend_from_slice(&send);
+                }
+                if last.room.is_none() {
+                    last.room = room;
+                }
+            }
+            last.audio.append(wave);
+        }
         _ => segments.push(Segment {
             chain: chain.to_vec(),
             offset: at,
             audio: wave,
+            send,
+            room,
         }),
     }
 }
@@ -143,8 +185,14 @@ pub struct RenderVoice {
     pub chain_fade: ChainFade,
 }
 
+/// Does this voice need the bus at all? The mixer has a fast path that sums
+/// voices directly and never builds a `BusTree`, and a room send has to count
+/// as needing the bus even though it is not a chain effect — the room is a bus
+/// node. Without this a piece whose only effect is `At { room: … }` took the
+/// plain-sum path and the room never rang.
 fn ops_have_effects(ops: &[RenderOp]) -> bool {
-    ops.iter().any(|op| !op.effects.is_empty())
+    ops.iter()
+        .any(|op| !op.effects.is_empty() || (op.room.is_some() && op.placement.is_some()))
 }
 
 impl Default for RenderVoice {

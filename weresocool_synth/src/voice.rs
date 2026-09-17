@@ -110,7 +110,24 @@ impl Voice {
     /// Renders a single SynthOp given an Offset
     /// This is where all of the rendering logic for a single synth_op happens
     pub fn generate_waveform<Op: SynthOp>(&mut self, op: &Op, offset: &Offset) -> Vec<f64> {
+        self.generate_waveform_into(op, offset, None)
+    }
+
+    /// As `generate_waveform`, and additionally fill `send` with the per-sample
+    /// gain that undoes this op's distance law. Both ears compute the same
+    /// figure — distance is not an interaural quantity — so only one voice is
+    /// asked for it and the other passes `None`.
+    pub fn generate_waveform_into<Op: SynthOp>(
+        &mut self,
+        op: &Op,
+        offset: &Offset,
+        mut send: Option<&mut Vec<f64>>,
+    ) -> Vec<f64> {
         let mut buffer: Vec<f64> = vec![0.0; op.duration_samples()];
+        if let Some(s) = send.as_deref_mut() {
+            s.clear();
+            s.resize(op.duration_samples(), 0.0);
+        }
 
         let p_delta = self.calculate_portamento_delta(
             op.portamento(),
@@ -398,7 +415,12 @@ impl Voice {
                 let sp = self
                     .spatializer
                     .get_or_insert_with(|| crate::spatial::Spatializer::new(sample_rate));
-                new_sample = sp.process(def, self.index, mod_start + index as u64, new_sample);
+                let mut g = 0.0;
+                new_sample =
+                    sp.process(def, self.index, mod_start + index as u64, new_sample, &mut g);
+                if let Some(s) = send.as_deref_mut() {
+                    s[index] = g;
+                }
             }
 
             *sample += new_sample;

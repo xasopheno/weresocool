@@ -42,6 +42,17 @@ pub struct PlacementDef {
     pub x: Signal,
     pub y: Signal,
     pub z: Signal,
+    /// How much of this voice goes to the shared room, at the reference
+    /// distance. 0 sends nothing.
+    ///
+    /// This is the missing distance cue, and it is the strongest one there is.
+    /// Level and air absorption both fall with distance, so on their own a
+    /// far sound is only a quiet dull near sound. What actually says "far" is
+    /// the RATIO of direct sound to reverberant: walk away from a source in a
+    /// room and the direct drops while the reverberant field barely moves, so
+    /// the balance tips. Here the direct carries 1/r and the send does not, so
+    /// the ratio falls as 1/r on its own.
+    pub room: Signal,
 }
 
 /// Head radius in metres, and the speed of sound. Woodworth's sphere.
@@ -170,8 +181,21 @@ impl Spatializer {
 
     /// Place one sample. `at` is the absolute piece position, the same clock
     /// every LFO in the language reads.
+    ///
+    /// Writes into `send` the gain that UNDOES the distance law — `room × r` —
+    /// so that multiplying the returned direct sample by it gives a signal
+    /// whose level no longer falls with distance. That is what the shared room
+    /// wants: one send per voice, distance-independent, so the direct-to-
+    /// reverberant ratio is the whole distance cue and nothing else has to be.
     #[inline]
-    pub fn process(&mut self, def: &PlacementDef, channel: usize, at: u64, input: f64) -> f64 {
+    pub fn process(
+        &mut self,
+        def: &PlacementDef,
+        channel: usize,
+        at: u64,
+        input: f64,
+        send: &mut f64,
+    ) -> f64 {
         // A jump of more than one buffer length means everything held in the
         // delay line predates the gap.
         let gap = self
@@ -188,6 +212,7 @@ impl Spatializer {
         let z = def.z.at(at, sr);
 
         let r = (x * x + y * y + z * z).sqrt().max(MIN_RADIUS);
+        *send = def.room.at(at, sr).max(0.0) * r;
         // Azimuth: 0 straight ahead, positive to the right.
         let azimuth = x.atan2(z);
         // Elevation: 0 level, +π/2 overhead.
@@ -263,6 +288,7 @@ mod tests {
             x: Signal::constant(x),
             y: Signal::constant(y),
             z: Signal::constant(z),
+            room: Signal::constant(0.0),
         }
     }
 
@@ -270,8 +296,9 @@ mod tests {
     fn ears(def: &PlacementDef, input: &[f64]) -> (Vec<f64>, Vec<f64>) {
         let mut l = Spatializer::new(SR);
         let mut r = Spatializer::new(SR);
-        let lo: Vec<f64> = input.iter().enumerate().map(|(i, x)| l.process(def, 0, i as u64, *x)).collect();
-        let ro: Vec<f64> = input.iter().enumerate().map(|(i, x)| r.process(def, 1, i as u64, *x)).collect();
+        let mut s = 0.0;
+        let lo: Vec<f64> = input.iter().enumerate().map(|(i, x)| l.process(def, 0, i as u64, *x, &mut s)).collect();
+        let ro: Vec<f64> = input.iter().enumerate().map(|(i, x)| r.process(def, 1, i as u64, *x, &mut s)).collect();
         (lo, ro)
     }
 
@@ -423,13 +450,13 @@ mod tests {
         let mut s = Spatializer::new(SR);
         // A loud note.
         for i in 0..4_800u64 {
-            s.process(&def, 0, i, 0.9);
+            s.process(&def, 0, i, 0.9, &mut 0.0);
         }
         // Silence for a second — during which nothing calls `process` at all,
         // which is exactly the bug: the buffer keeps what it had.
         // Then a new, quiet note a second later.
         let after: Vec<f64> = (0..256u64)
-            .map(|i| s.process(&def, 0, 100_000 + i, 0.001))
+            .map(|i| s.process(&def, 0, 100_000 + i, 0.001, &mut 0.0))
             .collect();
         let loudest = after.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
         assert!(
@@ -455,7 +482,7 @@ mod tests {
             while (at_i as usize) < input.len() {
                 let end = ((at_i as usize) + block).min(input.len());
                 for i in (at_i as usize)..end {
-                    out.push(s.process(&def, 0, i as u64, input[i]));
+                    out.push(s.process(&def, 0, i as u64, input[i], &mut 0.0));
                 }
                 at_i = end as u64;
             }

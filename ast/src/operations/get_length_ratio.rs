@@ -56,6 +56,7 @@ impl GetLengthRatio for Op {
             | Op::Limit { .. }
             | Op::Mod { .. }
             | Op::At { .. }
+            | Op::Room { .. }
             | Op::TransposeM { .. }
             | Op::TransposeA { .. }
             | Op::PanA { .. }

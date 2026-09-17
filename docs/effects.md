@@ -47,7 +47,13 @@ Two ops ride the VOICE rather than the bus:
 | op | keys | defaults |
 |---|---|---|
 | `Mod { … }` | `on: Fm\|Fa\|Gm\|Pa`, `rate`, `depth`, `shape`, `phase` | `on`, `rate`, `depth` required |
-| `At { … }` | `x` (right), `y` (up), `z` (forward), each modulatable | `0, 0, 1` |
+| `At { … }` | `x` (right), `y` (up), `z` (forward), `room` (send), each modulatable | `0, 0, 1, 0` |
+
+And one that is neither, because there is only ever one of it:
+
+| op | keys | defaults |
+|---|---|---|
+| `Room { … }` | `size`, `damp` | `3/4, 1/2` |
 
 `Limit` is a brick wall with lookahead. Nothing leaves above `ceiling`,
 and it gets there without the sound a bare clamp makes: the signal is
@@ -174,12 +180,37 @@ Three honest limits:
 - **Simultaneous sources fuse.** Expect three to five concurrent positions
   before a constellation stops being a shape and becomes a texture.
 
-What is missing is the strongest distance cue there is: the ratio of direct to
-reverberant sound. That needs a send, many voices feeding one shared room by
-different amounts, and the bus shares an instance per written parameter set, so
-a per-voice send level would mint one reverb per distinct distance. For now put
-one shared `| Reverb` after the placed voices and let level and air absorption
-carry the rest.
+### The room
+
+The strongest distance cue is not level. It is the ratio of direct sound to
+reverberant: walk away from something in a room and the direct drops as `1/r`
+while the reverberant field barely moves, so the balance tips. Level and air
+absorption alone make a far sound into a quiet dull near sound, which is not the
+same thing at all.
+
+A `Reverb` on the chain cannot give you this, and it is worth understanding why:
+a bus effect sits AFTER the voice, so a far voice's reverb is attenuated by
+`1/r` exactly as much as its direct sound is. The ratio never moves however far
+away you put it. There is a test asserting precisely that.
+
+So `At` has a `room` send, and `Room` declares the one space it feeds:
+
+```
+thing | Room { size: 3/4, damp: 1/2 } | At { z: 8, room: 1/2 }
+```
+
+The send is fed with the distance law taken back OUT, so its level does not fall
+with distance and the ratio falls as `1/r` on its own. Measured on a note at
+`z: 1` against the same note at `z: 8`, the direct-to-reverberant ratio tips by
+a factor of 3.3.
+
+**It is one room, however many voices send to it.** A send bus is the opposite
+of a per-writer instance: the per-voice part is a scalar on the way in and costs
+nothing. Fourteen voices at fourteen distances is one tank, not fourteen. `Room`
+follows the same rule `At` does — there is one, so the outer one wins.
+
+`room: 0` (the default) sends nothing, and a `room` with no `Room` declared is
+not a quiet room but a no-op, asserted as byte equality.
 
 Localisation runs on onsets and on broadband spectrum, so give it something to
 work with. A sine carries almost no positional information: no edges for the

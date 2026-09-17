@@ -265,6 +265,13 @@ impl AudioEngine {
                                 bus.begin_block(samples_rendered);
                                 for seg in &segments {
                                     bus.add(&seg.chain, seg.offset, &seg.audio);
+                                    // The shared room is fed from the placed audio with the
+                                    // distance law taken back out, so its level does not fall
+                                    // with distance and the direct-to-reverberant ratio becomes
+                                    // the cue. One node however many voices feed it.
+                                    if let Some(room) = seg.room {
+                                        bus.add_send(&seg.chain, seg.offset, &seg.audio, &seg.send, &room);
+                                    }
                                 }
                                 bus.finish_block(clock)
                             } else {

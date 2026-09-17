@@ -55,6 +55,10 @@ pub struct RenderOp {
     /// same position and disagrees about it exactly as a head does.
     #[serde(default)]
     pub placement: Option<PlacementDef>,
+    /// The shared room this op's send feeds. Every op that sends carries the
+    /// same one; the mixer keeps a single node for it.
+    #[serde(default)]
+    pub room: Option<ReverbDef>,
     pub next_out: bool,
     pub follows: Vec<FollowNF>,
     /// Scalar gain (pre-pan), derived from g * basis.g
@@ -198,6 +202,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
+            room: None,
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -232,6 +237,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
+            room: None,
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -265,6 +271,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
+            room: None,
             follows: Vec::new(),
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -305,6 +312,7 @@ impl RenderOp {
             effects: vec![],
             modulations: vec![],
             placement: None,
+            room: None,
             follows: vec![],
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -319,6 +327,25 @@ impl RenderOp {
 
 pub trait Renderable<T> {
     fn render(&mut self, oscillator: &mut Oscillator, _offset: Option<&Offset>) -> StereoWaveform;
+}
+
+impl RenderOp {
+    /// Render, keeping the shared-room send gain that comes with it.
+    pub fn render_with_send(
+        &mut self,
+        oscillator: &mut Oscillator,
+        offset: Option<&Offset>,
+    ) -> weresocool_synth::oscillator::Rendered {
+        let o = match offset {
+            Some(o) if !self.follows.is_empty() => {
+                let (f, g) = self.follows.eval_value(o.freq as f32, o.gain as f32);
+                Offset { freq: f as f64, gain: g as f64 }
+            }
+            _ => Offset::default(),
+        };
+        oscillator.update(self, &o);
+        oscillator.generate_with_send(self, &o)
+    }
 }
 
 impl Renderable<RenderOp> for RenderOp {
@@ -462,6 +489,11 @@ impl weresocool_synth::SynthOp for RenderOp {
         self.placement.as_ref()
     }
 
+    #[inline(always)]
+    fn room(&self) -> Option<&ReverbDef> {
+        self.room.as_ref()
+    }
+
     /// Absolute position of this op's first sample. `t` is the note's start in
     /// seconds and `index` how far into it this batch begins.
     #[inline(always)]
@@ -594,6 +626,7 @@ fn pointop_to_renderop(
             .placement
             .as_ref()
             .map(|p| placement_to_def(p, basis)),
+        room: room_to_def(point_op.room.as_ref(), basis),
         next_out,
         follows: point_op.follows.clone(),
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
@@ -738,7 +771,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 /// world units — metres, near enough — and only the LFO rate needs scaling,
 /// from cycles per `l` into Hz, like every other rate in the language.
 fn placement_to_def(p: &weresocool_ast::Placement, basis: &Basis) -> PlacementDef {
-    let (x, y, z) = p.resolved();
+    let (x, y, z, room) = p.resolved();
     let l_seconds = r_to_f64(basis.l);
     let signal = |m: weresocool_ast::ModParam| Signal {
         base: r_to_f64(m.base),
@@ -753,7 +786,20 @@ fn placement_to_def(p: &weresocool_ast::Placement, basis: &Basis) -> PlacementDe
         x: signal(x),
         y: signal(y),
         z: signal(z),
+        room: signal(room),
     }
+}
+
+/// The shared room, in render units. `mix` is filled in by the bus, which runs
+/// this node fully wet — the dry already reached master by the ordinary path.
+fn room_to_def(p: Option<&weresocool_ast::RoomParams>, _basis: &Basis) -> Option<ReverbDef> {
+    let p = p?;
+    let (size, damp) = p.resolved();
+    Some(ReverbDef {
+        size: Signal { base: r_to_f64(size.base), lfo: None },
+        damp: Signal { base: r_to_f64(damp.base), lfo: None },
+        mix: Signal::constant(1.0),
+    })
 }
 
 fn lfo_shape_to_def(s: weresocool_ast::LfoShape) -> LfoShape {
@@ -935,7 +981,7 @@ fn create_render_ops(
     }
 
     if pad_end {
-        let (filters, effects, modulations, placement) = match vec_point_op.last() {
+        let (filters, effects, modulations, placement, room) = match vec_point_op.last() {
             Some(last_op) => (
                 last_op.filters.to_vec(),
                 last_op
@@ -949,8 +995,9 @@ fn create_render_ops(
                     .map(|m| modulation_to_def(m, basis, sample_rate))
                     .collect(),
                 last_op.placement.as_ref().map(|p| placement_to_def(p, basis)),
+                room_to_def(last_op.room.as_ref(), basis),
             ),
-            None => (vec![], vec![], vec![], None),
+            None => (vec![], vec![], vec![], None, None),
         };
         let mut pad = RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
             1.0,
@@ -967,6 +1014,7 @@ fn create_render_ops(
         pad.effects = effects;
         pad.modulations = modulations;
         pad.placement = placement;
+        pad.room = room;
         result.push(pad);
     }
 

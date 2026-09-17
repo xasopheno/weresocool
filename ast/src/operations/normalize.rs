@@ -291,6 +291,10 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.placement = Some(placement.clone()))
             }
 
+            // One room for the whole piece, so this follows the same rule a
+            // placement does: the outer one wins rather than stacking.
+            Op::Room { params } => input.fmap_mut(|op| op.room = Some(params.clone())),
+
             Op::Wavefolder {
                 threshold,
                 stages,

@@ -121,6 +121,7 @@ pub fn eeg_datum_to_point_op(
         effects: vec![],
         modulations: vec![],
         placement: None,
+        room: None,
         is_out: false,
         follows: vec![],
         ext: Default::default(),

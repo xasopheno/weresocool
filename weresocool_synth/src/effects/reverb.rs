@@ -138,8 +138,6 @@ pub struct ReverbFx {
     delay_1: [Line_; 2],
     delay_2: [Line_; 2],
     damp: [OnePole; 2],
-
-    phase: f64,
     size: Slew,
     damping: Slew,
     mix: Slew,
@@ -164,7 +162,6 @@ impl ReverbFx {
             delay_1: [Line_::new(max(DELAY_1[0])), Line_::new(max(DELAY_1[1]))],
             delay_2: [Line_::new(max(DELAY_2[0])), Line_::new(max(DELAY_2[1]))],
             damp: [OnePole::default(), OnePole::default()],
-            phase: 0.0,
             size: Slew::new(sample_rate),
             damping: Slew::new(sample_rate),
             mix: Slew::new(sample_rate),
@@ -222,8 +219,17 @@ impl Effect for ReverbFx {
             let bw_a = 1.0 - (-TAU * 9_000.0 / sr).exp();
 
             // Slow wander on the tank reads: without it a plate rings metallic.
-            self.phase = (self.phase + WANDER_HZ / sr).rem_euclid(1.0);
-            let wander = (TAU * self.phase).sin() * WANDER_SECONDS * sr;
+            //
+            // Clocked off the ABSOLUTE sample position, like every other LFO in
+            // the language, rather than off an internal counter. That is what
+            // makes two tanks with the same written parameters the same SYSTEM
+            // and not merely similar ones — and a reverb is linear, so
+            // `Rev(a) + Rev(b) = Rev(a + b)` then holds exactly. Sharing an
+            // instance between two writers is therefore free of consequence,
+            // which is the promise `FxDef`'s id already makes. As an internal
+            // counter it also wandered differently after a seek.
+            let phase = (WANDER_HZ * s as f64 / sr).rem_euclid(1.0);
+            let wander = (TAU * phase).sin() * WANDER_SECONDS * sr;
 
             let dry_l = l[i];
             let dry_r = r[i];

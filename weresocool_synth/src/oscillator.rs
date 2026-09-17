@@ -1,6 +1,14 @@
 use crate::{stereo_waveform::StereoWaveform, voice::Voice, Offset, SynthOp};
 use num_rational::Rational64;
 
+/// One op's rendered audio, with the send gain that goes with it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rendered {
+    pub audio: StereoWaveform,
+    /// Per-sample gain for the shared room, empty when this op sends nothing.
+    pub send: Vec<f64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Oscillator {
     pub voices: (Voice, Voice),
@@ -63,11 +71,25 @@ impl Oscillator {
     }
 
     pub fn generate<Op: SynthOp>(&mut self, op: &Op, offset: &Offset) -> StereoWaveform {
+        self.generate_with_send(op, offset).audio
+    }
+
+    /// Render one op, and with it the per-sample send gain for the shared room.
+    pub fn generate_with_send<Op: SynthOp>(&mut self, op: &Op, offset: &Offset) -> Rendered {
         let (ref mut l_voice, ref mut r_voice) = self.voices;
 
-        let l_buffer = l_voice.generate_waveform(op, offset);
+        let mut send: Vec<f64> = Vec::new();
+        let l_buffer = l_voice.generate_waveform_into(op, offset, Some(&mut send));
         let r_buffer = r_voice.generate_waveform(op, offset);
 
-        StereoWaveform { l_buffer, r_buffer }
+        // Nothing placed, or placed with no room: hand back an empty send so
+        // the mixer can skip the node entirely.
+        if send.iter().all(|g| *g == 0.0) {
+            send.clear();
+        }
+        Rendered {
+            audio: StereoWaveform { l_buffer, r_buffer },
+            send,
+        }
     }
 }

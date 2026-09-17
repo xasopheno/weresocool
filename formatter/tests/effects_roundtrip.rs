@@ -159,4 +159,14 @@ fn at_roundtrips() {
     assert_roundtrip("At { x: 1/2, z: 2 }");
     assert_roundtrip("At { x: 0, y: -3/2, z: 5/4 }");
     assert_roundtrip("At { x: 0 ~ Lfo { rate: 1/4, depth: 2 }, z: 0 ~ Lfo { rate: 1/4, depth: 2, phase: 1/4 } }");
+    assert_roundtrip("At { x: 1/2, z: 4, room: 1/3 }");
+}
+
+#[test]
+fn room_roundtrips() {
+    let out = fmt_ast(&wrap("Room { size: 3/4 }"));
+    assert!(out.contains("Room { size: 3/4 }"), "output:\n{}", out);
+    assert!(!out.contains("damp"), "an omitted key is not invented:\n{}", out);
+    assert_roundtrip("Room { size: 3/4, damp: 1/2 }");
+    assert_roundtrip("Room");
 }

@@ -426,18 +426,50 @@ pub struct Placement {
     pub x: Option<ModParam>,
     pub y: Option<ModParam>,
     pub z: Option<ModParam>,
+    /// How much of this voice reaches the shared `Room`, at the reference
+    /// distance. Default 0.
+    ///
+    /// This is the distance cue that level alone cannot give. Level and air
+    /// absorption both fall with distance, so on their own a far sound is just
+    /// a quiet dull near one. What says "far" is the RATIO of direct to
+    /// reverberant: the direct drops as 1/r while the reverberant field barely
+    /// moves, and the balance tips. The send here is distance-INDEPENDENT on
+    /// purpose, so that ratio falls out on its own.
+    pub room: Option<ModParam>,
 }
 
-pub const AT_KEYS: &[&str] = &["x", "y", "z"];
+pub const AT_KEYS: &[&str] = &["x", "y", "z", "room"];
+
+/// `Room { size: 3/4, damp: 1/2 }` — the one shared space every `At`'s `room`
+/// send feeds. Declared anywhere; the outer one wins, like a placement.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct RoomParams {
+    pub size: Option<ModParam>,
+    pub damp: Option<ModParam>,
+}
+
+pub const ROOM_KEYS: &[&str] = &["size", "damp"];
+
+impl RoomParams {
+    pub fn resolved(&self) -> (ModParam, ModParam) {
+        let half = || ModParam::constant(Rational64::new(1, 2));
+        (
+            self.size.clone().unwrap_or_else(|| ModParam::constant(Rational64::new(3, 4))),
+            self.damp.clone().unwrap_or_else(half),
+        )
+    }
+}
 
 impl Placement {
-    /// Fill in the defaults: dead ahead at the reference distance.
-    pub fn resolved(&self) -> (ModParam, ModParam, ModParam) {
+    /// Fill in the defaults: dead ahead at the reference distance, sending
+    /// nothing to the room.
+    pub fn resolved(&self) -> (ModParam, ModParam, ModParam, ModParam) {
         let zero = || ModParam::constant(Rational64::new(0, 1));
         (
             self.x.clone().unwrap_or_else(zero),
             self.y.clone().unwrap_or_else(zero),
             self.z.clone().unwrap_or_else(|| ModParam::constant(Rational64::new(1, 1))),
+            self.room.clone().unwrap_or_else(zero),
         )
     }
 }

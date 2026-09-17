@@ -211,6 +211,10 @@ pub enum Op {
     At {
         placement: crate::effects::Placement,
     },
+    /// The one shared space every `At`'s `room` send feeds.
+    Room {
+        params: crate::effects::RoomParams,
+    },
     Wavefolder {
         threshold: Rational64,
         stages: i64,

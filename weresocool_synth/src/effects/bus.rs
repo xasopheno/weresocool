@@ -69,6 +69,27 @@ impl FxState {
     }
 }
 
+/// The shared room's node id.
+///
+/// The room is an ordinary node with a reserved id at the HEAD of its feeder's
+/// chain, so it runs, tails off and is garbage-collected like every other
+/// effect, and its output returns through exactly the effects the dry went
+/// through on its way to master. That last part is not a detail: with the room
+/// keyed on its own, its return reached master having bypassed the piece's own
+/// `Limit`, and a piece could clip past its own ceiling just by adding a send.
+///
+/// Keying it this way also means the room follows the rule the rest of the bus
+/// already follows — same downstream chain, same instance — rather than being
+/// an exception to it. Voices on one chain, which is the ordinary case, share
+/// one tank however many of them there are.
+///
+/// It differs from a `Reverb` written on a chain in the one way that matters: a
+/// chain effect is fed a voice's audio AFTER the distance law, so a far voice's
+/// reverb is attenuated by 1/r just as much as its direct sound and the ratio
+/// never moves. The room is fed a send that distance has been taken back out
+/// of, which is the only way that ratio can become the cue.
+pub const ROOM_ID: u64 = u64::MAX;
+
 /// A node is dropped after this much silent, unfed output.
 pub const QUIET_SECONDS: f64 = 2.0;
 /// Output below this peak counts as silence for tail tracking (-100 dBFS —
@@ -130,6 +151,53 @@ impl BusTree {
                 node.fed_this_block = true;
                 sum_into(&mut node.input, offset, wave);
             }
+        }
+    }
+
+    /// Feed the shared room. `wave` is a voice's placed audio and `send` the
+    /// per-sample gain that undoes its distance law, so the room receives a
+    /// signal whose level does not fall with distance.
+    ///
+    /// One node, however many voices: a send bus is the opposite of a
+    /// per-writer instance. The per-voice part is a scalar on the way in, and
+    /// costs nothing.
+    pub fn add_send(
+        &mut self,
+        chain: &[FxDef],
+        offset: usize,
+        wave: &StereoWaveform,
+        send: &[f64],
+        room: &crate::effects::ReverbDef,
+    ) {
+        if send.is_empty() {
+            return;
+        }
+        let len = self.block_len;
+        let sr = self.sample_rate;
+        let mut key: Vec<u64> = Vec::with_capacity(chain.len() + 1);
+        key.push(ROOM_ID);
+        key.extend(chain.iter().map(|f| f.id));
+        let node = self.nodes.entry(key).or_insert_with(|| Node {
+            fx: FxState::new(&FxKind::Reverb(*room), sr),
+            input: StereoWaveform::new(len),
+            fed_this_block: false,
+            quiet_samples: 0,
+        });
+        // Fully wet: the dry already reached master by the ordinary path, and
+        // adding it again here would only raise the level and undo the cue.
+        let mut wet = *room;
+        wet.mix = crate::effects::Signal::constant(1.0);
+        node.fx.effect().set_kind(&FxKind::Reverb(wet));
+        node.fed_this_block = true;
+        let n = wave
+            .l_buffer
+            .len()
+            .min(send.len())
+            .min(len.saturating_sub(offset));
+        for i in 0..n {
+            let g = send[i];
+            node.input.l_buffer[offset + i] += wave.l_buffer[i] * g;
+            node.input.r_buffer[offset + i] += wave.r_buffer[i] * g;
         }
     }
 
