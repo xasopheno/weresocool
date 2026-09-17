@@ -200,6 +200,7 @@ impl Voice {
         let last_sample_index = duration_samples.saturating_sub(1);
         let total_samples_for_info = op.total_samples();
         let op_sample_index = op.sample_index();
+        let note_base = op.note_sample_index();
         let f_past = self.offset_past.frequency;
         // `f_target` is only mutated on the loop's final iteration via the
         // index == last_sample_index branch — we replicate that update
@@ -303,7 +304,7 @@ impl Voice {
                     mods,
                     self.index,
                     mod_start + index as u64,
-                    (op_sample_index + index) as u64,
+                    note_base + index as u64,
                     sample_rate,
                     &mut f,
                     &mut g,
@@ -421,7 +422,7 @@ impl Voice {
                     def,
                     self.index,
                     mod_start + index as u64,
-                    (op_sample_index + index) as u64,
+                    note_base + index as u64,
                     new_sample,
                     &mut g,
                 );

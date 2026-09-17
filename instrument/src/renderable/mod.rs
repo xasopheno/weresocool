@@ -73,6 +73,13 @@ pub struct RenderOp {
     /// `PointOp.phase`. `None` = legacy behavior (integrate from 0).
     #[serde(default)]
     pub initial_phase: Option<f64>,
+    /// Samples already elapsed on the NOTE clock when this op starts. Zero for
+    /// a note. A rest — or the end pad — is the release of the note before
+    /// it, so it carries that note's processing and continues its note clock
+    /// from here rather than restarting it: a `clock: Note` gain that ended at
+    /// zero stays at zero through the rest instead of swelling back in.
+    #[serde(default)]
+    pub note_clock_offset: u64,
 }
 
 /// The EXTENSION REGISTRY in f64/render space — the projection of
@@ -209,6 +216,7 @@ impl RenderOp {
             gain_scalar: 1.0,
             ext: RenderExt::init(),
             initial_phase: None,
+            note_clock_offset: 0,
         }
     }
 
@@ -244,6 +252,7 @@ impl RenderOp {
             gain_scalar: 1.0,
             ext: RenderExt::init(),
             initial_phase: None,
+            note_clock_offset: 0,
         }
     }
     pub fn init_silent_with_length(l: f64) -> Self {
@@ -278,6 +287,7 @@ impl RenderOp {
             gain_scalar: 0.0,
             ext: RenderExt::init(),
             initial_phase: None,
+            note_clock_offset: 0,
         }
     }
 
@@ -319,6 +329,7 @@ impl RenderOp {
             gain_scalar: 0.0,
             ext: RenderExt::init(),
             initial_phase: None,
+            note_clock_offset: 0,
         }
     }
 }
@@ -461,6 +472,10 @@ impl weresocool_synth::SynthOp for RenderOp {
         self.index
     }
 
+    fn note_sample_index(&self) -> u64 {
+        self.index as u64 + self.note_clock_offset
+    }
+
     #[inline(always)]
     fn total_samples(&self) -> usize {
         self.total_samples
@@ -508,6 +523,18 @@ impl weresocool_synth::SynthOp for RenderOp {
     fn distortions(&self) -> &[DistortionDef] {
         &self.distortions
     }
+}
+
+/// Make `op` — a rest, or the end pad — the release of `prev`: the same
+/// processing, and the note clock continued from where `prev` ends.
+fn carry_release(op: &mut RenderOp, prev: &RenderOp) {
+    op.filters = prev.filters.clone();
+    op.distortions = prev.distortions.clone();
+    op.effects = prev.effects.clone();
+    op.modulations = prev.modulations.clone();
+    op.placement = prev.placement.clone();
+    op.binaural = prev.binaural;
+    op.note_clock_offset = prev.note_clock_offset + prev.total_samples as u64;
 }
 
 fn pointop_to_renderop(
@@ -604,6 +631,7 @@ fn pointop_to_renderop(
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
         ext: RenderExt::from_point_op(point_op, color_map, layer_opacity),
         initial_phase: point_op.phase.map(r_to_f64),
+        note_clock_offset: 0,
     };
 
     *time += point_op.l * basis.l;
@@ -982,7 +1010,7 @@ fn create_render_ops(
             let next_e = if is_last { 0 } else { event + 1 };
             Some(&vec_point_op[next_e])
         };
-        let op = pointop_to_renderop(
+        let mut op = pointop_to_renderop(
             p_op,
             &mut time,
             voice,
@@ -992,52 +1020,40 @@ fn create_render_ops(
             color_map,
             sample_rate,
         );
+        // A REST IS THE RELEASE OF THE NOTE BEFORE IT. The voice renders that
+        // note's tail under THIS op, so this op has to be the note's space:
+        // its filters, its bus chain, its placement and its modulations, on
+        // the note's own clock. Without that a placed note far away released
+        // into a bare `Silence` unplaced — no 1/r, so seventeen times louder
+        // than it had just been — and with no gain modulation, so a `Gm`
+        // triangle that had reached zero snapped back to its base. A burst at
+        // the start of every rest, in every lane of a piece. Measured.
+        if p_op.is_silent() {
+            if let Some(prev) = result.last() {
+                carry_release(&mut op, prev);
+            }
+        }
         result.push(op);
     }
 
     if pad_end {
-        let (filters, distortions, effects, modulations, placement, binaural) = match vec_point_op.last() {
-            Some(last_op) => (
-                last_op.filters.to_vec(),
-                last_op.distortions.iter().map(distortion_to_def).collect(),
-                last_op
-                    .effects
-                    .iter()
-                    .map(|e| effect_to_fx(e, basis, sample_rate))
-                    .collect(),
-                last_op
-                    .modulations
-                    .iter()
-                    .filter(|t| !t.target.is_position())
-                    .map(|t| term_to_def(t, basis, last_op))
-                    .collect(),
-                if last_op.placed { Some(placement_to_def(last_op, basis)) } else { None },
-                last_op.binaural,
-            ),
-            None => (vec![], vec![], vec![], vec![], None, false),
-        };
         let mut pad = RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
             1.0,
             OscType::None,
             None,
-            filters,
+            vec![],
             sample_rate,
         );
         // This pad IS the last note's release, so it belongs in the space the
-        // note was in. Filters were already carried forward for exactly that
-        // reason; the bus chain has to be too. Without it the release leaves
-        // the chain and lands dry on the master — which is how a limiter could
-        // cap a note and then let the note's own tail through at full height.
-        pad.effects = effects;
-        pad.modulations = modulations;
-        pad.placement = placement;
-        pad.binaural = binaural;
-        // Distortion is applied per sample from the CURRENT op's list, and the
-        // release renders under this pad. Without carrying it, a wavefolded
-        // note held at a folded 0.13 and then, on the first sample of its own
-        // release, let the raw `Gm 4` sine through at 0.98 — a seven-fold burst
-        // at every note-off. Measured, not inferred.
-        pad.distortions = distortions;
+        // note was in — the same rule as a rest, above. Each field it carries
+        // was a measured burst once: the bus chain (a limiter capped a note
+        // and then let the note's own tail through at full height), the
+        // distortions (a wavefolded note held at a folded 0.13 let the raw
+        // `Gm 4` sine through at 0.98 on its first release sample), and now
+        // the placement and the note clock.
+        if let Some(last) = result.last() {
+            carry_release(&mut pad, last);
+        }
         // The pad starts where the piece left off, not at t = 0. Every clock
         // that reads `t` — the piece-clock LFOs, and the spatializer's gap
         // detector — would otherwise see the release jump back to the start:

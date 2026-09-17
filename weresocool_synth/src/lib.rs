@@ -120,6 +120,13 @@ pub trait SynthOp: Send + Sync {
     /// Current sample index within the operation
     fn sample_index(&self) -> usize;
 
+    /// Position on the NOTE clock at this op's first sample. Usually the same
+    /// as `sample_index`; a rest that carries the previous note's release
+    /// continues that note's clock instead of starting its own.
+    fn note_sample_index(&self) -> u64 {
+        self.sample_index() as u64
+    }
+
     /// Total samples in the operation
     fn total_samples(&self) -> usize;
 

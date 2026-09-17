@@ -121,6 +121,7 @@ mod tests {
                 binaural: false,
                 ext: Default::default(),
                 initial_phase: None,
+                note_clock_offset: 0,
             },
             RenderOp {
                 f: 330.0,
@@ -154,13 +155,16 @@ mod tests {
                 binaural: false,
                 ext: Default::default(),
                 initial_phase: None,
+                note_clock_offset: 0,
             },
+            // The end pad: the last note's release. It starts where the piece
+            // left off, and continues that note's clock.
             RenderOp {
                 f: 0.0,
                 p: 0.0,
                 l: 1.0,
                 g: (0.0, 0.0),
-                t: 0.0,
+                t: 2.0,
                 reverb: None,
                 attack: 44_100.0,
                 decay: 44_100.0,
@@ -186,6 +190,7 @@ mod tests {
                 binaural: false,
                 ext: Default::default(),
                 initial_phase: None,
+                note_clock_offset: 44_100,
             },
         ]];
         assert_eq!(result, expected);

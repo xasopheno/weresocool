@@ -58,6 +58,14 @@ a seek. `clock: Note` restarts at each note's first sample, for envelopes and
 anything else that belongs to the note rather than to the world. Rate is in
 cycles per `l` on either clock.
 
+A rest is the release of the note before it. The voice renders a note's tail
+under the op that follows, so a rest carries that note's filters, chain,
+placement and modulations, and continues its note clock rather than starting
+one: a placed note far away releases far away, and a `clock: Note` gain that
+had reached zero stays there. The pad after the last note is the same rule.
+A periodic wave keeps cycling into the rest, because that is what continuing
+a clock means; a one-shot shape wants `AD`.
+
 ## 2. A processor inside the voice
 
 `Lowpass`, `Wavefolder`, `Binaural`. These concatenate into lists and run

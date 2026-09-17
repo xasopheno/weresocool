@@ -32,7 +32,7 @@
   "./src/testing/snapshot_tests/bus_effects.socool": {
     "op": 1225421322269425028,
     "normal_form": 15324420910560857961,
-    "stereo_waveform": 0.0250766102,
+    "stereo_waveform": 0.0126756936,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/fit_length_ratio.socool": {
