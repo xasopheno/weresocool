@@ -280,12 +280,27 @@ impl Normalize for Op {
                     .push(crate::effects::EffectDef::Limit(params.clone()))
             }),
 
-            // A point is in ONE place, so the last `At` wins rather than
-            // stacking — unlike `Mod`, which concatenates because several
-            // wobbles on one parameter are a coherent thing to ask for.
-            Op::At { placement } => {
-                input.fmap_mut(|op| op.placement = Some(placement.clone()))
-            }
+            // Position is three offset slots and a turn. `At` is the legacy
+            // spelling and lands in the same slots; `z` was absolute there, so
+            // it becomes an offset from the reference distance of 1.
+            Op::Xa { a } => input.fmap_mut(|op| { op.xa += a.base; op.add_slot(crate::effects::ModTarget::Xa, a.lfo.as_ref()); }),
+            Op::Ya { a } => input.fmap_mut(|op| { op.ya += a.base; op.add_slot(crate::effects::ModTarget::Ya, a.lfo.as_ref()); }),
+            Op::Za { a } => input.fmap_mut(|op| { op.za += a.base; op.add_slot(crate::effects::ModTarget::Za, a.lfo.as_ref()); }),
+            Op::Ry { a } => input.fmap_mut(|op| { op.ry += a.base; op.add_slot(crate::effects::ModTarget::Ry, a.lfo.as_ref()); }),
+            Op::Xm { m } => input.fmap_mut(|op| op.xm *= m),
+            Op::Ym { m } => input.fmap_mut(|op| op.ym *= m),
+            Op::Zm { m } => input.fmap_mut(|op| op.zm *= m),
+            Op::Binaural => input.fmap_mut(|op| op.binaural = true),
+            Op::At { placement } => input.fmap_mut(|op| {
+                use crate::effects::ModTarget;
+                if let Some(x) = &placement.x { op.xa += x.base; op.add_slot(ModTarget::Xa, x.lfo.as_ref()); }
+                if let Some(y) = &placement.y { op.ya += y.base; op.add_slot(ModTarget::Ya, y.lfo.as_ref()); }
+                if let Some(z) = &placement.z {
+                    op.za += z.base - Rational64::new(1, 1);
+                    op.add_slot(ModTarget::Za, z.lfo.as_ref());
+                }
+                op.binaural = true;
+            }),
 
             // A stage like `Reverb`; what makes it a room is what the mixer
             // feeds it, not where it sits.

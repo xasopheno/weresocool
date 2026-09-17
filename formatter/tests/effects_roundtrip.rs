@@ -167,13 +167,32 @@ fn the_legacy_mod_spelling_prints_as_the_op() {
 }
 
 #[test]
-fn at_roundtrips() {
-    let out = fmt_ast(&wrap("At { x: 1/2, z: 2 }"));
-    assert!(out.contains("At { x: 1/2, z: 2 }"), "output:\n{}", out);
-    assert!(!out.contains("y:"), "an omitted axis is not invented:\n{}", out);
-    assert_roundtrip("At { x: 1/2, z: 2 }");
-    assert_roundtrip("At { x: 0, y: -3/2, z: 5/4 }");
-    assert_roundtrip("At { x: Lfo { rate: 1/4, depth: 2 }, z: Lfo { rate: 1/4, depth: 2, phase: 1/4 } }");
+fn position_ops_roundtrip() {
+    assert_roundtrip("Xa 1/2");
+    assert_roundtrip("Za Lfo { base: 3/2, rate: 1/4, depth: 2, phase: 1/4 }");
+    assert_roundtrip("Ry Lfo { rate: 1/12, depth: 1 }");
+    assert_roundtrip("Xm -1");
+    assert_roundtrip("Binaural");
+    let out = fmt_ast(&wrap("Xa 1/2 | Ya -3/2 | Za 2 | Binaural"));
+    assert!(out.contains("Xa 1/2 | Ya -3/2 | Za 2 | Binaural"), "output:\n{}", out);
+}
+
+/// Legacy `At { … }` prints as the axes it parses to, `z` shifted onto the
+/// reference distance.
+#[test]
+fn the_legacy_at_prints_as_axes() {
+    let out = fmt_ast(&wrap("At { x: 1/2, z: 4 }"));
+    assert!(out.contains("Xa 1/2 | Za 3 | Binaural"), "output:\n{}", out);
+    assert!(!out.contains("At"), "output:\n{}", out);
+}
+
+/// The layer ops live on their own words now that the point owns `Xa`/`Ya`.
+#[test]
+fn layer_ops_roundtrip_on_their_new_words() {
+    assert_roundtrip("LayerX 1/4");
+    assert_roundtrip("LayerY -1/4");
+    assert_roundtrip("LayerR 1/8");
+    assert_roundtrip("LayerS 1/2");
 }
 
 #[test]

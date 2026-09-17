@@ -15,7 +15,7 @@ use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
-use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -50,11 +50,17 @@ pub struct RenderOp {
     /// the voice: the oscillator reads it per sample.
     #[serde(default)]
     pub modulations: Vec<ModDef>,
-    /// Where this op sits in the room, if it was placed. Per voice, like
-    /// `modulations` — the two voices ARE the two ears, so each reads the
-    /// same position and disagrees about it exactly as a head does.
+    /// Where this op sits, rendered for a head — present iff the point is
+    /// `Binaural`. Per voice, like `modulations`: the two voices ARE the two
+    /// ears, so each reads the same position and disagrees about it exactly
+    /// as a head does.
     #[serde(default)]
     pub placement: Option<PlacementDef>,
+    /// The point's position at its first sample, `R(ry) · (offset ⊙ scale) +
+    /// basis`, for anything that draws it. Present whether or not the point
+    /// is `Binaural`; the eye does not need ears.
+    #[serde(default)]
+    pub position: [f64; 3],
     pub next_out: bool,
     pub follows: Vec<FollowNF>,
     /// Scalar gain (pre-pan), derived from g * basis.g
@@ -198,6 +204,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
+            position: [0.0, 0.0, 1.0],
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -232,6 +239,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
+            position: [0.0, 0.0, 1.0],
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -265,6 +273,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
+            position: [0.0, 0.0, 1.0],
             follows: Vec::new(),
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -305,6 +314,7 @@ impl RenderOp {
             effects: vec![],
             modulations: vec![],
             placement: None,
+            position: [0.0, 0.0, 1.0],
             follows: vec![],
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -579,12 +589,11 @@ fn pointop_to_renderop(
         modulations: point_op
             .modulations
             .iter()
+            .filter(|t| !t.target.is_position())
             .map(|t| term_to_def(t, basis, point_op))
             .collect(),
-        placement: point_op
-            .placement
-            .as_ref()
-            .map(|p| placement_to_def(p, basis)),
+        placement: if point_op.binaural { Some(placement_to_def(point_op, basis)) } else { None },
+        position: position_of(point_op, basis),
         next_out,
         follows: point_op.follows.clone(),
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
@@ -766,18 +775,55 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 /// Project a written modulation into render units. `rate` is cycles per `l`
 /// like every other LFO; `depth` lands in the target's own units — `Fm`'s
 /// ratio of `f` becomes Hz here so the voice has one frequency path.
-/// Project a written position into render units. The coordinates are plain
-/// world units — metres, near enough — and only the LFO rate needs scaling,
-/// from cycles per `l` into Hz, like every other rate in the language.
-fn placement_to_def(p: &weresocool_ast::Placement, basis: &Basis) -> PlacementDef {
-    let (x, y, z) = p.resolved();
-    let l_seconds = r_to_f64(basis.l);
-    let signal = |m: weresocool_ast::ModParam| mod_to_signal(&m, 1.0, l_seconds);
-    PlacementDef {
-        x: signal(x),
-        y: signal(y),
-        z: signal(z),
+/// One position slot in render units: `offset × scale` plus its terms, the
+/// terms' depths scaled too, exactly as `Pa`'s are by `pm`.
+fn axis_poly(point_op: &PointOp, target: weresocool_ast::ModTarget, offset: Rational64, scale: Rational64, l_seconds: f64) -> Poly {
+    let k = r_to_f64(scale);
+    Poly {
+        base: r_to_f64(offset) * k,
+        terms: point_op
+            .modulations
+            .iter()
+            .filter(|t| t.target == target)
+            .map(|t| TermDef {
+                depth: r_to_f64(t.depth) * k,
+                waves: t.waves.iter().map(|w| wave_to_def(w, l_seconds)).collect(),
+            })
+            .collect(),
     }
+}
+
+fn wave_to_def(w: &weresocool_ast::Wave, l_seconds: f64) -> ModWave {
+    ModWave {
+        rate_hz: r_to_f64(w.rate) / l_seconds,
+        phase: r_to_f64(w.phase),
+        shape: lfo_shape_to_def(w.shape),
+        clock: match w.clock {
+            weresocool_ast::LfoClock::Piece => ModClock::Piece,
+            weresocool_ast::LfoClock::Note => ModClock::Note,
+        },
+    }
+}
+
+/// The point's position for a head: the three axes and the turn as
+/// polynomials in time, and the listener's frame to add after the rotation.
+fn placement_to_def(point_op: &PointOp, basis: &Basis) -> PlacementDef {
+    use weresocool_ast::ModTarget as T;
+    let l = r_to_f64(basis.l);
+    let one = Rational64::new(1, 1);
+    PlacementDef {
+        x: axis_poly(point_op, T::Xa, point_op.xa, point_op.xm, l),
+        y: axis_poly(point_op, T::Ya, point_op.ya, point_op.ym, l),
+        z: axis_poly(point_op, T::Za, point_op.za, point_op.zm, l),
+        ry: axis_poly(point_op, T::Ry, point_op.ry, one, l),
+        origin: [r_to_f64(basis.x), r_to_f64(basis.y), r_to_f64(basis.z)],
+    }
+}
+
+/// Where the point is at its first sample, for the eye.
+fn position_of(point_op: &PointOp, basis: &Basis) -> [f64; 3] {
+    let (x, y, z) = placement_to_def(point_op, basis).at(0, 0, 1.0);
+    [x, y, z]
 }
 
 fn lfo_shape_to_def(s: weresocool_ast::LfoShape) -> LfoShape {
@@ -808,23 +854,13 @@ fn term_to_def(t: &ModTerm, basis: &Basis, point_op: &PointOp) -> ModDef {
             (ModTarget::Gain, if g == 0.0 { 0.0 } else { 1.0 / g })
         }
         weresocool_ast::ModTarget::Pa => (ModTarget::Pan, r_to_f64(point_op.pm)),
+        t if t.is_position() => unreachable!("position terms are rendered by the placement, not the voice"),
+        _ => unreachable!(),
     };
     ModDef {
         target,
         depth: r_to_f64(t.depth) * scale,
-        waves: t
-            .waves
-            .iter()
-            .map(|w| ModWave {
-                rate_hz: r_to_f64(w.rate) / l_seconds,
-                phase: r_to_f64(w.phase),
-                shape: lfo_shape_to_def(w.shape),
-                clock: match w.clock {
-                    weresocool_ast::LfoClock::Piece => ModClock::Piece,
-                    weresocool_ast::LfoClock::Note => ModClock::Note,
-                },
-            })
-            .collect(),
+        waves: t.waves.iter().map(|w| wave_to_def(w, l_seconds)).collect(),
     }
 }
 
@@ -972,9 +1008,10 @@ fn create_render_ops(
                 last_op
                     .modulations
                     .iter()
+                    .filter(|t| !t.target.is_position())
                     .map(|t| term_to_def(t, basis, last_op))
                     .collect(),
-                last_op.placement.as_ref().map(|p| placement_to_def(p, basis)),
+                if last_op.binaural { Some(placement_to_def(last_op, basis)) } else { None },
             ),
             None => (vec![], vec![], vec![], vec![], None),
         };

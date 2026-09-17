@@ -55,6 +55,14 @@ impl GetLengthRatio for Op {
             | Op::Grain { .. }
             | Op::Limit { .. }
             | Op::At { .. }
+            | Op::Xa { .. }
+            | Op::Ya { .. }
+            | Op::Za { .. }
+            | Op::Xm { .. }
+            | Op::Ym { .. }
+            | Op::Zm { .. }
+            | Op::Ry { .. }
+            | Op::Binaural
             | Op::Room { .. }
             | Op::TransposeM { .. }
             | Op::TransposeA { .. }

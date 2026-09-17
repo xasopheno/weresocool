@@ -77,6 +77,9 @@ pub mod tests {
             g: Rational64::new(1, 1),
             p: Rational64::new(0, 1),
             l: Rational64::new(1, 1),
+            x: Rational64::new(0, 1),
+            y: Rational64::new(0, 1),
+            z: Rational64::new(1, 1),
             a: Rational64::new(1, 1),
             d: Rational64::new(1, 1),
         };
@@ -193,6 +196,9 @@ mod ext_round_trip {
             g: Rational64::new(1, 1),
             l: Rational64::new(1, 1),
             p: Rational64::new(0, 1),
+            x: Rational64::new(0, 1),
+            y: Rational64::new(0, 1),
+            z: Rational64::new(1, 1),
             a: Rational64::new(1, 1),
             d: Rational64::new(1, 1),
         };

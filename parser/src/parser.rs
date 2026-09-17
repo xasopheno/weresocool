@@ -54,6 +54,10 @@ pub struct Init {
     pub l: Rational64,
     pub g: Rational64,
     pub p: Rational64,
+    /// The listener's frame: where an unplaced point sits. Absent → (0, 0, 1).
+    pub x: Option<Rational64>,
+    pub y: Option<Rational64>,
+    pub z: Option<Rational64>,
     pub background_color: Option<ColorValue>,
     /// THE VISUAL BASIS — half-width and half-height of the frame, in the
     /// same spirit as `f`, `l`, `g` and `p` are the audio basis. A piece that
@@ -92,6 +96,9 @@ pub struct Init {
 /// grammar collects them and the `Init` is folded together afterwards.
 #[derive(Clone, PartialEq, Debug)]
 pub enum HeaderTerm {
+    X(Rational64),
+    Y(Rational64),
+    Z(Rational64),
     Bg(ColorValue),
     W(Rational64),
     H(Rational64),

@@ -279,6 +279,19 @@ pub enum ModTarget {
     Fa,
     Gm,
     Pa,
+    /// Position offsets and the turn, all additive slots.
+    Xa,
+    Ya,
+    Za,
+    Ry,
+}
+
+impl ModTarget {
+    /// A position slot, rendered by the placement rather than the voice's
+    /// frequency and gain path.
+    pub fn is_position(self) -> bool {
+        matches!(self, ModTarget::Xa | ModTarget::Ya | ModTarget::Za | ModTarget::Ry)
+    }
 }
 
 
@@ -502,25 +515,11 @@ pub enum EffectDef {
     Room(RoomParams),
 }
 
-/// `At { x: 1/2, y: 0, z: 2 }` — a place in the room, per voice.
-///
-/// The listener is at the origin, `x` to the right, `y` up, `z` forward, and
-/// the distance `r = sqrt(x² + y² + z²)` has `r = 1` as the reference where
-/// nothing is changed. Unlike `Pa`, which tilts a level between two channels,
-/// this drives the cues a head actually uses: an interaural delay, a head
-/// shadow, a pinna notch for height, and a distance law.
-///
-/// Every coordinate is a [`ModParam`], so each takes `~ Lfo`, and that is the
-/// point. A position that moves is far easier to hear than one that stands
-/// still, and two LFOs a quarter cycle apart trace a circle around the head:
-///
-/// ```text
-/// At { x: 0 ~ Lfo { rate: 1/4, depth: 1 },
-///      z: 0 ~ Lfo { rate: 1/4, depth: 1, phase: 1/4 } }
-/// ```
-///
-/// Composition is "the last one wins", like `osc_type` — a point is in one
-/// place, so `a | At { … } | At { … }` is the second place, not both.
+/// LEGACY. `At { x: 1/2, y: 0, z: 2 }` is `Xa 1/2 | Ya 0 | Za 1 | Binaural`:
+/// position is three slots on the point with the offset law, and `Binaural`
+/// is the marker that renders them for a head. `z` here is ABSOLUTE, as it
+/// always was, so it becomes an offset from the reference distance of 1.
+/// Still parses; nothing prints it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub struct Placement {
     pub x: Option<ModParam>,
@@ -561,14 +560,3 @@ impl RoomParams {
     }
 }
 
-impl Placement {
-    /// Fill in the defaults: dead ahead at the reference distance.
-    pub fn resolved(&self) -> (ModParam, ModParam, ModParam) {
-        let zero = || ModParam::constant(Rational64::new(0, 1));
-        (
-            self.x.clone().unwrap_or_else(zero),
-            self.y.clone().unwrap_or_else(zero),
-            self.z.clone().unwrap_or_else(|| ModParam::constant(Rational64::new(1, 1))),
-        )
-    }
-}

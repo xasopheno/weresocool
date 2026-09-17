@@ -81,6 +81,43 @@ impl ModDef {
     }
 }
 
+/// One term without a target: a depth times a product of waves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TermDef {
+    pub depth: f64,
+    pub waves: Vec<Wave>,
+}
+
+/// A slot's value in time: a constant plus terms. This is what a position
+/// axis is once it reaches the voice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Poly {
+    pub base: f64,
+    pub terms: Vec<TermDef>,
+}
+
+impl Poly {
+    pub const fn constant(base: f64) -> Self {
+        Poly { base, terms: Vec::new() }
+    }
+
+    #[inline(always)]
+    pub fn at(&self, piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
+        let mut v = self.base;
+        for t in &self.terms {
+            v += t
+                .waves
+                .iter()
+                .fold(t.depth, |acc, w| acc * w.at(piece_at, note_at, sample_rate));
+        }
+        v
+    }
+
+    pub fn is_constant(&self) -> bool {
+        self.terms.is_empty()
+    }
+}
+
 /// Apply a voice's modulations to one sample's frequency and gain.
 ///
 /// `channel` is the voice's index: 0 is left, 1 is right. `piece_at` is the

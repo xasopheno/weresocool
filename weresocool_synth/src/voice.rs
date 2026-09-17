@@ -230,7 +230,7 @@ impl Voice {
         let sample_index_base = if any_drum { drum_base } else { op_sample_index };
         let mods = op.modulations();
         let mod_start = op.modulation_start();
-        let placement = op.placement().copied();
+        let placement = op.placement().cloned();
         let mut last_gain_at_end = 0.0_f64;
         let mut last_freq_at_end = f_target;
 
@@ -417,8 +417,14 @@ impl Voice {
                     .spatializer
                     .get_or_insert_with(|| crate::spatial::Spatializer::new(sample_rate));
                 let mut g = 0.0;
-                new_sample =
-                    sp.process(def, self.index, mod_start + index as u64, new_sample, &mut g);
+                new_sample = sp.process(
+                    def,
+                    self.index,
+                    mod_start + index as u64,
+                    (op_sample_index + index) as u64,
+                    new_sample,
+                    &mut g,
+                );
                 if let Some(s) = send.as_deref_mut() {
                     s[index] = g;
                 }

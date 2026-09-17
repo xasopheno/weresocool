@@ -59,8 +59,8 @@ fn reverberance(l: &[f64]) -> f64 {
 
 #[test]
 fn a_further_source_is_more_reverberant() {
-    let near = render(&format!("{NOTE} | At {{ z: 1 }} | {HALL}")).0;
-    let far = render(&format!("{NOTE} | At {{ z: 8 }} | {HALL}")).0;
+    let near = render(&format!("{NOTE} | Za 0 | Binaural | {HALL}")).0;
+    let far = render(&format!("{NOTE} | Za 7 | Binaural | {HALL}")).0;
     let (n, f) = (reverberance(&near), reverberance(&far));
     assert!(
         f > n * 3.0,
@@ -73,8 +73,8 @@ fn a_further_source_is_more_reverberant() {
 /// direct and the wet by the same factor and the ratio is flat.
 #[test]
 fn a_bus_reverb_cannot_do_it() {
-    let near = render(&format!("{NOTE} | At {{ z: 1 }} | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
-    let far = render(&format!("{NOTE} | At {{ z: 8 }} | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
+    let near = render(&format!("{NOTE} | Za 0 | Binaural | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
+    let far = render(&format!("{NOTE} | Za 7 | Binaural | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
     let (n, f) = (reverberance(&near), reverberance(&far));
     assert!(
         (f - n).abs() / n.max(1e-12) < 0.2,
@@ -98,7 +98,7 @@ fn an_unplaced_room_is_a_wet_reverb() {
 #[test]
 fn two_voices_at_two_distances_share_one_room() {
     let both = render(&format!(
-        "Overlay [{NOTE} | At {{ x: -1, z: 1 }}, {NOTE} | Fm 2 | At {{ x: 1, z: 8 }}] | {HALL}"
+        "Overlay [{NOTE} | Xa -1 | Za 0 | Binaural, {NOTE} | Fm 2 | Xa 1 | Za 7 | Binaural] | {HALL}"
     ))
     .0;
     assert!(reverberance(&both) > 0.0, "the room rings");
@@ -111,7 +111,7 @@ fn two_voices_at_two_distances_share_one_room() {
 fn the_rooms_return_obeys_the_limiter() {
     let (l, r) = render(
         "Overlay [Noise | Gm 2, Saw | Gm 2 | Fm 2] | Lm 2 | AD(1/64, 1/8, 2) \
-         | At { z: 2 } | Overlay [Gm 1, Gm 1 | Room { size: 4/5, damp: 1/3 }] \
+         | Za 1 | Binaural | Overlay [Gm 1, Gm 1 | Room { size: 4/5, damp: 1/3 }] \
          | Limit { gain: 8, ceiling: 1/2 }",
     );
     let peak = l.iter().chain(r.iter()).fold(0.0_f64, |m, x| m.max(x.abs()));

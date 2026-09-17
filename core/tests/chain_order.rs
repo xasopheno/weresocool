@@ -79,8 +79,8 @@ fn a_delay_into_a_reverb_is_not_a_reverb_into_a_delay() {
 /// writing order.
 #[test]
 fn a_placement_is_a_declaration_and_not_a_stage() {
-    let before = format!("{SRC} | At {{ x: 1, z: 2 }} | Reverb {{ size: 3/4, mix: 1/2 }}");
-    let after = format!("{SRC} | Reverb {{ size: 3/4, mix: 1/2 }} | At {{ x: 1, z: 2 }}");
+    let before = format!("{SRC} | Xa 1 | Za 1 | Binaural | Reverb {{ size: 3/4, mix: 1/2 }}");
+    let after = format!("{SRC} | Reverb {{ size: 3/4, mix: 1/2 }} | Xa 1 | Za 1 | Binaural");
     assert!(
         identical(&before, &after),
         "where a voice is does not depend on where it is written"
@@ -97,10 +97,10 @@ fn a_room_is_a_stage_and_a_limiter_after_it_holds_it() {
         l.iter().chain(r.iter()).fold(0.0_f64, |m, x| m.max(x.abs()))
     };
     let held = peak(&format!(
-        "{SRC} | Gm 4 | At {{ z: 1 }} | {hall} | Limit {{ gain: 8, ceiling: 1/2 }}"
+        "{SRC} | Gm 4 | Za 0 | Binaural | {hall} | Limit {{ gain: 8, ceiling: 1/2 }}"
     ));
     let loose = peak(&format!(
-        "{SRC} | Gm 4 | At {{ z: 1 }} | Limit {{ gain: 8, ceiling: 1/2 }} | {hall}"
+        "{SRC} | Gm 4 | Za 0 | Binaural | Limit {{ gain: 8, ceiling: 1/2 }} | {hall}"
     ));
     assert!(held <= 0.5 + 1e-9, "room then limiter: {held:.4}");
     assert!(loose > 0.5, "limiter then room: the room is not under it: {loose:.4}");

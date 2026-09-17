@@ -66,16 +66,16 @@ hit = {
 -- that the triangle stays a triangle while it goes round.
 tri_hold = {
     Seq [
-        At { x: 0,      z: 4   } | Fm 1    | Gm 3/2,
-        At { x: 13/10,  z: 7/4 } | Fm 5/4  | Gm 3/4,
-        At { x: -13/10, z: 7/4 } | Fm 3/2  | Gm 3/4
+        Xa 0 | Za 3 | Binaural | Fm 1    | Gm 3/2,
+        Xa 13/10 | Za 3/4 | Binaural | Fm 5/4  | Gm 3/4,
+        Xa -13/10 | Za 3/4 | Binaural | Fm 3/2  | Gm 3/4
     ] | Lm 1/4
 }
 tri_turn = {
     Seq [
-        At { x: Lfo { rate: 1/12, depth: 3/2 },              z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 } } | Fm 1,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/3 },  z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 7/12 } } | Fm 5/4,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 2/3 },  z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 11/12 } } | Fm 3/2
+        Xa Lfo { rate: 1/12, depth: 3/2 } | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/4 } | Binaural | Fm 1,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/3 } | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 7/12 } | Binaural | Fm 5/4,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 2/3 } | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 11/12 } | Binaural | Fm 3/2
     ] | Lm 1/4
 }
 s1 = {
@@ -101,18 +101,18 @@ s1 = {
 -- every distance, so the pumping is the cue doing its job.
 sq_hold = {
     Seq [
-        At { x: 0,    z: 4   } | Fm 1    | Gm 3/2,
-        At { x: 3/2,  z: 5/2 } | Fm 5/4,
-        At { x: 0,    z: 1   } | Fm 3/2  | Gm 5/8,
-        At { x: -3/2, z: 5/2 } | Fm 15/8
+        Xa 0 | Za 3 | Binaural | Fm 1    | Gm 3/2,
+        Xa 3/2 | Za 3/2 | Binaural | Fm 5/4,
+        Xa 0 | Za 0 | Binaural | Fm 3/2  | Gm 5/8,
+        Xa -3/2 | Za 3/2 | Binaural | Fm 15/8
     ] | Lm 1/4
 }
 sq_turn = {
     Seq [
-        At { x: Lfo { rate: 1/8, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 1/4 } } | Fm 1,
-        At { x: Lfo { rate: 1/8, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 1/2 } } | Fm 5/4,
-        At { x: Lfo { rate: 1/8, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 3/4 } } | Fm 3/2,
-        At { x: Lfo { rate: 1/8, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 0 } } | Fm 15/8
+        Xa Lfo { rate: 1/8, depth: 3/2 } | Za Lfo { base: 3/2, rate: 1/8, depth: 3/2, phase: 1/4 } | Binaural | Fm 1,
+        Xa Lfo { rate: 1/8, depth: 3/2, phase: 1/4 } | Za Lfo { base: 3/2, rate: 1/8, depth: 3/2, phase: 1/2 } | Binaural | Fm 5/4,
+        Xa Lfo { rate: 1/8, depth: 3/2, phase: 1/2 } | Za Lfo { base: 3/2, rate: 1/8, depth: 3/2, phase: 3/4 } | Binaural | Fm 3/2,
+        Xa Lfo { rate: 1/8, depth: 3/2, phase: 3/4 } | Za Lfo { base: 3/2, rate: 1/8, depth: 3/2, phase: 0 } | Binaural | Fm 15/8
     ] | Lm 1/4
 }
 s2 = {
@@ -138,22 +138,22 @@ s2 = {
 -- collapses back into the square from section 2.
 cube_hold = {
     Seq [
-        At { x: 0,    y: -17/16, z: 4   } | Fm 1   | Gm 3/2,  At { x: 0,    y: 17/16, z: 4   } | Fm 2    | Gm 3/2,
-        At { x: 3/2,  y: -17/16, z: 5/2 } | Fm 5/4,            At { x: 3/2,  y: 17/16, z: 5/2 } | Fm 5/2,
-        At { x: 0,    y: -17/16, z: 1   } | Fm 3/2 | Gm 5/8,   At { x: 0,    y: 17/16, z: 1   } | Fm 3    | Gm 5/8,
-        At { x: -3/2, y: -17/16, z: 5/2 } | Fm 15/8,           At { x: -3/2, y: 17/16, z: 5/2 } | Fm 15/4
+        Xa 0 | Ya -17/16 | Za 3 | Binaural | Fm 1   | Gm 3/2,  Xa 0 | Ya 17/16 | Za 3 | Binaural | Fm 2    | Gm 3/2,
+        Xa 3/2 | Ya -17/16 | Za 3/2 | Binaural | Fm 5/4,            Xa 3/2 | Ya 17/16 | Za 3/2 | Binaural | Fm 5/2,
+        Xa 0 | Ya -17/16 | Za 0 | Binaural | Fm 3/2 | Gm 5/8,   Xa 0 | Ya 17/16 | Za 0 | Binaural | Fm 3    | Gm 5/8,
+        Xa -3/2 | Ya -17/16 | Za 3/2 | Binaural | Fm 15/8,           Xa -3/2 | Ya 17/16 | Za 3/2 | Binaural | Fm 15/4
     ] | Lm 1/6
 }
 cube_turn = {
     Seq [
-        At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
-        At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y: -17/16 } | Fm 15/8,
-        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y: 17/16  } | Fm 15/4
+        Xa Lfo { rate: 1/12, depth: 3/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/4 } | Binaural | Fm 1,
+        Xa Lfo { rate: 1/12, depth: 3/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/4 } | Binaural | Fm 2,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/2 } | Binaural | Fm 5/4,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/2 } | Binaural | Fm 5/2,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 3/4 } | Binaural | Fm 3/2,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 3/4 } | Binaural | Fm 3,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 3/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 0 } | Binaural | Fm 15/8,
+        Xa Lfo { rate: 1/12, depth: 3/2, phase: 3/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 0 } | Binaural | Fm 15/4
     ] | Lm 1/6
 }
 s3 = {
@@ -177,14 +177,14 @@ s3 = {
 -- arriving actually does, and it is the cue the strikes alone cannot give you.
 tumble = {
     Seq [
-        At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
-        At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
-        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
-        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
-        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
-        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
-        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 0 }, y: -17/16 } | Fm 15/8,
-        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 0 }, y: 17/16  } | Fm 15/4
+        Xa Lfo { rate: 1/2, depth: 3/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 1/4 } | Binaural | Fm 1,
+        Xa Lfo { rate: 1/2, depth: 3/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 1/4 } | Binaural | Fm 2,
+        Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 1/2 } | Binaural | Fm 5/4,
+        Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 1/2 } | Binaural | Fm 5/2,
+        Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 3/4 } | Binaural | Fm 3/2,
+        Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 3/4 } | Binaural | Fm 3,
+        Xa Lfo { rate: 1/2, depth: 3/2, phase: 3/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 0 } | Binaural | Fm 15/8,
+        Xa Lfo { rate: 1/2, depth: 3/2, phase: 3/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 3/2, phase: 0 } | Binaural | Fm 15/4
     ] | Lm 1/8
 }
 s4 = {
@@ -203,10 +203,10 @@ s4 = {
 -- ear fuses them and a shape stops being an outline. That fusion is worth
 -- hearing on purpose: this is the same cube with its faces filled in.
 drone = { Overlay [Saw | Gm 1/2, Noise | Gm 1/6] | Filter { mode: Bandpass, cutoff: 5, res: 3/5, drive: 1 } }
-up   = { Overlay [drone | At { x: 0, y: 17/16, z: 4 } | Fm 2 | Gm 3/2,     drone | At { x: 3/2, y: 17/16, z: 5/2 } | Fm 5/2,
-                  drone | At { x: 0, y: 17/16, z: 1 } | Fm 3 | Gm 5/8,     drone | At { x: -3/2, y: 17/16, z: 5/2 } | Fm 15/4] }
-down = { Overlay [drone | At { x: 0, y: -17/16, z: 4 } | Fm 1 | Gm 3/2,    drone | At { x: 3/2, y: -17/16, z: 5/2 } | Fm 5/4,
-                  drone | At { x: 0, y: -17/16, z: 1 } | Fm 3/2 | Gm 5/8,  drone | At { x: -3/2, y: -17/16, z: 5/2 } | Fm 15/8] }
+up   = { Overlay [drone | Xa 0 | Ya 17/16 | Za 3 | Binaural | Fm 2 | Gm 3/2,     drone | Xa 3/2 | Ya 17/16 | Za 3/2 | Binaural | Fm 5/2,
+                  drone | Xa 0 | Ya 17/16 | Za 0 | Binaural | Fm 3 | Gm 5/8,     drone | Xa -3/2 | Ya 17/16 | Za 3/2 | Binaural | Fm 15/4] }
+down = { Overlay [drone | Xa 0 | Ya -17/16 | Za 3 | Binaural | Fm 1 | Gm 3/2,    drone | Xa 3/2 | Ya -17/16 | Za 3/2 | Binaural | Fm 5/4,
+                  drone | Xa 0 | Ya -17/16 | Za 0 | Binaural | Fm 3/2 | Gm 5/8,  drone | Xa -3/2 | Ya -17/16 | Za 3/2 | Binaural | Fm 15/8] }
 s5 = {
     Seq [
         Seq [up | Lm 5/2, down | Lm 5/2, up | Lm 2, down | Lm 2]
@@ -227,9 +227,7 @@ s5 = {
 -- Identical music, no geometry. If the cube was ever there, this is where you
 -- notice it has gone.
 scatter = {
-    At { x: Lfo { rate: 6, depth: 2,   shape: Sh },
-         y: Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
-         z: Lfo { base: 5/2, rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
+    Xa Lfo { rate: 6, depth: 2, shape: Sh } | Ya Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 } | Za Lfo { base: 3/2, rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } | Binaural
 }
 dust = { Seq [Fm 1, Fm 2, Fm 5/4, Fm 5/2, Fm 3/2, Fm 3, Fm 15/8, Fm 15/4] | Lm 1/6 | scatter }
 s6 = {

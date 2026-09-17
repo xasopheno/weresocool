@@ -481,10 +481,14 @@ fn format_init<'a>(arena: &'a Arena<'a>, init: &Init) -> DocBuilder<'a, Arena<'a
         .text("p: ")
         .append(format_rational(arena, &init.p));
 
-    let base_fields = arena.intersperse(
-        [f_doc, l_doc, g_doc, p_doc],
-        arena.text(",").append(arena.space()),
-    );
+    let mut docs = vec![f_doc, l_doc, g_doc, p_doc];
+    // The listener's frame, kept through a reformat when it was written.
+    for (name, v) in [("x: ", init.x), ("y: ", init.y), ("z: ", init.z)] {
+        if let Some(r) = v {
+            docs.push(arena.text(name).append(format_rational(arena, &r)));
+        }
+    }
+    let base_fields = arena.intersperse(docs, arena.text(",").append(arena.space()));
 
     // Add background_color if present
     let fields = if let Some(ref bg_color) = init.background_color {
@@ -855,10 +859,18 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Ext(ExtOp::Fade { m }) => format_single_rational_op(arena, "Fade", m),
         Op::Ext(ExtOp::Layer { name }) => arena.text(format!("Layer(\"{}\")", name)),
         Op::Ext(ExtOp::Attach { name }) => arena.text(format!("Attach(\"{}\")", name)),
-        Op::Ext(ExtOp::LayerSm { m }) => format_single_rational_op(arena, "Sm", m),
-        Op::Ext(ExtOp::LayerXa { a }) => format_single_rational_op(arena, "Xa", a),
-        Op::Ext(ExtOp::LayerYa { a }) => format_single_rational_op(arena, "Ya", a),
-        Op::Ext(ExtOp::LayerRz { a }) => format_single_rational_op(arena, "Rz", a),
+        Op::Ext(ExtOp::LayerSm { m }) => format_single_rational_op(arena, "LayerS", m),
+        Op::Ext(ExtOp::LayerXa { a }) => format_single_rational_op(arena, "LayerX", a),
+        Op::Ext(ExtOp::LayerYa { a }) => format_single_rational_op(arena, "LayerY", a),
+        Op::Ext(ExtOp::LayerRz { a }) => format_single_rational_op(arena, "LayerR", a),
+        Op::Xa { a } => format_mod_op(arena, "Xa", a),
+        Op::Ya { a } => format_mod_op(arena, "Ya", a),
+        Op::Za { a } => format_mod_op(arena, "Za", a),
+        Op::Xm { m } => format_single_rational_op(arena, "Xm", m),
+        Op::Ym { m } => format_single_rational_op(arena, "Ym", m),
+        Op::Zm { m } => format_single_rational_op(arena, "Zm", m),
+        Op::Ry { a } => format_mod_op(arena, "Ry", a),
+        Op::Binaural => arena.text("Binaural"),
 
         Op::Reverb { params } => format_effect_op(arena, "Reverb", {
             let mut v = vec![];
@@ -924,13 +936,20 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             v
         }),
-        Op::At { placement } => format_effect_op(arena, "At", {
-            let mut v = vec![];
-            if let Some(ref p) = placement.x { v.push(("x", FxPrint::Mod(p))); }
-            if let Some(ref p) = placement.y { v.push(("y", FxPrint::Mod(p))); }
-            if let Some(ref p) = placement.z { v.push(("z", FxPrint::Mod(p))); }
-            v
-        }),
+        // Legacy `At { … }` prints as the ops it parses to. `z` was absolute,
+        // so it comes out as an offset from the reference distance of 1.
+        Op::At { placement } => {
+            let mut parts = vec![];
+            if let Some(ref x) = placement.x { parts.push(format_mod_op(arena, "Xa", x)); }
+            if let Some(ref y) = placement.y { parts.push(format_mod_op(arena, "Ya", y)); }
+            if let Some(ref z) = placement.z {
+                let mut shifted = z.clone();
+                shifted.base -= Rational64::new(1, 1);
+                parts.push(format_mod_op(arena, "Za", &shifted));
+            }
+            parts.push(arena.text("Binaural"));
+            arena.intersperse(parts, arena.text(" | "))
+        }
         Op::Room { params } => format_effect_op(arena, "Room", {
             let mut v = vec![];
             if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }

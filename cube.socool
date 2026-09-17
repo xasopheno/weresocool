@@ -80,14 +80,14 @@ fizz   = { Overlay [Shaker | Gm 4/5 | AD(1/900, 1/5, 2), click] }
 -- rings over whatever follows it. Two thirds of that is given back, which
 -- leaves distance plainly audible and stops the near corner eating the figure.
 -- Only a HELD corner needs it; a turning one visits every distance.
-p_far_lo   = { At { x: 0,    y: -17/16, z: 4   } | Gm 3/2 }
-p_far_hi   = { At { x: 0,    y:  17/16, z: 4   } | Gm 3/2 }
-p_rt_lo    = { At { x: 3/2,  y: -17/16, z: 5/2 } }
-p_rt_hi    = { At { x: 3/2,  y:  17/16, z: 5/2 } }
-p_near_lo  = { At { x: 0,    y: -17/16, z: 1   } | Gm 5/8 }
-p_near_hi  = { At { x: 0,    y:  17/16, z: 1   } | Gm 5/8 }
-p_left_lo  = { At { x: -3/2, y: -17/16, z: 5/2 } }
-p_left_hi  = { At { x: -3/2, y:  17/16, z: 5/2 } }
+p_far_lo   = { Xa 0 | Ya -17/16 | Za 3 | Binaural | Gm 3/2 }
+p_far_hi   = { Xa 0 | Ya 17/16 | Za 3 | Binaural | Gm 3/2 }
+p_rt_lo    = { Xa 3/2 | Ya -17/16 | Za 3/2 | Binaural }
+p_rt_hi    = { Xa 3/2 | Ya 17/16 | Za 3/2 | Binaural }
+p_near_lo  = { Xa 0 | Ya -17/16 | Za 0 | Binaural | Gm 5/8 }
+p_near_hi  = { Xa 0 | Ya 17/16 | Za 0 | Binaural | Gm 5/8 }
+p_left_lo  = { Xa -3/2 | Ya -17/16 | Za 3/2 | Binaural }
+p_left_hi  = { Xa -3/2 | Ya 17/16 | Za 3/2 | Binaural }
 
 -- ── 1. learn ──────────────────────────────────────────────────────────
 -- Each corner twice, then silence. Nothing is competing, nothing is moving,
@@ -140,22 +140,22 @@ round = {
 -- independent wobbles would only ever give a blob. Twelve seconds a turn: much
 -- faster and consecutive passes stop matching, which reads as scrambling
 -- rather than as something turning.
-r_far  = { At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 } } }
-r_rt   = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 } } }
-r_near = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 } } }
-r_left = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 } } }
+r_far  = { Xa Lfo { rate: 1/12, depth: 3/2 } | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/4 } | Binaural }
+r_rt   = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/4 } | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/2 } | Binaural }
+r_near = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/2 } | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 3/4 } | Binaural }
+r_left = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 3/4 } | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 0 } | Binaural }
 
 -- `At` does not stack — a point is in one place, so the outer block wins
 -- outright. The height has to be written into the same braces as the ring, not
 -- piped on after it.
-t_far_lo  = { At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } }
-t_far_hi  = { At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y:  17/16 } }
-t_rt_lo   = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } }
-t_rt_hi   = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y:  17/16 } }
-t_near_lo = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } }
-t_near_hi = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y:  17/16 } }
-t_left_lo = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y: -17/16 } }
-t_left_hi = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y:  17/16 } }
+t_far_lo  = { Xa Lfo { rate: 1/12, depth: 3/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/4 } | Binaural }
+t_far_hi  = { Xa Lfo { rate: 1/12, depth: 3/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/4 } | Binaural }
+t_rt_lo   = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/2 } | Binaural }
+t_rt_hi   = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 1/2 } | Binaural }
+t_near_lo = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 3/4 } | Binaural }
+t_near_hi = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 1/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 3/4 } | Binaural }
+t_left_lo = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 3/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 0 } | Binaural }
+t_left_hi = { Xa Lfo { rate: 1/12, depth: 3/2, phase: 3/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/12, depth: 3/2, phase: 0 } | Binaural }
 
 turn_ring = {
     Seq [
@@ -177,14 +177,14 @@ turning = {
 -- instruments do not change, which is the point: you should still be able to
 -- name which one is going past, and that is the test of whether the timbres
 -- were doing any work.
-f_far_lo  = { At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/4 }, y: -17/16 } }
-f_far_hi  = { At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/4 }, y:  17/16 } }
-f_rt_lo   = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/2 }, y: -17/16 } }
-f_rt_hi   = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/2 }, y:  17/16 } }
-f_near_lo = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 3/4 }, y: -17/16 } }
-f_near_hi = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 3/4 }, y:  17/16 } }
-f_left_lo = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 0 }, y: -17/16 } }
-f_left_hi = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 0 }, y:  17/16 } }
+f_far_lo  = { Xa Lfo { rate: 1/2, depth: 3/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 1/4 } | Binaural }
+f_far_hi  = { Xa Lfo { rate: 1/2, depth: 3/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 1/4 } | Binaural }
+f_rt_lo   = { Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 1/2 } | Binaural }
+f_rt_hi   = { Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 1/2 } | Binaural }
+f_near_lo = { Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/2 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 3/4 } | Binaural }
+f_near_hi = { Xa Lfo { rate: 1/2, depth: 3/2, phase: 1/2 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 3/4 } | Binaural }
+f_left_lo = { Xa Lfo { rate: 1/2, depth: 3/2, phase: 3/4 } | Ya -17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 0 } | Binaural }
+f_left_hi = { Xa Lfo { rate: 1/2, depth: 3/2, phase: 3/4 } | Ya 17/16 | Za Lfo { base: 3/2, rate: 1/2, depth: 2, phase: 0 } | Binaural }
 
 tumbling = {
     Seq [
@@ -206,9 +206,7 @@ tumbling = {
 -- three axes so each strike lands somewhere new. Identical music, no geometry.
 -- If the cube was ever there, this is where you hear it stop being there.
 loose = {
-    At { x: Lfo { rate: 6, depth: 2,   shape: Sh },
-         y: Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
-         z: Lfo { base: 5/2, rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
+    Xa Lfo { rate: 6, depth: 2, shape: Sh } | Ya Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 } | Za Lfo { base: 3/2, rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } | Binaural
 }
 scatter = {
     Seq [

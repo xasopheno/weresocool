@@ -44,12 +44,9 @@ is the header's `f` that scales it, not the note's, so these do not track pitch.
 A cutoff past Nyquist is clamped rather than allowed to go unstable.
 
 The core ops `Fm`, `Fa`, `Gm` and `Pa` take an `Lfo { … }` in place of a
-number, which is how a note's own parameters vary in time; see below. One op
-rides the VOICE rather than the bus:
-
-| op | keys | defaults |
-|---|---|---|
-| `At { … }` | `x` (right), `y` (up), `z` (forward), each modulatable | `0, 0, 1` |
+number, which is how a note's own parameters vary in time; see below. Position
+is four more such slots, `Xa` `Ya` `Za` `Ry`, with scales `Xm` `Ym` `Zm`, and
+`Binaural` renders them for a head; see *Position*.
 
 `Limit` is a brick wall with lookahead. Nothing leaves above `ceiling`,
 and it gets there without the sound a bare clamp makes: the signal is
@@ -130,57 +127,57 @@ on. A bus effect has no note, so its parameters read the piece clock only.
 `Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }`. It still parses to exactly that
 op, and a test asserts the two render bit-for-bit alike. Nothing prints it.
 
-## At: a place in the room
+## Position: `Xa` `Ya` `Za` `Ry` `Binaural`
+
+Position is three slots on the point, with the offset law pan already had:
+`x = xa × xm + basis.x`. `Xa`, `Ya`, `Za` add and take an `Lfo`; `Xm`, `Ym`,
+`Zm` scale the offset. The listener is at the origin, `x` to the right, `y` up,
+`z` forward, and the header's `x: 0, y: 0, z: 1` is added last, so an unplaced
+point sits at the reference distance dead ahead and `Za 1` is one unit further
+out — the way `Fa 55` is 55 Hz above `f`. Write `z: 0` in the header to make
+`Za` absolute.
 
 ```
-thing | At { x: 1/2, y: 0, z: 2 }
+thing | Xa 1/2 | Za 2 | Binaural
+thing | Xa Lfo { rate: 1/4, depth: 1 } | Za Lfo { rate: 1/4, depth: 1, phase: 1/4 } | Binaural
 ```
 
-The listener is at the origin, `x` to the right, `y` up, `z` forward, and the
-distance `r = sqrt(x² + y² + z²)` has `r = 1` as the reference where nothing is
-changed. Every key is optional: `x` and `y` default to 0 and `z` to 1, which is
-dead ahead at the reference distance.
+The second is a circle: two waves a quarter cycle apart. `Ry` is a turn about
+the vertical, in turns, added; `Ry 1/4` takes dead ahead to the right. The
+point is evaluated as `R(ry) · (offset ⊙ scale) + basis` in that fixed order,
+so `Ry` commutes with `Xa` on the pipe even though rotation and translation do
+not in geometry, and a figure of many points turns rigidly under one
+`Ry Lfo { … }`. Rotation is about the listener.
 
-`Pa` tilts a level between two channels. `At` drives the cues a head actually
-uses, which are three unrelated mechanisms and not one knob:
-
-- **Left and right** is an interaural time difference, up to about 660
-  microseconds, plus a head shadow that takes level and treble off the far ear.
-  The time difference is what turns a pan position into a direction.
-- **Up and down** is a notch the outer ear cuts somewhere between 6 and 11 kHz,
-  whose centre climbs as a source rises. There is no time or level cue for
-  height at all — every point on a cone around the ear axis shares both.
-- **Near and far** is a `1/r` level law and an air-absorption lowpass.
-
-Every coordinate takes `~ Lfo`, and that is the point. A position that moves is
-far easier to place than one that stands still, and two LFOs a quarter cycle
-apart trace a circle around the head:
-
-```
-At { x: Lfo { rate: 1/4, depth: 1 },
-     z: Lfo { rate: 1/4, depth: 1, phase: 1/4 } }
-```
-
-Different rate ratios give different figures, `Tri` gives straight edges and
-corners, `Sh` teleports between points, `Walk` drifts. Moving the source also
-bends its pitch as the delay changes, which is not an artefact — it is what
-happens to a passing car.
-
-Unlike `Mod`, `At` does **not** concatenate: a point is in one place, so the
-outer `At` replaces the inner, the rule `osc_type` follows.
+`Binaural` renders the position for a head: an interaural delay of up to 660
+microseconds, a head shadow that takes level and treble off the far ear, a
+pinna notch climbing 6 to 11 kHz with height, and a `1/r` level law with air
+absorption. It has to be written, because the reference position is not an
+identity — the fractional delay is a lowpass and the notch is a filter — so
+running it on every point would change every piece that never asked. And a
+point can carry a position for the eye with no ears at all: the evaluated
+position is on every render op whether or not it is `Binaural`.
 
 **Headphones.** All of this is binaural. On speakers each ear hears both
 channels and it collapses to a slightly odd stereo mix.
 
 Three honest limits:
 
-- **Front and back are not separable.** `z: 2` and `z: -2` share a cone of
+- **Front and back are not separable.** `Za 1` and `Za -3` share a cone of
   confusion, and telling them apart needs an individualised ear model or head
   tracking. Motion resolves it; a static rear placement will not read.
 - **Height is personal.** The notch is a function of the shape of your ear.
   Some listeners get it strongly and some not at all.
 - **Simultaneous sources fuse.** Expect three to five concurrent positions
   before a constellation stops being a shape and becomes a texture.
+
+Localisation runs on onsets and on broadband spectrum, so give it something to
+work with. A sine carries almost no positional information: no edges for the
+ears to compare and no high end for the notch to cut. Noise, plucks and clicks
+place; pure tones do not. `spatial.socool` is the tour.
+
+`At { x, y, z }` is the old spelling and still parses, to `Xa x | Ya y |
+Za (z − 1) | Binaural` — its `z` was absolute. Nothing prints it.
 
 ### The room
 

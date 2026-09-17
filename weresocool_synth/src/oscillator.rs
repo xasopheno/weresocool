@@ -22,6 +22,13 @@ pub struct Basis {
     pub l: Rational64,
     pub a: Rational64,
     pub d: Rational64,
+    /// THE LISTENER'S FRAME — where an unplaced point sits, added after the
+    /// point's own rotation: `pos = R(ry) · (offset ⊙ scale) + (x, y, z)`.
+    /// Defaults to (0, 0, 1), the reference distance dead ahead, so `Za` is
+    /// an offset from it the way `Fa` is an offset from `f`.
+    pub x: Rational64,
+    pub y: Rational64,
+    pub z: Rational64,
     /// THE VISUAL BASIS — the frame's half-extents, carried alongside the
     /// audio basis because it is the same kind of thing: the piece declaring
     /// its own units. Grouped rather than three loose fields because `d` is

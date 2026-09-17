@@ -33,15 +33,42 @@
 //! individualised HRTF or head tracking: `z: 2` and `z: -2` share a cone of
 //! confusion. Move the source and the ambiguity resolves itself.
 
-use crate::effects::{Signal, Slew};
+use crate::effects::Slew;
+use crate::modulation::Poly;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// A point's position as the voice sees it: three offset axes and a turn,
+/// each a polynomial in time, plus the listener's frame to add after the
+/// rotation. `pos = R(ry) · (x, y, z) + origin`, with the scales already
+/// folded into the polynomials.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlacementDef {
-    pub x: Signal,
-    pub y: Signal,
-    pub z: Signal,
+    pub x: Poly,
+    pub y: Poly,
+    pub z: Poly,
+    /// Turns about the vertical.
+    pub ry: Poly,
+    pub origin: [f64; 3],
+}
+
+impl PlacementDef {
+    /// Where the point is at one instant.
+    #[inline(always)]
+    pub fn at(&self, piece_at: u64, note_at: u64, sr: f64) -> (f64, f64, f64) {
+        let x0 = self.x.at(piece_at, note_at, sr);
+        let y0 = self.y.at(piece_at, note_at, sr);
+        let z0 = self.z.at(piece_at, note_at, sr);
+        let (sin, cos) = if self.ry.is_constant() && self.ry.base == 0.0 {
+            (0.0, 1.0)
+        } else {
+            (TAU * self.ry.at(piece_at, note_at, sr)).sin_cos()
+        };
+        // A quarter turn takes dead ahead (+z) to the right (+x).
+        let x = x0 * cos + z0 * sin;
+        let z = z0 * cos - x0 * sin;
+        (x + self.origin[0], y0 + self.origin[1], z + self.origin[2])
+    }
 }
 
 /// Head radius in metres, and the speed of sound. Woodworth's sphere.
@@ -182,6 +209,7 @@ impl Spatializer {
         def: &PlacementDef,
         channel: usize,
         at: u64,
+        note_at: u64,
         input: f64,
         send: &mut f64,
     ) -> f64 {
@@ -196,9 +224,7 @@ impl Spatializer {
         self.last_at = Some(at);
 
         let sr = self.sample_rate;
-        let x = def.x.at(at, sr);
-        let y = def.y.at(at, sr);
-        let z = def.z.at(at, sr);
+        let (x, y, z) = def.at(at, note_at, sr);
 
         let r = (x * x + y * y + z * z).sqrt().max(MIN_RADIUS);
         *send = r;
@@ -274,9 +300,11 @@ mod tests {
 
     fn at(x: f64, y: f64, z: f64) -> PlacementDef {
         PlacementDef {
-            x: Signal::constant(x),
-            y: Signal::constant(y),
-            z: Signal::constant(z),
+            x: Poly::constant(x),
+            y: Poly::constant(y),
+            z: Poly::constant(z),
+            ry: Poly::constant(0.0),
+            origin: [0.0; 3],
         }
     }
 
@@ -285,8 +313,8 @@ mod tests {
         let mut l = Spatializer::new(SR);
         let mut r = Spatializer::new(SR);
         let mut s = 0.0;
-        let lo: Vec<f64> = input.iter().enumerate().map(|(i, x)| l.process(def, 0, i as u64, *x, &mut s)).collect();
-        let ro: Vec<f64> = input.iter().enumerate().map(|(i, x)| r.process(def, 1, i as u64, *x, &mut s)).collect();
+        let lo: Vec<f64> = input.iter().enumerate().map(|(i, x)| l.process(def, 0, i as u64, i as u64, *x, &mut s)).collect();
+        let ro: Vec<f64> = input.iter().enumerate().map(|(i, x)| r.process(def, 1, i as u64, i as u64, *x, &mut s)).collect();
         (lo, ro)
     }
 
@@ -414,11 +442,9 @@ mod tests {
     #[test]
     fn a_moving_source_stays_finite_and_keeps_moving() {
         let mut def = at(0.0, 0.0, 2.0);
-        def.x.lfo = Some(crate::effects::LfoDef {
-            rate_hz: 1.0,
+        def.x.terms.push(crate::modulation::TermDef {
             depth: 2.0,
-            phase: 0.0,
-            shape: Default::default(),
+            waves: vec![crate::modulation::Wave { rate_hz: 1.0, phase: 0.0, shape: Default::default(), clock: Default::default() }],
         });
         let (l, r) = ears(&def, &noise(96_000));
         assert!(l.iter().chain(r.iter()).all(|x| x.is_finite()));
@@ -438,13 +464,13 @@ mod tests {
         let mut s = Spatializer::new(SR);
         // A loud note.
         for i in 0..4_800u64 {
-            s.process(&def, 0, i, 0.9, &mut 0.0);
+            s.process(&def, 0, i, i, 0.9, &mut 0.0);
         }
         // Silence for a second — during which nothing calls `process` at all,
         // which is exactly the bug: the buffer keeps what it had.
         // Then a new, quiet note a second later.
         let after: Vec<f64> = (0..256u64)
-            .map(|i| s.process(&def, 0, 100_000 + i, 0.001, &mut 0.0))
+            .map(|i| s.process(&def, 0, 100_000 + i, i, 0.001, &mut 0.0))
             .collect();
         let loudest = after.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
         assert!(
@@ -456,11 +482,9 @@ mod tests {
     #[test]
     fn block_size_does_not_change_the_output() {
         let mut def = at(1.0, 0.5, 2.0);
-        def.z.lfo = Some(crate::effects::LfoDef {
-            rate_hz: 0.7,
+        def.z.terms.push(crate::modulation::TermDef {
             depth: 1.5,
-            phase: 0.0,
-            shape: Default::default(),
+            waves: vec![crate::modulation::Wave { rate_hz: 0.7, phase: 0.0, shape: Default::default(), clock: Default::default() }],
         });
         let input = noise(16_384);
         let render = |block: usize| {
@@ -470,7 +494,7 @@ mod tests {
             while (at_i as usize) < input.len() {
                 let end = ((at_i as usize) + block).min(input.len());
                 for i in (at_i as usize)..end {
-                    out.push(s.process(&def, 0, i as u64, input[i], &mut 0.0));
+                    out.push(s.process(&def, 0, i as u64, i as u64, input[i], &mut 0.0));
                 }
                 at_i = end as u64;
             }

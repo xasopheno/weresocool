@@ -74,30 +74,14 @@ chime  = { Sine | Gm 3/5 | Fm Lfo { base: 1, rate: 431, depth: 3/2 } | Highpass 
 -- the vertical; the tilt only changes which circle. So each corner is still
 -- exactly two LFOs, a quarter cycle apart, and all that differs is the radius,
 -- the phase and the height. That is what keeps it rigid.
-a_far_lo   = { At { x: Lfo { rate: 1/24, depth: 121/100, phase: 17/100 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 121/100, phase: 21/50 },
-              y: -69/50 } }
-a_left_lo  = { At { x: Lfo { rate: 1/24, depth: 121/100, phase: 83/100 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 121/100, phase: 2/25 },
-              y: -69/50 } }
-a_rt_lo    = { At { x: Lfo { rate: 1/24, depth: 87/50, phase: 79/200 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 87/50, phase: 129/200 },
-              y: -59/100 } }
-a_near_lo  = { At { x: Lfo { rate: 1/24, depth: 87/50, phase: 121/200 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 87/50, phase: 171/200 },
-              y: -59/100 } }
-a_far_hi   = { At { x: Lfo { rate: 1/24, depth: 87/50, phase: 21/200 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 87/50, phase: 71/200 },
-              y: 59/100 } }
-a_left_hi  = { At { x: Lfo { rate: 1/24, depth: 87/50, phase: 179/200 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 87/50, phase: 29/200 },
-              y: 59/100 } }
-a_rt_hi    = { At { x: Lfo { rate: 1/24, depth: 121/100, phase: 33/100 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 121/100, phase: 29/50 },
-              y: 69/50 } }
-a_near_hi  = { At { x: Lfo { rate: 1/24, depth: 121/100, phase: 67/100 },
-              z: Lfo { base: 5/2, rate: 1/24, depth: 121/100, phase: 23/25 },
-              y: 69/50 } }
+a_far_lo   = { Xa Lfo { rate: 1/24, depth: 121/100, phase: 17/100 } | Ya -69/50 | Za Lfo { base: 3/2, rate: 1/24, depth: 121/100, phase: 21/50 } | Binaural }
+a_left_lo  = { Xa Lfo { rate: 1/24, depth: 121/100, phase: 83/100 } | Ya -69/50 | Za Lfo { base: 3/2, rate: 1/24, depth: 121/100, phase: 2/25 } | Binaural }
+a_rt_lo    = { Xa Lfo { rate: 1/24, depth: 87/50, phase: 79/200 } | Ya -59/100 | Za Lfo { base: 3/2, rate: 1/24, depth: 87/50, phase: 129/200 } | Binaural }
+a_near_lo  = { Xa Lfo { rate: 1/24, depth: 87/50, phase: 121/200 } | Ya -59/100 | Za Lfo { base: 3/2, rate: 1/24, depth: 87/50, phase: 171/200 } | Binaural }
+a_far_hi   = { Xa Lfo { rate: 1/24, depth: 87/50, phase: 21/200 } | Ya 59/100 | Za Lfo { base: 3/2, rate: 1/24, depth: 87/50, phase: 71/200 } | Binaural }
+a_left_hi  = { Xa Lfo { rate: 1/24, depth: 87/50, phase: 179/200 } | Ya 59/100 | Za Lfo { base: 3/2, rate: 1/24, depth: 87/50, phase: 29/200 } | Binaural }
+a_rt_hi    = { Xa Lfo { rate: 1/24, depth: 121/100, phase: 33/100 } | Ya 69/50 | Za Lfo { base: 3/2, rate: 1/24, depth: 121/100, phase: 29/50 } | Binaural }
+a_near_hi  = { Xa Lfo { rate: 1/24, depth: 121/100, phase: 67/100 } | Ya 69/50 | Za Lfo { base: 3/2, rate: 1/24, depth: 121/100, phase: 23/25 } | Binaural }
 
 slow = {
     Overlay [
@@ -118,30 +102,14 @@ slow = {
 -- Same cube, same corners, same instruments. Twice the spin and twice the
 -- strike rate, so nothing about the object changes and only the pace does.
 -- Hearing a shape at two speeds is how you find out it was a shape.
-b_far_lo   = { At { x: Lfo { rate: 1/6, depth: 121/100, phase: 17/100 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 121/100, phase: 21/50 },
-              y: -69/50 } }
-b_left_lo  = { At { x: Lfo { rate: 1/6, depth: 121/100, phase: 83/100 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 121/100, phase: 2/25 },
-              y: -69/50 } }
-b_rt_lo    = { At { x: Lfo { rate: 1/6, depth: 87/50, phase: 79/200 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 87/50, phase: 129/200 },
-              y: -59/100 } }
-b_near_lo  = { At { x: Lfo { rate: 1/6, depth: 87/50, phase: 121/200 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 87/50, phase: 171/200 },
-              y: -59/100 } }
-b_far_hi   = { At { x: Lfo { rate: 1/6, depth: 87/50, phase: 21/200 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 87/50, phase: 71/200 },
-              y: 59/100 } }
-b_left_hi  = { At { x: Lfo { rate: 1/6, depth: 87/50, phase: 179/200 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 87/50, phase: 29/200 },
-              y: 59/100 } }
-b_rt_hi    = { At { x: Lfo { rate: 1/6, depth: 121/100, phase: 33/100 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 121/100, phase: 29/50 },
-              y: 69/50 } }
-b_near_hi  = { At { x: Lfo { rate: 1/6, depth: 121/100, phase: 67/100 },
-              z: Lfo { base: 5/2, rate: 1/6, depth: 121/100, phase: 23/25 },
-              y: 69/50 } }
+b_far_lo   = { Xa Lfo { rate: 1/6, depth: 121/100, phase: 17/100 } | Ya -69/50 | Za Lfo { base: 3/2, rate: 1/6, depth: 121/100, phase: 21/50 } | Binaural }
+b_left_lo  = { Xa Lfo { rate: 1/6, depth: 121/100, phase: 83/100 } | Ya -69/50 | Za Lfo { base: 3/2, rate: 1/6, depth: 121/100, phase: 2/25 } | Binaural }
+b_rt_lo    = { Xa Lfo { rate: 1/6, depth: 87/50, phase: 79/200 } | Ya -59/100 | Za Lfo { base: 3/2, rate: 1/6, depth: 87/50, phase: 129/200 } | Binaural }
+b_near_lo  = { Xa Lfo { rate: 1/6, depth: 87/50, phase: 121/200 } | Ya -59/100 | Za Lfo { base: 3/2, rate: 1/6, depth: 87/50, phase: 171/200 } | Binaural }
+b_far_hi   = { Xa Lfo { rate: 1/6, depth: 87/50, phase: 21/200 } | Ya 59/100 | Za Lfo { base: 3/2, rate: 1/6, depth: 87/50, phase: 71/200 } | Binaural }
+b_left_hi  = { Xa Lfo { rate: 1/6, depth: 87/50, phase: 179/200 } | Ya 59/100 | Za Lfo { base: 3/2, rate: 1/6, depth: 87/50, phase: 29/200 } | Binaural }
+b_rt_hi    = { Xa Lfo { rate: 1/6, depth: 121/100, phase: 33/100 } | Ya 69/50 | Za Lfo { base: 3/2, rate: 1/6, depth: 121/100, phase: 29/50 } | Binaural }
+b_near_hi  = { Xa Lfo { rate: 1/6, depth: 121/100, phase: 67/100 } | Ya 69/50 | Za Lfo { base: 3/2, rate: 1/6, depth: 121/100, phase: 23/25 } | Binaural }
 
 faster = {
     Overlay [
@@ -163,30 +131,14 @@ faster = {
 -- is past what the ear keeps separate, so this is where the corners stop being
 -- eight places and fuse into one object — which is the thing itself, turning,
 -- and the right way to leave it.
-c_far_lo   = { At { x: Lfo { rate: 1/12, depth: 121/100, phase: 17/100 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 121/100, phase: 21/50 },
-              y: -69/50 } }
-c_left_lo  = { At { x: Lfo { rate: 1/12, depth: 121/100, phase: 83/100 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 121/100, phase: 2/25 },
-              y: -69/50 } }
-c_rt_lo    = { At { x: Lfo { rate: 1/12, depth: 87/50, phase: 79/200 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 87/50, phase: 129/200 },
-              y: -59/100 } }
-c_near_lo  = { At { x: Lfo { rate: 1/12, depth: 87/50, phase: 121/200 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 87/50, phase: 171/200 },
-              y: -59/100 } }
-c_far_hi   = { At { x: Lfo { rate: 1/12, depth: 87/50, phase: 21/200 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 87/50, phase: 71/200 },
-              y: 59/100 } }
-c_left_hi  = { At { x: Lfo { rate: 1/12, depth: 87/50, phase: 179/200 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 87/50, phase: 29/200 },
-              y: 59/100 } }
-c_rt_hi    = { At { x: Lfo { rate: 1/12, depth: 121/100, phase: 33/100 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 121/100, phase: 29/50 },
-              y: 69/50 } }
-c_near_hi  = { At { x: Lfo { rate: 1/12, depth: 121/100, phase: 67/100 },
-              z: Lfo { base: 5/2, rate: 1/12, depth: 121/100, phase: 23/25 },
-              y: 69/50 } }
+c_far_lo   = { Xa Lfo { rate: 1/12, depth: 121/100, phase: 17/100 } | Ya -69/50 | Za Lfo { base: 3/2, rate: 1/12, depth: 121/100, phase: 21/50 } | Binaural }
+c_left_lo  = { Xa Lfo { rate: 1/12, depth: 121/100, phase: 83/100 } | Ya -69/50 | Za Lfo { base: 3/2, rate: 1/12, depth: 121/100, phase: 2/25 } | Binaural }
+c_rt_lo    = { Xa Lfo { rate: 1/12, depth: 87/50, phase: 79/200 } | Ya -59/100 | Za Lfo { base: 3/2, rate: 1/12, depth: 87/50, phase: 129/200 } | Binaural }
+c_near_lo  = { Xa Lfo { rate: 1/12, depth: 87/50, phase: 121/200 } | Ya -59/100 | Za Lfo { base: 3/2, rate: 1/12, depth: 87/50, phase: 171/200 } | Binaural }
+c_far_hi   = { Xa Lfo { rate: 1/12, depth: 87/50, phase: 21/200 } | Ya 59/100 | Za Lfo { base: 3/2, rate: 1/12, depth: 87/50, phase: 71/200 } | Binaural }
+c_left_hi  = { Xa Lfo { rate: 1/12, depth: 87/50, phase: 179/200 } | Ya 59/100 | Za Lfo { base: 3/2, rate: 1/12, depth: 87/50, phase: 29/200 } | Binaural }
+c_rt_hi    = { Xa Lfo { rate: 1/12, depth: 121/100, phase: 33/100 } | Ya 69/50 | Za Lfo { base: 3/2, rate: 1/12, depth: 121/100, phase: 29/50 } | Binaural }
+c_near_hi  = { Xa Lfo { rate: 1/12, depth: 121/100, phase: 67/100 } | Ya 69/50 | Za Lfo { base: 3/2, rate: 1/12, depth: 121/100, phase: 23/25 } | Binaural }
 
 out = {
     Overlay [

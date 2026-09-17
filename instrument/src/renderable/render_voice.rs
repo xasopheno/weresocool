@@ -288,6 +288,7 @@ impl RenderVoice {
                 osc_type: current_op.osc_type.clone(),
                 follows: current_op.follows.clone(),
                 ext: current_op.ext.clone(),
+                placement: current_op.placement.clone(),
                 ..*current_op
             });
             self.sample_index += samples_left_in_batch;
@@ -304,6 +305,7 @@ impl RenderVoice {
                 osc_type: current_op.osc_type.clone(),
                 follows: current_op.follows.clone(),
                 ext: current_op.ext.clone(),
+                placement: current_op.placement.clone(),
                 ..*current_op
             });
 

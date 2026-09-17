@@ -70,113 +70,85 @@ horizon_a = {
     pad | Fm 1 | Overlay [Fm 1, Fm 5/2, Fm 3]
     | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk }
     | Seq [Fm 1 | Lm 26, Fm 1 | Lm 30, Fm 1 | Lm 30, Fm 1 | Lm 34]
-    | At { x: Lfo { base: -5/2, rate: 1/60, depth: 3/2, shape: Tri },
-           y: -3/4,
-           z: Lfo { base: 31/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -5/2, rate: 1/60, depth: 3/2, shape: Tri } | Ya -3/4 | Za Lfo { base: 29/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 horizon_b = {
     pad | Fm 1 | Overlay [Fm 1, Fm 5/3, Fm 2]
     | Fm Lfo { base: 1, rate: 1/29, depth: 1/300, shape: Walk }
     | Seq [Fm 3/2 | Lm 30, Fm 5/4 | Lm 30, Fm 6/5 | Lm 30, Fm 9/8 | Lm 30]
-    | At { x: Lfo { base: 5/2, rate: 1/60, depth: 3/2, shape: Tri },
-           y: -1/2,
-           z: Lfo { base: 15, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: 5/2, rate: 1/60, depth: 3/2, shape: Tri } | Ya -1/2 | Za Lfo { base: 14, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 horizon_c = {
     shimmer | Fm 1
     | Fm Lfo { base: 1, rate: 1/31, depth: 1/300, shape: Walk }
     | Seq [Fm 2 | Lm 34, Fm 3/2 | Lm 30, Fm 3/2 | Lm 30, Fm 4/3 | Lm 26]
-    | At { x: Lfo { base: -1/2, rate: 1/60, depth: 3/2, shape: Tri },
-           y: 3/2,
-           z: Lfo { base: 16, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -1/2, rate: 1/60, depth: 3/2, shape: Tri } | Ya 3/2 | Za Lfo { base: 15, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 far_a = {
     pad | Fm 1
     | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk }
     | Seq [Fm 3 | Lm 26, Fm 5/2 | Lm 30, Fm 9/5 | Lm 30, Fm 5/3 | Lm 34]
-    | At { x: Lfo { base: -3, rate: 1/60, depth: 3/2, shape: Tri },
-           y: 1/2,
-           z: Lfo { base: 25/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -3, rate: 1/60, depth: 3/2, shape: Tri } | Ya 1/2 | Za Lfo { base: 23/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 far_b = {
     glassy | Fm 1
     | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk }
     | Seq [Fm 4 | Lm 30, Fm 3 | Lm 30, Fm 12/5 | Lm 30, Fm 9/4 | Lm 30]
-    | At { x: Lfo { base: 11/4, rate: 1/60, depth: 3/2, shape: Tri },
-           y: 1,
-           z: Lfo { base: 12, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: 11/4, rate: 1/60, depth: 3/2, shape: Tri } | Ya 1 | Za Lfo { base: 11, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 far_c = {
     wind | Fm 1
     | Fm Lfo { base: 1, rate: 1/37, depth: 1/300, shape: Walk }
     | Seq [Fm 6 | Lm 34, Fm 5 | Lm 30, Fm 3 | Lm 30, Fm 8/3 | Lm 26]
-    | At { x: Lfo { base: -1/4, rate: 1/60, depth: 3/2, shape: Tri },
-           y: -5/4,
-           z: Lfo { base: 23/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -1/4, rate: 1/60, depth: 3/2, shape: Tri } | Ya -5/4 | Za Lfo { base: 21/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 mid_a = {
     reedy | Fm 1
     | Fm Lfo { base: 1, rate: 1/13, depth: 1/300, shape: Walk }
     | Seq [Fm 8 | Lm 26, Fm 6 | Lm 30, Fm 18/5 | Lm 30, Fm 10/3 | Lm 34]
-    | At { x: Lfo { base: -9/4, rate: 1/60, depth: 3/2, shape: Tri },
-           y: -1/4,
-           z: Lfo { base: 19/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -9/4, rate: 1/60, depth: 3/2, shape: Tri } | Ya -1/4 | Za Lfo { base: 17/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 mid_b = {
     glassy | Fm 1
     | Fm Lfo { base: 1, rate: 1/11, depth: 1/300, shape: Walk }
     | Seq [Fm 12 | Lm 30, Fm 10 | Lm 30, Fm 24/5 | Lm 30, Fm 4 | Lm 30]
-    | At { x: Lfo { base: 9/4, rate: 1/60, depth: 3/2, shape: Tri },
-           y: 3/4,
-           z: Lfo { base: 9, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: 9/4, rate: 1/60, depth: 3/2, shape: Tri } | Ya 3/4 | Za Lfo { base: 8, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 mid_c = {
     shimmer | Fm 1
     | Fm Lfo { base: 1, rate: 1/14, depth: 1/300, shape: Walk }
     | Seq [Fm 4 | Lm 34, Fm 4 | Lm 30, Fm 4 | Lm 30, Fm 4 | Lm 26]
-    | At { x: Lfo { base: 1/2, rate: 1/60, depth: 3/2, shape: Tri },
-           y: 7/4,
-           z: Lfo { base: 17/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: 1/2, rate: 1/60, depth: 3/2, shape: Tri } | Ya 7/4 | Za Lfo { base: 15/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 mid_d = {
     reedy | Fm 1
     | Fm Lfo { base: 1, rate: 1/16, depth: 1/300, shape: Walk }
     | Seq [Fm 4 | Lm 26, Fm 3 | Lm 30, Fm 3 | Lm 30, Fm 8/3 | Lm 34]
-    | At { x: Lfo { base: -1, rate: 1/60, depth: 3/2, shape: Tri },
-           y: -3/2,
-           z: Lfo { base: 8, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -1, rate: 1/60, depth: 3/2, shape: Tri } | Ya -3/2 | Za Lfo { base: 7, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 near_a = {
     glassy | Fm 1
     | Fm Lfo { base: 1, rate: 1/7, depth: 1/300, shape: Walk }
     | Seq [Fm 8 | Lm 30, Fm 6 | Lm 30, Fm 24/5 | Lm 30, Fm 9/2 | Lm 30]
-    | At { x: Lfo { base: -7/4, rate: 1/60, depth: 3/2, shape: Tri },
-           y: 1/4,
-           z: Lfo { base: 7, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -7/4, rate: 1/60, depth: 3/2, shape: Tri } | Ya 1/4 | Za Lfo { base: 6, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 near_b = {
     wind | Fm 1
     | Fm Lfo { base: 1, rate: 1/9, depth: 1/300, shape: Walk }
     | Seq [Fm 6 | Lm 34, Fm 5 | Lm 30, Fm 24/5 | Lm 30, Fm 9/2 | Lm 26]
-    | At { x: Lfo { base: 7/4, rate: 1/60, depth: 3/2, shape: Tri },
-           y: -1,
-           z: Lfo { base: 13/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: 7/4, rate: 1/60, depth: 3/2, shape: Tri } | Ya -1 | Za Lfo { base: 11/2, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 near_c = {
     shimmer | Fm 1
     | Fm Lfo { base: 1, rate: 1/8, depth: 1/300, shape: Walk }
     | Seq [Fm 12 | Lm 26, Fm 10 | Lm 30, Fm 6 | Lm 30, Fm 16/3 | Lm 34]
-    | At { x: Lfo { base: 1/4, rate: 1/60, depth: 3/2, shape: Tri },
-           y: 5/4,
-           z: Lfo { base: 6, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: 1/4, rate: 1/60, depth: 3/2, shape: Tri } | Ya 5/4 | Za Lfo { base: 5, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 near_d = {
     reedy | Fm 1
     | Fm Lfo { base: 1, rate: 1/6, depth: 1/300, shape: Walk }
     | Seq [Fm 6 | Lm 30, Fm 5 | Lm 30, Fm 18/5 | Lm 30, Fm 10/3 | Lm 30]
-    | At { x: Lfo { base: -1/2, rate: 1/60, depth: 3/2, shape: Tri },
-           y: -1/4,
-           z: Lfo { base: 23/4, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+    | Xa Lfo { base: -1/2, rate: 1/60, depth: 3/2, shape: Tri } | Ya -1/4 | Za Lfo { base: 19/4, rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } | Binaural
 }
 
 -- ── the field, in one room ────────────────────────────────────────────

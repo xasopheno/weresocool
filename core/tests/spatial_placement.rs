@@ -1,4 +1,4 @@
-//! `At` puts a note in the room, and the room reaches the ears.
+//! `Xa` `Ya` `Za` `Ry` put a note in the room, and `Binaural` takes it to the ears.
 //!
 //! These are language-level: they parse `.socool` source and measure the
 //! rendered stereo, so they cover the whole path — grammar, the point op, the
@@ -66,7 +66,7 @@ const NOTE: &str = "Noise | Lm 4 | AD(1/32, 1/8, 2)";
 
 #[test]
 fn a_source_on_the_right_reaches_the_right_ear_first_and_louder() {
-    let (l, r) = render(&format!("{NOTE} | At {{ x: 2, z: 0 }}"));
+    let (l, r) = render(&format!("{NOTE} | Xa 2 | Za -1 | Binaural"));
     let d = lead(&l, &r, 48_000);
     assert!(
         (28..=40).contains(&d),
@@ -78,7 +78,7 @@ fn a_source_on_the_right_reaches_the_right_ear_first_and_louder() {
 
 #[test]
 fn the_left_side_is_the_mirror_of_the_right() {
-    let (l, r) = render(&format!("{NOTE} | At {{ x: -2, z: 0 }}"));
+    let (l, r) = render(&format!("{NOTE} | Xa -2 | Za -1 | Binaural"));
     let d = lead(&l, &r, 48_000);
     assert!(
         (-40..=-28).contains(&d),
@@ -88,7 +88,7 @@ fn the_left_side_is_the_mirror_of_the_right() {
 
 #[test]
 fn dead_ahead_is_centred_in_time_and_level() {
-    let (l, r) = render(&format!("{NOTE} | At {{ x: 0, z: 2 }}"));
+    let (l, r) = render(&format!("{NOTE} | Xa 0 | Za 1 | Binaural"));
     assert_eq!(lead(&l, &r, 48_000), 0, "no interaural delay dead ahead");
     let (lr, rr) = (rms(&l[48_000..120_000]), rms(&r[48_000..120_000]));
     assert!(
@@ -99,8 +99,8 @@ fn dead_ahead_is_centred_in_time_and_level() {
 
 #[test]
 fn further_away_is_quieter() {
-    let near = render(&format!("{NOTE} | At {{ z: 1 }}")).0;
-    let far = render(&format!("{NOTE} | At {{ z: 6 }}")).0;
+    let near = render(&format!("{NOTE} | Za 0 | Binaural")).0;
+    let far = render(&format!("{NOTE} | Za 5 | Binaural")).0;
     let (n, f) = (rms(&near[48_000..120_000]), rms(&far[48_000..120_000]));
     assert!(f < n * 0.35, "1/r attenuation: near {n:.4} far {f:.4}");
 }
@@ -129,7 +129,7 @@ fn an_lfo_on_a_coordinate_walks_the_source_around_the_head() {
 #[test]
 fn a_placed_note_without_a_position_is_left_alone() {
     let plain = render(NOTE).0;
-    let placed = render(&format!("{NOTE} | At {{ z: 1 }}")).0;
+    let placed = render(&format!("{NOTE} | Za 0 | Binaural")).0;
     let a = rms(&plain[48_000..120_000]);
     let b = rms(&placed[48_000..120_000]);
     // At the reference distance, dead ahead, the only thing left is the
@@ -141,11 +141,68 @@ fn a_placed_note_without_a_position_is_left_alone() {
     );
 }
 
-/// A point is in ONE place, so the outer `At` replaces the inner rather than
-/// stacking — the rule `osc_type` follows, not the rule `Mod` follows.
+/// Position is offset slots, so two placements ADD, the way two `Fa`s do.
+/// `Xa -2 | Xa 2` is `Xa 0`: dead ahead, no interaural delay.
 #[test]
-fn the_outer_placement_wins() {
-    let (l, r) = render(&format!("{NOTE} | At {{ x: -2, z: 0 }} | At {{ x: 2, z: 0 }}"));
+fn placements_add() {
+    let (l, r) = render(&format!("{NOTE} | Xa -2 | Za -1 | Xa 2 | Binaural"));
+    assert_eq!(lead(&l, &r, 48_000), 0, "the offsets sum to dead ahead");
+}
+
+/// The header's `z` is the reference distance an unplaced point sits at, and
+/// `Za` is an offset from it. `Za 1` under the default header is the same
+/// place as `Za 2` under `z: 0`, bit for bit.
+#[test]
+fn the_header_is_the_origin_and_za_is_an_offset() {
+    let default_header = render(&format!("{NOTE} | Xa 1 | Za 1 | Binaural"));
+    Settings::init(48_000.0, 1024);
+    let src = format!("{{ f: 220, l: 1, g: 1, p: 0, z: 0 }}\nmain = {{ {NOTE} | Xa 1 | Za 2 | Binaural }}\n");
+    let (nf, basis, mut defs) = match InputType::Language(&src)
+        .make(RenderType::NfBasisAndTable, None)
+        .expect("parses")
+    {
+        RenderReturn::NfBasisAndTable(nf, b, d) => (nf, b, d),
+        _ => unreachable!(),
+    };
+    let renderables = nf_to_vec_renderable(&nf, &mut defs, &basis).expect("renderable");
+    let explicit = render_from_voices(renderables_to_render_voices(renderables));
+    assert!(default_header.0 == explicit.l_buffer && default_header.1 == explicit.r_buffer);
+}
+
+/// `Ry 1/4` takes dead ahead to the right. The point is `R(ry) · offset +
+/// basis`, so with the header's `z: 1` added AFTER the turn, `Za 1 | Ry 1/4`
+/// is (1, 0, 1): forty-five degrees, about 19 samples of delay, not the
+/// ninety of `Xa 2`. The origin is where the listener's frame sits; rotation
+/// is about the listener.
+#[test]
+fn a_quarter_turn_takes_dead_ahead_to_the_right() {
+    let (l, r) = render(&format!("{NOTE} | Za 1 | Ry 1/4 | Binaural"));
     let d = lead(&l, &r, 48_000);
-    assert!(d > 12, "the second At is the one that counts: {d}");
+    assert!((15..=24).contains(&d), "forty-five degrees right, got {d}");
+    let (l, r) = render(&format!("{NOTE} | Za 1 | Ry -1/4 | Binaural"));
+    let d = lead(&l, &r, 48_000);
+    assert!((-24..=-15).contains(&d), "and the other way: {d}");
+}
+
+/// `Ry` takes an `Lfo`, and that is how a figure of many points turns
+/// rigidly under one op: every vertex reads the same turn.
+#[test]
+fn a_turning_source_sweeps_from_one_ear_to_the_other() {
+    let (l, r) = render(
+        "Noise | Lm 8 | AD(1/32, 1/8, 2) | Za 1 | Ry Lfo { rate: 1/4, depth: 1/4 } | Binaural",
+    );
+    // depth 1/4 turn at 1/4 cycle/s: a quarter turn right at t = 1 s, back
+    // through ahead at 2 s, a quarter turn left at 3 s.
+    let right = lead_win(&l, &r, 36_000, 24_000);
+    let left = lead_win(&l, &r, 132_000, 24_000);
+    assert!(right > 12, "out to the right: {right}");
+    assert!(left < -12, "and later out to the left: {left}");
+}
+
+/// `Xm -1` mirrors, the way `Pm -1` does.
+#[test]
+fn a_negative_scale_mirrors() {
+    let (l, r) = render(&format!("{NOTE} | Xa 2 | Za -1 | Xm -1 | Binaural"));
+    let d = lead(&l, &r, 48_000);
+    assert!((-40..=-28).contains(&d), "mirrored to the left: {d}");
 }

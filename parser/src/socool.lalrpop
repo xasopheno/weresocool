@@ -88,13 +88,16 @@ Point: Init = {
          <p_axis: P> <p: Rational>
          <terms: HeaderTerms>
     "}" ";"? => {
-        let mut init = Init { f, l, g, p, background_color: None, w: None, h: None, d: None, light: None, rand_seed: None };
+        let mut init = Init { f, l, g, p, x: None, y: None, z: None, background_color: None, w: None, h: None, d: None, light: None, rand_seed: None };
         for t in terms {
             match t {
                 HeaderTerm::Bg(c) => init.background_color = Some(c),
                 HeaderTerm::W(r)  => init.w = Some(r),
                 HeaderTerm::H(r)  => init.h = Some(r),
                 HeaderTerm::D(r)  => init.d = Some(r),
+                HeaderTerm::X(r)  => init.x = Some(r),
+                HeaderTerm::Y(r)  => init.y = Some(r),
+                HeaderTerm::Z(r)  => init.z = Some(r),
                 HeaderTerm::Light(x, y, z) => init.light = Some((x, y, z)),
                 HeaderTerm::Seed(n) => {
                     init.rand_seed = Some(n);
@@ -133,6 +136,20 @@ HeaderTerm: HeaderTerm = {
     "w:" <r: Rational> => HeaderTerm::W(r),
     "h:" <r: Rational> => HeaderTerm::H(r),
     "d:" <r: Rational> => HeaderTerm::D(r),
+    // The listener's frame: where an unplaced point sits. `z: 1` by default,
+    // the reference distance, so `Za` is an offset from it the way `Fa` is
+    // an offset from `f`. Write `z: 0` to make `Za` absolute.
+    // Deliberately NOT literal tokens like `w:`: a literal `x:` would win the
+    // lexer's longest match over the `Name` regex and shadow every `x:` key
+    // inside a block. A name plus a colon, checked in the action.
+    <start:@L> <n: Name> ":" <r: Rational> =>? match n.as_str() {
+        "x" => Ok(HeaderTerm::X(r)),
+        "y" => Ok(HeaderTerm::Y(r)),
+        "z" => Ok(HeaderTerm::Z(r)),
+        other => Err(lalrpop_util::ParseError::User {
+            error: format!("{}:param:unknown header key `{}` — the listener's frame is x, y, z", start, other),
+        }),
+    },
     // `light: (-1, 1, 0.3)` — the direction light falls from. Parenthesised
     // because it is one value with three parts, like `Direction`, not three
     // independent header terms.
@@ -385,6 +402,17 @@ BaseOperation: Term = {
     <pa: Pa>   <a:ModValue> => Term::Op(PanA {a}),
     <lm: Lm> <m:Rational> => Term::Op(Length {m}),
     <gain: Gm> <m:ModValue> => Term::Op(Gain {m}),
+    // Position: three offset slots and a turn, the pan law. `Xa` adds and
+    // takes an Lfo; `Xm` scales the offset. `Ry` is in turns about the
+    // vertical. `Binaural` renders the position for a head.
+    "Xa" <a:ModValue> => Term::Op(Xa {a}),
+    "Ya" <a:ModValue> => Term::Op(Ya {a}),
+    "Za" <a:ModValue> => Term::Op(Za {a}),
+    "Xm" <m:Rational> => Term::Op(Xm {m}),
+    "Ym" <m:Rational> => Term::Op(Ym {m}),
+    "Zm" <m:Rational> => Term::Op(Zm {m}),
+    "Ry" <a:ModValue> => Term::Op(Ry {a}),
+    "Binaural" => Term::Op(Binaural),
     r"Lowpass|LowPass" <c:Rational> <q:Rational> => Term::Op(Lowpass {
       hash: generate_random_hash_string(),
       cutoff_frequency: c, 
@@ -567,10 +595,13 @@ BaseOperation: Term = {
     "Fade" <m:Rational> => Term::Op(Ext(Fade {m})),
     "Layer" "(" <name: StringLit> ")" => Term::Op(Ext(Layer { name })),
     "Attach" "(" <name: StringLit> ")" => Term::Op(Ext(Attach { name })),
-    "Sm" <m:Rational> => Term::Op(Ext(LayerSm { m })),
-    "Xa" <a:Rational> => Term::Op(Ext(LayerXa { a })),
-    "Ya" <a:Rational> => Term::Op(Ext(LayerYa { a })),
-    "Rz" <a:Rational> => Term::Op(Ext(LayerRz { a })),
+    // Layer placement is two-dimensional compositing of a visual quad in
+    // screen fractions — a different space from the point's position, which
+    // now owns `Xa`/`Ya`. These are spelled for what they are.
+    "LayerS" <m:Rational> => Term::Op(Ext(LayerSm { m })),
+    "LayerX" <a:Rational> => Term::Op(Ext(LayerXa { a })),
+    "LayerY" <a:Rational> => Term::Op(Ext(LayerYa { a })),
+    "LayerR" <a:Rational> => Term::Op(Ext(LayerRz { a })),
     // Bus effects. `Reverb 1` is the old spelling, kept as sugar for
     // `Reverb { mix: 1 }`. Unknown keys are a parse error naming the keys.
     "Reverb" => Term::Op(Reverb { params: ReverbParams::default() }),

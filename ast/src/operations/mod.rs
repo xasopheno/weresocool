@@ -227,10 +227,18 @@ pub struct PointOp {
     /// the ring product for the multiplicative slots and concatenation for the
     /// additive ones.
     pub modulations: Vec<crate::effects::Term>,
-    /// Where this point sits in the room, if it was placed. Unlike
-    /// `modulations` this does NOT concatenate: a point is in one place, so
-    /// the outer `At` wins, the same rule `osc_type` and `phase` follow.
-    pub placement: Option<crate::effects::Placement>,
+    /// Position, with the offset law: `x = xa × xm + basis.x`. Offsets add,
+    /// scales multiply, like `pa` and `pm`.
+    pub xa: Rational64,
+    pub xm: Rational64,
+    pub ya: Rational64,
+    pub ym: Rational64,
+    pub za: Rational64,
+    pub zm: Rational64,
+    /// A turn about the vertical, in turns. Adds.
+    pub ry: Rational64,
+    /// Render the position for a head. Assign law: once set, set.
+    pub binaural: bool,
     /// Should fade out to nothing
     pub is_out: bool,
     pub follows: Vec<crate::follow::types::FollowNF>,
@@ -297,6 +305,10 @@ pub fn compose_terms(a: &PointOp, b: &PointOp) -> Vec<crate::effects::Term> {
     out.extend(b.terms_for(ModTarget::Fa));
     out.extend(a.terms_for(ModTarget::Pa));
     out.extend(b.terms_for(ModTarget::Pa));
+    for t in [ModTarget::Xa, ModTarget::Ya, ModTarget::Za, ModTarget::Ry] {
+        out.extend(a.terms_for(t));
+        out.extend(b.terms_for(t));
+    }
     out
 }
 
@@ -320,7 +332,14 @@ impl Default for PointOp {
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
-            placement: None,
+            xa: Ratio::new(0, 1),
+            xm: Ratio::new(1, 1),
+            ya: Ratio::new(0, 1),
+            ym: Ratio::new(1, 1),
+            za: Ratio::new(0, 1),
+            zm: Ratio::new(1, 1),
+            ry: Ratio::new(0, 1),
+            binaural: false,
             is_out: false,
             follows: vec![],
             ext: Ext::default(),
@@ -527,7 +546,14 @@ impl Mul<PointOp> for PointOp {
                 .cloned()
                 .collect(),
             modulations: modulations,
-            placement: other.placement.clone().or_else(|| self.placement.clone()),
+            xa: self.xa + other.xa,
+            xm: self.xm * other.xm,
+            ya: self.ya + other.ya,
+            ym: self.ym * other.ym,
+            za: self.za + other.za,
+            zm: self.zm * other.zm,
+            ry: self.ry + other.ry,
+            binaural: self.binaural || other.binaural,
             is_out: other.is_out,
             follows: self
                 .follows
@@ -590,7 +616,14 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .cloned()
                 .collect(),
             modulations: modulations,
-            placement: other.placement.clone().or_else(|| self.placement.clone()),
+            xa: self.xa + other.xa,
+            xm: self.xm * other.xm,
+            ya: self.ya + other.ya,
+            ym: self.ym * other.ym,
+            za: self.za + other.za,
+            zm: self.zm * other.zm,
+            ry: self.ry + other.ry,
+            binaural: self.binaural || other.binaural,
             is_out: other.is_out,
             follows: self
                 .follows
@@ -651,7 +684,14 @@ impl MulAssign for PointOp {
                 .cloned()
                 .collect(),
             modulations: modulations,
-            placement: other.placement.clone().or_else(|| self.placement.clone()),
+            xa: self.xa + other.xa,
+            xm: self.xm * other.xm,
+            ya: self.ya + other.ya,
+            ym: self.ym * other.ym,
+            za: self.za + other.za,
+            zm: self.zm * other.zm,
+            ry: self.ry + other.ry,
+            binaural: self.binaural || other.binaural,
             is_out: other.is_out,
             follows: self
                 .follows
@@ -722,7 +762,14 @@ impl PointOp {
                 .cloned()
                 .collect(),
             modulations: modulations,
-            placement: other.placement.clone().or_else(|| self.placement.clone()),
+            xa: self.xa + other.xa,
+            xm: self.xm * other.xm,
+            ya: self.ya + other.ya,
+            ym: self.ym * other.ym,
+            za: self.za + other.za,
+            zm: self.zm * other.zm,
+            ry: self.ry + other.ry,
+            binaural: self.binaural || other.binaural,
             is_out: other.is_out,
             follows: self
                 .follows

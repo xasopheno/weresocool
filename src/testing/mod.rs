@@ -76,6 +76,9 @@ fn generate_render_hashes(p: &str) -> CompositionHashes {
         g: init.g,
         l: init.l,
         p: init.p,
+        x: Rational64::new(0, 1),
+        y: Rational64::new(0, 1),
+        z: Rational64::new(1, 1),
         a: Rational64::new(1, 1),
         d: Rational64::new(1, 1),
     };

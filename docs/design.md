@@ -110,6 +110,14 @@ each failed the test — they were slots without a law, or stages that ignored
 their position — and each dissolved into the forms above. The old spellings
 parse and mean the same thing; a test asserts they render bit-for-bit alike.
 
+## Status
+
+Everything above is built. The one thing outside this repository: kintaro's
+layer-placement ops used to be spelled `Sm` `Xa` `Ya` `Rz`, and the point now
+owns `Xa` and `Ya`. They are `LayerS` `LayerX` `LayerY` `LayerR` here, and the
+five kintaro pieces that write them need the same rename. A per-figure pivot
+for `Ry` is the one slot the design names and does not build.
+
 ## The eye and the ear
 
 Position is a property of the point, not of the audio or of the visuals, so

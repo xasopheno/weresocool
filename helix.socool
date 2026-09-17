@@ -55,9 +55,9 @@ pluck = {
 -- right, and a drone straight ahead at the reference distance. Front and back
 -- are genuinely ambiguous on headphones, so nothing here is placed behind you
 -- — the room is a wedge in front, which is a shape the ears can actually hold.
-near_left  = { Sine | Fm 1/2  | Gm 3/5 | At { x: -3/2, y: -1/2, z: 3/4 } }
-far_right  = { Sine | Fm 5/2  | Gm 2/5 | At { x: 3/2,  y: 1,    z: 3 } }
-ahead      = { Sine | Fm 1    | Gm 1/2 | At { z: 1 } }
+near_left  = { Sine | Fm 1/2  | Gm 3/5 | Xa -3/2 | Ya -1/2 | Za -1/4 | Binaural }
+far_right  = { Sine | Fm 5/2  | Gm 2/5 | Xa 3/2 | Ya 1 | Za 2 | Binaural }
+ahead      = { Sine | Fm 1    | Gm 1/2 | Za 0 | Binaural }
 
 room = {
     Overlay [near_left, far_right, ahead]
@@ -82,9 +82,7 @@ run = { Seq [octave, octave | Fm 2, octave | Fm 4] | Lm 1/8 }
 -- that range and the notch barely moves, which is the usual reason elevation
 -- "doesn't work": the geometry was too timid, not the ear.
 turn = {
-    At { x: Lfo { rate: 1/3, depth: 5/4 },
-         z: Lfo { base: 3/2, rate: 1/3, depth: 1, phase: 1/4 },
-         y: Lfo { rate: 1/3, depth: 3/2, shape: Saw } }
+    Xa Lfo { rate: 1/3, depth: 5/4 } | Ya Lfo { rate: 1/3, depth: 3/2, shape: Saw } | Za Lfo { base: 1/2, rate: 1/3, depth: 1, phase: 1/4 } | Binaural
 }
 
 -- Three laps. The second is a fifth above and the third back down, so the
@@ -107,9 +105,7 @@ helix = {
 -- speeds is how you find out whether you were hearing a shape at all — a
 -- texture would just sound faster, a structure re-draws.
 turn_fast = {
-    At { x: Lfo { rate: 2/3, depth: 5/4 },
-         z: Lfo { base: 3/2, rate: 2/3, depth: 1, phase: 1/4 },
-         y: Lfo { rate: 2/3, depth: 3/2, shape: Saw } }
+    Xa Lfo { rate: 2/3, depth: 5/4 } | Ya Lfo { rate: 2/3, depth: 3/2, shape: Saw } | Za Lfo { base: 1/2, rate: 2/3, depth: 1, phase: 1/4 } | Binaural
 }
 
 climb_fast = { Seq [run, run | Fm 3/2, run | Fm 2, run] | Lm 1/2 }

@@ -203,10 +203,27 @@ pub enum Op {
     Limit {
         params: crate::effects::LimitParams,
     },
-    /// Per-voice placement in the room — see `crate::effects::Placement`.
+    /// LEGACY placement sugar — see `crate::effects::Placement`.
     At {
         placement: crate::effects::Placement,
     },
+    /// Position: offset slots with the pan law, `x = xa × xm + basis.x`.
+    /// `Xa`/`Ya`/`Za` add and take an `Lfo`; `Xm`/`Ym`/`Zm` scale.
+    Xa { a: crate::effects::ModParam },
+    Ya { a: crate::effects::ModParam },
+    Za { a: crate::effects::ModParam },
+    Xm { m: Rational64 },
+    Ym { m: Rational64 },
+    Zm { m: Rational64 },
+    /// A turn about the vertical, in turns, added. `Ry 1/4` takes dead ahead
+    /// to the right. Rotation is about the listener; the point is evaluated
+    /// as `R(ry) · (offset ⊙ scale) + basis`, so it commutes with `Xa` on
+    /// the pipe even though rotation and translation do not in geometry.
+    Ry { a: crate::effects::ModParam },
+    /// Render this point's position for a head: interaural delay, shadow,
+    /// pinna notch, distance. Explicit, because the reference position is
+    /// not an identity and kintaro wants `Xa` with no ears at all.
+    Binaural,
     /// The one shared space every `At`'s `room` send feeds.
     Room {
         params: crate::effects::RoomParams,

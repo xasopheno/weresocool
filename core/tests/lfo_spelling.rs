@@ -64,8 +64,8 @@ fn every_lfo_key_survives_the_move_inside_the_block() {
 #[test]
 fn a_placement_means_the_same_either_way() {
     same(
-        "Noise | Lm 2 | At { x: 0 ~ Lfo { rate: 1/2, depth: 2 }, z: 2 }",
-        "Noise | Lm 2 | At { x: Lfo { rate: 1/2, depth: 2 }, z: 2 }",
+        "Noise | Lm 2 | Xa 0 ~ Lfo { rate: 1/2, depth: 2 } | Za 1 | Binaural",
+        "Noise | Lm 2 | Xa Lfo { rate: 1/2, depth: 2 } | Za 1 | Binaural",
     );
 }
 
@@ -73,8 +73,8 @@ fn a_placement_means_the_same_either_way() {
 #[test]
 fn an_omitted_base_is_zero() {
     same(
-        "Noise | Lm 2 | At { x: Lfo { base: 0, rate: 1/2, depth: 2 }, z: 2 }",
-        "Noise | Lm 2 | At { x: Lfo { rate: 1/2, depth: 2 }, z: 2 }",
+        "Noise | Lm 2 | Xa Lfo { base: 0, rate: 1/2, depth: 2 } | Za 1 | Binaural",
+        "Noise | Lm 2 | Xa Lfo { rate: 1/2, depth: 2 } | Za 1 | Binaural",
     );
 }
 
@@ -110,5 +110,18 @@ fn the_legacy_mod_op_means_the_same_as_the_argument_form() {
     same(
         "Saw | Lm 2 | Mod { on: Gm, rate: 2, depth: 1/2, shape: Sh }",
         "Saw | Lm 2 | Gm Lfo { base: 1, rate: 2, depth: 1/2, shape: Sh }",
+    );
+}
+
+/// `At { x, y, z }` is the old spelling of the axes with `z` absolute.
+#[test]
+fn the_legacy_at_means_the_axes_with_z_absolute() {
+    same(
+        "Noise | Lm 2 | At { x: 1/2, y: 1/4, z: 2 }",
+        "Noise | Lm 2 | Xa 1/2 | Ya 1/4 | Za 1 | Binaural",
+    );
+    same(
+        "Noise | Lm 2 | At { x: Lfo { rate: 1/2, depth: 2 }, z: 3 }",
+        "Noise | Lm 2 | Xa Lfo { rate: 1/2, depth: 2 } | Za 2 | Binaural",
     );
 }

@@ -87,7 +87,7 @@ pub mod test {
                 f: Ratio::from_integer(200),
                 l: Ratio::from_integer(1),
                 g: Ratio::from_integer(1),
-                p: Ratio::from_integer(0),
+                p: Ratio::from_integer(0), x: None, y: None, z: None,
                 background_color: None,
                 // the visual basis is optional and absent here — this header
                 // declares only the audio one

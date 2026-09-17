@@ -575,6 +575,9 @@ pub fn basis_from_init(init: &Init) -> Basis {
         g: init.g,
         l: init.l,
         p: init.p,
+        x: init.x.unwrap_or_else(|| num_rational::Rational64::new(0, 1)),
+        y: init.y.unwrap_or_else(|| num_rational::Rational64::new(0, 1)),
+        z: init.z.unwrap_or_else(|| num_rational::Rational64::new(1, 1)),
         a: num_rational::Rational64::new(1, 1),
         d: num_rational::Rational64::new(1, 1),
     }
