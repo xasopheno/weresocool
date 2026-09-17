@@ -1,0 +1,201 @@
+{ f: 55, l: 1, g: 1, p: 0 }
+
+-- landscape.socool — a traverse. Two minutes.
+--
+-- HEADPHONES.
+--
+-- Everything before this tried to make you perceive an OBJECT, and that fights
+-- the ear: discrete shapes need eight things held apart at once, and the ear
+-- fuses past about four. This goes the other way, at the thing hearing is
+-- actually built for. Nothing here is a shape. It is a field of sounding things
+-- that you move through.
+--
+-- THE LISTENER MOVES, NOT THE SOUND. The listener is fixed at the origin, so
+-- travelling is done by moving the whole world past them: every element below
+-- carries its own `z`, and every element shares the SAME slow triangle on top
+-- of it. One motion, applied to all fourteen, so the field stays rigid and you
+-- go through it. Once across the piece: far away, all the way in, and back out.
+--
+-- Parallax comes free and is most of the effect. A thing at z = 6 swings from
+-- almost ahead to hard off to the side as you close on it; a thing at z = 16
+-- barely shifts. You never have to write that — it falls out of the geometry,
+-- and it is the difference between a mix that is wide and a place that has
+-- depth.
+--
+-- DISTANCE IS FAKED IN ONE PLACE, AND IT MATTERS. The strongest distance cue is
+-- the ratio of direct sound to reverberant, and this architecture cannot do it:
+-- a bus effect sits after the voice, so a far element's reverb is attenuated by
+-- 1/r exactly as much as its direct sound and the ratio never changes. So there
+-- are three rooms instead — same size, same damping, three different mixes —
+-- and elements are assigned by depth. Acoustically it is three rooms, not one.
+-- It reads as one room with things at different distances in it, which is the
+-- part that counts.
+--
+-- FOUR CHORDS, THIRTY SECONDS EACH. Open fifths, then major, then minor, then
+-- suspended. Every element keeps its DEGREE all the way through, so the harmony
+-- moves by voice leading and not by transposition: most voices hold, a few step,
+-- and the colour changes underneath you without anything announcing it. The
+-- chord changes and the traverse are on different clocks, which is deliberate.
+--
+-- And the fourteen do not change TOGETHER. In the first version they did, and
+-- fourteen voices all re-attacking on the same frame is an edit, not a gesture
+-- — it cut the piece into four audible thirty-second boxes. They are in three
+-- groups now, eight seconds apart, so a chord change is a smear you are already
+-- inside before you notice it started. The block lengths per group are 26/30/
+-- 30/34, 30/30/30/30 and 34/30/30/26, which all still sum to 120.
+--
+-- Play: weresocool play landscape.socool
+
+-- ── bodies ────────────────────────────────────────────────────────────
+-- Cutoffs are RATIOS OF `f`, and `f` is 55, so `Lowpass 6` is 330 Hz.
+-- `wind` is the only noise in the piece and it is behind a Q of 12 — that is
+-- narrow enough to be a pitch with breath around it rather than hiss.
+-- These are deliberately NOT pre-darkened. The first version filtered the
+-- distant bodies down to a warm bed, which sounded right in isolation and
+-- wrecked the effect: distance works by taking the top off, and a body with no
+-- top to take reads as near and quiet rather than far. So every body here keeps
+-- its harmonics and lets the air absorption do the shaping. Approaching then
+-- opens a sound up, which is what approaching actually sounds like.
+pad     = { Saw | Gm 4/5 | Lowpass 30 1 }
+glassy  = { Saw | Gm 1/3 | Highpass 12 1 }
+reedy   = { Square | Gm 2/5 | Bandpass 12 3 }
+shimmer = { Sine | Gm 3/4 | Mod { on: Fm, rate: 7, depth: 1/50 } }
+wind    = { Noise | Gm 5/2 | Bandpass 30 12 }
+
+-- ── the field ─────────────────────────────────────────────────────────
+-- `x` sways slowly and in common, which makes the path a wander rather than a
+-- straight line. `y` is fixed per element: height is the weakest axis and a
+-- moving one would only smear it.
+horizon_a = {
+    pad | Fm 1
+    | Mod { on: Fm, rate: 1/23, depth: 1/300, shape: Walk }
+    | Seq [Fm 1 | Lm 26, Fm 1 | Lm 30, Fm 1 | Lm 30, Fm 1 | Lm 34]
+    | At { x: -5/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: -3/4,
+           z: 31/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+horizon_b = {
+    pad | Fm 1
+    | Mod { on: Fm, rate: 1/29, depth: 1/300, shape: Walk }
+    | Seq [Fm 3/2 | Lm 30, Fm 5/4 | Lm 30, Fm 6/5 | Lm 30, Fm 9/8 | Lm 30]
+    | At { x: 5/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: -1/2,
+           z: 15 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+horizon_c = {
+    shimmer | Fm 1
+    | Mod { on: Fm, rate: 1/31, depth: 1/300, shape: Walk }
+    | Seq [Fm 2 | Lm 34, Fm 3/2 | Lm 30, Fm 3/2 | Lm 30, Fm 4/3 | Lm 26]
+    | At { x: -1/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: 3/2,
+           z: 16 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+far_a = {
+    pad | Fm 1
+    | Mod { on: Fm, rate: 1/19, depth: 1/300, shape: Walk }
+    | Seq [Fm 3 | Lm 26, Fm 5/2 | Lm 30, Fm 9/5 | Lm 30, Fm 5/3 | Lm 34]
+    | At { x: -3 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: 1/2,
+           z: 25/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+far_b = {
+    glassy | Fm 1
+    | Mod { on: Fm, rate: 1/17, depth: 1/300, shape: Walk }
+    | Seq [Fm 4 | Lm 30, Fm 3 | Lm 30, Fm 12/5 | Lm 30, Fm 9/4 | Lm 30]
+    | At { x: 11/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: 1,
+           z: 12 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+far_c = {
+    wind | Fm 1
+    | Mod { on: Fm, rate: 1/37, depth: 1/300, shape: Walk }
+    | Seq [Fm 6 | Lm 34, Fm 5 | Lm 30, Fm 3 | Lm 30, Fm 8/3 | Lm 26]
+    | At { x: -1/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: -5/4,
+           z: 23/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+mid_a = {
+    reedy | Fm 1
+    | Mod { on: Fm, rate: 1/13, depth: 1/300, shape: Walk }
+    | Seq [Fm 8 | Lm 26, Fm 6 | Lm 30, Fm 18/5 | Lm 30, Fm 10/3 | Lm 34]
+    | At { x: -9/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: -1/4,
+           z: 19/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+mid_b = {
+    glassy | Fm 1
+    | Mod { on: Fm, rate: 1/11, depth: 1/300, shape: Walk }
+    | Seq [Fm 12 | Lm 30, Fm 10 | Lm 30, Fm 24/5 | Lm 30, Fm 4 | Lm 30]
+    | At { x: 9/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: 3/4,
+           z: 9 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+mid_c = {
+    shimmer | Fm 1
+    | Mod { on: Fm, rate: 1/14, depth: 1/300, shape: Walk }
+    | Seq [Fm 4 | Lm 34, Fm 4 | Lm 30, Fm 4 | Lm 30, Fm 4 | Lm 26]
+    | At { x: 1/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: 7/4,
+           z: 17/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+mid_d = {
+    reedy | Fm 1
+    | Mod { on: Fm, rate: 1/16, depth: 1/300, shape: Walk }
+    | Seq [Fm 4 | Lm 26, Fm 3 | Lm 30, Fm 3 | Lm 30, Fm 8/3 | Lm 34]
+    | At { x: -1 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: -3/2,
+           z: 8 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+near_a = {
+    glassy | Fm 1
+    | Mod { on: Fm, rate: 1/7, depth: 1/300, shape: Walk }
+    | Seq [Fm 8 | Lm 30, Fm 6 | Lm 30, Fm 24/5 | Lm 30, Fm 9/2 | Lm 30]
+    | At { x: -7/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: 1/4,
+           z: 7 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+near_b = {
+    wind | Fm 1
+    | Mod { on: Fm, rate: 1/9, depth: 1/300, shape: Walk }
+    | Seq [Fm 6 | Lm 34, Fm 5 | Lm 30, Fm 24/5 | Lm 30, Fm 9/2 | Lm 26]
+    | At { x: 7/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: -1,
+           z: 13/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+near_c = {
+    shimmer | Fm 1
+    | Mod { on: Fm, rate: 1/8, depth: 1/300, shape: Walk }
+    | Seq [Fm 12 | Lm 26, Fm 10 | Lm 30, Fm 6 | Lm 30, Fm 16/3 | Lm 34]
+    | At { x: 1/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: 5/4,
+           z: 6 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+near_d = {
+    reedy | Fm 1
+    | Mod { on: Fm, rate: 1/6, depth: 1/300, shape: Walk }
+    | Seq [Fm 6 | Lm 30, Fm 5 | Lm 30, Fm 18/5 | Lm 30, Fm 10/3 | Lm 30]
+    | At { x: -1/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
+           y: -1/4,
+           z: 23/4 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+}
+
+-- ── the three depths ──────────────────────────────────────────────────
+far_field = {
+    Overlay [horizon_a, horizon_b, horizon_c, far_a, far_b, far_c]
+    | Reverb { size: 4/5, damp: 1/2, mix: 7/10 }
+}
+mid_field = {
+    Overlay [mid_a, mid_b, mid_c, mid_d]
+    | Reverb { size: 4/5, damp: 1/2, mix: 2/5 }
+}
+near_field = {
+    Overlay [near_a, near_b, near_c, near_d]
+    | Filter { cutoff: 24 ~ Lfo { rate: 1/47, depth: 16, shape: Tri }, res: 2/5, drive: 1 }
+    | Reverb { size: 4/5, damp: 1/2, mix: 1/6 }
+}
+
+main = {
+    Overlay [far_field, mid_field, near_field]
+    | Gm 0.8
+    | Limit { gain: 6, ceiling: 9/10, release: 1/4 }
+}
