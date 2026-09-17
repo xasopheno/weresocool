@@ -1,151 +1,151 @@
 {
   "./src/testing/snapshot_tests/a_440.socool": {
-    "op": 7284191559910356548,
-    "normal_form": 1346565041260282778,
+    "op": 10244419297022766281,
+    "normal_form": 825130432686699434,
     "stereo_waveform": -0.000904277,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/asd_test_4.socool": {
-    "op": 6401393275517998217,
-    "normal_form": 7521926354771933890,
+    "op": 10805900642214894023,
+    "normal_form": 11978045455122921252,
     "stereo_waveform": 0.0224631703,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/asr_test.socool": {
-    "op": 2232004792173773791,
-    "normal_form": 6693586794304550119,
+    "op": 8553999292611110677,
+    "normal_form": 316260097920683167,
     "stereo_waveform": 1.9392387382,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/asr_test_2.socool": {
-    "op": 6401393275517998217,
-    "normal_form": 7521926354771933890,
+    "op": 10805900642214894023,
+    "normal_form": 11978045455122921252,
     "stereo_waveform": 0.0224631703,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/asr_test_3.socool": {
-    "op": 3431444249299943620,
-    "normal_form": 4487736973100962647,
+    "op": 2072785888938266883,
+    "normal_form": 6230288762252918132,
     "stereo_waveform": -0.114617793,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/bus_effects.socool": {
-    "op": 16743618756263321171,
-    "normal_form": 2752634876915400543,
+    "op": 1225421322269425028,
+    "normal_form": 15324420910560857961,
     "stereo_waveform": 0.0250766102,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/fit_length_ratio.socool": {
-    "op": 10195266520575175074,
-    "normal_form": 6687277880592713221,
+    "op": 8399951551046189850,
+    "normal_form": 1713152193927297283,
     "stereo_waveform": -0.231264336,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/fun1.socool": {
-    "op": 9620631869792918498,
-    "normal_form": 3832502963874936652,
+    "op": 6181725048438004173,
+    "normal_form": 11075125316092877902,
     "stereo_waveform": -236.2023494,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/fun2.socool": {
-    "op": 16701186176040524432,
-    "normal_form": 4851591008086813543,
+    "op": 4497341763568147655,
+    "normal_form": 1110877206565297294,
     "stereo_waveform": -13.30098862,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/fun_and_focus.socool": {
-    "op": 17048398943712676169,
-    "normal_form": 11256170314348285894,
+    "op": 5433755293352289605,
+    "normal_form": 13939783889976359580,
     "stereo_waveform": -0.31179744,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/fun_simple.socool": {
-    "op": 6574449993286639817,
-    "normal_form": 8004573594103876592,
+    "op": 6843671062260732259,
+    "normal_form": 8834893713418413350,
     "stereo_waveform": 0.0140725211,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/gain_test.socool": {
-    "op": 3761423216863934326,
-    "normal_form": 6345000548209275035,
+    "op": 14114479097543371065,
+    "normal_form": 6561867628814632207,
     "stereo_waveform": 0.8915591543,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/import_test.socool": {
-    "op": 8017383381169884295,
-    "normal_form": 18244226110021233658,
+    "op": 9776063243864947434,
+    "normal_form": 16573444501056466796,
     "stereo_waveform": -0.093617003,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/import_test_2.socool": {
-    "op": 17537256615076766556,
-    "normal_form": 17321786626881395368,
+    "op": 4486203994147289316,
+    "normal_form": 13755094281156828310,
     "stereo_waveform": -0.00044999,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/length_test.socool": {
-    "op": 1481192050941446283,
-    "normal_form": 2650976765820863814,
+    "op": 17920055649698727,
+    "normal_form": 18391096726314170201,
     "stereo_waveform": -0.410002616,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/live.socool": {
-    "op": 264545695987476300,
-    "normal_form": 8176129487772494802,
+    "op": 8821362715084741059,
+    "normal_form": 758068791486585153,
     "stereo_waveform": -0.007485638,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/mod_by_test.socool": {
-    "op": 11157062884203756913,
-    "normal_form": 2304950670898769343,
+    "op": 10897331828044877643,
+    "normal_form": 5706615898430821094,
     "stereo_waveform": 5.6162576599,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/pan_test.socool": {
-    "op": 14330436001008579035,
-    "normal_form": 2325199630950397442,
+    "op": 7327971802117038059,
+    "normal_form": 6414920282669961922,
     "stereo_waveform": -0.001350129,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/render_op.socool": {
-    "op": 7483142857245577615,
-    "normal_form": 5930606681441084575,
+    "op": 2443430968993597664,
+    "normal_form": 18149883284312705659,
     "stereo_waveform": -0.080921758,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/render_op_get_batch.socool": {
-    "op": 7898199055944580527,
-    "normal_form": 4342976597501750100,
+    "op": 17731721121414673309,
+    "normal_form": 11184346214664380988,
     "stereo_waveform": 396.04903138,
     "pop_check": false
   },
   "./src/testing/snapshot_tests/render_op_get_batch_simple.socool": {
-    "op": 4210011185120364216,
-    "normal_form": 5472639305447327809,
+    "op": 17698720008706165400,
+    "normal_form": 9223907924929928519,
     "stereo_waveform": -0.009089222,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/std_test.socool": {
-    "op": 17537256615076766556,
-    "normal_form": 17321786626881395368,
+    "op": 4486203994147289316,
+    "normal_form": 13755094281156828310,
     "stereo_waveform": -0.00044999,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/ta_test.socool": {
-    "op": 12213574454376463676,
-    "normal_form": 12394984892628338895,
+    "op": 13792713531007040689,
+    "normal_form": 17715064440474752481,
     "stereo_waveform": 0.4862787636,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/template.socool": {
-    "op": 5738374141936925332,
-    "normal_form": 17502592406575292577,
+    "op": 1033977574689012349,
+    "normal_form": 17442667137826669845,
     "stereo_waveform": 0.0295553705,
     "pop_check": true
   },
   "./src/testing/snapshot_tests/tm_test.socool": {
-    "op": 15515514972637078115,
-    "normal_form": 16749050870124484368,
+    "op": 11863566899141392199,
+    "normal_form": 9751862498534614699,
     "stereo_waveform": -0.418864025,
     "pop_check": true
   }
