@@ -70,7 +70,7 @@ fn a_further_source_is_more_reverberant() {
     .0;
     let (n, f) = (reverberance(&near), reverberance(&far));
     assert!(
-        f > n * 2.5,
+        f > n * 3.0,
         "distance must tip the direct/reverberant balance: near {n:.4} far {f:.4}"
     );
 }

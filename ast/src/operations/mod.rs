@@ -202,7 +202,10 @@ pub struct PointOp {
     pub asr: ASR,
     /// Portamento Length
     pub portamento: Rational64,
-    /// Reverb Multiplier
+    /// LEGACY, and dead. The old per-point reverb amount. `Reverb m` now
+    /// parses to a bus `EffectDef` on `effects` and nothing sets this; the
+    /// synth never read it. Kept only because it is serialised in `RenderOp`
+    /// and a removal would be a format change for no audible gain.
     pub reverb: Option<Rational64>,
     /// Oscillator Type
     pub osc_type: OscType,

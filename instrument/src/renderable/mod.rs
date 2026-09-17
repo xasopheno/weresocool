@@ -582,36 +582,7 @@ fn pointop_to_renderop(
                 q_factor: f.q_factor,
             })
             .collect(),
-        distortions: point_op
-            .distortions
-            .iter()
-            .map(|d| match d {
-                Distortion::Wavefolder { threshold, stages, input_gain, output_gain } => DistortionDef::Wavefolder {
-                    threshold: r_to_f64(*threshold),
-                    stages: *stages,
-                    input_gain: r_to_f64(*input_gain),
-                    output_gain: r_to_f64(*output_gain),
-                },
-                Distortion::SoftClip { threshold, input_gain, output_gain } => DistortionDef::SoftClip {
-                    threshold: r_to_f64(*threshold),
-                    input_gain: r_to_f64(*input_gain),
-                    output_gain: r_to_f64(*output_gain),
-                },
-                Distortion::Overdrive { input_gain, output_gain } => DistortionDef::Overdrive {
-                    input_gain: r_to_f64(*input_gain),
-                    output_gain: r_to_f64(*output_gain),
-                },
-                Distortion::Bitcrusher { bits, input_gain, output_gain } => DistortionDef::Bitcrusher {
-                    bits: *bits,
-                    input_gain: r_to_f64(*input_gain),
-                    output_gain: r_to_f64(*output_gain),
-                },
-                Distortion::Tanh { input_gain, output_gain } => DistortionDef::Tanh {
-                    input_gain: r_to_f64(*input_gain),
-                    output_gain: r_to_f64(*output_gain),
-                },
-            })
-            .collect(),
+        distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op
             .effects
             .iter()
@@ -643,6 +614,37 @@ fn pointop_to_renderop(
 /// LFO `rate` (cycles per `l`) scale by `basis.l`, like every other length
 /// in the language; the instance id is a hash of the written, basis-scaled
 /// parameters so identical settings share one running effect.
+/// Project a written distortion into render units. Shared by the op itself
+/// and by its release pad, so the two cannot disagree.
+fn distortion_to_def(d: &Distortion) -> DistortionDef {
+    match d {
+                Distortion::Wavefolder { threshold, stages, input_gain, output_gain } => DistortionDef::Wavefolder {
+                    threshold: r_to_f64(*threshold),
+                    stages: *stages,
+                    input_gain: r_to_f64(*input_gain),
+                    output_gain: r_to_f64(*output_gain),
+                },
+                Distortion::SoftClip { threshold, input_gain, output_gain } => DistortionDef::SoftClip {
+                    threshold: r_to_f64(*threshold),
+                    input_gain: r_to_f64(*input_gain),
+                    output_gain: r_to_f64(*output_gain),
+                },
+                Distortion::Overdrive { input_gain, output_gain } => DistortionDef::Overdrive {
+                    input_gain: r_to_f64(*input_gain),
+                    output_gain: r_to_f64(*output_gain),
+                },
+                Distortion::Bitcrusher { bits, input_gain, output_gain } => DistortionDef::Bitcrusher {
+                    bits: *bits,
+                    input_gain: r_to_f64(*input_gain),
+                    output_gain: r_to_f64(*output_gain),
+                },
+                Distortion::Tanh { input_gain, output_gain } => DistortionDef::Tanh {
+                    input_gain: r_to_f64(*input_gain),
+                    output_gain: r_to_f64(*output_gain),
+                },
+    }
+}
+
 /// Project a written parameter into render units. `rate` is cycles per `l`, so
 /// it scales with the piece's tempo like every other length; `scale` converts
 /// the base and the depth into whatever unit the parameter is in.
@@ -974,9 +976,10 @@ fn create_render_ops(
     }
 
     if pad_end {
-        let (filters, effects, modulations, placement, room) = match vec_point_op.last() {
+        let (filters, distortions, effects, modulations, placement, room) = match vec_point_op.last() {
             Some(last_op) => (
                 last_op.filters.to_vec(),
+                last_op.distortions.iter().map(distortion_to_def).collect(),
                 last_op
                     .effects
                     .iter()
@@ -990,7 +993,7 @@ fn create_render_ops(
                 last_op.placement.as_ref().map(|p| placement_to_def(p, basis)),
                 room_to_def(last_op.room.as_ref(), basis),
             ),
-            None => (vec![], vec![], vec![], None, None),
+            None => (vec![], vec![], vec![], vec![], None, None),
         };
         let mut pad = RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
             1.0,
@@ -1007,6 +1010,12 @@ fn create_render_ops(
         pad.effects = effects;
         pad.modulations = modulations;
         pad.placement = placement;
+        // Distortion is applied per sample from the CURRENT op's list, and the
+        // release renders under this pad. Without carrying it, a wavefolded
+        // note held at a folded 0.13 and then, on the first sample of its own
+        // release, let the raw `Gm 4` sine through at 0.98 — a seven-fold burst
+        // at every note-off. Measured, not inferred.
+        pad.distortions = distortions;
         pad.room = room;
         result.push(pad);
     }

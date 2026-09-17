@@ -69,3 +69,29 @@ fn the_ceiling_is_the_knob() {
         assert!(p > ceiling * 0.9, "and it actually reaches it: peak {p}");
     }
 }
+
+/// A note's distortion rides its release. The release renders under the pad op
+/// that follows the last note, and distortion is read per sample from the
+/// current op's list — so a pad without it dropped the fold on the first
+/// sample of the tail. A `Gm 4` sine folded to 0.13 came through raw at 0.98.
+#[test]
+fn a_folded_note_stays_folded_through_its_release() {
+    Settings::init(48_000.0, 1024);
+    let src = "{ f: 110, l: 1, g: 1, p: 0 }\nmain = { Sine | Gm 4 | Lm 1 | Wavefolder(1/4, 3) }\n";
+    let (nf, basis, mut defs) = match InputType::Language(src)
+        .make(RenderType::NfBasisAndTable, None)
+        .expect("parses")
+    {
+        RenderReturn::NfBasisAndTable(nf, b, d) => (nf, b, d),
+        _ => unreachable!(),
+    };
+    let renderables = nf_to_vec_renderable(&nf, &mut defs, &basis).expect("renderable");
+    let l = render_from_voices(renderables_to_render_voices(renderables)).l_buffer;
+    let peak = |a: usize, b: usize| l[a..b.min(l.len())].iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    let body = peak(24_000, 47_000);
+    let release = peak(48_000, 50_400);
+    assert!(
+        release <= body * 1.25,
+        "the release may not leap past the folded body: body {body:.3} release {release:.3}"
+    );
+}

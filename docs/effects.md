@@ -202,7 +202,7 @@ thing | Room { size: 3/4, damp: 1/2 } | At { z: 8, room: 1/2 }
 The send is fed with the distance law taken back OUT, so its level does not fall
 with distance and the ratio falls as `1/r` on its own. Measured on a note at
 `z: 1` against the same note at `z: 8`, the direct-to-reverberant ratio tips by
-a factor of 3.3.
+a factor of 3.3, and the test requires at least 3.
 
 **It is one room, however many voices send to it, on however many chains.** A
 send bus is the opposite of a per-writer instance: the per-voice part is a
@@ -258,8 +258,12 @@ a delay `time` is a chorus/flanger.
 
 ## Instances and sharing
 
-An effect instance is identified by its written parameters. Two points that
-reach the same downstream chain share one instance of every effect on it:
+An effect instance is identified by its written parameters **together with the
+header's `l` and `f`**, because a `time: 1/4` under `l: 1` and under `l: 2` are
+different delays and must not share a line. The practical consequence is that a
+watch-mode edit to the header re-parses into fresh instances rather than finding
+its tails still ringing; an edit anywhere else keeps them. Two points that reach
+the same downstream chain share one instance of every effect on it:
 
 ```
 Overlay [ a | Delay { time: 1/4 }, b ] | Reverb { size: 3/4 }
