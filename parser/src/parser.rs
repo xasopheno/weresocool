@@ -1483,13 +1483,10 @@ pub fn at_params<T>(
         x: num(location, "At", "x", v[0].take())?,
         y: num(location, "At", "y", v[1].take())?,
         z: num(location, "At", "z", v[2].take())?,
-        room: num(location, "At", "room", v[3].take())?,
     })
 }
 
-/// `Room { size: 3/4, damp: 1/2 }` — the one shared space every `At`'s `room`
-/// send feeds. There is exactly one, so writing it twice is not two rooms: the
-/// outer one wins.
+/// `Room { size: 3/4, damp: 1/2 }` — a stage: the space the listener is in.
 pub fn room_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,

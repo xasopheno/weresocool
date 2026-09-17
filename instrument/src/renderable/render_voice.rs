@@ -10,12 +10,10 @@ pub struct Segment {
     pub chain: Vec<FxDef>,
     pub offset: usize,
     pub audio: StereoWaveform,
-    /// Per-sample gain for the shared room, empty when this segment sends
-    /// nothing. Routed with `BusTree::add_send`, which is a SINGLE node fed by
-    /// every voice — the per-voice part is this scalar, not an instance.
+    /// Per-sample gain that undoes the voice's distance law, empty for a
+    /// voice that was never placed. Read by the bus in one case only: a chain
+    /// whose head is a `Room`.
     pub send: Vec<f64>,
-    /// The room to send to. Present only when `send` is.
-    pub room: Option<weresocool_synth::ReverbDef>,
 }
 
 fn same_chain(a: &[FxDef], b: &[FxDef]) -> bool {
@@ -79,11 +77,7 @@ pub fn render_segments(
         }
         let rendered = op.render_with_send(oscillator, offset);
         let mut wave = rendered.audio;
-        let mut send = rendered.send;
-        let room = if send.is_empty() { None } else { op.room };
-        if room.is_none() {
-            send.clear();
-        }
+        let send = rendered.send;
         let n = wave.l_buffer.len();
         fade.on_op(&op.effects);
 
@@ -107,10 +101,10 @@ pub fn render_segments(
             // The fade itself is already in the samples; scaling the gains too
             // would apply it twice.
             let out_send: Vec<f64> = send.iter().take(k).copied().collect();
-            push_segment(&mut segments, &fade.from, at, out, out_send, room);
+            push_segment(&mut segments, &fade.from, at, out, out_send);
         }
 
-        push_segment(&mut segments, &op.effects, at, wave, send, room);
+        push_segment(&mut segments, &op.effects, at, wave, send);
         at += n;
     }
     segments
@@ -122,7 +116,6 @@ fn push_segment(
     at: usize,
     wave: StereoWaveform,
     send: Vec<f64>,
-    room: Option<weresocool_synth::ReverbDef>,
 ) {
     let n = wave.l_buffer.len();
     if n == 0 {
@@ -144,9 +137,6 @@ fn push_segment(
                 } else {
                     last.send.extend_from_slice(&send);
                 }
-                if last.room.is_none() {
-                    last.room = room;
-                }
             }
             last.audio.append(wave);
         }
@@ -155,7 +145,6 @@ fn push_segment(
             offset: at,
             audio: wave,
             send,
-            room,
         }),
     }
 }
@@ -186,13 +175,10 @@ pub struct RenderVoice {
 }
 
 /// Does this voice need the bus at all? The mixer has a fast path that sums
-/// voices directly and never builds a `BusTree`, and a room send has to count
-/// as needing the bus even though it is not a chain effect — the room is a bus
-/// node. Without this a piece whose only effect is `At { room: … }` took the
-/// plain-sum path and the room never rang.
+/// voices directly and never builds a `BusTree`. A `Room` is a chain effect
+/// like any other, so it counts by the same test.
 fn ops_have_effects(ops: &[RenderOp]) -> bool {
-    ops.iter()
-        .any(|op| !op.effects.is_empty() || (op.room.is_some() && op.placement.is_some()))
+    ops.iter().any(|op| !op.effects.is_empty())
 }
 
 impl Default for RenderVoice {

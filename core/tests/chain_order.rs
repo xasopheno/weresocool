@@ -6,11 +6,11 @@
 //! being true.
 //!
 //! The nuance is that the pipe carries two kinds of thing. A BUS EFFECT is a
-//! stage, and stages are ordered. `At`, `Room` and `Mod` are not stages: `At`
-//! and `Room` are declarations of where a voice is and what room it is in, and
-//! `Mod` rides the voice's own parameters. For those, position in the pipe
-//! carries no meaning at all, and these tests pin that difference down so the
-//! two cannot quietly swap behaviours.
+//! stage, and stages are ordered — `Room` included. `At` is not a stage: it
+//! declares where a voice is, and its position in the pipe carries no meaning.
+//! A modulated argument like `Fm Lfo { … }` accumulates into its slot and
+//! commutes. These tests pin the difference down so the kinds cannot quietly
+//! swap behaviours.
 
 use weresocool_core::generation::parsed_to_render::render_from_voices;
 use weresocool_core::generation::{RenderReturn, RenderType};
@@ -87,13 +87,23 @@ fn a_placement_is_a_declaration_and_not_a_stage() {
     );
 }
 
-/// Same for `Room`: there is one room, and saying so earlier or later in the
-/// pipe does not make a different one.
+/// `Room` is a stage, and a stage's position is its meaning: a ceiling written
+/// after the room holds the room; one written before it does not.
 #[test]
-fn a_room_is_a_declaration_and_not_a_stage() {
-    let before = format!("{SRC} | Room {{ size: 3/4 }} | At {{ z: 4, room: 1/2 }}");
-    let after = format!("{SRC} | At {{ z: 4, room: 1/2 }} | Room {{ size: 3/4 }}");
-    assert!(identical(&before, &after), "one room, written anywhere");
+fn a_room_is_a_stage_and_a_limiter_after_it_holds_it() {
+    let hall = "Overlay [Gm 1, Gm 1 | Room { size: 4/5, damp: 1/3 }]";
+    let peak = |body: &str| {
+        let (l, r) = render(body);
+        l.iter().chain(r.iter()).fold(0.0_f64, |m, x| m.max(x.abs()))
+    };
+    let held = peak(&format!(
+        "{SRC} | Gm 4 | At {{ z: 1 }} | {hall} | Limit {{ gain: 8, ceiling: 1/2 }}"
+    ));
+    let loose = peak(&format!(
+        "{SRC} | Gm 4 | At {{ z: 1 }} | Limit {{ gain: 8, ceiling: 1/2 }} | {hall}"
+    ));
+    assert!(held <= 0.5 + 1e-9, "room then limiter: {held:.4}");
+    assert!(loose > 0.5, "limiter then room: the room is not under it: {loose:.4}");
 }
 
 /// `Mod` rides the voice's own pitch, gain or place, so several of them

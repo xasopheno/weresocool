@@ -929,7 +929,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = placement.x { v.push(("x", FxPrint::Mod(p))); }
             if let Some(ref p) = placement.y { v.push(("y", FxPrint::Mod(p))); }
             if let Some(ref p) = placement.z { v.push(("z", FxPrint::Mod(p))); }
-            if let Some(ref p) = placement.room { v.push(("room", FxPrint::Mod(p))); }
             v
         }),
         Op::Room { params } => format_effect_op(arena, "Room", {

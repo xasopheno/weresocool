@@ -498,6 +498,8 @@ pub enum EffectDef {
     Crush(CrushParams),
     Grain(GrainParams),
     Limit(LimitParams),
+    /// The room the listener is in. See [`RoomParams`].
+    Room(RoomParams),
 }
 
 /// `At { x: 1/2, y: 0, z: 2 }` — a place in the room, per voice.
@@ -524,22 +526,23 @@ pub struct Placement {
     pub x: Option<ModParam>,
     pub y: Option<ModParam>,
     pub z: Option<ModParam>,
-    /// How much of this voice reaches the shared `Room`, at the reference
-    /// distance. Default 0.
-    ///
-    /// This is the distance cue that level alone cannot give. Level and air
-    /// absorption both fall with distance, so on their own a far sound is just
-    /// a quiet dull near one. What says "far" is the RATIO of direct to
-    /// reverberant: the direct drops as 1/r while the reverberant field barely
-    /// moves, and the balance tips. The send here is distance-INDEPENDENT on
-    /// purpose, so that ratio falls out on its own.
-    pub room: Option<ModParam>,
 }
 
-pub const AT_KEYS: &[&str] = &["x", "y", "z", "room"];
+pub const AT_KEYS: &[&str] = &["x", "y", "z"];
 
-/// `Room { size: 3/4, damp: 1/2 }` — the one shared space every `At`'s `room`
-/// send feeds. Declared anywhere; the outer one wins, like a placement.
+/// `Room { size: 3/4, damp: 1/2 }` — a stage on the bus: the reverberant field
+/// of the space the listener is in.
+///
+/// It is a `Reverb` with one line of difference: its input is the signal with
+/// the DISTANCE LAW taken back out, because a room's reverberant field does not
+/// fall with source distance while an effect on the sound does. That is the
+/// only way the ratio of direct to reverberant can become the distance cue. It
+/// is fully wet, and a send is a parallel copy at a gain, which the language
+/// already has:
+///
+/// ```text
+/// hall = { Overlay [Gm 1, Gm 1/2 | Room { size: 3/4, damp: 1/2 }] }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub struct RoomParams {
     pub size: Option<ModParam>,
@@ -559,15 +562,13 @@ impl RoomParams {
 }
 
 impl Placement {
-    /// Fill in the defaults: dead ahead at the reference distance, sending
-    /// nothing to the room.
-    pub fn resolved(&self) -> (ModParam, ModParam, ModParam, ModParam) {
+    /// Fill in the defaults: dead ahead at the reference distance.
+    pub fn resolved(&self) -> (ModParam, ModParam, ModParam) {
         let zero = || ModParam::constant(Rational64::new(0, 1));
         (
             self.x.clone().unwrap_or_else(zero),
             self.y.clone().unwrap_or_else(zero),
             self.z.clone().unwrap_or_else(|| ModParam::constant(Rational64::new(1, 1))),
-            self.room.clone().unwrap_or_else(zero),
         )
     }
 }

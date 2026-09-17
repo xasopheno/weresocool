@@ -103,11 +103,6 @@ pub trait SynthOp: Send + Sync {
         None
     }
 
-    /// The shared room this op's `At { room: … }` send feeds, if it sends.
-    fn room(&self) -> Option<&effects::ReverbDef> {
-        None
-    }
-
     /// Absolute position of this op's first sample in the piece. The clock the
     /// modulations read, so it must not restart per note or per block.
     fn modulation_start(&self) -> u64 {

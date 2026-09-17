@@ -42,17 +42,6 @@ pub struct PlacementDef {
     pub x: Signal,
     pub y: Signal,
     pub z: Signal,
-    /// How much of this voice goes to the shared room, at the reference
-    /// distance. 0 sends nothing.
-    ///
-    /// This is the missing distance cue, and it is the strongest one there is.
-    /// Level and air absorption both fall with distance, so on their own a
-    /// far sound is only a quiet dull near sound. What actually says "far" is
-    /// the RATIO of direct sound to reverberant: walk away from a source in a
-    /// room and the direct drops while the reverberant field barely moves, so
-    /// the balance tips. Here the direct carries 1/r and the send does not, so
-    /// the ratio falls as 1/r on its own.
-    pub room: Signal,
 }
 
 /// Head radius in metres, and the speed of sound. Woodworth's sphere.
@@ -182,11 +171,11 @@ impl Spatializer {
     /// Place one sample. `at` is the absolute piece position, the same clock
     /// every LFO in the language reads.
     ///
-    /// Writes into `send` the gain that UNDOES the distance law — `room × r` —
-    /// so that multiplying the returned direct sample by it gives a signal
-    /// whose level no longer falls with distance. That is what the shared room
-    /// wants: one send per voice, distance-independent, so the direct-to-
-    /// reverberant ratio is the whole distance cue and nothing else has to be.
+    /// Writes into `send` the gain that UNDOES the distance law — `r` — so that
+    /// multiplying the returned direct sample by it gives a signal whose level
+    /// no longer falls with distance. That is what a `Room` stage is fed: the
+    /// reverberant field does not fall with source distance, so the ratio of
+    /// direct to reverberant becomes the distance cue on its own.
     #[inline]
     pub fn process(
         &mut self,
@@ -212,7 +201,7 @@ impl Spatializer {
         let z = def.z.at(at, sr);
 
         let r = (x * x + y * y + z * z).sqrt().max(MIN_RADIUS);
-        *send = def.room.at(at, sr).max(0.0) * r;
+        *send = r;
         // Azimuth: 0 straight ahead, positive to the right.
         let azimuth = x.atan2(z);
         // Elevation: 0 level, +π/2 overhead.
@@ -288,7 +277,6 @@ mod tests {
             x: Signal::constant(x),
             y: Signal::constant(y),
             z: Signal::constant(z),
-            room: Signal::constant(0.0),
         }
     }
 

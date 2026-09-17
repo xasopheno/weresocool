@@ -35,6 +35,7 @@ main = {
 | `Crush { … }` | `bits` (1..16), `rate` (sample-hold rate as a ratio of `f`; 0 = off), `mix` | `8, 0, 1` |
 | `Grain { … }` | `size` (in `l`), `density` (grains per `l`), `pitch` (−1 = backwards), `spray` (in `l`), `freeze` (0/1), `mix` | `1/8, 8, 1, 0, 0, 1/2` |
 | `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
+| `Room { … }` | `size`, `damp` — a `Reverb` fed with the distance law undone, fully wet; see *The room* | `3/4, 1/2` |
 
 The per-voice filters `Lowpass c q`, `Highpass c q` and `Bandpass c q` take
 their cutoff the same way `Filter` does: **as a ratio of the header's `f`, not
@@ -48,13 +49,7 @@ rides the VOICE rather than the bus:
 
 | op | keys | defaults |
 |---|---|---|
-| `At { … }` | `x` (right), `y` (up), `z` (forward), `room` (send), each modulatable | `0, 0, 1, 0` |
-
-And one that is neither, because there is only ever one of it:
-
-| op | keys | defaults |
-|---|---|---|
-| `Room { … }` | `size`, `damp` | `3/4, 1/2` |
+| `At { … }` | `x` (right), `y` (up), `z` (forward), each modulatable | `0, 0, 1` |
 
 `Limit` is a brick wall with lookahead. Nothing leaves above `ceiling`,
 and it gets there without the sound a bare clamp makes: the signal is
@@ -200,31 +195,27 @@ a bus effect sits AFTER the voice, so a far voice's reverb is attenuated by
 `1/r` exactly as much as its direct sound is. The ratio never moves however far
 away you put it. There is a test asserting precisely that.
 
-So `At` has a `room` send, and `Room` declares the one space it feeds:
+`Room` is a `Reverb` with one line of difference: its input is the signal with
+the distance law taken back OUT, so its level does not fall with distance and
+the ratio falls as `1/r` on its own. It is fully wet. A send is a parallel copy
+at a gain, and the language already has parallel:
 
 ```
-thing | Room { size: 3/4, damp: 1/2 } | At { z: 8, room: 1/2 }
+hall = { Overlay [Gm 1, Gm 1/2 | Room { size: 3/4, damp: 1/2 }] }
+thing | At { z: 8 } | hall
 ```
 
-The send is fed with the distance law taken back OUT, so its level does not fall
-with distance and the ratio falls as `1/r` on its own. Measured on a note at
-`z: 1` against the same note at `z: 8`, the direct-to-reverberant ratio tips by
-a factor of 3.3, and the test requires at least 3.
+The dry arm goes on as usual; the `Room` arm is a stage in pipe order, sharing
+one tank with everyone who writes the same parameters and reaches the same
+chain after it, like every other stage. The send amount is the `Gm` on the copy
+and composes like any gain. A hall is a def. Measured on a note at `z: 1`
+against the same note at `z: 8`, the direct-to-reverberant ratio tips by a
+factor of 3.3, and the test requires at least 3.
 
-**It is one room, however many voices send to it, on however many chains.** A
-send bus is the opposite of a per-writer instance: the per-voice part is a
-scalar on the way in and costs nothing. Fourteen voices at fourteen distances is
-one tank, not fourteen. `Room` follows the same rule `At` does — there is one,
-so the outer one wins.
-
-Where the wet comes back is the longest chain suffix every feeder agrees on,
-which is what "the master bus" means in a language where a master insert is just
-an effect every op happens to carry. Write `| Limit` on `main` and the room
-returns through it, so a piece cannot clip past its own ceiling by adding a
-send. Feeders that share nothing downstream return the room to master.
-
-`room: 0` (the default) sends nothing, and a `room` with no `Room` declared is
-not a quiet room but a no-op, asserted as byte equality.
+Because it is a stage, its position means what a stage's position means: a
+`Limit` written after the room holds the room, one written before it does not.
+On a voice that was never placed there is no distance to undo, and a `Room` is
+byte-for-byte a fully wet `Reverb`.
 
 Localisation runs on onsets and on broadband spectrum, so give it something to
 work with. A sine carries almost no positional information: no edges for the

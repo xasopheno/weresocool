@@ -287,9 +287,12 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.placement = Some(placement.clone()))
             }
 
-            // One room for the whole piece, so this follows the same rule a
-            // placement does: the outer one wins rather than stacking.
-            Op::Room { params } => input.fmap_mut(|op| op.room = Some(params.clone())),
+            // A stage like `Reverb`; what makes it a room is what the mixer
+            // feeds it, not where it sits.
+            Op::Room { params } => input.fmap_mut(|op| {
+                op.effects
+                    .push(crate::effects::EffectDef::Room(params.clone()))
+            }),
 
             Op::Wavefolder {
                 threshold,

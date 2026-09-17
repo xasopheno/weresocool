@@ -231,9 +231,6 @@ pub struct PointOp {
     /// `modulations` this does NOT concatenate: a point is in one place, so
     /// the outer `At` wins, the same rule `osc_type` and `phase` follow.
     pub placement: Option<crate::effects::Placement>,
-    /// The shared room this point's `At { room: … }` send feeds. Outer wins,
-    /// like `placement` — there is only one room.
-    pub room: Option<crate::effects::RoomParams>,
     /// Should fade out to nothing
     pub is_out: bool,
     pub follows: Vec<crate::follow::types::FollowNF>,
@@ -324,7 +321,6 @@ impl Default for PointOp {
             effects: vec![],
             modulations: vec![],
             placement: None,
-            room: None,
             is_out: false,
             follows: vec![],
             ext: Ext::default(),
@@ -532,7 +528,6 @@ impl Mul<PointOp> for PointOp {
                 .collect(),
             modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
-            room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -596,7 +591,6 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .collect(),
             modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
-            room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -658,7 +652,6 @@ impl MulAssign for PointOp {
                 .collect(),
             modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
-            room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,
             follows: self
                 .follows
@@ -730,7 +723,6 @@ impl PointOp {
                 .collect(),
             modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
-            room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,
             follows: self
                 .follows

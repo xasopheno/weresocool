@@ -148,6 +148,9 @@ pub enum FxKind {
     Crush(crush::CrushDef),
     Grain(grain::GrainDef),
     Limit(limit::LimitDef),
+    /// A `Reverb` fed with the distance law taken back out, and fully wet.
+    /// Same tank; the mixer is what differs. See `bus::BusTree::add`.
+    Room(ReverbDef),
 }
 
 pub use drive::DriveDef;
