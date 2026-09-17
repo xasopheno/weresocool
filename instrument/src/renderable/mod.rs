@@ -1038,6 +1038,13 @@ fn create_render_ops(
         // release, let the raw `Gm 4` sine through at 0.98 — a seven-fold burst
         // at every note-off. Measured, not inferred.
         pad.distortions = distortions;
+        // The pad starts where the piece left off, not at t = 0. Every clock
+        // that reads `t` — the piece-clock LFOs, and the spatializer's gap
+        // detector — would otherwise see the release jump back to the start:
+        // a moving placement snapped to where it was at t = 0, and the
+        // interaural delay line, seeing a gap, flushed itself into a click
+        // on the first sample of every placed note's release. Measured.
+        pad.t = r_to_f64(time);
         result.push(pad);
     }
 

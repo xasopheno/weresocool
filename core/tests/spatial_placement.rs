@@ -206,3 +206,19 @@ fn a_negative_scale_mirrors() {
     let d = lead(&l, &r, 48_000);
     assert!((-40..=-28).contains(&d), "mirrored to the left: {d}");
 }
+
+/// The release pad of the last note starts where the piece left off, not at
+/// t = 0. It used to be built with `t: 0.0`, so the spatializer's clock jumped
+/// back by the whole piece on the first release sample, read it as a gap,
+/// flushed its delay line, and every placed piece ended on a click.
+#[test]
+fn a_placed_note_releases_without_a_click() {
+    let max_jump = |v: &[f64]| v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max);
+    let (l_plain, _) = render("Sine | Fm 1/4 | Lm 2");
+    let (l_placed, _) = render("Sine | Fm 1/4 | Lm 2 | Xa 0 | Za 1 | Binaural");
+    let (plain, placed) = (max_jump(&l_plain), max_jump(&l_placed));
+    assert!(
+        placed < plain * 1.5,
+        "a placed 55 Hz sine should be as smooth as an unplaced one: {placed:.4} vs {plain:.4}"
+    );
+}
