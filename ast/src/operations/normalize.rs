@@ -280,10 +280,6 @@ impl Normalize for Op {
                     .push(crate::effects::EffectDef::Limit(params.clone()))
             }),
 
-            Op::Mod { modulation } => {
-                input.fmap_mut(|op| op.modulations.push(modulation.clone()))
-            }
-
             // A point is in ONE place, so the last `At` wins rather than
             // stacking — unlike `Mod`, which concatenates because several
             // wobbles on one parameter are a coherent thing to ask for.
@@ -394,19 +390,26 @@ impl Normalize for Op {
 
             Op::Cowbell { params } => input.fmap_mut(|op| op.osc_type = OscType::Cowbell { params: params.clone() }),
 
-            Op::TransposeM { m, .. } => input.fmap_mut(|op| {
-                op.fm = op
-                    .fm
-                    .checked_mul(m)
-                    .unwrap_or_else(|| lossy_rational_mul(op.fm, *m))
+            // The slot is a polynomial: constant plus terms. A multiplicative op
+            // multiplies the whole polynomial by `base + lfo`, and the terms are
+            // handled BEFORE the constant is updated because the product needs
+            // the constant as it was.
+            Op::TransposeM { m } => input.fmap_mut(|op| {
+                let current = op.fm;
+                op.mul_slot(crate::effects::ModTarget::Fm, current, m.base, m.lfo.as_ref());
+                op.fm = current
+                    .checked_mul(&m.base)
+                    .unwrap_or_else(|| lossy_rational_mul(current, m.base))
             }),
 
-            Op::TransposeA { a, .. } => input.fmap_mut(|op| {
-                op.fa += a;
+            Op::TransposeA { a } => input.fmap_mut(|op| {
+                op.fa += a.base;
+                op.add_slot(crate::effects::ModTarget::Fa, a.lfo.as_ref());
             }),
 
-            Op::PanA { a, .. } => input.fmap_mut(|op| {
-                op.pa += a;
+            Op::PanA { a } => input.fmap_mut(|op| {
+                op.pa += a.base;
+                op.add_slot(crate::effects::ModTarget::Pa, a.lfo.as_ref());
             }),
 
             Op::PanM { m, .. } => input.fmap_mut(|op| {
@@ -416,10 +419,12 @@ impl Normalize for Op {
                     .unwrap_or_else(|| lossy_rational_mul(op.pm, *m))
             }),
 
-            Op::Gain { m, .. } => input.fmap_mut(|op| {
-                op.g =
-                    op.g.checked_mul(m)
-                        .unwrap_or_else(|| lossy_rational_mul(op.g, *m))
+            Op::Gain { m } => input.fmap_mut(|op| {
+                let current = op.g;
+                op.mul_slot(crate::effects::ModTarget::Gm, current, m.base, m.lfo.as_ref());
+                op.g = current
+                    .checked_mul(&m.base)
+                    .unwrap_or_else(|| lossy_rational_mul(current, m.base))
             }),
 
             Op::Length { m, .. } => {

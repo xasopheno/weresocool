@@ -12,7 +12,7 @@
 //! follow. Two voices carrying the same `Mod` therefore agree exactly, and
 //! `phase` is how you pull them apart.
 
-use crate::effects::LfoDef;
+use crate::effects::{LfoDef, LfoShape};
 use serde::{Deserialize, Serialize};
 
 /// What a modulation moves. Depth is always in the target's own units, which
@@ -23,34 +23,81 @@ pub enum ModTarget {
     /// only difference is that `Fm`'s depth was a ratio of `f` and has already
     /// been multiplied out.
     Frequency,
-    /// A factor on the note's gain: 1 + depth × shape.
+    /// A factor on the note's gain: 1 + v. The depth arrives already divided
+    /// by the point's written gain, so this is `(g + Σ terms) / g`.
     Gain,
-    /// A tilt between the channels, ON TOP of whatever pan the point already
+    /// A tilt between the channels, on top of whatever pan the point already
     /// carries. Positive leans the way `Pa` leans.
     Pan,
 }
 
+/// Which clock a wave reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum Clock {
+    /// The absolute sample position in the piece.
+    #[default]
+    Piece,
+    /// Samples since this note's first sample.
+    Note,
+}
+
+/// One factor of a term: a unit-depth wave on one of the two clocks.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Wave {
+    pub rate_hz: f64,
+    pub phase: f64,
+    pub shape: LfoShape,
+    pub clock: Clock,
+}
+
+impl Wave {
+    #[inline(always)]
+    pub fn at(&self, piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
+        let sample = match self.clock {
+            Clock::Piece => piece_at,
+            Clock::Note => note_at,
+        };
+        LfoDef { rate_hz: self.rate_hz, depth: 1.0, phase: self.phase, shape: self.shape }
+            .at(sample, sample_rate)
+    }
+}
+
+/// One term: a depth times a PRODUCT of waves. A slot's modulation is a list
+/// of these, and the list is what the language's ring of modulated values
+/// looks like once it reaches the voice — see `weresocool_ast::effects::Term`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModDef {
     pub target: ModTarget,
-    pub lfo: LfoDef,
+    pub depth: f64,
+    pub waves: Vec<Wave>,
+}
+
+impl ModDef {
+    #[inline(always)]
+    fn value(&self, piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
+        self.waves
+            .iter()
+            .fold(self.depth, |acc, w| acc * w.at(piece_at, note_at, sample_rate))
+    }
 }
 
 /// Apply a voice's modulations to one sample's frequency and gain.
 ///
-/// `channel` is the voice's index: 0 is left, 1 is right. `at` is the absolute
-/// sample position in the piece.
+/// `channel` is the voice's index: 0 is left, 1 is right. `piece_at` is the
+/// absolute sample position in the piece; `note_at` is the position within the
+/// note.
 #[inline]
 pub fn apply(
     mods: &[ModDef],
     channel: usize,
-    at: u64,
+    piece_at: u64,
+    note_at: u64,
     sample_rate: f64,
     frequency: &mut f64,
     gain: &mut f64,
 ) {
     for m in mods {
-        let v = m.lfo.at(at, sample_rate);
+        let v = m.value(piece_at, note_at, sample_rate);
         match m.target {
             ModTarget::Frequency => *frequency += v,
             ModTarget::Gain => *gain *= (1.0 + v).max(0.0),
@@ -70,15 +117,62 @@ mod tests {
     fn m(target: ModTarget, depth: f64, phase: f64) -> ModDef {
         ModDef {
             target,
-            lfo: LfoDef { rate_hz: 1.0, depth, phase, shape: LfoShape::Sine },
+            depth,
+            waves: vec![Wave { rate_hz: 1.0, phase, shape: LfoShape::Sine, clock: Clock::Piece }],
         }
+    }
+
+    #[test]
+    fn a_product_of_waves_is_their_product() {
+        // Two unit sines a quarter cycle apart: at t=0 one is 0 and one is 1.
+        let two = ModDef {
+            target: ModTarget::Frequency,
+            depth: 10.0,
+            waves: vec![
+                Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Piece },
+                Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Piece },
+            ],
+        };
+        let (mut f, mut g) = (0.0, 1.0);
+        apply(&[two], 0, 0, 0, 48_000.0, &mut f, &mut g);
+        assert!((f - 10.0).abs() < 1e-9, "1 × 1 × 10: {f}");
+        let (mut f, mut g) = (0.0, 1.0);
+        apply(
+            &[ModDef {
+                target: ModTarget::Frequency,
+                depth: 10.0,
+                waves: vec![
+                    Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Piece },
+                    Wave { rate_hz: 1.0, phase: 0.0, shape: LfoShape::Sine, clock: Clock::Piece },
+                ],
+            }],
+            0, 0, 0, 48_000.0, &mut f, &mut g,
+        );
+        assert!(f.abs() < 1e-9, "1 × 0 × 10: {f}");
+    }
+
+    #[test]
+    fn the_note_clock_restarts_at_the_note() {
+        let w = ModDef {
+            target: ModTarget::Frequency,
+            depth: 10.0,
+            waves: vec![Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Note }],
+        };
+        // Deep into the piece but at the note's first sample: the peak.
+        let (mut f, mut g) = (0.0, 1.0);
+        apply(&[w.clone()], 0, 1_000_000, 0, 48_000.0, &mut f, &mut g);
+        assert!((f - 10.0).abs() < 1e-9, "note clock reads 0 here: {f}");
+        // A quarter cycle into the note: the zero crossing, whatever the piece clock says.
+        let (mut f, mut g) = (0.0, 1.0);
+        apply(&[w], 0, 1_000_000, 12_000, 48_000.0, &mut f, &mut g);
+        assert!(f.abs() < 1e-6, "quarter cycle later: {f}");
     }
 
     #[test]
     fn frequency_modulation_is_added_in_hz() {
         let mods = [m(ModTarget::Frequency, 10.0, 0.25)]; // sine at peak
         let (mut f, mut g) = (440.0, 1.0);
-        apply(&mods, 0, 0, 48_000.0, &mut f, &mut g);
+        apply(&mods, 0, 0, 0, 48_000.0, &mut f, &mut g);
         assert!((f - 450.0).abs() < 1e-9, "{f}");
         assert_eq!(g, 1.0, "gain untouched");
     }
@@ -86,12 +180,12 @@ mod tests {
     #[test]
     fn gain_modulation_scales_and_never_goes_negative() {
         let (mut f, mut g) = (440.0, 0.8);
-        apply(&[m(ModTarget::Gain, 0.25, 0.25)], 0, 0, 48_000.0, &mut f, &mut g);
+        apply(&[m(ModTarget::Gain, 0.25, 0.25)], 0, 0, 0, 48_000.0, &mut f, &mut g);
         assert!((g - 1.0).abs() < 1e-9, "0.8 × 1.25 = {g}");
 
         // A depth past 1 would swing the factor negative and flip the phase.
         let (mut f, mut g) = (440.0, 0.8);
-        apply(&[m(ModTarget::Gain, 4.0, 0.75)], 0, 0, 48_000.0, &mut f, &mut g);
+        apply(&[m(ModTarget::Gain, 4.0, 0.75)], 0, 0, 0, 48_000.0, &mut f, &mut g);
         assert_eq!(g, 0.0, "clamped at silence, not inverted");
     }
 
@@ -99,9 +193,9 @@ mod tests {
     fn pan_modulation_tilts_the_two_channels_apart() {
         let peak = 0.25;
         let (mut f, mut gl) = (440.0, 1.0);
-        apply(&[m(ModTarget::Pan, 0.5, peak)], 0, 0, 48_000.0, &mut f, &mut gl);
+        apply(&[m(ModTarget::Pan, 0.5, peak)], 0, 0, 0, 48_000.0, &mut f, &mut gl);
         let (mut f, mut gr) = (440.0, 1.0);
-        apply(&[m(ModTarget::Pan, 0.5, peak)], 1, 0, 48_000.0, &mut f, &mut gr);
+        apply(&[m(ModTarget::Pan, 0.5, peak)], 1, 0, 0, 48_000.0, &mut f, &mut gr);
         assert!((gl - 1.5).abs() < 1e-9, "left up: {gl}");
         assert!((gr - 0.5).abs() < 1e-9, "right down: {gr}");
     }
@@ -111,6 +205,7 @@ mod tests {
         let (mut f, mut g) = (440.0, 1.0);
         apply(
             &[m(ModTarget::Frequency, 10.0, 0.25), m(ModTarget::Frequency, 5.0, 0.25)],
+            0,
             0,
             0,
             48_000.0,
@@ -123,7 +218,7 @@ mod tests {
     #[test]
     fn an_empty_list_changes_nothing() {
         let (mut f, mut g) = (440.0, 0.7);
-        apply(&[], 0, 12_345, 48_000.0, &mut f, &mut g);
+        apply(&[], 0, 12_345, 7, 48_000.0, &mut f, &mut g);
         assert_eq!((f, g), (440.0, 0.7));
     }
 }

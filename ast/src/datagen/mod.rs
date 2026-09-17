@@ -1,3 +1,4 @@
+use crate::effects::ModParam;
 use crate::{Axis, NameSet, Op, Term};
 use num_rational::{Ratio, Rational64};
 use serde::{Deserialize, Serialize};
@@ -105,7 +106,7 @@ fn point_to_point_op(
     Term::Op(Op::Compose {
         operations: vec![
             Term::Op(Op::TransposeA {
-                a: scales[0].apply(fa),
+                a: ModParam::constant(scales[0].apply(fa)),
             }),
             Term::Op(Op::Length {
                 m: f32_to_rational(lm),

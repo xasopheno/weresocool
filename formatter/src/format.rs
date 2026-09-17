@@ -844,11 +844,11 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
 
         // Single rational parameter ops
         // NOTE: Syntax preservation will be implemented in Phase 4 using FormatTree
-        Op::TransposeM { m } => format_single_rational_op(arena, "Fm", m),
-        Op::TransposeA { a } => format_single_rational_op(arena, "Fa", a),
+        Op::TransposeM { m } => format_mod_op(arena, "Fm", m),
+        Op::TransposeA { a } => format_mod_op(arena, "Fa", a),
         Op::PanM { m } => format_single_rational_op(arena, "PanM", m),
-        Op::PanA { a } => format_single_rational_op(arena, "PanA", a),
-        Op::Gain { m } => format_single_rational_op(arena, "Gain", m),
+        Op::PanA { a } => format_mod_op(arena, "PanA", a),
+        Op::Gain { m } => format_mod_op(arena, "Gain", m),
         Op::Length { m } => format_single_rational_op(arena, "Lm", m),
         Op::Silence { m } => format_single_rational_op(arena, "Silence", m),
         Op::Portamento { m } => format_single_rational_op(arena, "Portamento", m),
@@ -922,34 +922,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.bits { v.push(("bits", FxPrint::Mod(p))); }
             if let Some(ref p) = params.rate { v.push(("rate", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
-            v
-        }),
-        Op::Mod { modulation } => format_effect_op(arena, "Mod", {
-            let mut v = vec![(
-                "on",
-                FxPrint::Word(match modulation.target {
-                    weresocool_ast::ModTarget::Fm => "Fm",
-                    weresocool_ast::ModTarget::Fa => "Fa",
-                    weresocool_ast::ModTarget::Gm => "Gm",
-                    weresocool_ast::ModTarget::Pa => "Pa",
-                }),
-            )];
-            v.push(("rate", FxPrint::Num(&modulation.lfo.rate)));
-            v.push(("depth", FxPrint::Num(&modulation.lfo.depth)));
-            let shape = match modulation.lfo.shape {
-                weresocool_ast::LfoShape::Sine => None,
-                weresocool_ast::LfoShape::Triangle => Some("Tri"),
-                weresocool_ast::LfoShape::Saw => Some("Saw"),
-                weresocool_ast::LfoShape::Square => Some("Square"),
-                weresocool_ast::LfoShape::SampleHold => Some("Sh"),
-                weresocool_ast::LfoShape::Walk => Some("Walk"),
-            };
-            if let Some(sh) = shape {
-                v.push(("shape", FxPrint::Word(sh)));
-            }
-            if *modulation.lfo.phase.numer() != 0 {
-                v.push(("phase", FxPrint::Num(&modulation.lfo.phase)));
-            }
             v
         }),
         Op::At { placement } => format_effect_op(arena, "At", {
@@ -1311,7 +1283,6 @@ fn format_drum_op<'a>(
 /// Only keys that were written are printed, so output round-trips.
 enum FxPrint<'p> {
     Mod(&'p weresocool_ast::ModParam),
-    Num(&'p Rational64),
     Word(&'static str),
 }
 
@@ -1328,7 +1299,6 @@ fn format_effect_op<'a>(
         .map(|(key, p)| {
             let value = match p {
                 FxPrint::Mod(m) => format_mod_param(arena, m),
-                FxPrint::Num(n) => format_rational(arena, n),
                 FxPrint::Word(w) => arena.text(w),
             };
             arena.text(key).append(arena.text(": ")).append(value)
@@ -1339,6 +1309,15 @@ fn format_effect_op<'a>(
         .append(arena.text(" { "))
         .append(arena.intersperse(docs, arena.text(", ")))
         .append(arena.text(" }"))
+}
+
+/// `Fm 3/2`, or `Fm Lfo { base: 3/2, … }`: a core op whose argument may vary.
+fn format_mod_op<'a>(
+    arena: &'a Arena<'a>,
+    name: &'static str,
+    p: &weresocool_ast::ModParam,
+) -> DocBuilder<'a, Arena<'a>> {
+    arena.text(name).append(arena.text(" ")).append(format_mod_param(arena, p))
 }
 
 fn format_mod_param<'a>(
@@ -1370,6 +1349,9 @@ fn format_mod_param<'a>(
     }
     if *lfo.phase.numer() != 0 {
         parts.push(arena.text("phase: ").append(format_rational(arena, &lfo.phase)));
+    }
+    if lfo.clock == weresocool_ast::LfoClock::Note {
+        parts.push(arena.text("clock: Note"));
     }
     arena
         .text("Lfo { ")
@@ -1458,10 +1440,10 @@ fn format_overtone_tuple<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, term: &T
 
             for op in operations {
                 match op {
-                    Term::Op(Op::TransposeM { m, .. }) => f = Some(*m),
-                    Term::Op(Op::TransposeA { a: val, .. }) => a = Some(*val),
-                    Term::Op(Op::Gain { m, .. }) => g = Some(*m),
-                    Term::Op(Op::PanA { a: val, .. }) => p = Some(*val),
+                    Term::Op(Op::TransposeM { m, .. }) => f = Some(m.base),
+                    Term::Op(Op::TransposeA { a: val, .. }) => a = Some(val.base),
+                    Term::Op(Op::Gain { m, .. }) => g = Some(m.base),
+                    Term::Op(Op::PanA { a: val, .. }) => p = Some(val.base),
                     _ => {}
                 }
             }
@@ -1604,10 +1586,10 @@ fn extract_overtone_values(operations: &[Term]) -> Option<(Rational64, Rational6
 
     for op in operations {
         match op {
-            Term::Op(Op::TransposeM { m, .. }) => f = Some(*m),
-            Term::Op(Op::TransposeA { a: val, .. }) => a = Some(*val),
-            Term::Op(Op::Gain { m, .. }) => g = Some(*m),
-            Term::Op(Op::PanA { a: val, .. }) => p = Some(*val),
+            Term::Op(Op::TransposeM { m, .. }) => f = Some(m.base),
+            Term::Op(Op::TransposeA { a: val, .. }) => a = Some(val.base),
+            Term::Op(Op::Gain { m, .. }) => g = Some(m.base),
+            Term::Op(Op::PanA { a: val, .. }) => p = Some(val.base),
             _ => {}
         }
     }

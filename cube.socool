@@ -64,7 +64,7 @@ knock  = { Overlay [Square | Gm 3/5 | Bandpass 11/2 4 | AD(1/900, 1/22, 2), clic
 string = { Overlay [Saw | Gm 1/2 | Lowpass 17/2 2 | AD(1/700, 1/4, 2), click] }
 skin   = { Overlay [Tom | Gm 4/5 | AD(1/600, 1/8, 2), click] }
 
-bell   = { Overlay [Sine | Gm 3/4 | Mod { on: Fm, rate: 700, depth: 8 } | AD(1/900, 2/3, 2), click] }
+bell   = { Overlay [Sine | Gm 3/4 | Fm Lfo { base: 1, rate: 700, depth: 8 } | AD(1/900, 2/3, 2), click] }
 glass  = { Overlay [Sine | Gm 3/5 | Highpass 15/2 1 | AD(1/1200, 1/3, 2), click | Gm 5/4] }
 air    = { Overlay [Noise | Gm 1 | Bandpass 32 3 | AD(1/60, 1/3, 2), click] }
 fizz   = { Overlay [Shaker | Gm 4/5 | AD(1/900, 1/5, 2), click] }

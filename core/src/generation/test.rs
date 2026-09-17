@@ -38,13 +38,13 @@ pub mod tests {
                 Op(Sequence {
                     operations: vec![
                         Op(PanA {
-                            a: Rational64::new(1, 2),
+                            a: weresocool_ast::ModParam::constant(Rational64::new(1, 2)),
                         }),
                         Op(TransposeM {
-                            m: Rational64::new(2, 1),
+                            m: weresocool_ast::ModParam::constant(Rational64::new(2, 1)),
                         }),
                         Op(Gain {
-                            m: Rational64::new(1, 2),
+                            m: weresocool_ast::ModParam::constant(Rational64::new(1, 2)),
                         }),
                         Op(Length {
                             m: Rational64::new(2, 1),

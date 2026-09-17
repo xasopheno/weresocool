@@ -30,8 +30,8 @@
     "pop_check": true
   },
   "./src/testing/snapshot_tests/bus_effects.socool": {
-    "op": 7124894061292295005,
-    "normal_form": 4019037433541014107,
+    "op": 4638659545508944361,
+    "normal_form": 11833697668918221984,
     "stereo_waveform": 0.0250766102,
     "pop_check": true
   },

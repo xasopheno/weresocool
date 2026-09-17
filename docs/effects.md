@@ -42,11 +42,12 @@ in Hz**. At `f: 165`, `Lowpass 8` is 1320 Hz and `Lowpass 1400` is 231 kHz. It
 is the header's `f` that scales it, not the note's, so these do not track pitch.
 A cutoff past Nyquist is clamped rather than allowed to go unstable.
 
-Two ops ride the VOICE rather than the bus:
+The core ops `Fm`, `Fa`, `Gm` and `Pa` take an `Lfo { … }` in place of a
+number, which is how a note's own parameters vary in time; see below. One op
+rides the VOICE rather than the bus:
 
 | op | keys | defaults |
 |---|---|---|
-| `Mod { … }` | `on: Fm\|Fa\|Gm\|Pa`, `rate`, `depth`, `shape`, `phase` | `on`, `rate`, `depth` required |
 | `At { … }` | `x` (right), `y` (up), `z` (forward), `room` (send), each modulatable | `0, 0, 1, 0` |
 
 And one that is neither, because there is only ever one of it:
@@ -93,40 +94,46 @@ The modular reading: `Filter { cutoff: Lfo { base: 6, rate: 1/4, depth: 5, shape
 is a resonant filter with a sample-and-hold stepping its cutoff every
 quarter note. See `modular.socool` for a whole rack.
 
-## Mod: modulation that belongs to the note
+## Any argument can vary in time
 
-A bus effect's parameter can wobble because a bus effect is a running machine
-with somewhere to keep state. A note's own pitch, loudness and place could
-not: those resolve from a point once per op and hold flat, so the smallest
-wobble you could write was one note long. `Mod` rides the op instead.
+`Fm`, `Fa`, `Gm` and `Pa` take a number, or a number that varies:
 
 ```
-Sine | Mod { on: Fm, rate: 1/4, depth: 1/16 }              -- vibrato
-Saw  | Mod { on: Gm, rate: 2, depth: 1/2, shape: Tri }     -- tremolo
-pad  | Mod { on: Pa, rate: 1/8, depth: 1 }                 -- it walks across
+Sine | Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }             -- vibrato
+Saw  | Gm Lfo { base: 1, rate: 2, depth: 1/2, shape: Tri }     -- tremolo
+pad  | Pa Lfo { rate: 1/8, depth: 1 }                          -- it walks across
 ```
 
-| key | |
-|---|---|
-| `on` | `Fm`, `Fa`, `Gm` or `Pa`. Required. |
-| `rate` | cycles per `l`, like every other LFO. Required. |
-| `depth` | in the target's own units. Required. |
-| `shape` | `Sine` (default), `Tri`, `Saw`, `Square`, `Sh`, `Walk`. |
-| `phase` | starting offset in cycles. |
+`base` is the value the op would have had on its own; for `Fa` and `Pa` it
+defaults to 0, and a plain `Fm 1` under a wobble is `base: 1`. Depth is in the
+op's own units: an `Fm` depth of `1/16` is a sixteenth of `f`, an `Fa` depth of
+`55` is 55 Hz, a `Gm` depth of `1/2` swings the gain from half to one and a
+half. `Pa` is a tilt between the channels on top of whatever pan the point
+carries.
 
-`on: Fm` is a ratio of `f`, so `depth: 1/16` at `f: 220` swings about ±14 Hz.
-`on: Fa` is in Hz outright. `on: Gm` is a factor, so `depth: 1/2` runs from
-half to one and a half. `on: Pa` is a tilt between the channels, added on top
-of whatever pan the point already has.
+The slot behind the op becomes a polynomial — a constant plus terms, each term
+a depth times a product of waves — and it composes exactly. `Fm Lfo{…} | Fm 3`
+scales the base and the depth together; `Fm Lfo{…} | Fm Lfo{…}` multiplies the
+two, and the cross term is a term whose wave list is both waves, which is what
+one wobble modulating another actually is. Nothing is approximated and nothing
+is refused. `Pm` and `Lm` stay constants: nobody has asked to wobble a pan
+multiplier, and a length cannot vary inside the note it is the length of.
 
-`Mod` composes by concatenation, the way filters and effects do, so two of
-them stack and one written on a def reaches everything piped into it. It has
-to: `Fm 2 | Fm 3` must still be `fm = 6`, and a modulated rational has no
-product.
+Every wave reads one of two clocks. `clock: Piece`, the default, is the
+absolute sample position, so eight notes with eight start times share one
+rotation and a render is the same offline, live, at any buffer size and across a
+seek. `clock: Note` restarts at the note's first sample, for envelopes:
 
-Like the bus LFOs, a `Mod` reads the absolute piece clock. Two voices carrying
-the same one agree exactly, and `phase` is how you pull them apart. Not `Lm`:
-the timeline stays rational, or seeking and the visuals lose the plot.
+```
+Saw | Lm 4 | Gm Lfo { base: 1, rate: 1/4, depth: -4/5, shape: Saw, clock: Note }
+```
+
+is a four-second ring-out that starts at full whichever second the note begins
+on. A bus effect has no note, so its parameters read the piece clock only.
+
+`Mod { on: Fm, rate: 1/4, depth: 1/16 }` is the old spelling of
+`Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }`. It still parses to exactly that
+op, and a test asserts the two render bit-for-bit alike. Nothing prints it.
 
 ## At: a place in the room
 

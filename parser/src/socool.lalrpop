@@ -37,6 +37,7 @@ use weresocool_ast::{
         ModParam,
         Lfo,
         LfoShape,
+        LfoClock,
         FilterParams,
         DriveParams,
         RingParams,
@@ -44,8 +45,6 @@ use weresocool_ast::{
         CrushParams,
         GrainParams,
         LimitParams,
-        Modulation,
-        Placement,
         RoomParams,
 };
 use weresocool_ast::follow::types::{
@@ -376,12 +375,16 @@ BaseOperation: Term = {
         input_name, scope: uuid::Uuid::new_v4().to_string()}),
     "(" <o: Operation> ")" => o,
     <follow: Follow> => Term::Op(Follow(follow)),
-    <fm: Fm> <m:Rational> => Term::Op(TransposeM {m}),
-    <fa: Fa> <a:Rational> => Term::Op(TransposeA {a}),
+    // A number, or a number that varies in time. `Fm Lfo { base: 3/2, … }` is
+    // `Fm 3/2` wobbled; the slot it lands in becomes a polynomial. `Pm` and
+    // `Lm` stay constants: a pan multiplier is not something anyone has asked
+    // to wobble, and a length cannot vary within the note it is the length of.
+    <fm: Fm> <m:ModValue> => Term::Op(TransposeM {m}),
+    <fa: Fa> <a:ModValue> => Term::Op(TransposeA {a}),
     <pm: Pm>  <m:Rational> => Term::Op(PanM {m}),
-    <pa: Pa>   <a:Rational> => Term::Op(PanA {a}),
+    <pa: Pa>   <a:ModValue> => Term::Op(PanA {a}),
     <lm: Lm> <m:Rational> => Term::Op(Length {m}),
-    <gain: Gm> <m:Rational> => Term::Op(Gain {m}),
+    <gain: Gm> <m:ModValue> => Term::Op(Gain {m}),
     r"Lowpass|LowPass" <c:Rational> <q:Rational> => Term::Op(Lowpass {
       hash: generate_random_hash_string(),
       cutoff_frequency: c, 
@@ -587,7 +590,8 @@ BaseOperation: Term = {
     <start:@L> "Crush" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Crush { params: crush_params(start, kv)? })),
     "Grain" => Term::Op(Grain { params: GrainParams::default() }),
     <start:@L> "Grain" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Grain { params: grain_params(start, kv)? })),
-    <start:@L> "Mod" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Mod { modulation: mod_params(start, kv)? })),
+    // Legacy: `Mod { on: Fm, … }` is `Fm Lfo { base: 1, … }`. Still parses; nothing prints it.
+    <start:@L> "Mod" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(mod_params(start, kv)?)),
     <start:@L> "At" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(At { placement: at_params(start, kv)? })),
     "Room" => Term::Op(Room { params: RoomParams::default() }),
     <start:@L> "Room" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Room { params: room_params(start, kv)? })),
@@ -686,7 +690,7 @@ BaseOperation: Term = {
     },
     <fm: Rational>"^"<length: Rational> => {
         Term::Op(Compose { operations: vec! [
-            Term::Op(TransposeM { m: fm }),
+            Term::Op(TransposeM { m: ModParam::constant(fm) }),
             Term::Op(Length { m: length }),
         ]})
     },
@@ -706,10 +710,10 @@ Overtone: Term = {
         <p:Rational>
     ")"
     => Term::Op(Compose { operations: vec! [
-            Term::Op(TransposeM { m: fm }),
-            Term::Op(TransposeA { a: fa }),
-            Term::Op(Gain { m: g }),
-            Term::Op(PanA { a: p }),
+            Term::Op(TransposeM { m: ModParam::constant(fm) }),
+            Term::Op(TransposeA { a: ModParam::constant(fa) }),
+            Term::Op(Gain { m: ModParam::constant(g) }),
+            Term::Op(PanA { a: ModParam::constant(p) }),
         ]
     })
 }
@@ -722,10 +726,10 @@ BracedOvertone: Term = {
         <p:Rational>
     "}"
     => Term::Op(Compose { operations: vec! [
-            Term::Op(TransposeM { m: fm }),
-            Term::Op(TransposeA { a: fa }),
-            Term::Op(Gain { m: g }),
-            Term::Op(PanA { a: p }),
+            Term::Op(TransposeM { m: ModParam::constant(fm) }),
+            Term::Op(TransposeA { a: ModParam::constant(fa) }),
+            Term::Op(Gain { m: ModParam::constant(g) }),
+            Term::Op(PanA { a: ModParam::constant(p) }),
         ]
     })
 }
@@ -1204,6 +1208,12 @@ LfoBlock: (Rational64, Lfo) = {
 LfoParam: (String, LfoArg) = {
     <name: Name> ":" <value: Rational> => (name, LfoArg::Num(value)),
     <name: Name> ":" <shape: LfoShapeTok> => (name, LfoArg::Shape(shape)),
+    <name: Name> ":" <clock: LfoClockTok> => (name, LfoArg::Clock(clock)),
+};
+
+LfoClockTok: LfoClock = {
+    "Piece" => LfoClock::Piece,
+    "Note" => LfoClock::Note,
 };
 
 LfoShapeTok: LfoShape = {

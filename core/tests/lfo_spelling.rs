@@ -95,3 +95,20 @@ fn the_base_cannot_be_written_twice() {
         "and the message says which to pick: {msg}"
     );
 }
+
+/// `Mod { on: Fm, … }` parses to `Fm Lfo { base: 1, … }` and renders alike.
+#[test]
+fn the_legacy_mod_op_means_the_same_as_the_argument_form() {
+    same(
+        "Sine | Lm 2 | Mod { on: Fm, rate: 1, depth: 1/4 }",
+        "Sine | Lm 2 | Fm Lfo { base: 1, rate: 1, depth: 1/4 }",
+    );
+    same(
+        "Sine | Lm 2 | Mod { on: Pa, rate: 1/2, depth: 1, shape: Tri, phase: 1/4 }",
+        "Sine | Lm 2 | Pa Lfo { rate: 1/2, depth: 1, shape: Tri, phase: 1/4 }",
+    );
+    same(
+        "Saw | Lm 2 | Mod { on: Gm, rate: 2, depth: 1/2, shape: Sh }",
+        "Saw | Lm 2 | Gm Lfo { base: 1, rate: 2, depth: 1/2, shape: Sh }",
+    );
+}

@@ -54,7 +54,6 @@ impl GetLengthRatio for Op {
             | Op::Crush { .. }
             | Op::Grain { .. }
             | Op::Limit { .. }
-            | Op::Mod { .. }
             | Op::At { .. }
             | Op::Room { .. }
             | Op::TransposeM { .. }

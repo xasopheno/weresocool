@@ -303,6 +303,7 @@ impl Voice {
                     mods,
                     self.index,
                     mod_start + index as u64,
+                    (op_sample_index + index) as u64,
                     sample_rate,
                     &mut f,
                     &mut g,

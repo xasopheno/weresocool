@@ -46,6 +46,19 @@ pub enum DriveShape {
     Clip,
 }
 
+/// Which clock a wave reads.
+///
+/// `Piece` is the absolute sample position: eight notes with eight start times
+/// share one rotation, and a render is identical offline, live, at any block
+/// size and across a seek. `Note` restarts at each note's first sample, for
+/// envelopes and anything else that belongs to the note rather than the world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub enum LfoClock {
+    #[default]
+    Piece,
+    Note,
+}
+
 /// `Lfo { base: 3/4, rate: 1/4, depth: 1/16, shape: Tri, phase: 1/4 }`
 ///
 /// `base` is the value being wobbled and belongs to the [`ModParam`], not
@@ -62,6 +75,95 @@ pub struct Lfo {
     pub shape: LfoShape,
     /// Starting phase in cycles, 0..1.
     pub phase: Rational64,
+    /// Piece clock or note clock. Bus effects have no note, so only a point's
+    /// own parameters may read the note clock.
+    pub clock: LfoClock,
+}
+
+/// One factor of a modulation term: a wave, without a depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct Wave {
+    pub rate: Rational64,
+    pub shape: LfoShape,
+    pub phase: Rational64,
+    pub clock: LfoClock,
+}
+
+/// One term of a modulated slot: a depth times a PRODUCT of waves.
+///
+/// A slot on the point is a constant plus a list of these, and that set is a
+/// commutative ring. Adding two modulated values concatenates their terms;
+/// multiplying by a constant scales the depths; multiplying two modulated values
+/// distributes, and the cross term is a term whose wave list is the
+/// concatenation of both. So `Fm Lfo{…} | Fm Lfo{…}` has an exact meaning, and
+/// nothing is approximated or refused.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct Term {
+    pub target: ModTarget,
+    pub depth: Rational64,
+    pub waves: Vec<Wave>,
+}
+
+impl Term {
+    pub fn from_lfo(target: ModTarget, lfo: &Lfo) -> Self {
+        Term {
+            target,
+            depth: lfo.depth,
+            waves: vec![Wave { rate: lfo.rate, shape: lfo.shape, phase: lfo.phase, clock: lfo.clock }],
+        }
+    }
+
+    pub fn scaled(&self, k: Rational64) -> Self {
+        Term { target: self.target, depth: rmul(self.depth, k), waves: self.waves.clone() }
+    }
+
+    /// The cross term of two terms on the same slot.
+    pub fn times(&self, other: &Term) -> Self {
+        let mut waves = self.waves.clone();
+        waves.extend(other.waves.iter().copied());
+        Term { target: self.target, depth: rmul(self.depth, other.depth), waves }
+    }
+}
+
+fn rmul(a: Rational64, b: Rational64) -> Rational64 {
+    // Multiply in i128 so the product cannot overflow on the way to being
+    // reduced; fall back to f64 only if even the reduced result will not fit,
+    // the way the rest of the algebra does.
+    let n = *a.numer() as i128 * *b.numer() as i128;
+    let d = *a.denom() as i128 * *b.denom() as i128;
+    let g = gcd(n.abs(), d);
+    let (n, d) = (n / g, d / g);
+    if n.abs() <= i64::MAX as i128 && d <= i64::MAX as i128 {
+        Rational64::new(n as i64, d as i64)
+    } else {
+        let x = (*a.numer() as f64 / *a.denom() as f64) * (*b.numer() as f64 / *b.denom() as f64);
+        num_rational::Ratio::approximate_float(x).unwrap_or_else(|| Rational64::new(0, 1))
+    }
+}
+
+fn gcd(mut a: i128, mut b: i128) -> i128 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    if a == 0 { 1 } else { a }
+}
+
+/// `(c_a + A) × (c_b + B)` for the terms of ONE multiplicative slot: returns
+/// the term list of the product. The constant part, `c_a × c_b`, is the
+/// caller's, because it lives in the rational slot and not here.
+pub fn mul_terms(a: &[Term], c_a: Rational64, b: &[Term], c_b: Rational64) -> Vec<Term> {
+    let mut out = Vec::with_capacity(a.len() + b.len() + a.len() * b.len());
+    out.extend(a.iter().map(|t| t.scaled(c_b)));
+    out.extend(b.iter().map(|t| t.scaled(c_a)));
+    for x in a {
+        for y in b {
+            out.push(x.times(y));
+        }
+    }
+    out.retain(|t| *t.depth.numer() != 0);
+    out
 }
 
 /// A parameter as written: a value, optionally `~ Lfo { … }`.
@@ -179,15 +281,6 @@ pub enum ModTarget {
     Pa,
 }
 
-/// `Mod { on: Fm, rate: 1/4, depth: 1/16, shape: Tri, phase: 0 }` — an LFO on
-/// one of the note's own parameters. Composes by concatenation, like filters
-/// and effects, because the parameters themselves compose algebraically and a
-/// modulated rational has no product.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
-pub struct Modulation {
-    pub target: ModTarget,
-    pub lfo: Lfo,
-}
 
 pub const MOD_KEYS: &[&str] = &["on", "rate", "depth", "shape", "phase"];
 pub const LIMIT_KEYS: &[&str] = &["gain", "ceiling", "release", "lookahead"];
@@ -199,7 +292,7 @@ pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
 pub const RING_KEYS: &[&str] = &["fm", "depth"];
-pub const LFO_KEYS: &[&str] = &["base", "rate", "depth", "shape", "phase"];
+pub const LFO_KEYS: &[&str] = &["base", "rate", "depth", "shape", "phase", "clock"];
 
 fn r(n: i64, d: i64) -> Rational64 {
     Rational64::new(n, d)

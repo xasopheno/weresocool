@@ -106,7 +106,7 @@ pub mod test {
         parse_str.push_str("Tm 3/2");
         test_parsed_operation(
             parse_str,
-            TransposeM { m: Ratio::new(3, 2) },
+            TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(3, 2)) },
         );
     }
 
@@ -116,7 +116,7 @@ pub mod test {
         parse_str.push_str("Ta 2.0");
         test_parsed_operation(
             parse_str,
-            TransposeA { a: Ratio::new(2, 1) },
+            TransposeA { a: weresocool_ast::ModParam::constant(Ratio::new(2, 1)) },
         );
     }
 
@@ -126,7 +126,7 @@ pub mod test {
         parse_str.push_str("PanA 2.0");
         test_parsed_operation(
             parse_str,
-            PanA { a: Ratio::new(2, 1) },
+            PanA { a: weresocool_ast::ModParam::constant(Ratio::new(2, 1)) },
         );
     }
 
@@ -146,7 +146,7 @@ pub mod test {
         parse_str.push_str("Gain 0.25");
         test_parsed_operation(
             parse_str,
-            Gain { m: Ratio::new(1, 4) },
+            Gain { m: weresocool_ast::ModParam::constant(Ratio::new(1, 4)) },
         );
     }
 
@@ -190,7 +190,7 @@ pub mod test {
             Sequence {
                 operations: vec![
                     Op(AsIs),
-                    Op(TransposeM { m: Ratio::new(3, 2) }),
+                    Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(3, 2)) }),
                 ],
             },
         );
@@ -212,7 +212,7 @@ pub mod test {
             Overlay {
                 operations: vec![
                     Op(AsIs),
-                    Op(TransposeM { m: Ratio::new(3, 2) }),
+                    Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(3, 2)) }),
                 ],
             },
         );
@@ -233,18 +233,18 @@ pub mod test {
                 operations: vec![
                     Op(Compose {
                         operations: vec![
-                            Op(TransposeM { m: Ratio::new(3, 2) }),
-                            Op(TransposeA { a: Ratio::new(3, 1) }),
-                            Op(Gain { m: Ratio::new(1, 1) }),
-                            Op(PanA { a: Ratio::new(3, 10) }),
+                            Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(3, 2)) }),
+                            Op(TransposeA { a: weresocool_ast::ModParam::constant(Ratio::new(3, 1)) }),
+                            Op(Gain { m: weresocool_ast::ModParam::constant(Ratio::new(1, 1)) }),
+                            Op(PanA { a: weresocool_ast::ModParam::constant(Ratio::new(3, 10)) }),
                         ],
                     }),
                     Op(Compose {
                         operations: vec![
-                            Op(TransposeM { m: Ratio::new(1, 1) }),
-                            Op(TransposeA { a: Ratio::new(0, 1) }),
-                            Op(Gain { m: Ratio::new(1, 2) }),
-                            Op(PanA { a: Ratio::new(0, 1) }),
+                            Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(1, 1)) }),
+                            Op(TransposeA { a: weresocool_ast::ModParam::constant(Ratio::new(0, 1)) }),
+                            Op(Gain { m: weresocool_ast::ModParam::constant(Ratio::new(1, 2)) }),
+                            Op(PanA { a: weresocool_ast::ModParam::constant(Ratio::new(0, 1)) }),
                         ],
                     }),
                 ],
@@ -273,8 +273,8 @@ pub mod test {
             *thing,
             Op(Compose {
                 operations: vec![
-                    Op(TransposeM { m: Ratio::new(3, 2) }),
-                    Op(Gain { m: Ratio::new(3, 10) })
+                    Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(3, 2)) }),
+                    Op(Gain { m: weresocool_ast::ModParam::constant(Ratio::new(3, 10)) })
                 ]
             })
         )
@@ -338,8 +338,8 @@ pub mod test {
                                 Op(Repeat {
                                     operations: vec![Op(Sequence {
                                         operations: vec![
-                                            Op(TransposeM { m: Ratio::new(5, 4) }),
-                                            Op(TransposeM { m: Ratio::new(3, 2) })
+                                            Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(5, 4)) }),
+                                            Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(3, 2)) })
                                         ]
                                     })],
                                     count: 2
@@ -353,8 +353,8 @@ pub mod test {
                                     Op(Repeat {
                                         operations: vec![Op(Sequence {
                                             operations: vec![
-                                                Op(TransposeM { m: Ratio::new(5, 4) }),
-                                                Op(TransposeM { m: Ratio::new(3, 2) })
+                                                Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(5, 4)) }),
+                                                Op(TransposeM { m: weresocool_ast::ModParam::constant(Ratio::new(3, 2)) })
                                             ]
                                         })],
                                         count: 2
@@ -477,6 +477,7 @@ pub mod test {
                             depth: r(1, 8),
                             shape: weresocool_ast::LfoShape::Triangle,
                             phase: r(1, 4),
+                            clock: weresocool_ast::LfoClock::Piece,
                         }),
                     }),
                     ..Default::default()
@@ -533,6 +534,7 @@ pub mod test {
                             depth: r(3, 1),
                             shape: weresocool_ast::LfoShape::SampleHold,
                             phase: r(0, 1),
+                            clock: weresocool_ast::LfoClock::Piece,
                         }),
                     }),
                     res: constant(4, 5),
@@ -594,7 +596,7 @@ pub mod test {
                     pitch: constant(-1, 1),
                     spray: Some(weresocool_ast::ModParam {
                         base: r(1, 2),
-                        lfo: Some(weresocool_ast::Lfo { rate: r(1, 16), depth: r(1, 4), shape: weresocool_ast::LfoShape::Walk, phase: r(0, 1) }),
+                        lfo: Some(weresocool_ast::Lfo { rate: r(1, 16), depth: r(1, 4), shape: weresocool_ast::LfoShape::Walk, phase: r(0, 1), clock: weresocool_ast::LfoClock::Piece }),
                     }),
                     freeze: constant(1, 1),
                     mix: None,
@@ -631,24 +633,52 @@ pub mod test {
     }
 
 
+    /// A modulated argument is the op with a wobbled value. `Gm Lfo { base: 1, … }`
+    /// IS `Gain { m: 1 + lfo }`, and the legacy `Mod { on: Gm, … }` parses to
+    /// exactly the same op, so nothing downstream can tell them apart.
     #[test]
-    fn mod_parses_target_and_shape() {
+    fn a_modulated_argument_is_the_op_with_a_wobbled_value() {
+        let expected = Gain {
+            m: weresocool_ast::ModParam {
+                base: r(1, 1),
+                lfo: Some(weresocool_ast::Lfo {
+                    rate: r(1, 4),
+                    depth: r(1, 8),
+                    shape: weresocool_ast::LfoShape::Triangle,
+                    phase: r(1, 4),
+                    clock: weresocool_ast::LfoClock::Piece,
+                }),
+            },
+        };
+        let mut s = mock_init();
+        s.push_str("Gm Lfo { base: 1, rate: 1/4, depth: 1/8, shape: Tri, phase: 1/4 }");
+        test_parsed_operation(s, expected.clone());
         let mut s = mock_init();
         s.push_str("Mod { on: Gm, rate: 1/4, depth: 1/8, shape: Tri, phase: 1/4 }");
+        test_parsed_operation(s, expected);
+    }
+
+    #[test]
+    fn the_note_clock_parses_on_an_op_and_is_refused_on_a_bus_effect() {
+        let mut s = mock_init();
+        s.push_str("Fa Lfo { rate: 1, depth: 55, clock: Note }");
         test_parsed_operation(
             s,
-            Mod {
-                modulation: weresocool_ast::Modulation {
-                    target: weresocool_ast::ModTarget::Gm,
-                    lfo: weresocool_ast::Lfo {
-                        rate: r(1, 4),
-                        depth: r(1, 8),
-                        shape: weresocool_ast::LfoShape::Triangle,
-                        phase: r(1, 4),
-                    },
+            TransposeA {
+                a: weresocool_ast::ModParam {
+                    base: r(0, 1),
+                    lfo: Some(weresocool_ast::Lfo {
+                        rate: r(1, 1),
+                        depth: r(55, 1),
+                        shape: weresocool_ast::LfoShape::Sine,
+                        phase: r(0, 1),
+                        clock: weresocool_ast::LfoClock::Note,
+                    }),
                 },
             },
         );
+        let msg = parse_error_message("Reverb { size: Lfo { base: 1/2, rate: 1, depth: 1/4, clock: Note } }");
+        assert!(msg.contains("has no note"), "{msg}");
     }
 
     #[test]

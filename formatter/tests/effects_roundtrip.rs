@@ -142,13 +142,28 @@ fn limit_roundtrips() {
 }
 
 #[test]
-fn mod_roundtrips() {
-    let out = fmt_ast(&wrap("Mod { on: Fm, rate: 1/4, depth: 1/16 }"));
-    assert!(out.contains("Mod { on: Fm, rate: 1/4, depth: 1/16 }"), "output:\n{}", out);
+fn a_modulated_core_op_prints_as_the_op_with_an_lfo_argument() {
+    let out = fmt_ast(&wrap("Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }"));
+    assert!(out.contains("Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }"), "output:\n{}", out);
     assert!(!out.contains("shape"), "a sine shape is not printed:\n{}", out);
-    assert_roundtrip("Mod { on: Fm, rate: 1/4, depth: 1/16 }");
-    assert_roundtrip("Mod { on: Pa, rate: 1/8, depth: 1, shape: Tri, phase: 1/4 }");
-    assert_roundtrip("Mod { on: Gm, rate: 2, depth: 1/2, shape: Sh }");
+    assert_roundtrip("Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }");
+    assert_roundtrip("PanA Lfo { rate: 1/8, depth: 1, shape: Tri, phase: 1/4 }");
+    assert_roundtrip("Gain Lfo { base: 1, rate: 2, depth: 1/2, shape: Sh }");
+    assert_roundtrip("Fa Lfo { rate: 1, depth: 55, clock: Note }");
+    let out = fmt_ast(&wrap("Fa Lfo { rate: 1, depth: 55, clock: Note }"));
+    assert!(out.contains("clock: Note"), "the note clock is printed:\n{}", out);
+    assert!(!fmt_ast(&wrap("Fa Lfo { rate: 1, depth: 55 }")).contains("clock"), "the piece clock is not");
+}
+
+/// `Mod { on: Fm, … }` is the old spelling and parses to the op itself, so it
+/// prints as the op. Nothing prints `Mod` any more.
+#[test]
+fn the_legacy_mod_spelling_prints_as_the_op() {
+    let out = fmt_ast(&wrap("Mod { on: Fm, rate: 1/4, depth: 1/16 }"));
+    assert!(out.contains("Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }"), "output:\n{}", out);
+    assert!(!out.contains("Mod"), "output:\n{}", out);
+    let out = fmt_ast(&wrap("Mod { on: Pa, rate: 1/8, depth: 1 }"));
+    assert!(out.contains("PanA Lfo { rate: 1/8, depth: 1 }"), "an additive target has base 0, unprinted:\n{}", out);
 }
 
 #[test]

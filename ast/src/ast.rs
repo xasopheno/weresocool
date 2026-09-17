@@ -149,19 +149,19 @@ pub enum Op {
         m: Rational64,
     },
     TransposeM {
-        m: Rational64,
+        m: crate::effects::ModParam,
     },
     TransposeA {
-        a: Rational64,
+        a: crate::effects::ModParam,
     },
     PanM {
         m: Rational64,
     },
     PanA {
-        a: Rational64,
+        a: crate::effects::ModParam,
     },
     Gain {
-        m: Rational64,
+        m: crate::effects::ModParam,
     },
     Length {
         m: Rational64,
@@ -202,10 +202,6 @@ pub enum Op {
     /// Bus brick-wall limiter — see `crate::effects`.
     Limit {
         params: crate::effects::LimitParams,
-    },
-    /// Per-voice modulation — see `crate::effects::Modulation`.
-    Mod {
-        modulation: crate::effects::Modulation,
     },
     /// Per-voice placement in the room — see `crate::effects::Placement`.
     At {

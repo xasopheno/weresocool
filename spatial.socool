@@ -147,9 +147,9 @@ s7 = {
 -- between three and five a constellation stops being a shape and becomes a
 -- texture. That is a property of hearing, not of the code, which is why it is
 -- worth pushing until it breaks.
-corner_l = { grit | At { x: -3/2, y: -1/2, z: 1 } | Mod { on: Gm, rate: 3, depth: 1, shape: Square } }
-corner_r = { grit | At { x: 3/2, y: -1/2, z: 1 } | Mod { on: Gm, rate: 5, depth: 1, shape: Square } }
-corner_u = { grit | At { x: 0, y: 3/2, z: 2 } | Mod { on: Gm, rate: 7, depth: 1, shape: Square } }
+corner_l = { grit | At { x: -3/2, y: -1/2, z: 1 } | Gm Lfo { base: 1, rate: 3, depth: 1, shape: Square } }
+corner_r = { grit | At { x: 3/2, y: -1/2, z: 1 } | Gm Lfo { base: 1, rate: 5, depth: 1, shape: Square } }
+corner_u = { grit | At { x: 0, y: 3/2, z: 2 } | Gm Lfo { base: 1, rate: 7, depth: 1, shape: Square } }
 s8 = {
     Overlay [corner_l, corner_r, corner_u]
     | Lm 8

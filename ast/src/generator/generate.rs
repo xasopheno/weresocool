@@ -1,3 +1,4 @@
+use crate::effects::ModParam;
 use crate::{
     generator::error_non_generator, handle_id_error, operations::Defs, Axis, CoefState, Coefs, GenOp, Generator, NormalForm, Normalize, Op, Term
 };
@@ -115,16 +116,16 @@ impl Axis {
 
         match self {
             Axis::F => Ok(Op::TransposeM {
-                m: self.at_least_axis_minimum(f32_to_rational(2.0_f64.powf(eval) as f32), div),
+                m: ModParam::constant(self.at_least_axis_minimum(f32_to_rational(2.0_f64.powf(eval) as f32), div)),
             }),
             Axis::L => Ok(Op::Length {
                 m: self.at_least_axis_minimum(f32_to_rational(eval as f32), div),
             }),
             Axis::G => Ok(Op::Gain {
-                m: self.at_least_axis_minimum(f32_to_rational(eval as f32), div),
+                m: ModParam::constant(self.at_least_axis_minimum(f32_to_rational(eval as f32), div)),
             }),
             Axis::P => Ok(Op::PanA {
-                a: self.at_least_axis_minimum(f32_to_rational(eval as f32), div),
+                a: ModParam::constant(self.at_least_axis_minimum(f32_to_rational(eval as f32), div)),
             }),
         }
     }
@@ -143,33 +144,33 @@ impl Axis {
                 let eval_in_log = 2.0_f32.powf(eval_f64 as f32);
                 let rational = f32_to_rational(eval_in_log);
                 Ok(Op::TransposeM {
-                    m: self.at_least_axis_minimum(rational, div),
+                    m: ModParam::constant(self.at_least_axis_minimum(rational, div)),
                 })
             }
             Axis::L => Ok(Op::Length {
                 m: self.at_least_axis_minimum(eval, div),
             }),
             Axis::G => Ok(Op::Gain {
-                m: self.at_least_axis_minimum(eval, div),
+                m: ModParam::constant(self.at_least_axis_minimum(eval, div)),
             }),
             Axis::P => Ok(Op::PanA {
-                a: self.at_least_axis_minimum(eval, div),
+                a: ModParam::constant(self.at_least_axis_minimum(eval, div)),
             }),
         }
     }
     fn generate_const(&self, state: i64, div: usize) -> Op {
         match self {
             Axis::F => Op::TransposeM {
-                m: self.at_least_axis_minimum(et_to_rational(state, div), div),
+                m: ModParam::constant(self.at_least_axis_minimum(et_to_rational(state, div), div)),
             },
             Axis::L => Op::Length {
                 m: self.at_least_axis_minimum(Rational64::new(state, div as i64), div),
             },
             Axis::G => Op::Gain {
-                m: self.at_least_axis_minimum(Rational64::new(state, div as i64), div),
+                m: ModParam::constant(self.at_least_axis_minimum(Rational64::new(state, div as i64), div)),
             },
             Axis::P => Op::PanA {
-                a: Rational64::new(state, div as i64),
+                a: ModParam::constant(Rational64::new(state, div as i64)),
             },
         }
     }

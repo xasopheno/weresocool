@@ -14,8 +14,8 @@ use weresocool_error::Error;
 use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
-use weresocool_ast::effects::{EffectDef, ModParam, Modulation};
-use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModDef, ModTarget, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
+use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
@@ -591,7 +591,7 @@ fn pointop_to_renderop(
         modulations: point_op
             .modulations
             .iter()
-            .map(|m| modulation_to_def(m, basis, sample_rate))
+            .map(|t| term_to_def(t, basis, point_op))
             .collect(),
         placement: point_op
             .placement
@@ -808,30 +808,40 @@ fn lfo_shape_to_def(s: weresocool_ast::LfoShape) -> LfoShape {
     }
 }
 
-fn modulation_to_def(m: &Modulation, basis: &Basis, _sample_rate: f64) -> ModDef {
+/// Project one modulation term into render units.
+///
+/// Depths arrive in slot units and leave in the target's: an `Fm` term is a
+/// ratio of `f` and becomes Hz; an `Fa` term is Hz already; a `Gm` term is
+/// divided by the point's written gain so the voice can apply `1 + v` to a
+/// gain that already includes `g`; a `Pa` term is scaled by `pm`, because the
+/// pan is `(pa + Σ terms) × pm` and the voice tilts by the modulated part.
+fn term_to_def(t: &ModTerm, basis: &Basis, point_op: &PointOp) -> ModDef {
     let l_seconds = r_to_f64(basis.l);
-    let f_hz = r_to_f64(basis.f);
-    let (target, depth_scale) = match m.target {
-        weresocool_ast::ModTarget::Fm => (ModTarget::Frequency, f_hz),
+    let (target, scale) = match t.target {
+        weresocool_ast::ModTarget::Fm => (ModTarget::Frequency, r_to_f64(basis.f)),
         weresocool_ast::ModTarget::Fa => (ModTarget::Frequency, 1.0),
-        weresocool_ast::ModTarget::Gm => (ModTarget::Gain, 1.0),
-        weresocool_ast::ModTarget::Pa => (ModTarget::Pan, 1.0),
+        weresocool_ast::ModTarget::Gm => {
+            let g = r_to_f64(point_op.g);
+            (ModTarget::Gain, if g == 0.0 { 0.0 } else { 1.0 / g })
+        }
+        weresocool_ast::ModTarget::Pa => (ModTarget::Pan, r_to_f64(point_op.pm)),
     };
     ModDef {
         target,
-        lfo: LfoDef {
-            rate_hz: r_to_f64(m.lfo.rate) / l_seconds,
-            depth: r_to_f64(m.lfo.depth) * depth_scale,
-            phase: r_to_f64(m.lfo.phase),
-            shape: match m.lfo.shape {
-                weresocool_ast::LfoShape::Sine => LfoShape::Sine,
-                weresocool_ast::LfoShape::Triangle => LfoShape::Triangle,
-                weresocool_ast::LfoShape::Saw => LfoShape::Saw,
-                weresocool_ast::LfoShape::Square => LfoShape::Square,
-                weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
-                weresocool_ast::LfoShape::Walk => LfoShape::Walk,
-            },
-        },
+        depth: r_to_f64(t.depth) * scale,
+        waves: t
+            .waves
+            .iter()
+            .map(|w| ModWave {
+                rate_hz: r_to_f64(w.rate) / l_seconds,
+                phase: r_to_f64(w.phase),
+                shape: lfo_shape_to_def(w.shape),
+                clock: match w.clock {
+                    weresocool_ast::LfoClock::Piece => ModClock::Piece,
+                    weresocool_ast::LfoClock::Note => ModClock::Note,
+                },
+            })
+            .collect(),
     }
 }
 
@@ -979,7 +989,7 @@ fn create_render_ops(
                 last_op
                     .modulations
                     .iter()
-                    .map(|m| modulation_to_def(m, basis, sample_rate))
+                    .map(|t| term_to_def(t, basis, last_op))
                     .collect(),
                 last_op.placement.as_ref().map(|p| placement_to_def(p, basis)),
                 room_to_def(last_op.room.as_ref(), basis),

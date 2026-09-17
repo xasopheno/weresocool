@@ -988,6 +988,7 @@ fn handle_whitespace_and_imports(lines: Vec<String>) -> Result<(Vec<String>, Str
 pub enum LfoArg {
     Num(Rational64),
     Shape(weresocool_ast::LfoShape),
+    Clock(weresocool_ast::LfoClock),
 }
 
 fn param_error<T, V>(location: usize, msg: String) -> Result<V, lalrpop_util::ParseError<usize, T, String>> {
@@ -1035,7 +1036,15 @@ fn num<T>(
     v: Option<EffectVal>,
 ) -> Result<Option<weresocool_ast::ModParam>, lalrpop_util::ParseError<usize, T, String>> {
     match v {
-        Some(EffectVal::Mod(m)) => Ok(Some(m)),
+        Some(EffectVal::Mod(m)) => {
+            if m.lfo.as_ref().is_some_and(|l| l.clock == weresocool_ast::LfoClock::Note) {
+                return param_error(
+                    location,
+                    format!("{} `{}`: a bus effect has no note, so its Lfo reads the piece clock — `clock: Note` belongs on Fm, Fa, Gm or Pa", op, key),
+                );
+            }
+            Ok(Some(m))
+        }
         Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
         None => Ok(None),
     }
@@ -1183,27 +1192,21 @@ pub fn limit_params<T>(
     })
 }
 
-/// `Mod { on: Fm, rate: 1/4, depth: 1/16 [, shape, phase] }`. `on`, `rate` and
-/// `depth` are required: a modulation with no target or no size is a typo, and
-/// silently doing nothing is the worst way to report one.
+/// Legacy. `Mod { on: Fm, rate: 1/4, depth: 1/16 [, shape, phase] }` is
+/// `Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }`, and parses to exactly that op,
+/// so the two render bit-for-bit alike. `Fa` and `Pa` are additive and get a
+/// base of 0; `Fm` and `Gm` multiply and get 1.
 pub fn mod_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::Modulation, lalrpop_util::ParseError<usize, T, String>> {
-    use weresocool_ast::{LfoShape, ModTarget};
+) -> Result<weresocool_ast::Op, lalrpop_util::ParseError<usize, T, String>> {
+    use weresocool_ast::{LfoClock, LfoShape, ModParam, Op};
     let mut v = take_params(location, "Mod", weresocool_ast::effects::MOD_KEYS, kv)?;
 
     let on = word(location, "Mod", "on", v[0].take(), &["Fm", "Fa", "Gm", "Pa"])?;
     let Some(on) = on else {
         return param_error(location, "Mod needs `on` — one of Fm, Fa, Gm, Pa".to_string());
     };
-    let target = match on {
-        "Fa" => ModTarget::Fa,
-        "Gm" => ModTarget::Gm,
-        "Pa" => ModTarget::Pa,
-        _ => ModTarget::Fm,
-    };
-
     let rate = num(location, "Mod", "rate", v[1].take())?;
     let depth = num(location, "Mod", "depth", v[2].take())?;
     let Some(rate) = rate else {
@@ -1212,7 +1215,6 @@ pub fn mod_params<T>(
     let Some(depth) = depth else {
         return param_error(location, "Mod needs `depth`".to_string());
     };
-
     let shape = match word(
         location,
         "Mod",
@@ -1228,15 +1230,20 @@ pub fn mod_params<T>(
         _ => LfoShape::Sine,
     };
     let phase = num(location, "Mod", "phase", v[4].take())?;
-
-    Ok(weresocool_ast::Modulation {
-        target,
-        lfo: weresocool_ast::Lfo {
-            rate: rate.base,
-            depth: depth.base,
-            shape,
-            phase: phase.map_or_else(|| Rational64::new(0, 1), |p| p.base),
-        },
+    let lfo = weresocool_ast::Lfo {
+        rate: rate.base,
+        depth: depth.base,
+        shape,
+        phase: phase.map_or_else(|| Rational64::new(0, 1), |p| p.base),
+        clock: LfoClock::Piece,
+    };
+    let one = Rational64::new(1, 1);
+    let zero = Rational64::new(0, 1);
+    Ok(match on {
+        "Fa" => Op::TransposeA { a: ModParam { base: zero, lfo: Some(lfo) } },
+        "Gm" => Op::Gain { m: ModParam { base: one, lfo: Some(lfo) } },
+        "Pa" => Op::PanA { a: ModParam { base: zero, lfo: Some(lfo) } },
+        _ => Op::TransposeM { m: ModParam { base: one, lfo: Some(lfo) } },
     })
 }
 
@@ -1258,6 +1265,7 @@ pub fn lfo_def<T>(
     let mut depth = None;
     let mut shape = None;
     let mut phase = None;
+    let mut clock = None;
     for (name, value) in kv {
         let slot: &mut Option<LfoArg> = match name.as_str() {
             "base" => &mut base,
@@ -1265,6 +1273,7 @@ pub fn lfo_def<T>(
             "depth" => &mut depth,
             "shape" => &mut shape,
             "phase" => &mut phase,
+            "clock" => &mut clock,
             _ => {
                 return param_error(
                     location,
@@ -1279,7 +1288,9 @@ pub fn lfo_def<T>(
     }
     let num = |name: &str, v: Option<LfoArg>| match v {
         Some(LfoArg::Num(r)) => Ok(Some(r)),
-        Some(LfoArg::Shape(_)) => param_error(location, format!("Lfo `{}` wants a number", name)),
+        Some(LfoArg::Shape(_)) | Some(LfoArg::Clock(_)) => {
+            param_error(location, format!("Lfo `{}` wants a number", name))
+        }
         None => Ok(None),
     };
     let rate = num("rate", rate)?.ok_or_else(|| lalrpop_util::ParseError::User {
@@ -1291,13 +1302,18 @@ pub fn lfo_def<T>(
     let phase = num("phase", phase)?.unwrap_or_else(|| Rational64::new(0, 1));
     let shape = match shape {
         Some(LfoArg::Shape(s)) => s,
-        Some(LfoArg::Num(_)) => {
+        Some(_) => {
             return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square, Sh or Walk".to_string())
         }
         None => weresocool_ast::LfoShape::Sine,
     };
+    let clock = match clock {
+        Some(LfoArg::Clock(c)) => c,
+        Some(_) => return param_error(location, "Lfo `clock` is Piece or Note".to_string()),
+        None => weresocool_ast::LfoClock::Piece,
+    };
     let base = num("base", base)?.unwrap_or_else(|| Rational64::new(0, 1));
-    Ok((base, weresocool_ast::Lfo { rate, depth, shape, phase }))
+    Ok((base, weresocool_ast::Lfo { rate, depth, shape, phase, clock }))
 }
 
 pub fn validate_drum_preset<T>(

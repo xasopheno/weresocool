@@ -33,7 +33,7 @@ mod csv2d_tests {
         let expected = Term::Op(Op::Compose {
             operations: vec![
                 Term::Op(Op::TransposeA {
-                    a: Rational64::new(2, 1),
+                    a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                 }),
                 Term::Op(Op::Length {
                     m: Rational64::new(2, 1),
@@ -66,7 +66,7 @@ mod csv2d_tests {
                 Term::Op(Op::Compose {
                     operations: vec![
                         Term::Op(Op::TransposeA {
-                            a: Rational64::new(2, 1),
+                            a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
                             m: Rational64::new(1, 1),
@@ -76,7 +76,7 @@ mod csv2d_tests {
                 Term::Op(Op::Compose {
                     operations: vec![
                         Term::Op(Op::TransposeA {
-                            a: Rational64::new(2, 1),
+                            a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
                             m: Rational64::new(1, 1),
@@ -86,7 +86,7 @@ mod csv2d_tests {
                 Term::Op(Op::Compose {
                     operations: vec![
                         Term::Op(Op::TransposeA {
-                            a: Rational64::new(2, 1),
+                            a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
                             m: Rational64::new(1, 1),
@@ -119,7 +119,7 @@ mod csv2d_tests {
                 Term::Op(Op::Compose {
                     operations: vec![
                         Term::Op(Op::TransposeA {
-                            a: Rational64::new(5, 1),
+                            a: crate::effects::ModParam::constant(Rational64::new(5, 1)),
                                 }),
                         Term::Op(Op::Length {
                             m: Rational64::new(1, 1),
@@ -129,7 +129,7 @@ mod csv2d_tests {
                 Term::Op(Op::Compose {
                     operations: vec![
                         Term::Op(Op::TransposeA {
-                            a: Rational64::new(2, 1),
+                            a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
                             m: Rational64::new(2, 1),
@@ -139,7 +139,7 @@ mod csv2d_tests {
                 Term::Op(Op::Compose {
                     operations: vec![
                         Term::Op(Op::TransposeA {
-                            a: Rational64::new(3, 1),
+                            a: crate::effects::ModParam::constant(Rational64::new(3, 1)),
                                 }),
                         Term::Op(Op::Length {
                             m: Rational64::new(2, 1),

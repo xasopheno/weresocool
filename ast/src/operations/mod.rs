@@ -220,10 +220,13 @@ pub struct PointOp {
     /// voice's audio through shared instances keyed by this chain. See
     /// `crate::effects`.
     pub effects: Vec<crate::effects::EffectDef>,
-    /// Per-voice modulation (an LFO on this point's own pitch, gain or place).
-    /// Concatenates like `effects`, because fm/g/pa themselves compose
-    /// algebraically and a modulated rational has no product.
-    pub modulations: Vec<crate::effects::Modulation>,
+    /// The time-varying part of this point's slots: a list of terms, each a
+    /// depth times a product of waves, tagged with the slot it belongs to. The
+    /// constant part of every slot is the rational field beside it; the slot's
+    /// value is `constant + Σ terms`. Composed by [`compose_terms`], which is
+    /// the ring product for the multiplicative slots and concatenation for the
+    /// additive ones.
+    pub modulations: Vec<crate::effects::Term>,
     /// Where this point sits in the room, if it was placed. Unlike
     /// `modulations` this does NOT concatenate: a point is in one place, so
     /// the outer `At` wins, the same rule `osc_type` and `phase` follow.
@@ -244,6 +247,60 @@ pub struct PointOp {
     /// not expressible in `.socool` source. Composition: outer op wins if set,
     /// else carried through (same rule as `reverb`/`osc_type`).
     pub phase: Option<Rational64>,
+}
+
+impl PointOp {
+    /// The terms on one slot.
+    pub fn terms_for(&self, target: crate::effects::ModTarget) -> Vec<crate::effects::Term> {
+        self.modulations.iter().filter(|t| t.target == target).cloned().collect()
+    }
+
+    /// Multiply a multiplicative slot's polynomial by `base + lfo`. `current`
+    /// is the slot's constant BEFORE this op; the caller updates it afterwards.
+    pub fn mul_slot(
+        &mut self,
+        target: crate::effects::ModTarget,
+        current: Rational64,
+        base: Rational64,
+        lfo: Option<&crate::effects::Lfo>,
+    ) {
+        let mine = self.terms_for(target);
+        let theirs: Vec<crate::effects::Term> =
+            lfo.map(|l| vec![crate::effects::Term::from_lfo(target, l)]).unwrap_or_default();
+        if mine.is_empty() && theirs.is_empty() {
+            return;
+        }
+        let product = crate::effects::mul_terms(&mine, current, &theirs, base);
+        self.modulations.retain(|t| t.target != target);
+        self.modulations.extend(product);
+    }
+
+    /// Add a term to an additive slot.
+    pub fn add_slot(&mut self, target: crate::effects::ModTarget, lfo: Option<&crate::effects::Lfo>) {
+        if let Some(l) = lfo {
+            if *l.depth.numer() != 0 {
+                self.modulations.push(crate::effects::Term::from_lfo(target, l));
+            }
+        }
+    }
+}
+
+/// The ring product of two points' modulation terms, slot by slot: the
+/// multiplicative slots (`Fm`, `Gm`) multiply their polynomials, the additive
+/// ones (`Fa`, `Pa`) concatenate.
+pub fn compose_terms(a: &PointOp, b: &PointOp) -> Vec<crate::effects::Term> {
+    use crate::effects::{mul_terms, ModTarget};
+    if a.modulations.is_empty() && b.modulations.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    out.extend(mul_terms(&a.terms_for(ModTarget::Fm), a.fm, &b.terms_for(ModTarget::Fm), b.fm));
+    out.extend(mul_terms(&a.terms_for(ModTarget::Gm), a.g, &b.terms_for(ModTarget::Gm), b.g));
+    out.extend(a.terms_for(ModTarget::Fa));
+    out.extend(b.terms_for(ModTarget::Fa));
+    out.extend(a.terms_for(ModTarget::Pa));
+    out.extend(b.terms_for(ModTarget::Pa));
+    out
 }
 
 impl Default for PointOp {
@@ -431,6 +488,8 @@ impl Mul<PointOp> for PointOp {
 
     fn mul(self, other: PointOp) -> PointOp {
         let names = union_names(self.names.clone(), &other.names);
+        // Borrow both BEFORE the literal moves fields out of them.
+        let modulations = compose_terms(&self, &other);
         PointOp {
             fm: self.fm * other.fm,
             fa: self.fa + other.fa,
@@ -471,12 +530,7 @@ impl Mul<PointOp> for PointOp {
                 .chain(&other.effects)
                 .cloned()
                 .collect(),
-            modulations: self
-                .modulations
-                .iter()
-                .chain(&other.modulations)
-                .cloned()
-                .collect(),
+            modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
             room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,
@@ -498,6 +552,8 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
 
     fn mul(self, other: &'a PointOp) -> PointOp {
         let names = union_names(self.names.clone(), &other.names);
+        // Borrow both BEFORE the literal moves fields out of them.
+        let modulations = compose_terms(&self, &other);
         PointOp {
             fm: self.fm * other.fm,
             fa: self.fa + other.fa,
@@ -538,12 +594,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .chain(&other.effects)
                 .cloned()
                 .collect(),
-            modulations: self
-                .modulations
-                .iter()
-                .chain(&other.modulations)
-                .cloned()
-                .collect(),
+            modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
             room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,
@@ -563,6 +614,8 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
 impl MulAssign for PointOp {
     fn mul_assign(&mut self, other: PointOp) {
         let names = union_names(self.names.clone(), &other.names);
+        // Borrow both BEFORE the literal moves fields out of them.
+        let modulations = compose_terms(self, &other);
         *self = PointOp {
             fm: self.fm * other.fm,
             fa: self.fa + other.fa,
@@ -603,12 +656,7 @@ impl MulAssign for PointOp {
                 .chain(&other.effects)
                 .cloned()
                 .collect(),
-            modulations: self
-                .modulations
-                .iter()
-                .chain(&other.modulations)
-                .cloned()
-                .collect(),
+            modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
             room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,
@@ -638,6 +686,8 @@ impl PointOp {
 
     pub fn mod_by(&mut self, other: PointOp, l: Rational64) {
         let names = union_names(self.names.clone(), &other.names);
+        // Borrow both BEFORE the literal moves fields out of them.
+        let modulations = compose_terms(self, &other);
         *self = PointOp {
             fm: self.fm * other.fm,
             fa: self.fa + other.fa,
@@ -678,12 +728,7 @@ impl PointOp {
                 .chain(&other.effects)
                 .cloned()
                 .collect(),
-            modulations: self
-                .modulations
-                .iter()
-                .chain(&other.modulations)
-                .cloned()
-                .collect(),
+            modulations: modulations,
             placement: other.placement.clone().or_else(|| self.placement.clone()),
             room: other.room.clone().or_else(|| self.room.clone()),
             is_out: other.is_out,

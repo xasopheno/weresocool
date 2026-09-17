@@ -40,10 +40,10 @@ snap = { AD(1/64, 1/8, 2) }
 -- carry real energy. Here that runs 1/6, 2/3, 8/3 and 8.
 one = {
     Seq [
-        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 1/4 },
-        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 1 },
-        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 4 },
-        Sine | Lm 3/2 | Mod { on: Fm, rate: 165, depth: 12 }
+        Sine | Lm 3/2 | Fm Lfo { base: 1, rate: 165, depth: 1/4 },
+        Sine | Lm 3/2 | Fm Lfo { base: 1, rate: 165, depth: 1 },
+        Sine | Lm 3/2 | Fm Lfo { base: 1, rate: 165, depth: 4 },
+        Sine | Lm 3/2 | Fm Lfo { base: 1, rate: 165, depth: 12 }
     ]
     | Gm 0.7
     | snap
@@ -55,8 +55,8 @@ s1 = { Seq [one, rest] }
 -- cycle below zero. The phase runs backwards there and the spectrum folds.
 s2 = {
     Seq [
-        Sine | Lm 3 | Gm 0.7 | snap | Mod { on: Fm, rate: 55, depth: 4 },
-        Sine | Lm 3 | Gm 0.7 | snap | Mod { on: Fm, rate: 55/2, depth: 8, shape: Tri },
+        Sine | Lm 3 | Gm 0.7 | snap | Fm Lfo { base: 1, rate: 55, depth: 4 },
+        Sine | Lm 3 | Gm 0.7 | snap | Fm Lfo { base: 1, rate: 55/2, depth: 8, shape: Tri },
         rest
     ]
 }
@@ -67,10 +67,10 @@ s2 = {
 s3 = {
     Seq [
         Saw | Fm 2 | Lm 3 | Gm 1.6 | snap
-        | Mod { on: Fm, rate: 40, depth: 3/2, shape: Sh }
+        | Fm Lfo { base: 1, rate: 40, depth: 3/2, shape: Sh }
         | Filter { cutoff: 6, res: 3/5, drive: 2 },
         Saw | Fm 2 | Lm 3 | Gm 1.6 | snap
-        | Mod { on: Fm, rate: 7, depth: 3/2, shape: Sh }
+        | Fm Lfo { base: 1, rate: 7, depth: 3/2, shape: Sh }
         | Filter { cutoff: 6, res: 4/5, drive: 3 },
         rest
     ]
@@ -80,12 +80,12 @@ s3 = {
 -- Same note six times. Each drifts by at most a fortieth of a semitone, on
 -- its own slow random walk, from its own starting phase. Nothing is in tune
 -- with anything and nothing is out of tune.
-voice_a = { Sine | Mod { on: Fm, rate: 1/6, depth: 1/64, shape: Walk } }
-voice_b = { Sine | Mod { on: Fm, rate: 1/7, depth: 1/64, shape: Walk, phase: 1/6 } | Pa 1/2 }
-voice_c = { Sine | Mod { on: Fm, rate: 1/5, depth: 1/64, shape: Walk, phase: 2/6 } | Pa -1/2 }
-voice_d = { Sine | Mod { on: Fm, rate: 1/8, depth: 1/64, shape: Walk, phase: 3/6 } | Pa 1/4 }
-voice_e = { Sine | Mod { on: Fm, rate: 1/9, depth: 1/64, shape: Walk, phase: 4/6 } | Pa -1/4 }
-voice_f = { Sine | Mod { on: Fm, rate: 1/4, depth: 1/64, shape: Walk, phase: 5/6 } }
+voice_a = { Sine | Fm Lfo { base: 1, rate: 1/6, depth: 1/64, shape: Walk } }
+voice_b = { Sine | Fm Lfo { base: 1, rate: 1/7, depth: 1/64, shape: Walk, phase: 1/6 } | Pa 1/2 }
+voice_c = { Sine | Fm Lfo { base: 1, rate: 1/5, depth: 1/64, shape: Walk, phase: 2/6 } | Pa -1/2 }
+voice_d = { Sine | Fm Lfo { base: 1, rate: 1/8, depth: 1/64, shape: Walk, phase: 3/6 } | Pa 1/4 }
+voice_e = { Sine | Fm Lfo { base: 1, rate: 1/9, depth: 1/64, shape: Walk, phase: 4/6 } | Pa -1/4 }
+voice_f = { Sine | Fm Lfo { base: 1, rate: 1/4, depth: 1/64, shape: Walk, phase: 5/6 } }
 s4 = {
     Seq [
         Overlay [voice_a, voice_b, voice_c, voice_d, voice_e, voice_f]
@@ -104,9 +104,9 @@ s4 = {
 -- hear is not a position but a texture with a hole in the middle.
 s5 = {
     Seq [
-        Sine | Fm 2 | Lm 2 | Gm 1.2 | snap | Mod { on: Pa, rate: 180, depth: 1 },
-        Saw | Lm 2 | Gm 2.4 | snap | Mod { on: Pa, rate: 23, depth: 1, shape: Square },
-        Noise | Lm 2 | Gm 2.4 | snap | Mod { on: Pa, rate: 400, depth: 1 }
+        Sine | Fm 2 | Lm 2 | Gm 1.2 | snap | Pa Lfo { rate: 180, depth: 1 },
+        Saw | Lm 2 | Gm 2.4 | snap | Pa Lfo { rate: 23, depth: 1, shape: Square },
+        Noise | Lm 2 | Gm 2.4 | snap | Pa Lfo { rate: 400, depth: 1 }
         | Filter { mode: Bandpass, cutoff: 16, res: 19/20 },
         rest
     ]
@@ -125,8 +125,8 @@ chord = {
 }
 s6 = {
     Seq [
-        Sine | chord | Mod { on: Fa, rate: 1/4, depth: 2 },
-        Sine | chord | Mod { on: Fm, rate: 1/4, depth: 1/50 },
+        Sine | chord | Fa Lfo { rate: 1/4, depth: 2 },
+        Sine | chord | Fm Lfo { base: 1, rate: 1/4, depth: 1/50 },
         rest
     ]
 }
@@ -140,7 +140,7 @@ s7 = {
         Overlay [Saw | Fm 1/2 | Gm 1.5, Sine | Gm 1.5, Square 1/3 | Fm 3/2 | Gm 0.8]
         | Lm 6
         | snap
-        | Mod { on: Gm, rate: 6, depth: 1, shape: Square }
+        | Gm Lfo { base: 1, rate: 6, depth: 1, shape: Square }
         | Limit { gain: 20, ceiling: 7/10, release: 1/200 },
         rest
     ]
@@ -196,12 +196,12 @@ s9 = {
 -- limiter is what makes that true.
 s10 = {
     Overlay [
-        Sine | Lm 10 | Gm 0.6 | snap | Mod { on: Fm, rate: 165, depth: 1 },
+        Sine | Lm 10 | Gm 0.6 | snap | Fm Lfo { base: 1, rate: 165, depth: 1 },
         Saw | Fm 1/4 | Lm 10 | Gm 0.9 | snap
-            | Mod { on: Fm, rate: 13, depth: 2, shape: Sh }
+            | Fm Lfo { base: 1, rate: 13, depth: 2, shape: Sh }
             | Filter { cutoff: 8, res: 4/5, drive: 3 },
         Noise | Lm 10 | Gm 0.8 | snap
-            | Mod { on: Pa, rate: 300, depth: 1 }
+            | Pa Lfo { rate: 300, depth: 1 }
             | Filter { mode: Bandpass, cutoff: Lfo { base: 24, rate: 1/10, depth: 16, shape: Tri }, res: 19/20 },
         Overlay [voice_a, voice_b, voice_c] | Overlay [Fm 4, Fm 6] | Lm 10 | Gm 0.25 | snap
     ]

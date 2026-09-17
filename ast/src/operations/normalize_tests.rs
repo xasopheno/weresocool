@@ -26,7 +26,7 @@ pub mod tests {
         let foo_tag = Op(Compose {
             operations: vec![
                 Op(TransposeM {
-                    m: Rational64::new(5, 4),
+                    m: crate::effects::ModParam::constant(Rational64::new(5, 4)),
                 }),
                 Op(Tag("foo".to_string())),
             ],
@@ -38,7 +38,7 @@ pub mod tests {
                 Op(Sequence {
                     operations: vec![
                         Op(TransposeM {
-                            m: Rational64::new(3, 2),
+                            m: crate::effects::ModParam::constant(Rational64::new(3, 2)),
                                 }),
                         Op(Id("foo".to_string())),
                         Op(Length {
@@ -58,7 +58,7 @@ pub mod tests {
             operations: vec![
                 Op(AsIs),
                 Op(TransposeA {
-                    a: Rational64::new(2, 1),
+                    a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                 }),
                 Op(Length {
                     m: Rational64::new(2, 1),
@@ -379,7 +379,7 @@ pub mod tests {
         let mut input = NormalForm::init();
         let mut pt = make_parse_table();
         TransposeM {
-            m: Ratio::new(2, 1),
+            m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -423,7 +423,7 @@ pub mod tests {
         let mut input = NormalForm::init();
         let mut pt = make_parse_table();
         TransposeA {
-            a: Ratio::new(2, 1),
+            a: crate::effects::ModParam::constant(Ratio::new(2, 1)),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -466,7 +466,7 @@ pub mod tests {
         let mut input = NormalForm::init();
         let mut pt = make_parse_table();
         PanA {
-            a: Ratio::new(2, 1),
+            a: crate::effects::ModParam::constant(Ratio::new(2, 1)),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -487,7 +487,7 @@ pub mod tests {
         let mut input = NormalForm::init();
         let mut pt = make_parse_table();
         Gain {
-            m: Ratio::new(2, 1),
+            m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -557,7 +557,7 @@ pub mod tests {
         Compose {
             operations: vec![
                 Op(TransposeM {
-                    m: Ratio::new(2, 1),
+                    m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
                 }),
                 Op(Length {
                     m: Ratio::new(2, 1),
@@ -588,7 +588,7 @@ pub mod tests {
         Sequence {
             operations: vec![
                 Op(TransposeM {
-                    m: Ratio::new(2, 1),
+                    m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
                 }),
                 Op(Length {
                     m: Ratio::new(2, 1),
@@ -625,7 +625,7 @@ pub mod tests {
         Overlay {
             operations: vec![
                 Op(TransposeM {
-                    m: Ratio::new(2, 1),
+                    m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
                 }),
                 Op(Length {
                     m: Ratio::new(2, 1),
@@ -667,7 +667,7 @@ pub mod tests {
         let mut input = NormalForm::init();
 
         TransposeM {
-            m: Ratio::new(3, 2),
+            m: crate::effects::ModParam::constant(Ratio::new(3, 2)),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -687,7 +687,7 @@ pub mod tests {
                 ],
                 })),
             main: Some(Box::new(Op(TransposeM {
-                m: Ratio::new(2, 1),
+                m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
                 }))),
         }
         .apply_to_normal_form(&mut input, &mut pt)
@@ -716,13 +716,13 @@ pub mod tests {
                 Op(Sequence {
                     operations: vec![
                         Op(TransposeM {
-                            m: Ratio::new(1, 1),
+                            m: crate::effects::ModParam::constant(Ratio::new(1, 1)),
                                 }),
                         Op(TransposeM {
-                            m: Ratio::new(9, 8),
+                            m: crate::effects::ModParam::constant(Ratio::new(9, 8)),
                                 }),
                         Op(TransposeM {
-                            m: Ratio::new(5, 4),
+                            m: crate::effects::ModParam::constant(Ratio::new(5, 4)),
                                 }),
                     ],
                 }),
@@ -761,13 +761,13 @@ pub mod tests {
         Sequence {
             operations: vec![
                 Op(TransposeM {
-                    m: Ratio::new(1, 1),
+                    m: crate::effects::ModParam::constant(Ratio::new(1, 1)),
                 }),
                 Op(TransposeM {
-                    m: Ratio::new(9, 8),
+                    m: crate::effects::ModParam::constant(Ratio::new(9, 8)),
                 }),
                 Op(TransposeM {
-                    m: Ratio::new(5, 4),
+                    m: crate::effects::ModParam::constant(Ratio::new(5, 4)),
                 }),
             ],
         }
@@ -777,10 +777,10 @@ pub mod tests {
         let modulator = ModulateBy {
             operations: vec![
                 Op(Gain {
-                    m: Ratio::new(1, 1),
+                    m: crate::effects::ModParam::constant(Ratio::new(1, 1)),
                 }),
                 Op(Gain {
-                    m: Ratio::new(1, 2),
+                    m: crate::effects::ModParam::constant(Ratio::new(1, 2)),
                 }),
             ],
             output: None,
