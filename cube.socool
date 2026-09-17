@@ -1,0 +1,226 @@
+{ f: 165, l: 1, g: 1, p: 0 }
+
+-- cube.socool — eight corners, eight instruments.
+--
+-- HEADPHONES.
+--
+-- `shapes.socool` gave every corner the same striker at a different pitch, and
+-- pitch turns out to be a weak way to tell two places apart. TIMBRE is the
+-- strong one. It is what lets you follow one instrument through an orchestra,
+-- and it is the cue the ear uses to decide that two sounds are the same THING.
+-- So here every corner is a different instrument, and the cube is eight objects
+-- holding still rather than one object being moved around.
+--
+-- The eight are arranged so the timbre carries the geometry twice over:
+--
+--     ceiling   bell      glass     air       fizz      bright, high, ringing
+--     floor     thud      knock     string    skin      dark, low, short
+--               far       right     near      left
+--
+-- Height reads as brightness, which is not an accident. Up is carried by one
+-- narrow notch in the outer ear and nothing else, so it needs every witness it
+-- can get: the ceiling corners are an octave up AND made of brighter material.
+-- Left and right are the interaural delay. Near and far are level and air
+-- absorption, on a different mechanism again, so no two axes can be confused.
+--
+-- Every instrument starts with the SAME tiny noise click, a fiftieth of a
+-- second of it. That is the contact sound, the part that is the stick rather
+-- than the thing struck — and it is what the ears actually locate on. A body
+-- with no transient has no edge for the two sides to compare, however
+-- beautiful it is.
+--
+--   1  learn     each corner alone, twice, with silence after it
+--   2  round     all eight at tempo, still held — now it is an object
+--   3  turning   the same cube rotating, slowly enough to stay rigid
+--   4  tumbling  fast, driven, swinging in and out
+--   5  scatter   the same eight instruments with the geometry deleted
+--
+-- Play: weresocool play cube.socool
+
+x = { Silence 1 }
+rest = { x | Lm 1/2 }
+gap  = { x | Lm 1/4 }
+
+-- The stick. Shared by all eight, so what differs between corners is the body
+-- and never the attack.
+click = { Noise | Gm 3/4 | Lm 1/50 | AD(1/1000, 1/70, 2) }
+
+-- ── the eight bodies ──────────────────────────────────────────────────
+-- Four dark and short for the floor, four bright and ringing for the ceiling.
+-- All per-voice — oscillators, envelopes and the fixed-Hz filters all run
+-- INSIDE the voice, before the placement, so nothing here can smear the image.
+-- A bus effect would be fine too, but only because each channel goes through
+-- its own copy; per-voice needs no such argument.
+
+-- A CUTOFF IS A RATIO OF THE HEADER `f`, NOT A FREQUENCY. `Lowpass 17/2` at
+-- `f: 165` is 1402 Hz, and it is the header's `f` that scales it, not the
+-- note's, so these do not track pitch. Writing `Lowpass 1400` here asks for
+-- 231 kHz, which used to hand the biquad a negative alpha and an unstable
+-- pole pair; it reached 1e308 in a few thousand samples and turned the whole
+-- render to NaN without a word. Clamped at Nyquist now, but the unit is still
+-- the thing to get right.
+thud   = { Overlay [Sine | Gm 1 | AD(1/500, 1/6, 2), click] }
+knock  = { Overlay [Square | Gm 3/5 | Bandpass 11/2 4 | AD(1/900, 1/22, 2), click] }
+string = { Overlay [Saw | Gm 1/2 | Lowpass 17/2 2 | AD(1/700, 1/4, 2), click] }
+skin   = { Overlay [Tom | Gm 4/5 | AD(1/600, 1/8, 2), click] }
+
+bell   = { Overlay [Sine | Gm 3/4 | Mod { on: Fm, rate: 700, depth: 8 } | AD(1/900, 2/3, 2), click] }
+glass  = { Overlay [Sine | Gm 3/5 | Highpass 15/2 1 | AD(1/1200, 1/3, 2), click | Gm 5/4] }
+air    = { Overlay [Noise | Gm 1 | Bandpass 32 3 | AD(1/60, 1/3, 2), click] }
+fizz   = { Overlay [Shaker | Gm 4/5 | AD(1/900, 1/5, 2), click] }
+
+-- ── the eight places ──────────────────────────────────────────────────
+-- Radius 3/2 about a centre at z = 5/2, so the ring runs z = 1 near to z = 4
+-- far. A cube with its vertices 3/2 off the vertical axis has a half-edge of
+-- 3/2 over root two, which is 17/16 to three places — so y = ±17/16 and this is
+-- an actual cube.
+--
+-- The `Gm` on far and near is a trim, not a mix choice. Level falls as 1/r, so
+-- a corner parked at z = 1 arrives four times louder than one at z = 4 and
+-- rings over whatever follows it. Two thirds of that is given back, which
+-- leaves distance plainly audible and stops the near corner eating the figure.
+-- Only a HELD corner needs it; a turning one visits every distance.
+p_far_lo   = { At { x: 0,    y: -17/16, z: 4   } | Gm 3/2 }
+p_far_hi   = { At { x: 0,    y:  17/16, z: 4   } | Gm 3/2 }
+p_rt_lo    = { At { x: 3/2,  y: -17/16, z: 5/2 } }
+p_rt_hi    = { At { x: 3/2,  y:  17/16, z: 5/2 } }
+p_near_lo  = { At { x: 0,    y: -17/16, z: 1   } | Gm 5/8 }
+p_near_hi  = { At { x: 0,    y:  17/16, z: 1   } | Gm 5/8 }
+p_left_lo  = { At { x: -3/2, y: -17/16, z: 5/2 } }
+p_left_hi  = { At { x: -3/2, y:  17/16, z: 5/2 } }
+
+-- ── 1. learn ──────────────────────────────────────────────────────────
+-- Each corner twice, then silence. Nothing is competing, nothing is moving,
+-- and there is room after each one to place it. This section is the reason the
+-- rest works: repetition with space is how a sound becomes a location, and
+-- every version of this piece that skipped it just sounded busy.
+say = { Seq [Fm 1, Fm 1] | Lm 3/8 }
+learn = {
+    Seq [
+        thud   | p_far_lo  | say, gap,
+        bell   | p_far_hi  | Fm 2 | say, gap,
+        knock  | p_rt_lo   | say, gap,
+        glass  | p_rt_hi   | Fm 2 | say, gap,
+        string | p_near_lo | say, gap,
+        air    | p_near_hi | say, gap,
+        skin   | p_left_lo | say, gap,
+        fizz   | p_left_hi | say, gap
+    ]
+    | Gm 1.2
+    | Reverb { size: 2/5, damp: 3/5, mix: 1/6 }
+}
+
+-- ── 2. round ──────────────────────────────────────────────────────────
+-- The same eight at tempo, going floor, ceiling, floor, ceiling around the
+-- ring. Held still, six times round. Nothing new is introduced — the only job
+-- of this section is repetition, which is what turns eight positions into one
+-- object.
+ring = {
+    Seq [
+        thud   | p_far_lo,  bell  | p_far_hi  | Fm 2,
+        knock  | p_rt_lo,   glass | p_rt_hi   | Fm 2,
+        string | p_near_lo, air   | p_near_hi,
+        skin   | p_left_lo, fizz  | p_left_hi
+    ]
+    | Lm 1/6
+}
+round = {
+    Seq [Seq [ring] | Repeat 6, rest]
+    | Gm 1.3
+    | Reverb { size: 1/2, damp: 1/2, mix: 1/5 }
+}
+
+-- ── 3. turning ────────────────────────────────────────────────────────
+-- One rotation, every vertex on it at a different phase:
+--
+--     x: 0   ~ Lfo { rate: f, depth: r, phase: k/4 }
+--     z: 5/2 ~ Lfo { rate: f, depth: r, phase: k/4 + 1/4 }
+--
+-- Sine and cosine of a single angle, which is a rigid rotation exactly. Two
+-- independent wobbles would only ever give a blob. Twelve seconds a turn: much
+-- faster and consecutive passes stop matching, which reads as scrambling
+-- rather than as something turning.
+r_far  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 } } }
+r_rt   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 } } }
+r_near = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 } } }
+r_left = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   } } }
+
+-- `At` does not stack — a point is in one place, so the outer block wins
+-- outright. The height has to be written into the same braces as the ring, not
+-- piped on after it.
+t_far_lo  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } }
+t_far_hi  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y:  17/16 } }
+t_rt_lo   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } }
+t_rt_hi   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y:  17/16 } }
+t_near_lo = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } }
+t_near_hi = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y:  17/16 } }
+t_left_lo = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y: -17/16 } }
+t_left_hi = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y:  17/16 } }
+
+turn_ring = {
+    Seq [
+        thud   | t_far_lo,  bell  | t_far_hi  | Fm 2,
+        knock  | t_rt_lo,   glass | t_rt_hi   | Fm 2,
+        string | t_near_lo, air   | t_near_hi,
+        skin   | t_left_lo, fizz  | t_left_hi
+    ]
+    | Lm 1/6
+}
+turning = {
+    Seq [Seq [turn_ring] | Repeat 7, rest]
+    | Gm 1.3
+    | Reverb { size: 3/5, damp: 1/2, mix: 1/4 }
+}
+
+-- ── 4. tumbling ───────────────────────────────────────────────────────
+-- Six times the spin and the whole object walking in and out, driven. The
+-- instruments do not change, which is the point: you should still be able to
+-- name which one is going past, and that is the test of whether the timbres
+-- were doing any work.
+f_far_lo  = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/4 }, y: -17/16 } }
+f_far_hi  = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/4 }, y:  17/16 } }
+f_rt_lo   = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/2 }, y: -17/16 } }
+f_rt_hi   = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/2 }, y:  17/16 } }
+f_near_lo = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 3/4 }, y: -17/16 } }
+f_near_hi = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 3/4 }, y:  17/16 } }
+f_left_lo = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 0   }, y: -17/16 } }
+f_left_hi = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 0   }, y:  17/16 } }
+
+tumbling = {
+    Seq [
+        Seq [
+            thud   | f_far_lo,  bell  | f_far_hi  | Fm 2,
+            knock  | f_rt_lo,   glass | f_rt_hi   | Fm 2,
+            string | f_near_lo, air   | f_near_hi,
+            skin   | f_left_lo, fizz  | f_left_hi
+        ] | Lm 1/8 | Repeat 10,
+        rest
+    ]
+    | Gm 1.4
+    | Drive { gain: 5/2, out: 3/5, shape: Tanh }
+    | Reverb { size: 3/5, damp: 1/2, mix: 1/4 }
+}
+
+-- ── 5. scatter ────────────────────────────────────────────────────────
+-- The same eight instruments, the same rhythm, and a sample-and-hold on all
+-- three axes so each strike lands somewhere new. Identical music, no geometry.
+-- If the cube was ever there, this is where you hear it stop being there.
+loose = {
+    At { x: 0   ~ Lfo { rate: 6, depth: 2,   shape: Sh },
+         y: 0   ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
+         z: 5/2 ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
+}
+scatter = {
+    Seq [
+        Seq [
+            thud | loose,   bell  | loose | Fm 2,
+            knock | loose,  glass | loose | Fm 2,
+            string | loose, air   | loose,
+            skin | loose,   fizz  | loose
+        ] | Lm 1/6 | Repeat 5
+    ]
+    | Gm 1.3
+    | Reverb { size: 1/2, damp: 1/2, mix: 1/5 }
+}
+
+main = { Seq [learn, round, turning, tumbling, scatter] | Limit { gain: 5/2, ceiling: 9/10 } }
