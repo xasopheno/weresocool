@@ -524,7 +524,7 @@ fn pointop_to_renderop(
 
     match next {
         Some(op) => {
-            let (l, r) = point_op_to_gains(op, basis, 1.0, 1.0);
+            let (l, r) = point_op_to_gains(op, basis);
             next_l_gain = l;
             next_r_gain = r;
             next_silent = op.is_silent();
@@ -835,38 +835,33 @@ fn modulation_to_def(m: &Modulation, basis: &Basis, _sample_rate: f64) -> ModDef
     }
 }
 
-pub fn point_op_to_gains(
-    point_op: &PointOp,
-    basis: &Basis,
-    angle: f64,
-    frequency: f64,
-) -> (f64, f64) {
+/// The one pan law. `pa` is the offset, `pm` scales it, and the header's `p`
+/// is added last — the offset law, the same one position will follow, because
+/// a pan has no reference to multiply against.
+///
+/// There used to be three different formulas for this: the gains used
+/// `pa·pm + basis.p`, the reported `RenderOp.p` used `basis.p·pm + pa`, and the
+/// visualiser used `(basis.p + pa)·pm`. They agreed only when `basis.p = 0` and
+/// `pm = 1`. Now they all call this.
+pub fn pan_of(basis: &Basis, point_op: &PointOp) -> f64 {
+    r_to_f64(point_op.pa) * r_to_f64(point_op.pm) + r_to_f64(basis.p)
+}
+
+/// Left and right gains for a point: a linear pan of the point's gain.
+///
+/// This used to add a term called `ild` to BOTH channels. It was not an
+/// interaural level difference — it landed on the channel SUM, not the
+/// difference — and its two arguments were swapped at the one call site that
+/// mattered, so what it actually produced was a level ripple of up to 0.75 dB
+/// with a period of about 565 Hz against pitch, scaled by pan. Nothing about
+/// that was a head. The binaural model in `weresocool_synth::spatial` is.
+pub fn point_op_to_gains(point_op: &PointOp, basis: &Basis) -> (f64, f64) {
     if *point_op.g.numer() == 0 {
         return (0.0, 0.0);
     }
-
-    let pm = r_to_f64(point_op.pm);
-    let pa = r_to_f64(point_op.pa);
-    let g = r_to_f64(point_op.g);
-    let base_p = r_to_f64(basis.p);
-    let base_g = r_to_f64(basis.g);
-
-    let ild = calculate_ild(angle, frequency);
-
-    let l_gain = g * (((pa.mul_add(pm, 1.0 + ild)) + base_p) / 2.0) * base_g;
-    let r_gain = g * (((pa.mul_add(pm, -1.0 - ild)) + base_p) / -2.0) * base_g;
-
-    (l_gain, r_gain)
-}
-
-fn calculate_ild(angle: f64, frequency: f64) -> f64 {
-    const MAX_ILD: f64 = 1.0;
-    const FREQUENCY_FACTOR: f64 = 0.001;
-
-    let angle_factor = (angle / 90.0).cos();
-    let frequency_factor = frequency * FREQUENCY_FACTOR;
-
-    MAX_ILD * angle_factor * frequency_factor
+    let g = r_to_f64(point_op.g) * r_to_f64(basis.g);
+    let pan = pan_of(basis, point_op);
+    (g * (1.0 + pan) / 2.0, g * (1.0 - pan) / 2.0)
 }
 
 pub fn m_a_and_basis_to_f64(basis: Rational64, m: Rational64, a: Rational64) -> f64 {
@@ -877,20 +872,16 @@ pub fn m_a_and_basis_to_f64(basis: Rational64, m: Rational64, a: Rational64) -> 
     ) + r_to_f64(a)
 }
 
-pub fn float_to_angle(input: f64) -> f64 {
-    // Map the input in the range -1 to 1 into the range -90 to 90.
-    input * 90.0
-}
 
 pub fn calculate_fgpl(basis: &Basis, point_op: &PointOp) -> (f64, (f64, f64), f64, f64) {
     let settings = Settings::global();
-    let p = m_a_and_basis_to_f64(basis.p, point_op.pm, point_op.pa);
+    let p = pan_of(basis, point_op);
 
     let (mut f, mut g) = if point_op.is_silent() {
         (0.0, (0.0, 0.0))
     } else {
         let f = m_a_and_basis_to_f64(basis.f, point_op.fm, point_op.fa);
-        let g = point_op_to_gains(point_op, basis, f, float_to_angle(p));
+        let g = point_op_to_gains(point_op, basis);
         (f, g)
     };
     let l = r_to_f64(point_op.l * basis.l);

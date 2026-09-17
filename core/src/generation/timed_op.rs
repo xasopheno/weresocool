@@ -54,7 +54,8 @@ impl TimedOp {
         Op4D {
             l: r_to_f64(self.l) * r_to_f64(basis.l),
             t: r_to_f64(self.t) * r_to_f64(basis.l),
-            x: ((r_to_f64(basis.p) + r_to_f64(self.pa)) * r_to_f64(self.pm)),
+            // The one pan law, the same one the gains and `RenderOp.p` use.
+            x: r_to_f64(self.pa) * r_to_f64(self.pm) + r_to_f64(basis.p),
             y: y.log10(),
             z,
             voice: self.voice,
