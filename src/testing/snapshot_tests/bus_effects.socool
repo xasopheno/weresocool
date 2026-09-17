@@ -8,7 +8,7 @@ space = {
 main = {
   Overlay [
     Seq [Fm 1, Fm 9/8, Fm 5/4, Fm 0] | space,
-    Seq [Fm 0, Fm 3/2 | Delay { time: 1/2 ~ Lfo { rate: 1/2, depth: 1/32 } }, Fm 0]
+    Seq [Fm 0, Fm 3/2 | Delay { time: Lfo { base: 1/2, rate: 1/2, depth: 1/32 } }, Fm 0]
       | Reverb { size: 3/4, mix: 1/4 },
     Seq [Fm 1/2 | Lm 4]
   ]

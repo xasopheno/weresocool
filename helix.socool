@@ -82,9 +82,9 @@ run = { Seq [octave, octave | Fm 2, octave | Fm 4] | Lm 1/8 }
 -- that range and the notch barely moves, which is the usual reason elevation
 -- "doesn't work": the geometry was too timid, not the ear.
 turn = {
-    At { x: 0   ~ Lfo { rate: 1/3, depth: 5/4 },
-         z: 3/2 ~ Lfo { rate: 1/3, depth: 1, phase: 1/4 },
-         y: 0   ~ Lfo { rate: 1/3, depth: 3/2, shape: Saw } }
+    At { x: Lfo { rate: 1/3, depth: 5/4 },
+         z: Lfo { base: 3/2, rate: 1/3, depth: 1, phase: 1/4 },
+         y: Lfo { rate: 1/3, depth: 3/2, shape: Saw } }
 }
 
 -- Three laps. The second is a fifth above and the third back down, so the
@@ -107,9 +107,9 @@ helix = {
 -- speeds is how you find out whether you were hearing a shape at all — a
 -- texture would just sound faster, a structure re-draws.
 turn_fast = {
-    At { x: 0   ~ Lfo { rate: 2/3, depth: 5/4 },
-         z: 3/2 ~ Lfo { rate: 2/3, depth: 1, phase: 1/4 },
-         y: 0   ~ Lfo { rate: 2/3, depth: 3/2, shape: Saw } }
+    At { x: Lfo { rate: 2/3, depth: 5/4 },
+         z: Lfo { base: 3/2, rate: 2/3, depth: 1, phase: 1/4 },
+         y: Lfo { rate: 2/3, depth: 3/2, shape: Saw } }
 }
 
 climb_fast = { Seq [run, run | Fm 3/2, run | Fm 2, run] | Lm 1/2 }

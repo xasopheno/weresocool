@@ -1347,10 +1347,16 @@ fn format_mod_param<'a>(
 ) -> DocBuilder<'a, Arena<'a>> {
     let base = format_rational(arena, &p.base);
     let Some(lfo) = &p.lfo else { return base };
-    let mut parts = vec![
-        arena.text("rate: ").append(format_rational(arena, &lfo.rate)),
-        arena.text("depth: ").append(format_rational(arena, &lfo.depth)),
-    ];
+    // `Lfo { base: …, … }`, not `… ~ Lfo { … }`. A modulated parameter is an
+    // ordinary block like everything else; the old infix spelling still parses
+    // but nothing prints it any more. A zero base is left out, the same way an
+    // unwritten `phase` or a `Sine` shape is.
+    let mut parts = vec![];
+    if *p.base.numer() != 0 {
+        parts.push(arena.text("base: ").append(base));
+    }
+    parts.push(arena.text("rate: ").append(format_rational(arena, &lfo.rate)));
+    parts.push(arena.text("depth: ").append(format_rational(arena, &lfo.depth)));
     let shape = match lfo.shape {
         weresocool_ast::LfoShape::Sine => None,
         weresocool_ast::LfoShape::Triangle => Some("Tri"),
@@ -1365,7 +1371,8 @@ fn format_mod_param<'a>(
     if *lfo.phase.numer() != 0 {
         parts.push(arena.text("phase: ").append(format_rational(arena, &lfo.phase)));
     }
-    base.append(arena.text(" ~ Lfo { "))
+    arena
+        .text("Lfo { ")
         .append(arena.intersperse(parts, arena.text(", ")))
         .append(arena.text(" }"))
 }

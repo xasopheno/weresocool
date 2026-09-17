@@ -66,10 +66,10 @@ combs = {
 }
 drifting = {
     Overlay [
-        Comb { fm: 1 ~ Lfo { rate: 1/16, depth: 1/8, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 },
-        Comb { fm: 5/4 ~ Lfo { rate: 1/12, depth: 1/6, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Pa 1/3,
-        Comb { fm: 3/2 ~ Lfo { rate: 1/20, depth: 1/4, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Pa -1/3,
-        Comb { fm: 7/4 ~ Lfo { rate: 1/10, depth: 1/4, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Gm 0.7
+        Comb { fm: Lfo { base: 1, rate: 1/16, depth: 1/8, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 },
+        Comb { fm: Lfo { base: 5/4, rate: 1/12, depth: 1/6, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Pa 1/3,
+        Comb { fm: Lfo { base: 3/2, rate: 1/20, depth: 1/4, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Pa -1/3,
+        Comb { fm: Lfo { base: 7/4, rate: 1/10, depth: 1/4, shape: Walk }, feedback: 199/200, damp: 1/3, mix: 1 } | Gm 0.7
     ]
 }
 s2 = {
@@ -90,7 +90,7 @@ s3 = {
         note | Fm 3/2 | Lm 1/2 | Gm 1.5 | Ring { fm: 1, depth: 1 },
         note | Fm 3/2 | Lm 1/2 | Gm 1.5 | Ring { fm: 5/4, depth: 1 },
         note | Fm 3/2 | Lm 1/2 | Gm 1.5 | Ring { fm: 7/4, depth: 1 },
-        note | Fm 3/2 | Gm 1.5 | Ring { fm: 1 ~ Lfo { rate: 1/24, depth: 3/4, shape: Tri }, depth: 1 } | Reverb { size: 3/5, mix: 1/4 },
+        note | Fm 3/2 | Gm 1.5 | Ring { fm: Lfo { base: 1, rate: 1/24, depth: 3/4, shape: Tri }, depth: 1 } | Reverb { size: 3/5, mix: 1/4 },
         rest
     ]
 }
@@ -100,7 +100,7 @@ s3 = {
 -- the next odd harmonics; by 40 it is a comb of them
 s4 = {
     Seq [
-        note | Fm 1/2 | Lm 2 | Gm 0.6 | Drive { gain: 21 ~ Lfo { rate: 1/48, depth: -20, shape: Tri, phase: 1/4 }, out: 1/4, shape: Fold },
+        note | Fm 1/2 | Lm 2 | Gm 0.6 | Drive { gain: Lfo { base: 21, rate: 1/48, depth: -20, shape: Tri, phase: 1/4 }, out: 1/4, shape: Fold },
         rest
     ]
 }
@@ -110,9 +110,9 @@ s4 = {
 -- once per period of the note. Then 3/2 of that.
 s5 = {
     Seq [
-        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: 3 ~ Lfo { rate: 165/4, depth: 2, shape: Sine }, res: 4/5, drive: 3 },
-        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: 3 ~ Lfo { rate: 495/8, depth: 2, shape: Sine }, res: 4/5, drive: 3 },
-        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: 3 ~ Lfo { rate: 165/4, depth: 5/2, shape: Sine }, res: 3/4 ~ Lfo { rate: 1/24, depth: 1/4, shape: Tri }, drive: 4 },
+        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: Lfo { base: 3, rate: 165/4, depth: 2, shape: Sine }, res: 4/5, drive: 3 },
+        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: Lfo { base: 3, rate: 495/8, depth: 2, shape: Sine }, res: 4/5, drive: 3 },
+        note | Fm 1 | Lm 1/2 | Gm 0.8 | Filter { cutoff: Lfo { base: 3, rate: 165/4, depth: 5/2, shape: Sine }, res: Lfo { base: 3/4, rate: 1/24, depth: 1/4, shape: Tri }, drive: 4 },
         rest
     ]
 }
@@ -135,8 +135,8 @@ s6 = {
 
 -- ── 7. the 11-limit ───────────────────────────────────────────────────
 vowel = {
-    Filter { mode: Bandpass, cutoff: 6 ~ Lfo { rate: 1/12, depth: 4, shape: Walk }, res: 3/5 }
-    | Delay { time: 1/6 ~ Lfo { rate: 1/24, depth: 1/12, shape: Tri }, feedback: 0, mix: 1/2 }
+    Filter { mode: Bandpass, cutoff: Lfo { base: 6, rate: 1/12, depth: 4, shape: Walk }, res: 3/5 }
+    | Delay { time: Lfo { base: 1/6, rate: 1/24, depth: 1/12, shape: Tri }, feedback: 0, mix: 1/2 }
     | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
 }
 pad = {
@@ -151,7 +151,7 @@ s7 = { Seq [pad | vowel, rest] }
 -- ── 8. timbre as melody ───────────────────────────────────────────────
 s8 = {
     Seq [
-        note | Fm 1/2 | Lm 2 | Gm 0.6 | Drive { gain: 15 ~ Lfo { rate: 1, depth: 14, shape: Sh }, out: 1/4, shape: Fold } | Delay { time: 3, feedback: 1/2, mix: 1/3, cross: 1 },
+        note | Fm 1/2 | Lm 2 | Gm 0.6 | Drive { gain: Lfo { base: 15, rate: 1, depth: 14, shape: Sh }, out: 1/4, shape: Fold } | Delay { time: 3, feedback: 1/2, mix: 1/3, cross: 1 },
         rest
     ]
 }
@@ -184,34 +184,34 @@ stream_a = {
     Grain {
         size: 1/2,
         density: 24,
-        pitch: 3/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Saw, phase: 0 },
+        pitch: Lfo { base: 3/2, rate: 1/16, depth: 1/2, shape: Saw, phase: 0 },
         spray: 1/4,
-        freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 5/16 },
+        freeze: Lfo { base: 1/2, rate: 1/64, depth: 1/2, shape: Saw, phase: 5/16 },
         mix: 1
     }
-    | Drive { gain: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Tri, phase: 0 }, out: 1/3, shape: Clip }
+    | Drive { gain: Lfo { base: 1, rate: 1/16, depth: 1, shape: Tri, phase: 0 }, out: 1/3, shape: Clip }
 }
 stream_b = {
     Grain {
         size: 1/2,
         density: 24,
-        pitch: 3/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Saw, phase: 1/3 },
+        pitch: Lfo { base: 3/2, rate: 1/16, depth: 1/2, shape: Saw, phase: 1/3 },
         spray: 1/4,
-        freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 1/8 },
+        freeze: Lfo { base: 1/2, rate: 1/64, depth: 1/2, shape: Saw, phase: 1/8 },
         mix: 1
     }
-    | Drive { gain: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Tri, phase: 1/3 }, out: 1/3, shape: Clip }
+    | Drive { gain: Lfo { base: 1, rate: 1/16, depth: 1, shape: Tri, phase: 1/3 }, out: 1/3, shape: Clip }
 }
 stream_c = {
     Grain {
         size: 1/2,
         density: 24,
-        pitch: 3/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Saw, phase: 2/3 },
+        pitch: Lfo { base: 3/2, rate: 1/16, depth: 1/2, shape: Saw, phase: 2/3 },
         spray: 1/4,
-        freeze: 1/2 ~ Lfo { rate: 1/64, depth: 1/2, shape: Saw, phase: 1/8 },
+        freeze: Lfo { base: 1/2, rate: 1/64, depth: 1/2, shape: Saw, phase: 1/8 },
         mix: 1
     }
-    | Drive { gain: 1 ~ Lfo { rate: 1/16, depth: 1, shape: Tri, phase: 2/3 }, out: 1/3, shape: Clip }
+    | Drive { gain: Lfo { base: 1, rate: 1/16, depth: 1, shape: Tri, phase: 2/3 }, out: 1/3, shape: Clip }
 }
 s10 = {
     Seq [
@@ -240,7 +240,7 @@ s11 = {
 s12 = {
     Seq [chord | Lm 2 | Gm 2.5, x | Lm 8]
     | Delay { time: 12, feedback: 97/100, mix: 3/5, damp: 1/3, cross: 1 }
-    | Filter { cutoff: 4 ~ Lfo { rate: 1/32, depth: 3, shape: Walk }, res: 1/2 }
+    | Filter { cutoff: Lfo { base: 4, rate: 1/32, depth: 3, shape: Walk }, res: 1/2 }
     | Reverb { size: 1, damp: 1/3, mix: 1/2 }
     | Drive { gain: 1, out: 1/2, shape: Clip }
 }

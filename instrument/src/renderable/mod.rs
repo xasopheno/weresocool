@@ -643,6 +643,21 @@ fn pointop_to_renderop(
 /// LFO `rate` (cycles per `l`) scale by `basis.l`, like every other length
 /// in the language; the instance id is a hash of the written, basis-scaled
 /// parameters so identical settings share one running effect.
+/// Project a written parameter into render units. `rate` is cycles per `l`, so
+/// it scales with the piece's tempo like every other length; `scale` converts
+/// the base and the depth into whatever unit the parameter is in.
+fn mod_to_signal(p: &ModParam, scale: f64, l_seconds: f64) -> Signal {
+    Signal {
+        base: r_to_f64(p.base) * scale,
+        lfo: p.lfo.as_ref().map(|l| LfoDef {
+            rate_hz: r_to_f64(l.rate) / l_seconds,
+            depth: r_to_f64(l.depth) * scale,
+            phase: r_to_f64(l.phase),
+            shape: lfo_shape_to_def(l.shape),
+        }),
+    }
+}
+
 fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     def.hash(&mut hasher);
@@ -652,22 +667,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 
     let l_seconds = r_to_f64(basis.l);
     let f_hz = r_to_f64(basis.f);
-    let signal = |p: &ModParam, scale: f64| Signal {
-        base: r_to_f64(p.base) * scale,
-        lfo: p.lfo.as_ref().map(|l| LfoDef {
-            rate_hz: r_to_f64(l.rate) / l_seconds,
-            depth: r_to_f64(l.depth) * scale,
-            phase: r_to_f64(l.phase),
-            shape: match l.shape {
-                weresocool_ast::LfoShape::Sine => LfoShape::Sine,
-                weresocool_ast::LfoShape::Triangle => LfoShape::Triangle,
-                weresocool_ast::LfoShape::Saw => LfoShape::Saw,
-                weresocool_ast::LfoShape::Square => LfoShape::Square,
-                weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
-                weresocool_ast::LfoShape::Walk => LfoShape::Walk,
-            },
-        }),
-    };
+    let signal = |p: &ModParam, scale: f64| mod_to_signal(p, scale, l_seconds);
 
     let kind = match def {
         EffectDef::Delay(p) => {
@@ -773,15 +773,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 fn placement_to_def(p: &weresocool_ast::Placement, basis: &Basis) -> PlacementDef {
     let (x, y, z, room) = p.resolved();
     let l_seconds = r_to_f64(basis.l);
-    let signal = |m: weresocool_ast::ModParam| Signal {
-        base: r_to_f64(m.base),
-        lfo: m.lfo.map(|l| LfoDef {
-            rate_hz: r_to_f64(l.rate) / l_seconds,
-            depth: r_to_f64(l.depth),
-            phase: r_to_f64(l.phase),
-            shape: lfo_shape_to_def(l.shape),
-        }),
-    };
+    let signal = |m: weresocool_ast::ModParam| mod_to_signal(&m, 1.0, l_seconds);
     PlacementDef {
         x: signal(x),
         y: signal(y),
@@ -792,12 +784,13 @@ fn placement_to_def(p: &weresocool_ast::Placement, basis: &Basis) -> PlacementDe
 
 /// The shared room, in render units. `mix` is filled in by the bus, which runs
 /// this node fully wet — the dry already reached master by the ordinary path.
-fn room_to_def(p: Option<&weresocool_ast::RoomParams>, _basis: &Basis) -> Option<ReverbDef> {
+fn room_to_def(p: Option<&weresocool_ast::RoomParams>, basis: &Basis) -> Option<ReverbDef> {
     let p = p?;
     let (size, damp) = p.resolved();
+    let l_seconds = r_to_f64(basis.l);
     Some(ReverbDef {
-        size: Signal { base: r_to_f64(size.base), lfo: None },
-        damp: Signal { base: r_to_f64(damp.base), lfo: None },
+        size: mod_to_signal(&size, 1.0, l_seconds),
+        damp: mod_to_signal(&damp, 1.0, l_seconds),
         mix: Signal::constant(1.0),
     })
 }

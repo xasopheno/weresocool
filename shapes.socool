@@ -24,7 +24,7 @@
 --
 -- To turn a shape, give every vertex one rotation and a different phase:
 --
---     x: 0 ~ Lfo { rate: f, depth: r, phase: k/n }
+--     x: Lfo { rate: f, depth: r, phase: k/n }
 --     z: c ~ Lfo { rate: f, depth: r, phase: k/n + 1/4 }
 --
 -- Sine and cosine of a single angle. A rigid rotation, exactly. Two
@@ -73,9 +73,9 @@ tri_hold = {
 }
 tri_turn = {
     Seq [
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },              z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4   } } | Fm 1,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/3 },  z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 7/12  } } | Fm 5/4,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 2/3 },  z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 11/12 } } | Fm 3/2
+        At { x: Lfo { rate: 1/12, depth: 3/2 },              z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 } } | Fm 1,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/3 },  z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 7/12 } } | Fm 5/4,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 2/3 },  z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 11/12 } } | Fm 3/2
     ] | Lm 1/4
 }
 s1 = {
@@ -109,10 +109,10 @@ sq_hold = {
 }
 sq_turn = {
     Seq [
-        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/4 } } | Fm 1,
-        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/2 } } | Fm 5/4,
-        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 3/4 } } | Fm 3/2,
-        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 0   } } | Fm 15/8
+        At { x: Lfo { rate: 1/8, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 1/4 } } | Fm 1,
+        At { x: Lfo { rate: 1/8, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 1/2 } } | Fm 5/4,
+        At { x: Lfo { rate: 1/8, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 3/4 } } | Fm 3/2,
+        At { x: Lfo { rate: 1/8, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/8, depth: 3/2, phase: 0 } } | Fm 15/8
     ] | Lm 1/4
 }
 s2 = {
@@ -146,14 +146,14 @@ cube_hold = {
 }
 cube_turn = {
     Seq [
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y: -17/16 } | Fm 15/8,
-        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y: 17/16  } | Fm 15/4
+        At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
+        At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y: -17/16 } | Fm 15/8,
+        At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y: 17/16  } | Fm 15/4
     ] | Lm 1/6
 }
 s3 = {
@@ -177,14 +177,14 @@ s3 = {
 -- arriving actually does, and it is the cue the strikes alone cannot give you.
 tumble = {
     Seq [
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 0   }, y: -17/16 } | Fm 15/8,
-        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 0   }, y: 17/16  } | Fm 15/4
+        At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
+        At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
+        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
+        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
+        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
+        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
+        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 0 }, y: -17/16 } | Fm 15/8,
+        At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 3/2, phase: 0 }, y: 17/16  } | Fm 15/4
     ] | Lm 1/8
 }
 s4 = {
@@ -215,7 +215,7 @@ s5 = {
         -- needs a lot of gain just to sit level with the struck sections.
         | Gm 4
         | AD(1/4, 1/2, 2)
-        | Grain { size: 1/6, density: 20, pitch: 1 ~ Lfo { rate: 1/10, depth: 1/4, shape: Walk }, spray: 1/2, mix: 2/5 }
+        | Grain { size: 1/6, density: 20, pitch: Lfo { base: 1, rate: 1/10, depth: 1/4, shape: Walk }, spray: 1/2, mix: 2/5 }
         | Reverb { size: 7/10, damp: 1/2, mix: 2/5 },
         rest
     ]
@@ -227,9 +227,9 @@ s5 = {
 -- Identical music, no geometry. If the cube was ever there, this is where you
 -- notice it has gone.
 scatter = {
-    At { x: 0 ~ Lfo { rate: 6, depth: 2,   shape: Sh },
-         y: 0 ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
-         z: 5/2 ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
+    At { x: Lfo { rate: 6, depth: 2,   shape: Sh },
+         y: Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
+         z: Lfo { base: 5/2, rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
 }
 dust = { Seq [Fm 1, Fm 2, Fm 5/4, Fm 5/2, Fm 3/2, Fm 3, Fm 15/8, Fm 15/4] | Lm 1/6 | scatter }
 s6 = {

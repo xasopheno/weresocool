@@ -71,7 +71,7 @@ hats = {
 -- pitch climbing a fifth over the beat
 rush = {
     Seq [x | Lm 12, Snare 909 | Gm 0.9 | Lm 4]
-    | Grain { size: 1/32, density: 32, pitch: 1 ~ Lfo { rate: 1/4, depth: 1/2, shape: Saw, phase: 1/2 }, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Square, phase: 1/4 }, mix: 1 }
+    | Grain { size: 1/32, density: 32, pitch: Lfo { base: 1, rate: 1/4, depth: 1/2, shape: Saw, phase: 1/2 }, spray: 0, freeze: Lfo { base: 1/2, rate: 1/16, depth: 1/2, shape: Square, phase: 1/4 }, mix: 1 }
 }
 -- a reverse cymbal: an open hat read backwards over a beat
 rev = {
@@ -94,24 +94,24 @@ acid = {
 -- ── modules ───────────────────────────────────────────────────────────
 
 lush = {
-    Delay { time: 1/5 ~ Lfo { rate: 1/24, depth: 1/10, shape: Tri }, feedback: 0, mix: 1/2 }
+    Delay { time: Lfo { base: 1/5, rate: 1/24, depth: 1/10, shape: Tri }, feedback: 0, mix: 1/2 }
     | Reverb { size: 4/5, damp: 1/2, mix: 2/5 }
 }
 squelch = {
-    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    Filter { cutoff: Lfo { base: 6, rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
     | Drive { gain: 14, out: 1/5, shape: Fold }
     | Delay { time: 3, feedback: 2/5, mix: 1/5, damp: 3/4, cross: 1 }
 }
 bent = {
-    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    Filter { cutoff: Lfo { base: 6, rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
     | Drive { gain: 14, out: 1/5, shape: Fold }
-    | Delay { time: 3 ~ Lfo { rate: 1/8, depth: 2, shape: Tri }, feedback: 4/5, mix: 1/3, damp: 1/2, cross: 1 }
+    | Delay { time: Lfo { base: 3, rate: 1/8, depth: 2, shape: Tri }, feedback: 4/5, mix: 1/3, damp: 1/2, cross: 1 }
 }
-shred = { Grain { size: 1/16, density: 32, pitch: 1 ~ Lfo { rate: 1, depth: 1, shape: Sh }, spray: 1, mix: 1 } }
+shred = { Grain { size: 1/16, density: 32, pitch: Lfo { base: 1, rate: 1, depth: 1, shape: Sh }, spray: 1, mix: 1 } }
 four = { Crush { bits: 4, rate: 12, mix: 1 } | Drive { gain: 2, out: 1/2, shape: Tanh } }
-ringhats = { Ring { fm: 7/4 ~ Lfo { rate: 2, depth: 1, shape: Sh }, depth: 1 } }
+ringhats = { Ring { fm: Lfo { base: 7/4, rate: 2, depth: 1, shape: Sh }, depth: 1 } }
 backwards = { Grain { size: 2, density: 1/2, pitch: -2, spray: 1, mix: 1 } | Reverb { size: 3/5, mix: 1/3 } }
-stutter = { Grain { size: 1/8, density: 8, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/2, depth: 1/2, shape: Square }, mix: 1 } }
+stutter = { Grain { size: 1/8, density: 8, spray: 0, freeze: Lfo { base: 1/2, rate: 1/2, depth: 1/2, shape: Square }, mix: 1 } }
 hall = { Reverb { size: 1, damp: 1/2, mix: 1/2 } }
 throw = { Delay { time: 6, feedback: 3/4, mix: 3/5, damp: 1/2, cross: 1 } }
 

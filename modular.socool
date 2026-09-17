@@ -20,7 +20,7 @@ x = { Silence 1 }
 -- tanh drive into the filter, then a four-stage wavefolder, then a
 -- dotted-eighth ping-pong.
 acid = {
-    Filter { cutoff: 6 ~ Lfo { rate: 1/4, depth: 5, shape: Sh }, res: 17/20, drive: 3 }
+    Filter { cutoff: Lfo { base: 6, rate: 1/4, depth: 5, shape: Sh }, res: 17/20, drive: 3 }
     | Drive { gain: 14, out: 1/5, shape: Fold }
     | Delay { time: 3, feedback: 2/5, mix: 1/5, damp: 3/4, cross: 1 }
 }
@@ -34,14 +34,14 @@ punch = { Drive { gain: 2, out: 3/5, shape: Clip } }
 -- perc: white noise through a bandpass that picks a new band every
 -- sixteenth, into a fast ping-pong
 band = {
-    Filter { mode: Bandpass, cutoff: 40 ~ Lfo { rate: 1, depth: 30, shape: Sh }, res: 19/20 }
+    Filter { mode: Bandpass, cutoff: Lfo { base: 40, rate: 1, depth: 30, shape: Sh }, res: 19/20 }
     | Delay { time: 3/2, feedback: 1/3, mix: 1/4, cross: 1 }
 }
 
 -- lead: ring modulated against 7/4 of the root, the modulator drifting
 -- a quarter either way over two bars, highpassed, echoed, into a hall
 metal = {
-    Ring { fm: 7/4 ~ Lfo { rate: 1/32, depth: 1/4, shape: Tri }, depth: 4/5 }
+    Ring { fm: Lfo { base: 7/4, rate: 1/32, depth: 1/4, shape: Tri }, depth: 4/5 }
     | Filter { mode: Highpass, cutoff: 8, res: 1/4 }
     | Delay { time: 6, feedback: 1/2, mix: 1/3, damp: 1/2, cross: 1 }
     | Reverb { size: 7/10, damp: 1/2, mix: 1/4 }
@@ -49,7 +49,7 @@ metal = {
 
 -- riser: a lowpass opening from closed to wide over two bars (a sine LFO
 -- started at its trough: phase 3/4)
-sweep = { Filter { cutoff: 4 ~ Lfo { rate: 1/64, depth: 60, phase: 3/4 }, res: 3/4 } }
+sweep = { Filter { cutoff: Lfo { base: 4, rate: 1/64, depth: 60, phase: 3/4 }, res: 3/4 } }
 
 -- ── voices (one bar each unless noted) ──────────────────────────────
 

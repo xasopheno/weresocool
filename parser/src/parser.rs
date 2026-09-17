@@ -1242,17 +1242,25 @@ pub fn mod_params<T>(
 
 /// `Lfo { rate, depth [, shape, phase] }`. `rate` and `depth` are required:
 /// an LFO with neither is a typo, not a modulation.
+/// `Lfo { base: 3/4, rate: 1/4, depth: 1/16 }` — a whole modulated parameter.
+///
+/// `base` is the value being wobbled. It lives on the `ModParam` rather than on
+/// the `Lfo`, but it is written inside the block so that a modulated parameter
+/// is an ordinary `Name { key: value }` like everything else in the language
+/// instead of needing an infix operator nothing else uses. Omitted, it is 0.
 pub fn lfo_def<T>(
     location: usize,
     kv: Vec<(String, LfoArg)>,
-) -> Result<weresocool_ast::Lfo, lalrpop_util::ParseError<usize, T, String>> {
+) -> Result<(Rational64, weresocool_ast::Lfo), lalrpop_util::ParseError<usize, T, String>> {
     use weresocool_ast::effects::LFO_KEYS;
+    let mut base = None;
     let mut rate = None;
     let mut depth = None;
     let mut shape = None;
     let mut phase = None;
     for (name, value) in kv {
         let slot: &mut Option<LfoArg> = match name.as_str() {
+            "base" => &mut base,
             "rate" => &mut rate,
             "depth" => &mut depth,
             "shape" => &mut shape,
@@ -1288,7 +1296,8 @@ pub fn lfo_def<T>(
         }
         None => weresocool_ast::LfoShape::Sine,
     };
-    Ok(weresocool_ast::Lfo { rate, depth, shape, phase })
+    let base = num("base", base)?.unwrap_or_else(|| Rational64::new(0, 1));
+    Ok((base, weresocool_ast::Lfo { rate, depth, shape, phase }))
 }
 
 pub fn validate_drum_preset<T>(

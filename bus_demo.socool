@@ -6,7 +6,7 @@ space = {
 }
 
 wobble = {
-  Delay { time: 1/24 ~ Lfo { rate: 1/8, depth: 1/96, shape: Tri }, feedback: 1/4, mix: 1/2 }
+  Delay { time: Lfo { base: 1/24, rate: 1/8, depth: 1/96, shape: Tri }, feedback: 1/4, mix: 1/2 }
 }
 
 melody = {

@@ -69,7 +69,7 @@ hats = {
 heartbeat = { Seq [Kick 909 | Gm 0.6, x | Lm 7, Kick 909 | Gm 0.4, x | Lm 7] | Drive { gain: 2, out: 3/5, shape: Clip } }
 rush = {
     Seq [x | Lm 12, Snare 909 | Gm 0.9 | Lm 4]
-    | Grain { size: 1/32, density: 32, pitch: 1 ~ Lfo { rate: 1/4, depth: 1/2, shape: Saw, phase: 1/2 }, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/16, depth: 1/2, shape: Square, phase: 1/4 }, mix: 1 }
+    | Grain { size: 1/32, density: 32, pitch: Lfo { base: 1, rate: 1/4, depth: 1/2, shape: Saw, phase: 1/2 }, spray: 0, freeze: Lfo { base: 1/2, rate: 1/16, depth: 1/2, shape: Square, phase: 1/4 }, mix: 1 }
 }
 acid = {
     Saw
@@ -81,7 +81,7 @@ acid = {
 
 -- ── spaces ────────────────────────────────────────────────────────────
 lush = {
-    Delay { time: 1/5 ~ Lfo { rate: 1/24, depth: 1/10, shape: Tri }, feedback: 0, mix: 1/2 }
+    Delay { time: Lfo { base: 1/5, rate: 1/24, depth: 1/10, shape: Tri }, feedback: 0, mix: 1/2 }
     | Reverb { size: 4/5, damp: 1/2, mix: 2/5 }
 }
 far = {
@@ -90,19 +90,19 @@ far = {
     | Reverb { size: 1, damp: 3/5, mix: 3/4 }
     | Drive { gain: 1, out: 1/2, shape: Tanh }
 }
-five = { Delay { time: 5, feedback: 3/5, mix: 1/2, damp: 1/2, cross: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Tri } } | Reverb { size: 3/5, mix: 1/4 } }
+five = { Delay { time: 5, feedback: 3/5, mix: 1/2, damp: 1/2, cross: Lfo { base: 1/2, rate: 1/128, depth: 1/2, shape: Tri } } | Reverb { size: 3/5, mix: 1/4 } }
 scatter = {
-    Grain { size: 1/2, density: 12, pitch: 2 ~ Lfo { rate: 1, depth: 1, shape: Sh }, spray: 1/4, mix: 1 }
+    Grain { size: 1/2, density: 12, pitch: Lfo { base: 2, rate: 1, depth: 1, shape: Sh }, spray: 1/4, mix: 1 }
     | Delay { time: 7, feedback: 2/3, mix: 1/2, damp: 2/5, cross: 1 }
     | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
 }
 scatter_thick = {
-    Grain { size: 1/2, density: 24, pitch: 2 ~ Lfo { rate: 2, depth: 1, shape: Sh }, spray: 1, mix: 1 }
-    | Delay { time: 7 ~ Lfo { rate: 1/32, depth: 2, shape: Tri }, feedback: 3/4, mix: 1/2, damp: 2/5, cross: 1 }
+    Grain { size: 1/2, density: 24, pitch: Lfo { base: 2, rate: 2, depth: 1, shape: Sh }, spray: 1, mix: 1 }
+    | Delay { time: Lfo { base: 7, rate: 1/32, depth: 2, shape: Tri }, feedback: 3/4, mix: 1/2, damp: 2/5, cross: 1 }
     | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
 }
 cloud = {
-    Grain { size: 2, density: 32, pitch: 1 ~ Lfo { rate: 1/32, depth: 1/4, shape: Walk }, spray: 32, freeze: 1/2 ~ Lfo { rate: 1/128, depth: 1/2, shape: Saw, phase: 3/8 }, mix: 1 }
+    Grain { size: 2, density: 32, pitch: Lfo { base: 1, rate: 1/32, depth: 1/4, shape: Walk }, spray: 32, freeze: Lfo { base: 1/2, rate: 1/128, depth: 1/2, shape: Saw, phase: 3/8 }, mix: 1 }
     | Reverb { size: 1, damp: 1/2, mix: 1/2 }
     | Drive { gain: 1, out: 1/8, shape: Tanh }
 }
@@ -119,14 +119,14 @@ choir = {
 }
 room = { Reverb { size: 2/5, damp: 1/2, mix: 1/5 } }
 squelch = {
-    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    Filter { cutoff: Lfo { base: 6, rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
     | Drive { gain: 14, out: 1/5, shape: Fold }
     | Delay { time: 3, feedback: 2/5, mix: 1/5, damp: 3/4, cross: 1 }
 }
 bent = {
-    Filter { cutoff: 6 ~ Lfo { rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
+    Filter { cutoff: Lfo { base: 6, rate: 1/2, depth: 5, shape: Sh }, res: 9/10, drive: 3 }
     | Drive { gain: 14, out: 1/5, shape: Fold }
-    | Delay { time: 3 ~ Lfo { rate: 1/8, depth: 2, shape: Tri }, feedback: 4/5, mix: 1/3, damp: 1/2, cross: 1 }
+    | Delay { time: Lfo { base: 3, rate: 1/8, depth: 2, shape: Tri }, feedback: 4/5, mix: 1/3, damp: 1/2, cross: 1 }
 }
 hall = { Reverb { size: 1, damp: 1/2, mix: 1/2 } | Drive { gain: 1, out: 2/5, shape: Clip } }
 

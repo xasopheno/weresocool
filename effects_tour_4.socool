@@ -32,11 +32,11 @@ click = { Noise | Seq [Fm 1 | Lm 1/32, x | Lm 127/32] | Repeat 2 | Gm 1.5 }
 -- 1. stutter: a square on freeze stops the buffer every other pulse; while
 -- it is stopped the grains replay the same last eighth of a pulse, eight
 -- times a pulse. A held note becomes a machine gun, on and off.
-s1 = { Seq [tone, tone | Grain { size: 1/8, density: 8, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/2, depth: 1/2, shape: Square }, mix: 1 }, rest] }
+s1 = { Seq [tone, tone | Grain { size: 1/8, density: 8, spray: 0, freeze: Lfo { base: 1/2, rate: 1/2, depth: 1/2, shape: Square }, mix: 1 }, rest] }
 
 -- 2. buzz: frozen, with the grain shrunk to 1/64 of a pulse at 64 a pulse,
 -- the repetition rate itself becomes a pitch — 256 Hz on top of the note
-s2 = { Seq [tone | Grain { size: 1/64, density: 64, spray: 0, freeze: 1/2 ~ Lfo { rate: 1/8, depth: 1/2, shape: Square, phase: 1/2 }, mix: 1 }, rest] }
+s2 = { Seq [tone | Grain { size: 1/64, density: 64, spray: 0, freeze: Lfo { base: 1/2, rate: 1/8, depth: 1/2, shape: Square, phase: 1/2 }, mix: 1 }, rest] }
 
 -- 3. up an octave: the same audio read back at twice the speed, in
 -- overlapping grains, so the pitch doubles and the length does not.
@@ -63,9 +63,9 @@ s7 = {
     | Grain {
         size: 1,
         density: 32,
-        pitch: 1 ~ Lfo { rate: 1/8, depth: 1/2, shape: Walk },
+        pitch: Lfo { base: 1, rate: 1/8, depth: 1/2, shape: Walk },
         spray: 8,
-        freeze: 1/2 ~ Lfo { rate: 1/32, depth: 1/2, shape: Saw },
+        freeze: Lfo { base: 1/2, rate: 1/32, depth: 1/2, shape: Saw },
         mix: 1
     }
     | Reverb { size: 3/5, mix: 1/4 }
@@ -78,7 +78,7 @@ s7 = {
 s8 = { Seq [bursts, bursts | Comb { fm: 1, feedback: 99/100, damp: 1/3, mix: 1 }, rest] }
 
 -- 9. a melody from static: the tuning jumps to a random ratio each burst
-s9 = { Seq [bursts | Comb { fm: 2 ~ Lfo { rate: 1, depth: 1, shape: Sh }, feedback: 99/100, damp: 1/4, mix: 1 }, rest] }
+s9 = { Seq [bursts | Comb { fm: Lfo { base: 2, rate: 1, depth: 1, shape: Sh }, feedback: 99/100, damp: 1/4, mix: 1 }, rest] }
 
 -- 10. a click becomes a string: one 8 ms burst of noise, feedback 0.995
 s10 = { Seq [click, click | Comb { fm: 1/2, feedback: 199/200, damp: 2/5, mix: 1 }, rest] }
@@ -91,15 +91,15 @@ s11 = { Seq [phrase, phrase | Drive { gain: 6, out: 1, shape: Clip } | Crush { b
 
 -- 12. the hold rate falling from 40 f to 2 f over the phrase: the
 -- harmonics fold back down as aliases, a descent that is not a pitch
-s12 = { Seq [phrase | Drive { gain: 4, out: 1, shape: Tanh } | Crush { bits: 12, rate: 21 ~ Lfo { rate: 1/8, depth: -19, shape: Saw }, mix: 1 } | Drive { gain: 1, out: 1/3, shape: Clip }, rest] }
+s12 = { Seq [phrase | Drive { gain: 4, out: 1, shape: Tanh } | Crush { bits: 12, rate: Lfo { base: 21, rate: 1/8, depth: -19, shape: Saw }, mix: 1 } | Drive { gain: 1, out: 1/3, shape: Clip }, rest] }
 
 -- 13. bits on a Walk between 2 and 10, two cycles per pulse
-s13 = { Seq [chord | Crush { bits: 6 ~ Lfo { rate: 2, depth: 4, shape: Walk }, mix: 1 }, rest] }
+s13 = { Seq [chord | Crush { bits: Lfo { base: 6, rate: 2, depth: 4, shape: Walk }, mix: 1 }, rest] }
 
 -- ── Walk ──────────────────────────────────────────────────────────────
 
 -- 14. a resonant lowpass with its cutoff on a drifting hand
-s14 = { Seq [tone | Lm 2 | Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Walk }, res: 4/5, drive: 2 }, rest] }
+s14 = { Seq [tone | Lm 2 | Filter { cutoff: Lfo { base: 4, rate: 1/4, depth: 3, shape: Walk }, res: 4/5, drive: 2 }, rest] }
 
 main = {
     Seq [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14]

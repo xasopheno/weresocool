@@ -112,8 +112,8 @@ fn further_away_is_quieter() {
 fn an_lfo_on_a_coordinate_walks_the_source_around_the_head() {
     let (l, r) = render(
         "Noise | Lm 8 | AD(1/32, 1/8, 2) | At { \
-         x: 0 ~ Lfo { rate: 1/4, depth: 2 }, \
-         z: 0 ~ Lfo { rate: 1/4, depth: 2, phase: 1/4 } }",
+         x: Lfo { rate: 1/4, depth: 2 }, \
+         z: Lfo { rate: 1/4, depth: 2, phase: 1/4 } }",
     );
     // `rate` is cycles per `l`, and `l` is one second, so this is a quarter
     // turn per second: a four-second circle. `x` peaks at t = 1 s and bottoms

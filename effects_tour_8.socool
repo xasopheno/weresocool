@@ -156,7 +156,7 @@ s8 = {
         | Seq [Fm 1 | Lm 4, Fm 5/6 | Lm 4]
         | Gm 0.5
         | snap
-        | Reverb { size: 1/2 ~ Lfo { rate: 1/12, depth: 1/2, shape: Tri }, damp: 1/3, mix: 4/5 }
+        | Reverb { size: Lfo { base: 1/2, rate: 1/12, depth: 1/2, shape: Tri }, damp: 1/3, mix: 4/5 }
         | Limit { gain: 2, ceiling: 4/5 },
         rest
     ]
@@ -179,12 +179,12 @@ s9 = {
         | Grain {
             size: 1/2,
             density: 24,
-            pitch: 1 ~ Lfo { rate: 1/16, depth: 1/3, shape: Walk },
+            pitch: Lfo { base: 1, rate: 1/16, depth: 1/3, shape: Walk },
             spray: 2,
-            freeze: 1/2 ~ Lfo { rate: 1/8, depth: 1/2, shape: Square },
+            freeze: Lfo { base: 1/2, rate: 1/8, depth: 1/2, shape: Square },
             mix: 1
         }
-        | Reverb { size: 3/4 ~ Lfo { rate: 1/16, depth: 1/4, shape: Tri }, damp: 1/2, mix: 3/5 }
+        | Reverb { size: Lfo { base: 3/4, rate: 1/16, depth: 1/4, shape: Tri }, damp: 1/2, mix: 3/5 }
         | Limit { gain: 3, ceiling: 4/5 },
         rest
     ]
@@ -202,10 +202,10 @@ s10 = {
             | Filter { cutoff: 8, res: 4/5, drive: 3 },
         Noise | Lm 10 | Gm 0.8 | snap
             | Mod { on: Pa, rate: 300, depth: 1 }
-            | Filter { mode: Bandpass, cutoff: 24 ~ Lfo { rate: 1/10, depth: 16, shape: Tri }, res: 19/20 },
+            | Filter { mode: Bandpass, cutoff: Lfo { base: 24, rate: 1/10, depth: 16, shape: Tri }, res: 19/20 },
         Overlay [voice_a, voice_b, voice_c] | Overlay [Fm 4, Fm 6] | Lm 10 | Gm 0.25 | snap
     ]
-    | Reverb { size: 1/2 ~ Lfo { rate: 1/20, depth: 1/2, shape: Tri }, damp: 1/2, mix: 1/2 }
+    | Reverb { size: Lfo { base: 1/2, rate: 1/20, depth: 1/2, shape: Tri }, damp: 1/2, mix: 1/2 }
     | Limit { gain: 6, ceiling: 4/5, release: 1/50 }
 }
 

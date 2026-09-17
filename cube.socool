@@ -133,29 +133,29 @@ round = {
 -- ── 3. turning ────────────────────────────────────────────────────────
 -- One rotation, every vertex on it at a different phase:
 --
---     x: 0   ~ Lfo { rate: f, depth: r, phase: k/4 }
---     z: 5/2 ~ Lfo { rate: f, depth: r, phase: k/4 + 1/4 }
+--     x: Lfo { rate: f, depth: r, phase: k/4 }
+--     z: Lfo { base: 5/2, rate: f, depth: r, phase: k/4 + 1/4 }
 --
 -- Sine and cosine of a single angle, which is a rigid rotation exactly. Two
 -- independent wobbles would only ever give a blob. Twelve seconds a turn: much
 -- faster and consecutive passes stop matching, which reads as scrambling
 -- rather than as something turning.
-r_far  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 } } }
-r_rt   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 } } }
-r_near = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 } } }
-r_left = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   } } }
+r_far  = { At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 } } }
+r_rt   = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 } } }
+r_near = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 } } }
+r_left = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 } } }
 
 -- `At` does not stack — a point is in one place, so the outer block wins
 -- outright. The height has to be written into the same braces as the ring, not
 -- piped on after it.
-t_far_lo  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } }
-t_far_hi  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y:  17/16 } }
-t_rt_lo   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } }
-t_rt_hi   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y:  17/16 } }
-t_near_lo = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } }
-t_near_hi = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y:  17/16 } }
-t_left_lo = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y: -17/16 } }
-t_left_hi = { At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y:  17/16 } }
+t_far_lo  = { At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } }
+t_far_hi  = { At { x: Lfo { rate: 1/12, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/4 }, y:  17/16 } }
+t_rt_lo   = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } }
+t_rt_hi   = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 1/2 }, y:  17/16 } }
+t_near_lo = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } }
+t_near_hi = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 3/4 }, y:  17/16 } }
+t_left_lo = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y: -17/16 } }
+t_left_hi = { At { x: Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/12, depth: 3/2, phase: 0 }, y:  17/16 } }
 
 turn_ring = {
     Seq [
@@ -177,14 +177,14 @@ turning = {
 -- instruments do not change, which is the point: you should still be able to
 -- name which one is going past, and that is the test of whether the timbres
 -- were doing any work.
-f_far_lo  = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/4 }, y: -17/16 } }
-f_far_hi  = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/4 }, y:  17/16 } }
-f_rt_lo   = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/2 }, y: -17/16 } }
-f_rt_hi   = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 1/2 }, y:  17/16 } }
-f_near_lo = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 3/4 }, y: -17/16 } }
-f_near_hi = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 3/4 }, y:  17/16 } }
-f_left_lo = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 0   }, y: -17/16 } }
-f_left_hi = { At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 2, phase: 0   }, y:  17/16 } }
+f_far_lo  = { At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/4 }, y: -17/16 } }
+f_far_hi  = { At { x: Lfo { rate: 1/2, depth: 3/2 },             z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/4 }, y:  17/16 } }
+f_rt_lo   = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/2 }, y: -17/16 } }
+f_rt_hi   = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 1/2 }, y:  17/16 } }
+f_near_lo = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 3/4 }, y: -17/16 } }
+f_near_hi = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 3/4 }, y:  17/16 } }
+f_left_lo = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 0 }, y: -17/16 } }
+f_left_hi = { At { x: Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: Lfo { base: 5/2, rate: 1/2, depth: 2, phase: 0 }, y:  17/16 } }
 
 tumbling = {
     Seq [
@@ -206,9 +206,9 @@ tumbling = {
 -- three axes so each strike lands somewhere new. Identical music, no geometry.
 -- If the cube was ever there, this is where you hear it stop being there.
 loose = {
-    At { x: 0   ~ Lfo { rate: 6, depth: 2,   shape: Sh },
-         y: 0   ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
-         z: 5/2 ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
+    At { x: Lfo { rate: 6, depth: 2,   shape: Sh },
+         y: Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
+         z: Lfo { base: 5/2, rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
 }
 scatter = {
     Seq [

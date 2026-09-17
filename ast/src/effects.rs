@@ -46,7 +46,12 @@ pub enum DriveShape {
     Clip,
 }
 
-/// `Lfo { rate: 1/4, depth: 1/16, shape: Tri, phase: 1/4 }`
+/// `Lfo { base: 3/4, rate: 1/4, depth: 1/16, shape: Tri, phase: 1/4 }`
+///
+/// `base` is the value being wobbled and belongs to the [`ModParam`], not
+/// here — it is accepted as a key so that a modulated parameter looks like
+/// every other block in the language rather than needing an operator of its
+/// own.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct Lfo {
     /// Cycles per `l` (the piece's base length), so a faster piece wobbles
@@ -194,7 +199,7 @@ pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
 pub const RING_KEYS: &[&str] = &["fm", "depth"];
-pub const LFO_KEYS: &[&str] = &["rate", "depth", "shape", "phase"];
+pub const LFO_KEYS: &[&str] = &["base", "rate", "depth", "shape", "phase"];
 
 fn r(n: i64, d: i64) -> Rational64 {
     Rational64::new(n, d)

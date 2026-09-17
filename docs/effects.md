@@ -89,7 +89,7 @@ Every ratio is clamped to its range at render time; feedback tops out at
 An unknown key is a parse error that names the valid keys, and so is a
 word where a number belongs (`cutoff: Bandpass`) or the reverse.
 
-The modular reading: `Filter { cutoff: 6 ~ Lfo { rate: 1/4, depth: 5, shape: Sh }, res: 17/20, drive: 3 }`
+The modular reading: `Filter { cutoff: Lfo { base: 6, rate: 1/4, depth: 5, shape: Sh }, res: 17/20, drive: 3 }`
 is a resonant filter with a sample-and-hold stepping its cutoff every
 quarter note. See `modular.socool` for a whole rack.
 
@@ -155,8 +155,8 @@ far easier to place than one that stands still, and two LFOs a quarter cycle
 apart trace a circle around the head:
 
 ```
-At { x: 0 ~ Lfo { rate: 1/4, depth: 1 },
-     z: 0 ~ Lfo { rate: 1/4, depth: 1, phase: 1/4 } }
+At { x: Lfo { rate: 1/4, depth: 1 },
+     z: Lfo { rate: 1/4, depth: 1, phase: 1/4 } }
 ```
 
 Different rate ratios give different figures, `Tri` gives straight edges and
@@ -219,11 +219,22 @@ place; pure tones do not. `spatial.socool` is the tour.
 
 ## Modulation
 
-Any key takes a value or a value wobbled by an LFO:
+Any key takes a number, or a number being wobbled:
 
 ```
-Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }
+Delay { time: 1/8 }
+Delay { time: Lfo { base: 1/8, rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }
 ```
+
+`Lfo` is an ordinary `Name { key: value }` block, like every other value in the
+language. `base` is the value being wobbled; leave it out and it is 0.
+
+The old spelling `1/8 ~ Lfo { … }` still parses and means the same thing, and
+there is a test asserting the two render bit-for-bit alike. Nothing prints it
+any more. It went because `~` was the only infix operator in the language
+besides the pipe, and because the one thing an `Lfo` block could not say was the
+value it was modulating. Writing the base both ways at once is an error rather
+than a sum.
 
 - `rate` is in cycles per `l`, so a faster piece wobbles faster with it.
 - `depth` is the peak excursion in the key's own units.
@@ -231,7 +242,7 @@ Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }
   sample-and-hold: a new random level every cycle, held. `Walk` glides
   between those levels, a hand drifting on a knob. The levels are a hash
   of the cycle index, so a piece renders the same every time.
-- Sidechain pumping needs no module: `Drive { gain: 1 ~ Lfo { rate: 1/4, depth: -1/2, shape: Saw } }`.
+- Sidechain pumping needs no module: `Drive { gain: Lfo { base: 1, rate: 1/4, depth: -1/2, shape: Saw } }`.
 - `phase` is a starting offset in cycles.
 
 The LFO reads the piece clock (the absolute sample position), so a render
@@ -252,7 +263,17 @@ puts `a` through the delay into the *same* reverb `b` reaches directly, and
 cables in. Both effects are linear, so sharing is inaudible; it just keeps
 the instance count down and lets a tail survive a watch-mode re-parse.
 
-Chain order is signal order: `| Delay | Reverb` is not `| Reverb | Delay`.
+Chain order is signal order: `| Delay | Reverb` is not `| Reverb | Delay`. A
+delay into a reverb puts each repeat in the room; a reverb into a delay repeats
+the room itself. Driving a filtered signal makes harmonics the filter never
+sees, and filtering a driven one removes them. All asserted.
+
+**Not everything in the pipe is a stage, though.** A bus effect is a stage, and
+stages are ordered. `At`, `Room` and `Mod` are declarations: `At` says where a
+voice is, `Room` says what room the piece has, and `Mod` rides the voice's own
+pitch, gain or place. For those, position in the pipe carries no meaning, and
+`a | At { … } | Reverb` and `a | Reverb | At { … }` render identically. Several
+`Mod`s accumulate and commute, for the same reason `Fm 2 | Fm 3` is `fm = 6`.
 
 ## What this is not
 

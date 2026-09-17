@@ -1175,12 +1175,29 @@ EffectWord: &'static str = {
     "Walk" => "Walk",
 };
 
+// A parameter is a number, or a number being wobbled. The second form is an
+// ordinary `Name { key: value }` block like every other one in the language:
+//
+//     size: 3/4
+//     size: Lfo { base: 3/4, rate: 1/4, depth: 1/2 }
+//
+// `X ~ Lfo { … }` is the old spelling and still parses. It was the only infix
+// operator in the language besides the pipe, which is reason enough to retire
+// it; `base` was the one thing an `Lfo` block could not say.
 ModValue: ModParam = {
     <base: Rational> => ModParam::constant(base),
-    <base: Rational> "~" <lfo: LfoBlock> => ModParam { base, lfo: Some(lfo) },
+    <lfo: LfoBlock> => ModParam { base: lfo.0, lfo: Some(lfo.1) },
+    <start:@L> <base: Rational> "~" <lfo: LfoBlock> =>? {
+        if *lfo.0.numer() != 0 {
+            return Err(lalrpop_util::ParseError::User {
+                error: format!("{}:param:write the base once — either `{} ~ Lfo {{ … }}` or `Lfo {{ base: …, … }}`, not both", start, base),
+            });
+        }
+        Ok(ModParam { base, lfo: Some(lfo.1) })
+    },
 };
 
-LfoBlock: Lfo = {
+LfoBlock: (Rational64, Lfo) = {
     <start:@L> "Lfo" "{" <kv: Comma<LfoParam>> "}" =>? lfo_def(start, kv),
 };
 

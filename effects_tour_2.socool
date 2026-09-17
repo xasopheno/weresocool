@@ -56,7 +56,7 @@ bloom = {
     | Overlay [{ 1/2, 0, 1, 0 }, { 1/1, 1, 1/2, 1/3 }, { 1/1, -1, 1/2, -1/3 }]
     | Lm 96
     | Gm 0.5
-    | Drive { gain: 27 ~ Lfo { rate: 1/192, depth: 20, shape: Tri, phase: 3/4 }, out: 1/6, shape: Fold }
+    | Drive { gain: Lfo { base: 27, rate: 1/192, depth: 20, shape: Tri, phase: 3/4 }, out: 1/6, shape: Fold }
 }
 
 -- sines on harmonics 3, 4, 5, 6, 8 against a modulator at the root:
@@ -82,7 +82,7 @@ wind = {
     | Fm 1
     | Lm 96
     | Gm 0.12
-    | Filter { mode: Bandpass, cutoff: 8 ~ Lfo { rate: 1/48, depth: 6 }, res: 19/20 }
+    | Filter { mode: Bandpass, cutoff: Lfo { base: 8, rate: 1/48, depth: 6 }, res: 19/20 }
     | Reverb { size: 4/5, mix: 1/2 }
 }
 
@@ -100,7 +100,7 @@ melody = {
 -- a saw LFO rising over 16 pulses with depth -5/2: the cutoff FALLS from
 -- 11/2 to 1/2 and snaps back open at the bar — a filter envelope
 pluck = {
-    Filter { cutoff: 3 ~ Lfo { rate: 1/16, depth: -5/2, shape: Saw }, res: 3/5, drive: 2 }
+    Filter { cutoff: Lfo { base: 3, rate: 1/16, depth: -5/2, shape: Saw }, res: 3/5, drive: 2 }
 }
 
 bass = {
@@ -130,8 +130,8 @@ hats = {
 
 -- a bandpass drifting between two formants over 16 s, a chorus, a room
 vowel = {
-    Filter { mode: Bandpass, cutoff: 5 ~ Lfo { rate: 1/64, depth: 3, shape: Tri }, res: 4/5 }
-    | Delay { time: 1/6 ~ Lfo { rate: 1/24, depth: 1/12, shape: Tri }, feedback: 0, mix: 1/2 }
+    Filter { mode: Bandpass, cutoff: Lfo { base: 5, rate: 1/64, depth: 3, shape: Tri }, res: 4/5 }
+    | Delay { time: Lfo { base: 1/6, rate: 1/24, depth: 1/12, shape: Tri }, feedback: 0, mix: 1/2 }
     | Reverb { size: 4/5, damp: 1/2, mix: 1/3 }
 }
 
@@ -148,7 +148,7 @@ movement_2 = { Overlay [melody, bass, kick, hats, pad] }
 -- ── III. Storm (96 pulses) ──────────────────────────────────────────
 
 acid = {
-    Filter { cutoff: 4 ~ Lfo { rate: 1/2, depth: 3, shape: Sh }, res: 4/5, drive: 3 }
+    Filter { cutoff: Lfo { base: 4, rate: 1/2, depth: 3, shape: Sh }, res: 4/5, drive: 3 }
     | Drive { gain: 16, out: 1/5, shape: Fold }
     | Delay { time: 3, feedback: 1/2, mix: 1/4, damp: 3/4, cross: 1 }
 }
@@ -179,7 +179,7 @@ storm_melody = {
 
 -- the envelope now resets every 8 pulses, twice per bass note
 pluck8 = {
-    Filter { cutoff: 3 ~ Lfo { rate: 1/8, depth: -5/2, shape: Saw }, res: 3/5, drive: 2 }
+    Filter { cutoff: Lfo { base: 3, rate: 1/8, depth: -5/2, shape: Saw }, res: 3/5, drive: 2 }
 }
 
 storm_bass = {

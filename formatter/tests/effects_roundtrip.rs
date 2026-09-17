@@ -1,5 +1,5 @@
 //! Tests for the bus-effect syntax: `Delay`, `Reverb`, their `{ key: value }`
-//! blocks and `~ Lfo { … }` modulation.
+//! blocks and `Lfo { base, rate, depth }` modulation.
 //!
 //! `format_source` preserves each definition's original text, so the
 //! AST-printing arms are exercised through `format_parsed`, which has no
@@ -82,10 +82,10 @@ fn legacy_reverb_prints_as_a_mix_key() {
 #[test]
 fn lfo_prints_only_non_default_keys() {
     let out = fmt_ast(&wrap(
-        "Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64 } }",
+        "Delay { time: Lfo { base: 1/8, rate: 1/4, depth: 1/64 } }",
     ));
     assert!(
-        out.contains("time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64 }"),
+        out.contains("time: Lfo { base: 1/8, rate: 1/4, depth: 1/64 }"),
         "output:\n{}",
         out
     );
@@ -99,24 +99,24 @@ fn lfo_prints_only_non_default_keys() {
         "zero phase is not printed:\n{}",
         out
     );
-    assert_roundtrip("Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64 } }");
+    assert_roundtrip("Delay { time: Lfo { base: 1/8, rate: 1/4, depth: 1/64 } }");
 
     let out = fmt_ast(&wrap(
-        "Delay { time: 1/8 ~ Lfo { rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }",
+        "Delay { time: Lfo { base: 1/8, rate: 1/4, depth: 1/64, shape: Tri, phase: 1/4 } }",
     ));
     assert!(out.contains("shape: Tri"), "output:\n{}", out);
     assert!(out.contains("phase: 1/4"), "output:\n{}", out);
-    assert_roundtrip("Reverb { mix: 1/4 ~ Lfo { rate: 1/16, depth: 1/8, shape: Square } }");
+    assert_roundtrip("Reverb { mix: Lfo { base: 1/4, rate: 1/16, depth: 1/8, shape: Square } }");
 }
 
 #[test]
 fn filter_drive_ring_print_words_and_roundtrip() {
-    let out = fmt_ast(&wrap("Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, mode: Bandpass }"));
+    let out = fmt_ast(&wrap("Filter { cutoff: Lfo { base: 4, rate: 1/4, depth: 3, shape: Sh }, res: 4/5, mode: Bandpass }"));
     assert!(out.contains("shape: Sh"), "output:\n{}", out);
     assert!(out.contains("mode: Bandpass"), "output:\n{}", out);
-    assert_roundtrip("Filter { cutoff: 4 ~ Lfo { rate: 1/4, depth: 3, shape: Sh }, res: 4/5, drive: 2, mode: Bandpass }");
+    assert_roundtrip("Filter { cutoff: Lfo { base: 4, rate: 1/4, depth: 3, shape: Sh }, res: 4/5, drive: 2, mode: Bandpass }");
     assert_roundtrip("Drive { gain: 4, out: 1/2, shape: Fold }");
-    assert_roundtrip("Ring { fm: 7/4 ~ Lfo { rate: 1/32, depth: 1/4, shape: Tri }, depth: 4/5 }");
+    assert_roundtrip("Ring { fm: Lfo { base: 7/4, rate: 1/32, depth: 1/4, shape: Tri }, depth: 4/5 }");
     for body in ["Filter", "Drive", "Ring"] {
         assert_roundtrip(body);
     }
@@ -125,7 +125,7 @@ fn filter_drive_ring_print_words_and_roundtrip() {
 #[test]
 fn comb_crush_grain_roundtrip() {
     assert_roundtrip("Comb { fm: 3/2, feedback: 19/20, damp: 1/3, mix: 1/2 }");
-    assert_roundtrip("Crush { bits: 6 ~ Lfo { rate: 1/8, depth: 4, shape: Walk }, rate: 8, mix: 1 }");
+    assert_roundtrip("Crush { bits: Lfo { base: 6, rate: 1/8, depth: 4, shape: Walk }, rate: 8, mix: 1 }");
     assert_roundtrip("Grain { size: 1/8, density: 8, pitch: -1, spray: 1/2, freeze: 1, mix: 1/2 }");
     for body in ["Comb", "Crush", "Grain"] {
         assert_roundtrip(body);
@@ -158,7 +158,7 @@ fn at_roundtrips() {
     assert!(!out.contains("y:"), "an omitted axis is not invented:\n{}", out);
     assert_roundtrip("At { x: 1/2, z: 2 }");
     assert_roundtrip("At { x: 0, y: -3/2, z: 5/4 }");
-    assert_roundtrip("At { x: 0 ~ Lfo { rate: 1/4, depth: 2 }, z: 0 ~ Lfo { rate: 1/4, depth: 2, phase: 1/4 } }");
+    assert_roundtrip("At { x: Lfo { rate: 1/4, depth: 2 }, z: Lfo { rate: 1/4, depth: 2, phase: 1/4 } }");
     assert_roundtrip("At { x: 1/2, z: 4, room: 1/3 }");
 }
 
@@ -169,4 +169,35 @@ fn room_roundtrips() {
     assert!(!out.contains("damp"), "an omitted key is not invented:\n{}", out);
     assert_roundtrip("Room { size: 3/4, damp: 1/2 }");
     assert_roundtrip("Room");
+}
+
+/// A modulated parameter is an ordinary `Name { key: value }` block. It used to
+/// be written `Lfo { base: 3/4, … }`, which was the only infix operator in the
+/// language besides the pipe, and the one thing an `Lfo` block could not say
+/// was the value it was wobbling.
+#[test]
+fn a_modulated_parameter_is_an_ordinary_block() {
+    let out = fmt_ast(&wrap("Reverb { size: Lfo { base: 3/4, rate: 1/4, depth: 1/2 } }"));
+    assert!(
+        out.contains("size: Lfo { base: 3/4, rate: 1/4, depth: 1/2 }"),
+        "output:\n{}",
+        out
+    );
+    assert!(!out.contains('~'), "no infix operator survives:\n{}", out);
+    assert_roundtrip("Reverb { size: Lfo { base: 3/4, rate: 1/4, depth: 1/2 } }");
+    assert_roundtrip("Filter { cutoff: Lfo { base: 8, rate: 1/4, depth: 4, shape: Tri, phase: 1/4 } }");
+    // A zero base is left out, like an unwritten phase or a Sine shape.
+    assert_roundtrip("At { x: Lfo { rate: 1/4, depth: 2 } }");
+}
+
+/// The old spelling still parses, and means the same thing — old pieces, and
+/// pieces in the repos that depend on this one, keep working.
+#[test]
+fn the_old_infix_spelling_still_parses_and_normalises() {
+    let out = fmt_ast(&wrap("Reverb { size: 3/4 ~ Lfo { rate: 1/4, depth: 1/2 } }"));
+    assert!(
+        out.contains("size: Lfo { base: 3/4, rate: 1/4, depth: 1/2 }"),
+        "the old form reprints as the new one:\n{}",
+        out
+    );
 }
