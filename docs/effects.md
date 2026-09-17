@@ -36,6 +36,12 @@ main = {
 | `Grain { … }` | `size` (in `l`), `density` (grains per `l`), `pitch` (−1 = backwards), `spray` (in `l`), `freeze` (0/1), `mix` | `1/8, 8, 1, 0, 0, 1/2` |
 | `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
 
+The per-voice filters `Lowpass c q`, `Highpass c q` and `Bandpass c q` take
+their cutoff the same way `Filter` does: **as a ratio of the header's `f`, not
+in Hz**. At `f: 165`, `Lowpass 8` is 1320 Hz and `Lowpass 1400` is 231 kHz. It
+is the header's `f` that scales it, not the note's, so these do not track pitch.
+A cutoff past Nyquist is clamped rather than allowed to go unstable.
+
 Two ops ride the VOICE rather than the bus:
 
 | op | keys | defaults |

@@ -140,8 +140,32 @@ pub fn bandpass_filter(hash: String, cutoff_frequency: f64, quality_factor: f64)
     BiquadFilter::new(hash, feedforward_coefs, feedback_coefs)
 }
 
+/// Largest usable cutoff, as a fraction of the sample rate.
+///
+/// Above Nyquist the RBJ cookbook stops meaning anything: `sin(w)` goes
+/// NEGATIVE, so `alpha` goes negative, so the `(1 - alpha) / (1 + alpha)`
+/// feedback term climbs past 1 and both poles leave the unit circle. The
+/// filter is then unconditionally unstable and its output reaches infinity in
+/// a few thousand samples, which becomes NaN and — because every later stage
+/// is arithmetic on that — silently turns the ENTIRE remaining render into
+/// NaN. No error, no warning, just a file of nothing.
+///
+/// A cutoff is easy to write past Nyquist by accident, because `Lowpass`'s
+/// cutoff is a RATIO OF `f`, not a frequency: at `f: 165`, `Lowpass 1400`
+/// asks for 231 kHz. Clamping here costs one `min` and turns a catastrophe
+/// into "the filter is wide open", which is what a cutoff above the audible
+/// range should do anyway.
+const MAX_CUTOFF_RATIO: f64 = 0.45;
+
+#[inline]
+fn normalized_angular(cutoff_frequency: f64, sample_rate: f64) -> f64 {
+    let nyquist_limit = sample_rate * MAX_CUTOFF_RATIO;
+    let safe = cutoff_frequency.clamp(1.0, nyquist_limit);
+    TAU * safe / sample_rate
+}
+
 pub fn lowpass_coefs(cutoff_frequency: f64, quality_factor: f64) -> ([f64; 3], [f64; 3]) {
-    let normalized_cutoff = TAU * cutoff_frequency / Settings::global().sample_rate;
+    let normalized_cutoff = normalized_angular(cutoff_frequency, Settings::global().sample_rate);
     let alpha = normalized_cutoff.sin() / (2.0 * quality_factor);
     let normalization_factor = 1.0 + alpha;
     let cos_normalized_cutoff = normalized_cutoff.cos();
@@ -162,7 +186,7 @@ pub fn lowpass_coefs(cutoff_frequency: f64, quality_factor: f64) -> ([f64; 3], [
 }
 
 pub fn highpass_coefs(cutoff_frequency: f64, quality_factor: f64) -> ([f64; 3], [f64; 3]) {
-    let normalized_cutoff = TAU * cutoff_frequency / Settings::global().sample_rate;
+    let normalized_cutoff = normalized_angular(cutoff_frequency, Settings::global().sample_rate);
     let alpha = normalized_cutoff.sin() / (2.0 * quality_factor);
     let normalization_factor = 1.0 + alpha;
     let cos_normalized_cutoff = normalized_cutoff.cos();
@@ -183,7 +207,7 @@ pub fn highpass_coefs(cutoff_frequency: f64, quality_factor: f64) -> ([f64; 3], 
 }
 
 pub fn bandpass_coefs(center_frequency: f64, quality_factor: f64) -> ([f64; 3], [f64; 3]) {
-    let normalized_center = TAU * center_frequency / Settings::global().sample_rate;
+    let normalized_center = normalized_angular(center_frequency, Settings::global().sample_rate);
     let alpha = normalized_center.sin() / (2.0 * quality_factor);
     let cos_normalized_center = normalized_center.cos();
 
@@ -199,4 +223,80 @@ pub fn bandpass_coefs(center_frequency: f64, quality_factor: f64) -> ([f64; 3], 
         .for_each(|x| *x /= normalization_factor);
 
     (feedforward_coefs, feedback_coefs)
+}
+
+#[cfg(test)]
+mod nyquist_tests {
+    use super::*;
+
+    /// `Lowpass`'s cutoff is a RATIO OF `f`, so `Lowpass 1400` at `f: 165` asks
+    /// for 231 kHz. Before the clamp that produced a negative `alpha`, a
+    /// feedback term of 1.6, poles outside the unit circle, and an output that
+    /// reached 1e308 within a few thousand samples. Everything downstream is
+    /// arithmetic on that, so ONE such filter turned an entire render into NaN
+    /// — in the case that found this, 3.3 million samples out of 3.5 million.
+    fn drive(mut f: BiquadFilter) -> (f64, bool) {
+        let mut worst = 0.0_f64;
+        let mut finite = true;
+        for i in 0..96_000 {
+            let x = (i as f64 / 137.0) % 2.0 - 1.0;
+            let y = f.process(x);
+            if !y.is_finite() {
+                finite = false;
+                break;
+            }
+            worst = worst.max(y.abs());
+        }
+        (worst, finite)
+    }
+
+    fn init() {
+        weresocool_shared::Settings::init(48_000.0, 1024);
+    }
+
+    #[test]
+    fn a_cutoff_far_above_nyquist_stays_stable() {
+        init();
+        for &c in &[231_000.0, 96_000.0, 24_001.0, 1e9] {
+            let (peak, finite) = drive(lowpass_filter("t".into(), c, 2.0));
+            assert!(finite, "lowpass at {c} Hz went non-finite");
+            assert!(peak < 8.0, "lowpass at {c} Hz rang up to {peak}");
+            let (peak, finite) = drive(highpass_filter("t".into(), c, 2.0));
+            assert!(finite, "highpass at {c} Hz went non-finite");
+            assert!(peak < 8.0, "highpass at {c} Hz rang up to {peak}");
+            let (peak, finite) = drive(bandpass_filter("t".into(), c, 2.0));
+            assert!(finite, "bandpass at {c} Hz went non-finite");
+            assert!(peak < 8.0, "bandpass at {c} Hz rang up to {peak}");
+        }
+    }
+
+    #[test]
+    fn a_cutoff_at_or_below_zero_stays_stable() {
+        init();
+        for &c in &[0.0, -1.0, -50_000.0] {
+            let (_, finite) = drive(lowpass_filter("t".into(), c, 2.0));
+            assert!(finite, "lowpass at {c} Hz went non-finite");
+        }
+    }
+
+    /// The clamp must not touch anything in range.
+    #[test]
+    fn ordinary_cutoffs_are_unchanged() {
+        init();
+        for &c in &[100.0, 1_000.0, 5_000.0, 15_000.0] {
+            let (ff, fb) = lowpass_coefs(c, 2.0);
+            let (eff, efb) = {
+                let w = TAU * c / 48_000.0;
+                let alpha = w.sin() / 4.0;
+                let n = 1.0 + alpha;
+                let cw = w.cos();
+                let cf = (1.0 - cw) / 2.0 / n;
+                ([cf, 2.0 * cf, cf], [1.0, -2.0 * cw / n, (1.0 - alpha) / n])
+            };
+            for i in 0..3 {
+                assert!((ff[i] - eff[i]).abs() < 1e-15, "ff at {c}");
+                assert!((fb[i] - efb[i]).abs() < 1e-15, "fb at {c}");
+            }
+        }
+    }
 }
