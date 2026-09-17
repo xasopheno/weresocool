@@ -1250,6 +1250,7 @@ LfoClockTok: LfoClock = {
 LfoShapeTok: LfoShape = {
     "Env" "[" <points: Comma<Rational>> "]" => LfoShape::Env(points),
     "Table" "[" <points: Comma<Rational>> "]" => LfoShape::Table(points),
+    "Steps" "[" <points: Comma<Rational>> "]" => LfoShape::Steps(points),
     "Fn" <src: Expr> => LfoShape::Fn(src.trim_matches('`').to_string()),
     "Sine" => LfoShape::Sine,
     r"Triangle|Tri" => LfoShape::Triangle,

@@ -832,6 +832,7 @@ fn wave_shape_to_def(s: &weresocool_ast::LfoShape) -> weresocool_synth::WaveShap
     match s {
         S::Env(p) => W::Env(p.iter().map(|r| r_to_f64(*r)).collect()),
         S::Table(p) => W::Table(p.iter().map(|r| r_to_f64(*r)).collect()),
+        S::Steps(p) => W::Steps(p.iter().map(|r| r_to_f64(*r)).collect()),
         // The parser validated the text; a failure here would be a parser bug.
         S::Fn(src) => W::Fn(weresocool_ast::fn_expr::parse(src).expect("Fn was validated at parse time")),
         builtin => W::Builtin(lfo_shape_to_def(builtin)),
@@ -876,8 +877,11 @@ fn lfo_shape_to_def(s: &weresocool_ast::LfoShape) -> LfoShape {
         weresocool_ast::LfoShape::Square => LfoShape::Square,
         weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
         weresocool_ast::LfoShape::Walk => LfoShape::Walk,
-        weresocool_ast::LfoShape::Env(_) | weresocool_ast::LfoShape::Table(_) | weresocool_ast::LfoShape::Fn(_) => {
-            unreachable!("the parser keeps Env, Table and Fn off bus stages")
+        weresocool_ast::LfoShape::Env(_)
+        | weresocool_ast::LfoShape::Table(_)
+        | weresocool_ast::LfoShape::Steps(_)
+        | weresocool_ast::LfoShape::Fn(_) => {
+            unreachable!("the parser keeps Env, Table, Steps and Fn off bus stages")
         }
     }
 }

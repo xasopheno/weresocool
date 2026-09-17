@@ -52,6 +52,8 @@ pub enum WaveShape {
     Env(Vec<f64>),
     /// Periodic: points across one cycle, the last gliding back to the first.
     Table(Vec<f64>),
+    /// Periodic and held: each value for its share of the cycle.
+    Steps(Vec<f64>),
     /// A function of the phase — see `weresocool_ast::fn_expr`.
     Fn(weresocool_ast::fn_expr::FnExpr),
 }
@@ -114,6 +116,13 @@ impl Wave {
                         let frac = pos - i as f64;
                         let (a, b) = (p[i], p[(i + 1) % n]);
                         a + (b - a) * frac
+                    }
+                    WaveShape::Steps(p) => {
+                        let n = p.len();
+                        if n == 0 {
+                            return 0.0;
+                        }
+                        p[((cycles.rem_euclid(1.0) * n as f64).floor() as usize).min(n - 1)]
                     }
                     WaveShape::Fn(f) => f.eval(cycles.rem_euclid(1.0), t, cycles),
                     WaveShape::Builtin(_) => unreachable!(),

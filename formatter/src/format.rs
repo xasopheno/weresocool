@@ -1372,6 +1372,7 @@ fn format_mod_param<'a>(
         weresocool_ast::LfoShape::Walk => parts.push(arena.text("shape: Walk")),
         weresocool_ast::LfoShape::Env(p) => parts.push(points("Env", p)),
         weresocool_ast::LfoShape::Table(p) => parts.push(points("Table", p)),
+        weresocool_ast::LfoShape::Steps(p) => parts.push(points("Steps", p)),
         weresocool_ast::LfoShape::Fn(src) => {
             parts.push(arena.text("shape: Fn `").append(arena.text(src.clone())).append(arena.text("`")))
         }

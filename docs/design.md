@@ -53,11 +53,12 @@ is an error.
 
 A wave is any pure function of its clock, and the ring never looks inside
 one, so the shape list is open. Six are built in — `Sine` `Tri` `Saw`
-`Square` `Sh` `Walk` — and three carry their own data:
+`Square` `Sh` `Walk` — and four carry their own data:
 
 ```
 shape: Env [-1, 1, -1]                 -- one shot: points across one cycle, last point held
 shape: Table [0, 1, 1/2, -1]           -- the same, periodic
+shape: Steps [1, -1, -1, 1]            -- periodic and held: a step sequencer
 shape: Fn `sin(tau * x) * exp(-3 * x)` -- a function of the phase x, seconds t, cycles k
 ```
 

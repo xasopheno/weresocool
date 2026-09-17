@@ -97,6 +97,10 @@ Saw  | Gm Lfo { base: 1/2, depth: 1/2, rate: 1/4, shape: Env [-1, 1, -1], clock:
                                                                 -- a one-shot swell across a 4-second note
 Saw  | Fa Lfo { rate: 1/2, depth: 20, shape: Fn `sin(tau * x) * exp(-3 * x)` }
                                                                 -- any function of the phase
+Saw  | Gm Lfo { base: 1/2, depth: 1/2, rate: 1/2, shape: Steps [1, -1, -1, 1, 1, -1, 1, -1] }
+                                                                -- an eight-step gate, one bar per 2 l
+Sine | Fm Lfo { base: 1, depth: 1, rate: 1/4, shape: Steps [0, 1/4, 1/2, 1] }
+                                                                -- a pitch sequence: f, 5/4 f, 3/2 f, 2 f
 pad  | Pa Lfo { rate: 1/8, depth: 1 }                          -- it walks across
 ```
 

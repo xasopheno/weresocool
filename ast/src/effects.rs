@@ -34,6 +34,9 @@ pub enum LfoShape {
     /// `Table [a, b, c, …]`: the same points, PERIODIC — the last glides back
     /// to the first and the cycle repeats. Any periodic shape, by samples.
     Table(Vec<Rational64>),
+    /// `Steps [a, b, c, …]`: periodic and HELD — each value for its share of
+    /// the cycle, no glide. A step sequencer, on a gain or a pitch.
+    Steps(Vec<Rational64>),
     /// `Fn \`…\``: a function of the phase — see [`crate::fn_expr`].
     Fn(String),
 }
@@ -42,7 +45,7 @@ impl LfoShape {
     /// Only the six built-in shapes may drive a bus stage's parameter; the
     /// data-carrying ones belong to the point's own slots.
     pub fn is_builtin(&self) -> bool {
-        !matches!(self, LfoShape::Env(_) | LfoShape::Table(_) | LfoShape::Fn(_))
+        !matches!(self, LfoShape::Env(_) | LfoShape::Table(_) | LfoShape::Steps(_) | LfoShape::Fn(_))
     }
 }
 

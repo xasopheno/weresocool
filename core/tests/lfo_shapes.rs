@@ -101,7 +101,7 @@ fn a_bad_function_is_a_parse_error_that_says_where() {
 #[test]
 fn a_bus_stage_takes_the_builtin_shapes_only() {
     let err = try_render(&format!("{NOTE} | Delay {{ time: Lfo {{ base: 1/4, rate: 1, depth: 1/16, shape: Env [0, 1] }} }}")).unwrap_err();
-    assert!(err.contains("Env, Table and Fn belong on the point"), "{err}");
+    assert!(err.contains("Steps and Fn belong on the point"), "{err}");
     assert!(try_render(&format!("{NOTE} | Delay {{ time: Lfo {{ base: 1/4, rate: 1, depth: 1/16, shape: Tri }} }}")).is_ok());
 }
 
@@ -111,4 +111,18 @@ fn a_bus_stage_takes_the_builtin_shapes_only() {
 fn two_functions_on_one_line_are_two_functions() {
     let l = render("Sine | Fm 1 | Gm 1/2 | Lm 2 | Xa Lfo { depth: 1, rate: 1, shape: Fn `sin(tau * x)` } | Za Lfo { depth: 1, rate: 1, shape: Fn `cos(tau * x)` } | Binaural");
     assert!(amp(&l, 1.0) > 0.01);
+}
+
+/// `Steps` holds each value for its share of the cycle: a gate pattern is
+/// exactly on or exactly off, with no glide between.
+#[test]
+fn steps_are_held() {
+    let plain = render(NOTE);
+    let l = render(&format!("{NOTE} | Gm Lfo {{ base: 1/2, depth: 1/2, shape: Steps [1, -1, -1, 1], rate: 1/4 }}"));
+    // 4 steps of 1 s: on, off, off, on. Compared at the same instant, because
+    // the plain note's own gain ramps across the op.
+    assert!(close(amp(&l, 0.45), amp(&plain, 0.45), 0.03), "on {:.4} vs {:.4}", amp(&l, 0.45), amp(&plain, 0.45));
+    assert!(amp(&l, 1.45) < 0.01, "off {:.4}", amp(&l, 1.45));
+    assert!(amp(&l, 2.45) < 0.01, "off {:.4}", amp(&l, 2.45));
+    assert!(close(amp(&l, 3.45), amp(&plain, 3.45), 0.03), "on {:.4} vs {:.4}", amp(&l, 3.45), amp(&plain, 3.45));
 }
