@@ -262,7 +262,7 @@ Coefs: Coefs = {
   }
 }
 
-Expr: String = <s:r#"`(.*)`"#> => s.to_string();
+Expr: String = <s:r#"`[^`]*`"#> => s.to_string();
 
 CoefType: Coef = {
   "RR" "(" <start: Int> ".." <end: Int> ")" => Coef::RandRange(start..=end),

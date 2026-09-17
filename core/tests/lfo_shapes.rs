@@ -104,3 +104,11 @@ fn a_bus_stage_takes_the_builtin_shapes_only() {
     assert!(err.contains("Env, Table and Fn belong on the point"), "{err}");
     assert!(try_render(&format!("{NOTE} | Delay {{ time: Lfo {{ base: 1/4, rate: 1, depth: 1/16, shape: Tri }} }}")).is_ok());
 }
+
+/// Two functions on one line are two functions. The backtick token used to
+/// be greedy and ran from the first backtick to the last on the line.
+#[test]
+fn two_functions_on_one_line_are_two_functions() {
+    let l = render("Sine | Fm 1 | Gm 1/2 | Lm 2 | Xa Lfo { depth: 1, rate: 1, shape: Fn `sin(tau * x)` } | Za Lfo { depth: 1, rate: 1, shape: Fn `cos(tau * x)` } | Binaural");
+    assert!(amp(&l, 1.0) > 0.01);
+}
