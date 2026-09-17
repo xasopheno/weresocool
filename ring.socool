@@ -1,0 +1,206 @@
+{ f: 165, l: 1, g: 1, p: 0 }
+
+-- ring.socool — eight bells in a tilted cube, turning.
+--
+-- HEADPHONES.
+--
+-- Three things changed from `cube.socool`, and all three were the right call.
+--
+-- THEY RING. Nothing here is a strike followed by silence. Each corner is a
+-- tone that blooms and decays over seconds, so the rotation happens DURING the
+-- sound rather than being sampled by it. That matters more than it sounds like:
+-- a moving source is localised largely by the way its interaural delay CHANGES,
+-- and a sound that has already stopped cannot change. Short strikes gave the
+-- ear eight snapshots; this gives it eight trajectories.
+--
+-- NO WHITE NOISE. Every body is tonal now — sines, saws, squares, and FM at
+-- inharmonic ratios. The old version leaned on a noise transient at every onset
+-- because noise is easy to locate, which is true and also why it sounded like a
+-- workshop. The transient a filtered saw makes when its envelope opens is
+-- enough, and the continuous motion carries the rest.
+--
+-- THE CUBE IS TILTED. This was the sharpest note: in the old layout four of the
+-- eight corners sat at x = 0, so four of them shared an interaural delay of
+-- exactly zero and collapsed onto one line down the middle of your head. The
+-- cube is now pre-turned an eighth of a turn about the vertical, so no corner
+-- is on the median plane, and tipped 22 degrees about the x axis, so the floor
+-- and ceiling corners of an edge are no longer stacked. Every one of the eight
+-- now has its own azimuth, its own height and its own distance:
+--
+--     far_lo   19 deg right, r 3.5      far_hi    15 deg right, r 4.1
+--     rt_lo    44 deg right, r 1.7      rt_hi     29 deg right, r 2.6
+--     near_lo  44 deg left,  r 1.7      near_hi   29 deg left,  r 2.6
+--     left_lo  19 deg left,  r 3.5      left_hi   15 deg left,  r 4.1
+--
+-- Each corner is struck on its OWN period — 3, 4, 6 and 8 seconds — so the
+-- eight never line up and the ear keeps eight separate streams. Different
+-- rhythm is a segregation cue as strong as different timbre, and here they
+-- reinforce each other.
+--
+--   1  slow    one turn in twenty-four seconds
+--   2  faster  two turns in twelve, every corner struck twice as often
+--   3  out     all eight at once, one last turn, ringing away
+--
+-- Play: weresocool play ring.socool
+
+-- The ring-out. `AD`'s decay is a release at a note boundary, not a decay
+-- across the note, so the envelope has to be written: a falling saw on gain,
+-- one cycle per note, from twice the level down to silence.
+--
+-- The LFO reads the PIECE clock, not the note, so a note only gets a whole
+-- ramp if it STARTS on a multiple of its own period. That is why the section
+-- lengths below are 24, 12 and 12 — every period here divides every section
+-- boundary. The arithmetic is load-bearing.
+-- Written out per corner below rather than as a def, because a def takes no
+-- arguments and every corner needs its own rate: one falling ramp per note, so
+-- `rate` is always one over that corner's period.
+
+-- ── the eight bodies ──────────────────────────────────────────────────
+-- Tonal, and as far apart as eight tonal things can be: two pure, two filtered
+-- squares, two filtered saws, and FM at ratios that are deliberately not whole
+-- numbers so the partials land between the harmonics and ring like metal.
+-- Cutoffs are RATIOS OF `f`, not Hz — `Lowpass 8` at `f: 165` is 1320 Hz.
+low    = { Sine | Gm 1/2 }
+gong   = { Sine | Gm 1/2 | Mod { on: Fm, rate: 97, depth: 5 } }
+hollow = { Square | Gm 3/2 | Lowpass 3 1 }
+string = { Saw | Gm 3/2 | Lowpass 8 2 }
+bell   = { Sine | Gm 1/2 | Mod { on: Fm, rate: 283, depth: 3 } }
+reed   = { Square | Gm 5/2 | Bandpass 6 5 }
+glass  = { Saw | Gm 3/2 | Highpass 12 1 }
+chime  = { Sine | Gm 3/5 | Mod { on: Fm, rate: 431, depth: 3/2 } | Highpass 6 1 }
+
+-- ── 1. slow — one turn in twenty-four seconds ─────────────────────────
+-- A vertex of a tilted cube still travels a circle when the cube turns about
+-- the vertical; the tilt only changes which circle. So each corner is still
+-- exactly two LFOs, a quarter cycle apart, and all that differs is the radius,
+-- the phase and the height. That is what keeps it rigid.
+a_far_lo   = { At { x: 0 ~ Lfo { rate: 1/24, depth: 121/100, phase: 17/100 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 121/100, phase: 21/50 },
+              y: -69/50 } }
+a_left_lo  = { At { x: 0 ~ Lfo { rate: 1/24, depth: 121/100, phase: 83/100 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 121/100, phase: 2/25 },
+              y: -69/50 } }
+a_rt_lo    = { At { x: 0 ~ Lfo { rate: 1/24, depth: 87/50, phase: 79/200 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 87/50, phase: 129/200 },
+              y: -59/100 } }
+a_near_lo  = { At { x: 0 ~ Lfo { rate: 1/24, depth: 87/50, phase: 121/200 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 87/50, phase: 171/200 },
+              y: -59/100 } }
+a_far_hi   = { At { x: 0 ~ Lfo { rate: 1/24, depth: 87/50, phase: 21/200 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 87/50, phase: 71/200 },
+              y: 59/100 } }
+a_left_hi  = { At { x: 0 ~ Lfo { rate: 1/24, depth: 87/50, phase: 179/200 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 87/50, phase: 29/200 },
+              y: 59/100 } }
+a_rt_hi    = { At { x: 0 ~ Lfo { rate: 1/24, depth: 121/100, phase: 33/100 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 121/100, phase: 29/50 },
+              y: 69/50 } }
+a_near_hi  = { At { x: 0 ~ Lfo { rate: 1/24, depth: 121/100, phase: 67/100 },
+              z: 5/2 ~ Lfo { rate: 1/24, depth: 121/100, phase: 23/25 },
+              y: 69/50 } }
+
+slow = {
+    Overlay [
+        Seq [low | Fm 1 | Lm 8 | Mod { on: Gm, rate: 1/8, depth: -4/5, shape: Saw } | a_far_lo] | Repeat 3,
+        Seq [gong | Fm 5/4 | Lm 6 | Mod { on: Gm, rate: 1/6, depth: -4/5, shape: Saw } | a_left_lo] | Repeat 4,
+        Seq [hollow | Fm 3/2 | Lm 4 | Mod { on: Gm, rate: 1/4, depth: -4/5, shape: Saw } | a_rt_lo] | Repeat 6,
+        Seq [string | Fm 15/8 | Lm 3 | Mod { on: Gm, rate: 1/3, depth: -4/5, shape: Saw } | a_near_lo] | Repeat 8,
+        Seq [bell | Fm 2 | Lm 6 | Mod { on: Gm, rate: 1/6, depth: -4/5, shape: Saw } | a_far_hi] | Repeat 4,
+        Seq [reed | Fm 5/2 | Lm 8 | Mod { on: Gm, rate: 1/8, depth: -4/5, shape: Saw } | a_left_hi] | Repeat 3,
+        Seq [glass | Fm 3 | Lm 3 | Mod { on: Gm, rate: 1/3, depth: -4/5, shape: Saw } | a_rt_hi] | Repeat 8,
+        Seq [chime | Fm 15/4 | Lm 4 | Mod { on: Gm, rate: 1/4, depth: -4/5, shape: Saw } | a_near_hi] | Repeat 6
+    ]
+    | Gm 0.9
+    | Reverb { size: 1/2, damp: 1/2, mix: 1/5 }
+}
+
+-- ── 2. faster — two turns in twelve seconds ───────────────────────────
+-- Same cube, same corners, same instruments. Twice the spin and twice the
+-- strike rate, so nothing about the object changes and only the pace does.
+-- Hearing a shape at two speeds is how you find out it was a shape.
+b_far_lo   = { At { x: 0 ~ Lfo { rate: 1/6, depth: 121/100, phase: 17/100 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 121/100, phase: 21/50 },
+              y: -69/50 } }
+b_left_lo  = { At { x: 0 ~ Lfo { rate: 1/6, depth: 121/100, phase: 83/100 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 121/100, phase: 2/25 },
+              y: -69/50 } }
+b_rt_lo    = { At { x: 0 ~ Lfo { rate: 1/6, depth: 87/50, phase: 79/200 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 87/50, phase: 129/200 },
+              y: -59/100 } }
+b_near_lo  = { At { x: 0 ~ Lfo { rate: 1/6, depth: 87/50, phase: 121/200 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 87/50, phase: 171/200 },
+              y: -59/100 } }
+b_far_hi   = { At { x: 0 ~ Lfo { rate: 1/6, depth: 87/50, phase: 21/200 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 87/50, phase: 71/200 },
+              y: 59/100 } }
+b_left_hi  = { At { x: 0 ~ Lfo { rate: 1/6, depth: 87/50, phase: 179/200 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 87/50, phase: 29/200 },
+              y: 59/100 } }
+b_rt_hi    = { At { x: 0 ~ Lfo { rate: 1/6, depth: 121/100, phase: 33/100 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 121/100, phase: 29/50 },
+              y: 69/50 } }
+b_near_hi  = { At { x: 0 ~ Lfo { rate: 1/6, depth: 121/100, phase: 67/100 },
+              z: 5/2 ~ Lfo { rate: 1/6, depth: 121/100, phase: 23/25 },
+              y: 69/50 } }
+
+faster = {
+    Overlay [
+        Seq [low | Fm 1 | Lm 4 | Mod { on: Gm, rate: 1/4, depth: -4/5, shape: Saw } | b_far_lo] | Repeat 3,
+        Seq [gong | Fm 5/4 | Lm 3 | Mod { on: Gm, rate: 1/3, depth: -4/5, shape: Saw } | b_left_lo] | Repeat 4,
+        Seq [hollow | Fm 3/2 | Lm 2 | Mod { on: Gm, rate: 1/2, depth: -4/5, shape: Saw } | b_rt_lo] | Repeat 6,
+        Seq [string | Fm 15/8 | Lm 3/2 | Mod { on: Gm, rate: 2/3, depth: -4/5, shape: Saw } | b_near_lo] | Repeat 8,
+        Seq [bell | Fm 2 | Lm 3 | Mod { on: Gm, rate: 1/3, depth: -4/5, shape: Saw } | b_far_hi] | Repeat 4,
+        Seq [reed | Fm 5/2 | Lm 4 | Mod { on: Gm, rate: 1/4, depth: -4/5, shape: Saw } | b_left_hi] | Repeat 3,
+        Seq [glass | Fm 3 | Lm 3/2 | Mod { on: Gm, rate: 2/3, depth: -4/5, shape: Saw } | b_rt_hi] | Repeat 8,
+        Seq [chime | Fm 15/4 | Lm 2 | Mod { on: Gm, rate: 1/2, depth: -4/5, shape: Saw } | b_near_hi] | Repeat 6
+    ]
+    | Gm 0.9
+    | Reverb { size: 3/5, damp: 1/2, mix: 1/4 }
+}
+
+-- ── 3. out — all eight, one turn, ringing away ────────────────────────
+-- Struck together for the only time in the piece. Eight simultaneous positions
+-- is past what the ear keeps separate, so this is where the corners stop being
+-- eight places and fuse into one object — which is the thing itself, turning,
+-- and the right way to leave it.
+c_far_lo   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 121/100, phase: 17/100 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 121/100, phase: 21/50 },
+              y: -69/50 } }
+c_left_lo  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 121/100, phase: 83/100 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 121/100, phase: 2/25 },
+              y: -69/50 } }
+c_rt_lo    = { At { x: 0 ~ Lfo { rate: 1/12, depth: 87/50, phase: 79/200 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 87/50, phase: 129/200 },
+              y: -59/100 } }
+c_near_lo  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 87/50, phase: 121/200 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 87/50, phase: 171/200 },
+              y: -59/100 } }
+c_far_hi   = { At { x: 0 ~ Lfo { rate: 1/12, depth: 87/50, phase: 21/200 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 87/50, phase: 71/200 },
+              y: 59/100 } }
+c_left_hi  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 87/50, phase: 179/200 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 87/50, phase: 29/200 },
+              y: 59/100 } }
+c_rt_hi    = { At { x: 0 ~ Lfo { rate: 1/12, depth: 121/100, phase: 33/100 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 121/100, phase: 29/50 },
+              y: 69/50 } }
+c_near_hi  = { At { x: 0 ~ Lfo { rate: 1/12, depth: 121/100, phase: 67/100 },
+              z: 5/2 ~ Lfo { rate: 1/12, depth: 121/100, phase: 23/25 },
+              y: 69/50 } }
+
+out = {
+    Overlay [
+        low | Fm 1 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_far_lo,
+        gong | Fm 5/4 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_left_lo,
+        hollow | Fm 3/2 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_rt_lo,
+        string | Fm 15/8 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_near_lo,
+        bell | Fm 2 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_far_hi,
+        reed | Fm 5/2 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_left_hi,
+        glass | Fm 3 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_rt_hi,
+        chime | Fm 15/4 | Lm 12 | Mod { on: Gm, rate: 1/12, depth: -4/5, shape: Saw } | c_near_hi
+    ]
+    | Gm 0.9
+    | Reverb { size: 7/10, damp: 1/2, mix: 3/10 }
+}
+
+main = { Seq [slow, faster, out] | Limit { gain: 5/2, ceiling: 9/10 } }
