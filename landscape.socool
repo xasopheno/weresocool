@@ -22,14 +22,22 @@
 -- and it is the difference between a mix that is wide and a place that has
 -- depth.
 --
--- DISTANCE IS FAKED IN ONE PLACE, AND IT MATTERS. The strongest distance cue is
--- the ratio of direct sound to reverberant, and this architecture cannot do it:
--- a bus effect sits after the voice, so a far element's reverb is attenuated by
--- 1/r exactly as much as its direct sound and the ratio never changes. So there
--- are three rooms instead — same size, same damping, three different mixes —
--- and elements are assigned by depth. Acoustically it is three rooms, not one.
--- It reads as one room with things at different distances in it, which is the
--- part that counts.
+-- ONE ROOM, AND DISTANCE DOES THE REST. The strongest distance cue is not level,
+-- it is the ratio of direct sound to reverberant: the direct falls as 1/r while
+-- the reverberant field barely moves, so the balance tips. A `Reverb` on the
+-- chain cannot give you that, because a bus effect sits after the voice and is
+-- attenuated by 1/r exactly as much as the direct is. `At`'s `room` send is fed
+-- with the distance law taken back out, so it stays put while the direct falls
+-- away, and the ratio moves on its own — per sample, as you travel. Fourteen
+-- voices send to one tank; a send bus is the opposite of a per-writer instance.
+--
+-- The send is only 1/12, and that number was measured rather than chosen. At
+-- 2/5 the wash was loud enough to fill in every quiet part of the traverse: the
+-- level arc from far to near collapsed from five-fold to 1.3-fold, because a
+-- constant reverberant field plus a falling direct is a roughly constant total.
+-- That is physically true and it is why the RATIO is the cue rather than the
+-- level — but a piece needs both, so the room sits well under the direct and
+-- the approach still swells. At 1/12 the arc is 3.6-fold.
 --
 -- FOUR CHORDS, THIRTY SECONDS EACH. Open fifths, then major, then minor, then
 -- suspended. Every element keeps its DEGREE all the way through, so the harmony
@@ -72,7 +80,8 @@ horizon_a = {
     | Seq [Fm 1 | Lm 26, Fm 1 | Lm 30, Fm 1 | Lm 30, Fm 1 | Lm 34]
     | At { x: -5/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: -3/4,
-           z: 31/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 31/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 horizon_b = {
     pad | Fm 1
@@ -80,7 +89,8 @@ horizon_b = {
     | Seq [Fm 3/2 | Lm 30, Fm 5/4 | Lm 30, Fm 6/5 | Lm 30, Fm 9/8 | Lm 30]
     | At { x: 5/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: -1/2,
-           z: 15 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 15 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 horizon_c = {
     shimmer | Fm 1
@@ -88,7 +98,8 @@ horizon_c = {
     | Seq [Fm 2 | Lm 34, Fm 3/2 | Lm 30, Fm 3/2 | Lm 30, Fm 4/3 | Lm 26]
     | At { x: -1/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: 3/2,
-           z: 16 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 16 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 far_a = {
     pad | Fm 1
@@ -96,7 +107,8 @@ far_a = {
     | Seq [Fm 3 | Lm 26, Fm 5/2 | Lm 30, Fm 9/5 | Lm 30, Fm 5/3 | Lm 34]
     | At { x: -3 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: 1/2,
-           z: 25/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 25/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 far_b = {
     glassy | Fm 1
@@ -104,7 +116,8 @@ far_b = {
     | Seq [Fm 4 | Lm 30, Fm 3 | Lm 30, Fm 12/5 | Lm 30, Fm 9/4 | Lm 30]
     | At { x: 11/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: 1,
-           z: 12 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 12 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 far_c = {
     wind | Fm 1
@@ -112,7 +125,8 @@ far_c = {
     | Seq [Fm 6 | Lm 34, Fm 5 | Lm 30, Fm 3 | Lm 30, Fm 8/3 | Lm 26]
     | At { x: -1/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: -5/4,
-           z: 23/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 23/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 mid_a = {
     reedy | Fm 1
@@ -120,7 +134,8 @@ mid_a = {
     | Seq [Fm 8 | Lm 26, Fm 6 | Lm 30, Fm 18/5 | Lm 30, Fm 10/3 | Lm 34]
     | At { x: -9/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: -1/4,
-           z: 19/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 19/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 mid_b = {
     glassy | Fm 1
@@ -128,7 +143,8 @@ mid_b = {
     | Seq [Fm 12 | Lm 30, Fm 10 | Lm 30, Fm 24/5 | Lm 30, Fm 4 | Lm 30]
     | At { x: 9/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: 3/4,
-           z: 9 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 9 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 mid_c = {
     shimmer | Fm 1
@@ -136,7 +152,8 @@ mid_c = {
     | Seq [Fm 4 | Lm 34, Fm 4 | Lm 30, Fm 4 | Lm 30, Fm 4 | Lm 26]
     | At { x: 1/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: 7/4,
-           z: 17/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 17/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 mid_d = {
     reedy | Fm 1
@@ -144,7 +161,8 @@ mid_d = {
     | Seq [Fm 4 | Lm 26, Fm 3 | Lm 30, Fm 3 | Lm 30, Fm 8/3 | Lm 34]
     | At { x: -1 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: -3/2,
-           z: 8 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 8 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 near_a = {
     glassy | Fm 1
@@ -152,7 +170,8 @@ near_a = {
     | Seq [Fm 8 | Lm 30, Fm 6 | Lm 30, Fm 24/5 | Lm 30, Fm 9/2 | Lm 30]
     | At { x: -7/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: 1/4,
-           z: 7 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 7 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 near_b = {
     wind | Fm 1
@@ -160,7 +179,8 @@ near_b = {
     | Seq [Fm 6 | Lm 34, Fm 5 | Lm 30, Fm 24/5 | Lm 30, Fm 9/2 | Lm 26]
     | At { x: 7/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: -1,
-           z: 13/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 13/2 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 near_c = {
     shimmer | Fm 1
@@ -168,7 +188,8 @@ near_c = {
     | Seq [Fm 12 | Lm 26, Fm 10 | Lm 30, Fm 6 | Lm 30, Fm 16/3 | Lm 34]
     | At { x: 1/4 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: 5/4,
-           z: 6 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 6 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 near_d = {
     reedy | Fm 1
@@ -176,26 +197,31 @@ near_d = {
     | Seq [Fm 6 | Lm 30, Fm 5 | Lm 30, Fm 18/5 | Lm 30, Fm 10/3 | Lm 30]
     | At { x: -1/2 ~ Lfo { rate: 1/60, depth: 3/2, shape: Tri },
            y: -1/4,
-           z: 23/4 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 } }
+           z: 23/4 ~ Lfo { rate: 1/120, depth: 5, shape: Tri, phase: 1/4 },
+           room: 1/12 }
 }
 
--- ── the three depths ──────────────────────────────────────────────────
-far_field = {
-    Overlay [horizon_a, horizon_b, horizon_c, far_a, far_b, far_c]
-    | Reverb { size: 4/5, damp: 1/2, mix: 7/10 }
-}
-mid_field = {
-    Overlay [mid_a, mid_b, mid_c, mid_d]
-    | Reverb { size: 4/5, damp: 1/2, mix: 2/5 }
-}
-near_field = {
-    Overlay [near_a, near_b, near_c, near_d]
+-- ── the field, in one room ────────────────────────────────────────────
+-- This used to be three reverbs at three mixes with the elements sorted into
+-- them by depth. That was not wrong — a reverb is linear and two tanks with the
+-- same written parameters are the same system, so three tanks at three mixes
+-- summed is exactly one tank with three send levels. What it could not do is
+-- change with MOTION. The send level was fixed per written chain, so an element
+-- travelling from z = 16 to z = 11 kept the same plane the whole way and its
+-- direct-to-reverberant ratio never moved. The one cue that says "this is
+-- getting closer" was the one cue held constant.
+--
+-- Now every element sends to one `Room` by the same amount, and the ratio is
+-- carried by distance alone, per sample, for free. Fourteen voices, one tank.
+field = {
+    Overlay [horizon_a, horizon_b, horizon_c, far_a, far_b, far_c,
+             mid_a, mid_b, mid_c, mid_d, near_a, near_b, near_c, near_d]
+    | Room { size: 4/5, damp: 1/2 }
     | Filter { cutoff: 24 ~ Lfo { rate: 1/47, depth: 16, shape: Tri }, res: 2/5, drive: 1 }
-    | Reverb { size: 4/5, damp: 1/2, mix: 1/6 }
 }
 
 main = {
-    Overlay [far_field, mid_field, near_field]
+    field
     | Gm 0.8
-    | Limit { gain: 6, ceiling: 9/10, release: 1/4 }
+    | Limit { gain: 4, ceiling: 9/10, release: 1/4 }
 }
