@@ -82,6 +82,17 @@ pub trait SynthOp: Send + Sync {
     /// Reverb amount (0.0 to 1.0), None = no reverb
     fn reverb(&self) -> Option<f64>;
 
+    /// Whether this op's bus chain begins with a `Room`. Such an op is the
+    /// send arm of `Overlay [Gm 1, Gm 1/20 | Room { … }]`: its whole output
+    /// goes into the room, and a room is fed by the SOURCE, not by an ear —
+    /// the interaural delay, the shadow and the notch have no business in a
+    /// reverberant field, and the distance law is taken back out anyway. So
+    /// the arm skips the head entirely. Half the work of every sent voice,
+    /// and a cleaner room.
+    fn feeds_room_first(&self) -> bool {
+        false
+    }
+
     /// Initial oscillator phase (radians) to seed at voice birth.
     /// `None` = legacy behavior (phase integrates from 0).
     fn initial_phase(&self) -> Option<f64> {

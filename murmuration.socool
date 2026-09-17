@@ -1,0 +1,191 @@
+{ f: 110, l: 1, g: 1, p: 0, z: 0 }
+
+-- murmuration.socool — a flock. Two and a half minutes. HEADPHONES.
+--
+--   weresocool play murmuration.socool
+--
+-- TWENTY-FOUR BIRDS, ONE SLOT EACH. A bird's `Xa` is two terms on one slot:
+-- the FLOCK'S path — a slow Lissajous that carries the whole flock around
+-- and over you — plus the bird's own orbit about the flock's centre, on its
+-- own rate and phase. Addition is the language's own law for a slot, so the
+-- flock is rigid where it should be (every bird shares the path) and loose
+-- where it should be (every bird has its orbit). Nothing else was written.
+--
+-- THE FLOCK BREATHES. Each orbit's radius is a function of time: `Fn` with
+-- `sin(tau * x)` for the orbit and `(0.3 + 0.7 * sin(t / 13))` for how wide
+-- it is, so the flock pulls tight and spreads out on an eighty-second cycle
+-- that no bird owns. At ninety seconds the centre's `Ya` has a Gaussian dip
+-- — `-4 * exp(-(t - 90)^2 / 40)` — and every bird dives past your head at
+-- once, still in formation. A function of `t` is what an arc IS.
+--
+-- Each bird sings one degree of a bright chord with its own flutter and its
+-- own chirp rate, so the flock is a chord you hear as texture until it comes
+-- close, when it resolves into birds. The whole flock arrives and leaves
+-- under one `Env` across the piece.
+--
+-- Below you, the ground: one low tone that never moves, so there is an
+-- earth for the sky to be above.
+
+
+bird   = { Sine | Gm 2 }
+hall   = { Overlay [Gm 1, Gm 1/30 | Room { size: 4/5, damp: 1/2 }] }
+
+-- The flock's path: around you at radius 6, ahead and behind, and up.
+-- The dive at ninety seconds is in `Ya`.
+path = {
+    Xa Lfo { rate: 1/61, depth: 6, shape: Sine }
+    | Za Lfo { base: 2, rate: 1/47, depth: 5, shape: Sine, phase: 1/4 }
+    | Ya Lfo { base: 3, depth: 1, rate: 1/73, shape: Fn `sin(tau * x) - 4 * exp(-(t - 90) * (t - 90) / 40)` }
+}
+-- Arrive, be here, leave: one shape across the whole piece, on the piece clock.
+form = { Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, -1/2, 1/2, 1, 1, 1/2, -1], rate: 1/150 } }
+
+bird_0 = { bird | Fm 2 | Fm Lfo { base: 1, rate: 4, depth: 1/50 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-8 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 3/8 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/9, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Ya Lfo { depth: 1, rate: 1/6, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Za Lfo { depth: 2, rate: 1/9, phase: 1/2, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | path | Binaural | hall }
+
+bird_1 = { bird | Fm 5/2 | Fm Lfo { base: 1, rate: 4, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 1/8 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/13, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Ya Lfo { depth: 1, rate: 3/26, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Za Lfo { depth: 2, rate: 1/13, phase: 1/2, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | path | Binaural | hall }
+
+bird_2 = { bird | Fm 3 | Fm Lfo { base: 1, rate: 7, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 3/4 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/6, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 1))` }
+    | Ya Lfo { depth: 1, rate: 1/4, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 1))` }
+    | Za Lfo { depth: 2, rate: 1/6, phase: 5/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 1))` }
+    | path | Binaural | hall }
+
+bird_3 = { bird | Fm 4 | Fm Lfo { base: 1, rate: 6, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 3/4 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/5, phase: 5/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 1, rate: 3/10, phase: 5/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 2, rate: 1/5, phase: 13/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_4 = { bird | Fm 9/2 | Fm Lfo { base: 1, rate: 7, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-8 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 5/8 } | form | Lm 150
+    | Xa Lfo { depth: 1, rate: 1/11, phase: 1/2, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 6))` }
+    | Ya Lfo { depth: 1/2, rate: 3/22, phase: 1/2, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 6))` }
+    | Za Lfo { depth: 1, rate: 1/11, phase: 3/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 6))` }
+    | path | Binaural | hall }
+
+bird_5 = { bird | Fm 5 | Fm Lfo { base: 1, rate: 5, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 1/2 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/7, phase: 0, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | Ya Lfo { depth: 1, rate: 3/14, phase: 0, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | Za Lfo { depth: 2, rate: 1/7, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | path | Binaural | hall }
+
+bird_6 = { bird | Fm 6 | Fm Lfo { base: 1, rate: 7, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 5/2, phase: 1/4 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/11, phase: 11/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 1, rate: 3/22, phase: 11/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 2, rate: 1/11, phase: 7/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_7 = { bird | Fm 15/2 | Fm Lfo { base: 1, rate: 4, depth: 1/50 } | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3, phase: 1/8 } | form | Lm 150
+    | Xa Lfo { depth: 1, rate: 1/13, phase: 0, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Ya Lfo { depth: 1/2, rate: 3/26, phase: 0, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Za Lfo { depth: 1, rate: 1/13, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | path | Binaural | hall }
+
+bird_8 = { bird | Fm 8 | Fm Lfo { base: 1, rate: 5, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-8 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3, phase: 1/4 } | form | Lm 150
+    | Xa Lfo { depth: 3/2, rate: 1/13, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 3/4, rate: 3/26, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 3/2, rate: 1/13, phase: 5/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_9 = { bird | Fm 9 | Fm Lfo { base: 1, rate: 6, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 1/2 } | form | Lm 150
+    | Xa Lfo { depth: 1, rate: 1/7, phase: 1/2, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Ya Lfo { depth: 1/2, rate: 3/14, phase: 1/2, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Za Lfo { depth: 1, rate: 1/7, phase: 3/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | path | Binaural | hall }
+
+bird_10 = { bird | Fm 10 | Fm Lfo { base: 1, rate: 5, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 5/2, phase: 3/8 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/7, phase: 1/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Ya Lfo { depth: 1, rate: 3/14, phase: 1/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Za Lfo { depth: 2, rate: 1/7, phase: 5/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | path | Binaural | hall }
+
+bird_11 = { bird | Fm 12 | Fm Lfo { base: 1, rate: 7, depth: 1/50 } | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 5/8 } | form | Lm 150
+    | Xa Lfo { depth: 1, rate: 1/6, phase: 0, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 1/2, rate: 1/4, phase: 0, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 1, rate: 1/6, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_12 = { bird | Fm 2 | Fm Lfo { base: 1, rate: 4, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 5/2, phase: 5/8 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/11, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 2))` }
+    | Ya Lfo { depth: 1, rate: 3/22, phase: 1/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 2))` }
+    | Za Lfo { depth: 2, rate: 1/11, phase: 1/2, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 2))` }
+    | path | Binaural | hall }
+
+bird_13 = { bird | Fm 5/2 | Fm Lfo { base: 1, rate: 4, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 1/4 } | form | Lm 150
+    | Xa Lfo { depth: 3/2, rate: 1/5, phase: 11/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | Ya Lfo { depth: 3/4, rate: 3/10, phase: 11/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | Za Lfo { depth: 3/2, rate: 1/5, phase: 7/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | path | Binaural | hall }
+
+bird_14 = { bird | Fm 3 | Fm Lfo { base: 1, rate: 6, depth: 1/50 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-8 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 1/4 } | form | Lm 150
+    | Xa Lfo { depth: 3/2, rate: 1/5, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 3/4, rate: 3/10, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 3/2, rate: 1/5, phase: 5/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_15 = { bird | Fm 4 | Fm Lfo { base: 1, rate: 6, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 7/8 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/7, phase: 1/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 1, rate: 3/14, phase: 1/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 2, rate: 1/7, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_16 = { bird | Fm 9/2 | Fm Lfo { base: 1, rate: 7, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-8 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 1/2 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/5, phase: 3/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 1, rate: 3/10, phase: 3/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 2, rate: 1/5, phase: 1, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_17 = { bird | Fm 5 | Fm Lfo { base: 1, rate: 7, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-8 * x) * smoothstep(0, 0.03, x) - 1`, rate: 5/2, phase: 1/4 } | form | Lm 150
+    | Xa Lfo { depth: 1, rate: 1/13, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Ya Lfo { depth: 1/2, rate: 3/26, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Za Lfo { depth: 1, rate: 1/13, phase: 5/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | path | Binaural | hall }
+
+bird_18 = { bird | Fm 6 | Fm Lfo { base: 1, rate: 4, depth: 1/50 } | Fm Lfo { base: 1, rate: 1/17, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 5/2, phase: 1/8 } | form | Lm 150
+    | Xa Lfo { depth: 1, rate: 1/11, phase: 1/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Ya Lfo { depth: 1/2, rate: 3/22, phase: 1/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | Za Lfo { depth: 1, rate: 1/11, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 5))` }
+    | path | Binaural | hall }
+
+bird_19 = { bird | Fm 15/2 | Fm Lfo { base: 1, rate: 5, depth: 1/40 } | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 3/8 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/8, phase: 1/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Ya Lfo { depth: 1, rate: 3/16, phase: 1/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | Za Lfo { depth: 2, rate: 1/8, phase: 1/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 0))` }
+    | path | Binaural | hall }
+
+bird_20 = { bird | Fm 8 | Fm Lfo { base: 1, rate: 5, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 2, phase: 1/8 } | form | Lm 150
+    | Xa Lfo { depth: 3/2, rate: 1/6, phase: 1/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Ya Lfo { depth: 3/4, rate: 1/4, phase: 1/6, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | Za Lfo { depth: 3/2, rate: 1/6, phase: 5/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 3))` }
+    | path | Binaural | hall }
+
+bird_21 = { bird | Fm 9 | Fm Lfo { base: 1, rate: 7, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-4 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 0 } | form | Lm 150
+    | Xa Lfo { depth: 3/2, rate: 1/7, phase: 2/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | Ya Lfo { depth: 3/4, rate: 3/14, phase: 2/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | Za Lfo { depth: 3/2, rate: 1/7, phase: 11/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 4))` }
+    | path | Binaural | hall }
+
+bird_22 = { bird | Fm 10 | Fm Lfo { base: 1, rate: 7, depth: 1/30 } | Fm Lfo { base: 1, rate: 1/19, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-8 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3/2, phase: 1/8 } | form | Lm 150
+    | Xa Lfo { depth: 1, rate: 1/11, phase: 3/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 2))` }
+    | Ya Lfo { depth: 1/2, rate: 3/22, phase: 3/4, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 2))` }
+    | Za Lfo { depth: 1, rate: 1/11, phase: 1, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 2))` }
+    | path | Binaural | hall }
+
+bird_23 = { bird | Fm 12 | Fm Lfo { base: 1, rate: 5, depth: 1/50 } | Fm Lfo { base: 1, rate: 1/23, depth: 1/300, shape: Walk } | Gm Lfo { base: 1/2, depth: 1/2, shape: Fn `2 * exp(-6 * x) * smoothstep(0, 0.03, x) - 1`, rate: 3, phase: 1/4 } | form | Lm 150
+    | Xa Lfo { depth: 2, rate: 1/5, phase: 1/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 1))` }
+    | Ya Lfo { depth: 1, rate: 3/10, phase: 1/3, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 1))` }
+    | Za Lfo { depth: 2, rate: 1/5, phase: 7/12, shape: Fn `sin(tau * x) * (0.3 + 0.7 * sin(t / 13 + 1))` }
+    | path | Binaural | hall }
+
+ground = { Sine | Gm 1/5 | Overlay [Fm 1/2, Fm 1 | Gm 1/2] | Lm 150
+    | Xa 0 | Ya -6 | Za 2 | Binaural | hall }
+
+flock = { Overlay [bird_0, bird_1, bird_2, bird_3, bird_4, bird_5, bird_6, bird_7, bird_8, bird_9, bird_10, bird_11, bird_12, bird_13, bird_14, bird_15, bird_16, bird_17, bird_18, bird_19, bird_20, bird_21, bird_22, bird_23] }
+main = { Overlay [flock, ground] | Limit { gain: 3/2, ceiling: 9/10, release: 1/4 } }

@@ -242,7 +242,12 @@ impl Voice {
         let sample_index_base = if any_drum { drum_base } else { op_sample_index };
         let mods = op.modulations();
         let mod_start = op.modulation_start();
-        let placement = if op.binaural() { op.placement().cloned() } else { None };
+        // A room's send arm is not heard by an ear — see `feeds_room_first`.
+        let placement = if op.binaural() && !op.feeds_room_first() {
+            op.placement().cloned()
+        } else {
+            None
+        };
         let mut last_gain_at_end = 0.0_f64;
         let mut last_freq_at_end = f_target;
 

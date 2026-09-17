@@ -1,0 +1,226 @@
+{ f: 110, l: 1, g: 1, p: 0, z: 0 }
+
+-- passage.socool — ten chords, ten places. Three minutes forty. HEADPHONES.
+--
+--   weresocool play passage.socool
+--
+-- A PROGRESSION THROUGH A SPACE, LITERALLY. Ten chords stand in a corridor,
+-- eight units apart, the first eight units ahead of where you start. You walk it at 0.4 units a second — every element
+-- shares one `Za Fn \`-0.4 * t\`` — so the next chord is ahead, faint and
+-- wet, comes up, surrounds you (its four voices are placed around the
+-- station, not in front of it), and falls behind as the one after arrives.
+-- Two chords sound in every transition, the near one dry and the far one in
+-- the room, and that overlap IS the voice leading: you hear each voice step
+-- because you hear where it was and where it went.
+--
+-- RATIOS ARE THE EMOTION. Everything is a ratio of one A. The bare fifths of
+-- the threshold are 3-limit: open, cold. `warm` and `ache` are 5-limit —
+-- 15/8 and 9/5 — the major and minor everyone knows. `pull` is the 7-limit
+-- dominant, its seventh the HARMONIC seventh 21/8, lower and darker than any
+-- keyboard's, and it pulses. `hollow` is utonal: 8/8 8/7 8/6 8/5, the
+-- chord made of undertones, which no tempered instrument can play. `vertigo`
+-- is 11-limit — 11/8 sits between a fourth and a tritone and belongs to
+-- neither — and it is the climax, the widest and highest place. Then `home`:
+-- the harmonic series itself, all around you, with a halo of partials.
+--
+-- VOICE LEADING BY RATIO. Bass, tenor, alto, soprano, each moving by the
+-- smallest step the next chord allows, holding when it can (alto and soprano
+-- hold across `warm`→`lift`; every voice steps a single ratio in `pull`→
+-- `fall`). In `ache` a fifth voice sits a comma above the soprano and beats.
+--
+-- A SINGER AT YOUR SHOULDER — near, dry, never on the path — threads chord
+-- tones through each station: descending in `ache`, climbing in `pull`, one
+-- held note at `home`.
+
+
+pad     = { Saw | Gm 2 | Lowpass 30 1 }
+dark    = { Saw | Gm 5/2 | Lowpass 10 1 }
+glassy  = { Overlay [Sine | Fm 2 | Gm 1/2, Sine | Fm 3 | Gm 1/3, Sine | Fm 5 | Gm 1/4, Sine | Fm 7 | Gm 1/6] }
+reedy   = { Square | Gm 5 | Bandpass 12 3 }
+shimmer = { Sine | Gm 3/4 | Fm Lfo { base: 1, rate: 7, depth: 1/50 } }
+wind    = { Noise | Gm 10 | Bandpass 30 12 }
+sub     = { Sine | Gm 1 }
+singer  = { Overlay [Sine, Sine | Fm 2 | Gm 1/3, Sine | Fm 3 | Gm 1/5] | Gm 1/2 }
+
+hall = { Overlay [Gm 1, Gm 1/20 | Room { size: 9/10, damp: 2/5 }] }
+
+-- The walk. Every station shares it.
+walk   = { Za Lfo { depth: 1, rate: 1, shape: Fn `-0.4 * t` } }
+breath = { Gm Lfo { base: 1, rate: 1/17, depth: 1/5, shape: Tri } }
+
+-- ── threshold: bare fifths, far and wet: a door ── at 20 s, 8 units in
+threshold_B = { sub | Fm 1 | Gm 2/5 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: 0 } | Lm 240
+    | Xa 0 | Ya -3/4 | Za 8 | walk | Binaural | hall }
+threshold_T = { pad | Fm 3/2 | Gm 2/5 | Fm Lfo { base: 1, rate: 1/23, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: 0 } | Lm 240
+    | Xa -3/2 | Ya -3/16 | Za 8 | walk | Binaural | hall }
+threshold_A = { pad | Fm 2 | Gm 2/5 | Fm Lfo { base: 1, rate: 1/19, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: 0 } | Lm 240
+    | Xa 3/2 | Ya 3/16 | Za 8 | walk | Binaural | hall }
+threshold_S = { glassy | Fm 3 | Gm 2/5 | Fm Lfo { base: 1, rate: 1/22, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: 0 } | Lm 240
+    | Xa -3/4 | Ya 3/4 | Za 8 | walk | Binaural | hall }
+
+-- ── warm: 5-limit major seventh: the first room ── at 40 s, 16 units in
+warm_B = { sub | Fm 1 | Gm 3/4 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1/2 } | Lm 240
+    | Xa 0 | Ya -1 | Za 16 | walk | Binaural | hall }
+warm_T = { pad | Fm 3/2 | Gm 3/4 | Fm Lfo { base: 1, rate: 1/26, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1/2 } | Lm 240
+    | Xa -2 | Ya -1/4 | Za 16 | walk | Binaural | hall }
+warm_A = { glassy | Fm 15/8 | Gm 3/4 | Fm Lfo { base: 1, rate: 1/22, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1/2 } | Lm 240
+    | Xa 2 | Ya 1/4 | Za 16 | walk | Binaural | hall }
+warm_S = { glassy | Fm 5/2 | Gm 3/4 | Fm Lfo { base: 1, rate: 1/25, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1/2 } | Lm 240
+    | Xa -1 | Ya 1 | Za 16 | walk | Binaural | hall }
+
+-- ── lift: IV with the sixth; alto and soprano hold ── at 60 s, 24 units in
+lift_B = { sub | Fm 4/3 | Gm 4/5 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1 } | Lm 240
+    | Xa 0 | Ya -5/4 | Za 24 | walk | Binaural | hall }
+lift_T = { pad | Fm 5/3 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/29, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1 } | Lm 240
+    | Xa -5/2 | Ya -5/16 | Za 24 | walk | Binaural | hall }
+lift_A = { glassy | Fm 2 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/25, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1 } | Lm 240
+    | Xa 5/2 | Ya 5/16 | Za 24 | walk | Binaural | hall }
+lift_S = { shimmer | Fm 5/2 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/28, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -1 } | Lm 240
+    | Xa -5/4 | Ya 5/4 | Za 24 | walk | Binaural | hall }
+
+-- ── ache: minor seventh, 9/5 — and a voice a comma off ── at 80 s, 32 units in
+ache_B = { sub | Fm 1 | Gm 4/5 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3/2 } | Lm 240
+    | Xa 0 | Ya -1 | Za 32 | walk | Binaural | hall }
+ache_T = { dark | Fm 3/2 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/32, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3/2 } | Lm 240
+    | Xa -2 | Ya -1/4 | Za 32 | walk | Binaural | hall }
+ache_A = { dark | Fm 9/5 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/28, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3/2 } | Lm 240
+    | Xa 2 | Ya 1/4 | Za 32 | walk | Binaural | hall }
+ache_S = { glassy | Fm 12/5 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/31, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3/2 } | Lm 240
+    | Xa -1 | Ya 1 | Za 32 | walk | Binaural | hall }
+ache_comma = { glassy | Fm 243/100 | Gm 8/15 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3/2 } | Lm 240
+    | Xa 1 | Ya 1 | Za 32 | walk | Binaural | hall }
+
+-- ── pull: 7-limit dominant: 21/8 is the harmonic seventh, pulsed ── at 100 s, 40 units in
+pull_B = { sub | Fm 3/2 | Gm 6/5 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -2 } | Gm Lfo { base: 3/5, depth: 2/5, shape: Steps [1, -1, 1, 1, -1, 1, -1, 1], rate: 1/2 } | Lm 240
+    | Xa 0 | Ya -5/4 | Za 40 | walk | Binaural | hall }
+pull_T = { reedy | Fm 15/8 | Gm 6/5 | Fm Lfo { base: 1, rate: 1/35, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -2 } | Gm Lfo { base: 3/5, depth: 2/5, shape: Steps [1, -1, 1, 1, -1, 1, -1, 1], rate: 1/2 } | Lm 240
+    | Xa -5/2 | Ya -5/16 | Za 40 | walk | Binaural | hall }
+pull_A = { reedy | Fm 9/4 | Gm 6/5 | Fm Lfo { base: 1, rate: 1/31, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -2 } | Gm Lfo { base: 3/5, depth: 2/5, shape: Steps [1, -1, 1, 1, -1, 1, -1, 1], rate: 1/2 } | Lm 240
+    | Xa 5/2 | Ya 5/16 | Za 40 | walk | Binaural | hall }
+pull_S = { glassy | Fm 21/8 | Gm 6/5 | Fm Lfo { base: 1, rate: 1/34, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -2 } | Gm Lfo { base: 3/5, depth: 2/5, shape: Steps [1, -1, 1, 1, -1, 1, -1, 1], rate: 1/2 } | Lm 240
+    | Xa -5/4 | Ya 5/4 | Za 40 | walk | Binaural | hall }
+
+-- ── fall: deceptive: vi, every voice by a step ── at 120 s, 48 units in
+fall_B = { sub | Fm 5/3 | Gm 4/5 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -5/2 } | Lm 240
+    | Xa 0 | Ya -1 | Za 48 | walk | Binaural | hall }
+fall_T = { pad | Fm 2 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/38, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -5/2 } | Lm 240
+    | Xa -2 | Ya -1/4 | Za 48 | walk | Binaural | hall }
+fall_A = { pad | Fm 5/2 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/34, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -5/2 } | Lm 240
+    | Xa 2 | Ya 1/4 | Za 48 | walk | Binaural | hall }
+fall_S = { shimmer | Fm 3 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/37, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -5/2 } | Lm 240
+    | Xa -1 | Ya 1 | Za 48 | walk | Binaural | hall }
+
+-- ── hollow: utonal — 8/8 8/7 8/6 8/5 — the undertone chord, low and wide ── at 140 s, 56 units in
+hollow_B = { sub | Fm 1 | Gm 9/10 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3 } | Lm 240
+    | Xa 0 | Ya -5/2 | Za 56 | walk | Binaural | hall }
+hollow_T = { dark | Fm 8/7 | Gm 9/10 | Fm Lfo { base: 1, rate: 1/41, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3 } | Lm 240
+    | Xa -3 | Ya -11/8 | Za 56 | walk | Binaural | hall }
+hollow_A = { dark | Fm 4/3 | Gm 9/10 | Fm Lfo { base: 1, rate: 1/37, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3 } | Lm 240
+    | Xa 3 | Ya -5/8 | Za 56 | walk | Binaural | hall }
+hollow_S = { dark | Fm 8/5 | Gm 9/10 | Fm Lfo { base: 1, rate: 1/40, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -3 } | Lm 240
+    | Xa -3/2 | Ya 1/2 | Za 56 | walk | Binaural | hall }
+
+-- ── vertigo: 11-limit: harmonics 8 11 12 14. The climax, widest, highest ── at 160 s, 64 units in
+vertigo_B = { sub | Fm 1 | Gm 2 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -7/2 } | Gm Lfo { base: 4/5, depth: 1/5, shape: Tri, rate: 6 } | Lm 240
+    | Xa 0 | Ya -3/2 | Za 64 | walk | Binaural | hall }
+vertigo_T = { glassy | Fm 11/8 | Gm 2 | Fm Lfo { base: 1, rate: 1/44, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -7/2 } | Gm Lfo { base: 4/5, depth: 1/5, shape: Tri, rate: 6 } | Lm 240
+    | Xa -5 | Ya 3/8 | Za 64 | walk | Binaural | hall }
+vertigo_A = { wind | Fm 3/2 | Gm 2 | Fm Lfo { base: 1, rate: 1/40, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -7/2 } | Gm Lfo { base: 4/5, depth: 1/5, shape: Tri, rate: 6 } | Lm 240
+    | Xa 5 | Ya 13/8 | Za 64 | walk | Binaural | hall }
+vertigo_S = { glassy | Fm 7/4 | Gm 2 | Fm Lfo { base: 1, rate: 1/43, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -7/2 } | Gm Lfo { base: 4/5, depth: 1/5, shape: Tri, rate: 6 } | Lm 240
+    | Xa -5/2 | Ya 7/2 | Za 64 | walk | Binaural | hall }
+
+-- ── release: IV again, an octave lifted ── at 180 s, 72 units in
+release_B = { sub | Fm 4/3 | Gm 4/5 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -4 } | Lm 240
+    | Xa 0 | Ya -5/4 | Za 72 | walk | Binaural | hall }
+release_T = { pad | Fm 5/3 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/47, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -4 } | Lm 240
+    | Xa -5/2 | Ya -5/16 | Za 72 | walk | Binaural | hall }
+release_A = { glassy | Fm 2 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/43, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -4 } | Lm 240
+    | Xa 5/2 | Ya 5/16 | Za 72 | walk | Binaural | hall }
+release_S = { shimmer | Fm 8/3 | Gm 4/5 | Fm Lfo { base: 1, rate: 1/46, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, -1], rate: 1/40, phase: -4 } | Lm 240
+    | Xa -5/4 | Ya 5/4 | Za 72 | walk | Binaural | hall }
+
+-- ── home: the harmonic series, all around you, with a halo ── at 200 s, 80 units in
+home_B = { sub | Fm 1 | Gm 6/5 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa 0 | Ya -3/2 | Za 80 | walk | Binaural | hall }
+home_T = { pad | Fm 3/2 | Gm 6/5 | Fm Lfo { base: 1, rate: 1/50, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa -3 | Ya -3/8 | Za 80 | walk | Binaural | hall }
+home_A = { pad | Fm 2 | Gm 6/5 | Fm Lfo { base: 1, rate: 1/46, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa 3 | Ya 3/8 | Za 80 | walk | Binaural | hall }
+home_S = { glassy | Fm 3 | Gm 6/5 | Fm Lfo { base: 1, rate: 1/49, depth: 1/400, shape: Walk } | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa -3/2 | Ya 3/2 | Za 80 | walk | Binaural | hall }
+home_halo_0 = { Sine | Fm 5 | Gm 3/8 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa -3 | Ya 2 | Za 80 | walk | Binaural | hall }
+home_halo_1 = { Sine | Fm 6 | Gm 1/4 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa 3 | Ya 2 | Za 80 | walk | Binaural | hall }
+home_halo_2 = { Sine | Fm 8 | Gm 5/24 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa 0 | Ya 3 | Za 80 | walk | Binaural | hall }
+home_halo_3 = { Sine | Fm 9 | Gm 3/16 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa -2 | Ya -1 | Za 80 | walk | Binaural | hall }
+home_halo_4 = { Sine | Fm 10 | Gm 7/40 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa 2 | Ya -1 | Za 80 | walk | Binaural | hall }
+home_halo_5 = { Sine | Fm 12 | Gm 1/6 | breath | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 1, 1, 1/2, -1], rate: 1/60, phase: -3 } | Lm 240
+    | Xa 0 | Ya 4 | Za 80 | walk | Binaural | hall }
+
+singer_line = {
+    Seq [
+        Silence 1 | Lm 22,
+        singer | Fm 4 | Lm 6 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/6, clock: Note },
+        Silence 1 | Lm 14,
+        singer | Fm 3 | Lm 4 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/4, clock: Note },
+        singer | Fm 15/4 | Lm 4 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/4, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 5 | Lm 6 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/6, clock: Note },
+        Silence 1 | Lm 5,
+        singer | Fm 5 | Lm 3 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/3, clock: Note },
+        singer | Fm 4 | Lm 3 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/3, clock: Note },
+        singer | Fm 5 | Lm 3 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/3, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 10/3 | Lm 5 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/5, clock: Note },
+        Silence 1 | Lm 1,
+        Silence 1 | Lm 4,
+        singer | Fm 24/5 | Lm 3 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/3, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 18/5 | Lm 3 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/3, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 3 | Lm 3 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/3, clock: Note },
+        singer | Fm 18/5 | Lm 3 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/3, clock: Note },
+        singer | Fm 3 | Lm 5 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/5, clock: Note },
+        singer | Fm 15/4 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 9/2 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 21/4 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 15/4 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 9/2 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 21/4 | Lm 4 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/4, clock: Note },
+        Silence 1 | Lm 1,
+        Silence 1 | Lm 4,
+        singer | Fm 6 | Lm 5 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/5, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 5 | Lm 5 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/5, clock: Note },
+        singer | Fm 4 | Lm 6 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/6, clock: Note },
+        Silence 1 | Lm 1,
+        Silence 1 | Lm 2,
+        singer | Fm 16/7 | Lm 8 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/8, clock: Note },
+        singer | Fm 8/3 | Lm 8 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/8, clock: Note },
+        Silence 1 | Lm 6,
+        singer | Fm 21/8 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 11/4 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 21/8 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 3 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 21/8 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        Silence 1 | Lm 1,
+        singer | Fm 11/4 | Lm 2 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/2, clock: Note },
+        singer | Fm 21/8 | Lm 4 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/4, clock: Note },
+        singer | Fm 4 | Lm 6 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/6, clock: Note },
+        singer | Fm 16/3 | Lm 8 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/8, clock: Note },
+        Silence 1 | Lm 7,
+        singer | Fm 6 | Lm 18 | Gm Lfo { base: 1/2, depth: 1/2, shape: Env [-1, 1, 3/4, 1/2, -1], rate: 1/18, clock: Note },
+        Silence 1 | Lm 20
+    ]
+    | Xa 1 | Ya 1/2 | Za 1/2 | Binaural | hall
+}
+
+passage = { Overlay [threshold_B, threshold_T, threshold_A, threshold_S, warm_B, warm_T, warm_A, warm_S, lift_B, lift_T, lift_A, lift_S, ache_B, ache_T, ache_A, ache_S, ache_comma, pull_B, pull_T, pull_A, pull_S, fall_B, fall_T, fall_A, fall_S, hollow_B, hollow_T, hollow_A, hollow_S, vertigo_B, vertigo_T, vertigo_A, vertigo_S, release_B, release_T, release_A, release_S, home_B, home_T, home_A, home_S, home_halo_0, home_halo_1, home_halo_2, home_halo_3, home_halo_4, home_halo_5, singer_line] }
+main = { passage | Gm 1/2 | Limit { gain: 3/2, ceiling: 9/10, release: 1/4 } }

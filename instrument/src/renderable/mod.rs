@@ -476,6 +476,10 @@ impl weresocool_synth::SynthOp for RenderOp {
         self.index as u64 + self.note_clock_offset
     }
 
+    fn feeds_room_first(&self) -> bool {
+        self.effects.first().is_some_and(|f| matches!(f.kind, FxKind::Room(_)))
+    }
+
     #[inline(always)]
     fn total_samples(&self) -> usize {
         self.total_samples

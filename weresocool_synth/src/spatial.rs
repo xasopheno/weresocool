@@ -33,7 +33,6 @@
 //! individualised HRTF or head tracking: `z: 2` and `z: -2` share a cone of
 //! confusion. Move the source and the ambiguity resolves itself.
 
-use crate::effects::Slew;
 use crate::modulation::Poly;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
@@ -104,6 +103,61 @@ fn itd_seconds(azimuth: f64) -> f64 {
     HEAD_RADIUS / SPEED_OF_SOUND * (folded + folded.sin())
 }
 
+/// How often the geometry is recomputed, in samples. A position moves at LFO
+/// speed, so everything derived from it — the interaural delay, the shadow,
+/// the air, the notch, the distance gain — is computed once per block here
+/// and ramped linearly to the next. At 48 kHz that is 750 updates a second,
+/// far above anything a placement does, and it takes the ten transcendentals
+/// per ear per sample this used to cost down to none. Measured: the head was
+/// two thirds of a forty-eight-voice piece's render time.
+const CONTROL_RATE: usize = 64;
+
+/// Everything the per-sample path needs, computed at the control rate.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Coefs {
+    /// Read position in the delay line, in samples.
+    delay: f64,
+    /// Distance law times the head shadow's level.
+    gain: f64,
+    /// One-pole coefficients for the shadow and the air.
+    shadow_c: f64,
+    air_c: f64,
+    /// The pinna notch's state-variable coefficients.
+    a1: f64,
+    a2: f64,
+    a3: f64,
+    /// `r`, for the room send.
+    r: f64,
+}
+
+impl Coefs {
+    #[inline(always)]
+    fn step_toward(&mut self, target: &Coefs, n: f64) -> Coefs {
+        let inv = 1.0 / n;
+        Coefs {
+            delay: (target.delay - self.delay) * inv,
+            gain: (target.gain - self.gain) * inv,
+            shadow_c: (target.shadow_c - self.shadow_c) * inv,
+            air_c: (target.air_c - self.air_c) * inv,
+            a1: (target.a1 - self.a1) * inv,
+            a2: (target.a2 - self.a2) * inv,
+            a3: (target.a3 - self.a3) * inv,
+            r: (target.r - self.r) * inv,
+        }
+    }
+    #[inline(always)]
+    fn advance(&mut self, step: &Coefs) {
+        self.delay += step.delay;
+        self.gain += step.gain;
+        self.shadow_c += step.shadow_c;
+        self.air_c += step.air_c;
+        self.a1 += step.a1;
+        self.a2 += step.a2;
+        self.a3 += step.a3;
+        self.r += step.r;
+    }
+}
+
 /// One voice's place in the world. A voice is one ear's worth of signal, so
 /// `channel` 0 is the left ear and 1 the right, and the two instances of this
 /// disagree about everything in exactly the way two ears do.
@@ -119,13 +173,15 @@ pub struct Spatializer {
     /// Head-shadow and air-absorption one-poles.
     shadow: f64,
     air: f64,
-    /// Everything that moves is slewed: a jump in delay is a click, a jump in
-    /// gain is a click, and positions are meant to be swept.
-    itd: Slew,
-    gain: Slew,
-    notch: Slew,
-    shadow_hz: Slew,
-    air_hz: Slew,
+    /// The values in force this sample, and how much they move per sample
+    /// toward the next control-rate target.
+    cur: Coefs,
+    step: Coefs,
+    /// Samples left before the geometry is recomputed. Zero on a fresh or
+    /// reset head, so the first sample snaps to its target instead of ramping
+    /// in from nowhere.
+    left: usize,
+    primed: bool,
     /// The clock position this last ran at, so a GAP can be detected.
     last_at: Option<u64>,
 }
@@ -141,11 +197,10 @@ impl Spatializer {
             ic2: 0.0,
             shadow: 0.0,
             air: 0.0,
-            itd: Slew::new(sample_rate),
-            gain: Slew::new(sample_rate),
-            notch: Slew::new(sample_rate),
-            shadow_hz: Slew::new(sample_rate),
-            air_hz: Slew::new(sample_rate),
+            cur: Coefs::default(),
+            step: Coefs::default(),
+            left: 0,
+            primed: false,
             last_at: None,
         }
     }
@@ -163,15 +218,11 @@ impl Spatializer {
         self.ic2 = 0.0;
         self.shadow = 0.0;
         self.air = 0.0;
-        // The slews restart AT their first target rather than gliding from a
+        // The next sample snaps to its own target rather than gliding from a
         // stale one, so a new note opens in its own place instead of sliding
         // in from wherever the last one stopped.
-        let sr = self.sample_rate;
-        self.itd = Slew::new(sr);
-        self.gain = Slew::new(sr);
-        self.notch = Slew::new(sr);
-        self.shadow_hz = Slew::new(sr);
-        self.air_hz = Slew::new(sr);
+        self.left = 0;
+        self.primed = false;
     }
 
     #[inline(always)]
@@ -193,6 +244,64 @@ impl Spatializer {
     fn one_pole_coef(hz: f64, sample_rate: f64) -> f64 {
         let fc = hz.clamp(200.0, sample_rate * 0.45);
         1.0 - (-TAU * fc / sample_rate).exp()
+    }
+
+    /// The geometry at one instant, as the numbers the sample loop needs.
+    fn target(&self, def: &PlacementDef, channel: usize, at: u64, note_at: u64) -> Coefs {
+        let sr = self.sample_rate;
+        let (x, y, z) = def.at(at, note_at, sr);
+
+        let r = (x * x + y * y + z * z).sqrt().max(MIN_RADIUS);
+        // Azimuth: 0 straight ahead, positive to the right.
+        let azimuth = x.atan2(z);
+        // Elevation: 0 level, +π/2 overhead.
+        let elevation = (y / r).clamp(-1.0, 1.0).asin();
+
+        // ── the two ears disagree ────────────────────────────────────────
+        // Split the interaural delay symmetrically around a fixed bias so that
+        // neither ear ever asks for a negative delay, while the DIFFERENCE
+        // between them stays exactly Woodworth's.
+        let itd = itd_seconds(azimuth) * sr;
+        let bias = MAX_ITD_SECONDS * sr * 0.5;
+        let delay = (if channel == 0 { bias + itd * 0.5 } else { bias - itd * 0.5 }).max(0.0);
+
+        // Cosine of the angle between the source and this ear's outward
+        // axis: +1 straight at it, 0 dead ahead, -1 with the head in between.
+        let facing = if channel == 0 { -azimuth.sin() } else { azimuth.sin() };
+        // Only the FAR half is shadowed. A source dead ahead has no head
+        // between it and either ear, so it must arrive at both unchanged —
+        // scaling the shadow with `facing` directly made every frontal sound
+        // dark in both ears, which is a tone control, not a position.
+        let shade = (-facing).max(0.0);
+        let shadow_gain = 1.0 - 0.5 * shade;
+        let shadow_hz = 20_000.0 + (1_200.0 - 20_000.0) * shade;
+
+        // ── distance ─────────────────────────────────────────────────────
+        let gain = shadow_gain / r;
+        // Air eats the top as the distance grows. At r = 1 it is transparent.
+        let air_hz = 20_000.0 / (1.0 + (r - 1.0).max(0.0) * 0.6);
+
+        // ── elevation ────────────────────────────────────────────────────
+        let up = (elevation / std::f64::consts::FRAC_PI_2).clamp(-1.0, 1.0);
+        let notch_hz = NOTCH_LOW_HZ + (NOTCH_HIGH_HZ - NOTCH_LOW_HZ) * (up + 1.0) * 0.5;
+        // The pinna notch. A state-variable filter's notch output is the input
+        // minus its bandpass, which the topology already computes on the way to
+        // everything else.
+        let g = (std::f64::consts::PI * notch_hz.min(sr * 0.45) / sr).tan();
+        let a1 = 1.0 / (1.0 + g * (g + NOTCH_K));
+        let a2 = g * a1;
+        let a3 = g * a2;
+
+        Coefs {
+            delay,
+            gain,
+            shadow_c: Self::one_pole_coef(shadow_hz, sr),
+            air_c: Self::one_pole_coef(air_hz, sr),
+            a1,
+            a2,
+            a3,
+            r,
+        }
     }
 
     /// Place one sample. `at` is the absolute piece position, the same clock
@@ -223,68 +332,37 @@ impl Spatializer {
         }
         self.last_at = Some(at);
 
-        let sr = self.sample_rate;
-        let (x, y, z) = def.at(at, note_at, sr);
-
-        let r = (x * x + y * y + z * z).sqrt().max(MIN_RADIUS);
-        *send = r;
-        // Azimuth: 0 straight ahead, positive to the right.
-        let azimuth = x.atan2(z);
-        // Elevation: 0 level, +π/2 overhead.
-        let elevation = (y / r).clamp(-1.0, 1.0).asin();
-
-        // ── the two ears disagree ────────────────────────────────────────
-        // Split the interaural delay symmetrically around a fixed bias so that
-        // neither ear ever asks for a negative delay, while the DIFFERENCE
-        // between them stays exactly Woodworth's.
-        let itd = itd_seconds(azimuth) * sr;
-        let bias = MAX_ITD_SECONDS * sr * 0.5;
-        let want = if channel == 0 { bias + itd * 0.5 } else { bias - itd * 0.5 };
-        let delay = self.itd.next(want).max(0.0);
-
-        // Cosine of the angle between the source and this ear's outward
-        // axis: +1 straight at it, 0 dead ahead, -1 with the head in between.
-        let facing = if channel == 0 { -azimuth.sin() } else { azimuth.sin() };
-        // Only the FAR half is shadowed. A source dead ahead has no head
-        // between it and either ear, so it must arrive at both unchanged —
-        // scaling the shadow with `facing` directly made every frontal sound
-        // dark in both ears, which is a tone control, not a position.
-        let shade = (-facing).max(0.0);
-        let shadow_gain = 1.0 - 0.5 * shade;
-        let shadow_hz = self.shadow_hz.next(20_000.0 + (1_200.0 - 20_000.0) * shade);
-
-        // ── distance ─────────────────────────────────────────────────────
-        let gain = self.gain.next(shadow_gain / r);
-        // Air eats the top as the distance grows. At r = 1 it is transparent.
-        let air_hz = self.air_hz.next(20_000.0 / (1.0 + (r - 1.0).max(0.0) * 0.6));
-
-        // ── elevation ────────────────────────────────────────────────────
-        let up = (elevation / std::f64::consts::FRAC_PI_2).clamp(-1.0, 1.0);
-        let notch_hz = self
-            .notch
-            .next(NOTCH_LOW_HZ + (NOTCH_HIGH_HZ - NOTCH_LOW_HZ) * (up + 1.0) * 0.5);
+        // ── the geometry, at the control rate ────────────────────────────
+        if self.left == 0 {
+            let target = self.target(def, channel, at, note_at);
+            if self.primed {
+                self.step = self.cur.step_toward(&target, CONTROL_RATE as f64);
+            } else {
+                self.cur = target;
+                self.step = Coefs::default();
+                self.primed = true;
+            }
+            self.left = CONTROL_RATE;
+        }
+        self.cur.advance(&self.step);
+        self.left -= 1;
+        let c = self.cur;
+        *send = c.r;
 
         // ── run it ───────────────────────────────────────────────────────
         self.delay[self.write] = input;
         self.write = (self.write + 1) % self.delay.len();
-        let mut s = self.read(delay) * gain;
+        let mut s = self.read(c.delay) * c.gain;
 
         // Head shadow, then air: two one-poles, cheap and in the right order.
-        self.shadow += Self::one_pole_coef(shadow_hz, sr) * (s - self.shadow);
+        self.shadow += c.shadow_c * (s - self.shadow);
         s = self.shadow;
-        self.air += Self::one_pole_coef(air_hz, sr) * (s - self.air);
+        self.air += c.air_c * (s - self.air);
         s = self.air;
 
-        // The pinna notch. A state-variable filter's notch output is the input
-        // minus its bandpass, which the topology already computes on the way to
-        // everything else.
-        let g = (std::f64::consts::PI * notch_hz.min(sr * 0.45) / sr).tan();
-        let a1 = 1.0 / (1.0 + g * (g + NOTCH_K));
-        let a2 = g * a1;
-        let a3 = g * a2;
         let v3 = s - self.ic2;
-        let v1 = a1 * self.ic1 + a2 * v3;
-        let v2 = self.ic2 + a2 * self.ic1 + a3 * v3;
+        let v1 = c.a1 * self.ic1 + c.a2 * v3;
+        let v2 = self.ic2 + c.a2 * self.ic1 + c.a3 * v3;
         self.ic1 = 2.0 * v1 - self.ic1;
         self.ic2 = 2.0 * v2 - self.ic2;
 
