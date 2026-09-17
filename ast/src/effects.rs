@@ -15,9 +15,7 @@
 use num_rational::Rational64;
 use serde::{Deserialize, Serialize};
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default,
-)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub enum LfoShape {
     #[default]
     Sine,
@@ -28,6 +26,24 @@ pub enum LfoShape {
     SampleHold,
     /// `Walk`: the same random levels, glided between.
     Walk,
+    /// `Env [a, b, c, …]`: ONE SHOT. The points sit equally spaced across one
+    /// cycle, straight lines between them; before the cycle the first point
+    /// holds, after it the last does. On the note clock this is an envelope
+    /// — and a rest continues the note's clock, so it stays where it ended.
+    Env(Vec<Rational64>),
+    /// `Table [a, b, c, …]`: the same points, PERIODIC — the last glides back
+    /// to the first and the cycle repeats. Any periodic shape, by samples.
+    Table(Vec<Rational64>),
+    /// `Fn \`…\``: a function of the phase — see [`crate::fn_expr`].
+    Fn(String),
+}
+
+impl LfoShape {
+    /// Only the six built-in shapes may drive a bus stage's parameter; the
+    /// data-carrying ones belong to the point's own slots.
+    pub fn is_builtin(&self) -> bool {
+        !matches!(self, LfoShape::Env(_) | LfoShape::Table(_) | LfoShape::Fn(_))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
@@ -81,7 +97,7 @@ pub struct Lfo {
 }
 
 /// One factor of a modulation term: a wave, without a depth.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct Wave {
     pub rate: Rational64,
     pub shape: LfoShape,
@@ -109,7 +125,7 @@ impl Term {
         Term {
             target,
             depth: lfo.depth,
-            waves: vec![Wave { rate: lfo.rate, shape: lfo.shape, phase: lfo.phase, clock: lfo.clock }],
+            waves: vec![Wave { rate: lfo.rate, shape: lfo.shape.clone(), phase: lfo.phase, clock: lfo.clock }],
         }
     }
 
@@ -120,7 +136,7 @@ impl Term {
     /// The cross term of two terms on the same slot.
     pub fn times(&self, other: &Term) -> Self {
         let mut waves = self.waves.clone();
-        waves.extend(other.waves.iter().copied());
+        waves.extend(other.waves.iter().cloned());
         Term { target: self.target, depth: rmul(self.depth, other.depth), waves }
     }
 }

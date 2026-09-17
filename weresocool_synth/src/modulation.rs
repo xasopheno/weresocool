@@ -41,12 +41,48 @@ pub enum Clock {
     Note,
 }
 
+/// The shape of a point-slot wave: one of the six built-ins, or one that
+/// carries its own data. A bus stage's LFO takes the built-ins only (it is a
+/// `Copy` `LfoDef`); a point's slots take all of these, because a wave is any
+/// pure function of its clock and the ring never looks inside one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum WaveShape {
+    Builtin(LfoShape),
+    /// One shot: points across one cycle, first held before, last held after.
+    Env(Vec<f64>),
+    /// Periodic: points across one cycle, the last gliding back to the first.
+    Table(Vec<f64>),
+    /// A function of the phase — see `weresocool_ast::fn_expr`.
+    Fn(weresocool_ast::fn_expr::FnExpr),
+}
+
+impl Default for WaveShape {
+    fn default() -> Self {
+        WaveShape::Builtin(LfoShape::Sine)
+    }
+}
+
+/// Straight lines between `points` placed at 0, 1/(n-1), …, 1 on `u`.
+#[inline]
+fn interpolate(points: &[f64], u: f64) -> f64 {
+    match points.len() {
+        0 => 0.0,
+        1 => points[0],
+        n => {
+            let pos = u * (n - 1) as f64;
+            let i = (pos.floor() as usize).min(n - 2);
+            let frac = pos - i as f64;
+            points[i] + (points[i + 1] - points[i]) * frac
+        }
+    }
+}
+
 /// One factor of a term: a unit-depth wave on one of the two clocks.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Wave {
     pub rate_hz: f64,
     pub phase: f64,
-    pub shape: LfoShape,
+    pub shape: WaveShape,
     pub clock: Clock,
 }
 
@@ -57,8 +93,33 @@ impl Wave {
             Clock::Piece => piece_at,
             Clock::Note => note_at,
         };
-        LfoDef { rate_hz: self.rate_hz, depth: 1.0, phase: self.phase, shape: self.shape }
-            .at(sample, sample_rate)
+        match &self.shape {
+            WaveShape::Builtin(shape) => {
+                LfoDef { rate_hz: self.rate_hz, depth: 1.0, phase: self.phase, shape: *shape }
+                    .at(sample, sample_rate)
+            }
+            shape => {
+                let t = sample as f64 / sample_rate;
+                let cycles = self.rate_hz * t + self.phase;
+                match shape {
+                    WaveShape::Env(p) => interpolate(p, cycles.clamp(0.0, 1.0)),
+                    WaveShape::Table(p) => {
+                        // Periodic: n segments, the last from p[n-1] back to p[0].
+                        let n = p.len();
+                        if n < 2 {
+                            return p.first().copied().unwrap_or(0.0);
+                        }
+                        let pos = cycles.rem_euclid(1.0) * n as f64;
+                        let i = (pos.floor() as usize).min(n - 1);
+                        let frac = pos - i as f64;
+                        let (a, b) = (p[i], p[(i + 1) % n]);
+                        a + (b - a) * frac
+                    }
+                    WaveShape::Fn(f) => f.eval(cycles.rem_euclid(1.0), t, cycles),
+                    WaveShape::Builtin(_) => unreachable!(),
+                }
+            }
+        }
     }
 }
 
@@ -166,7 +227,7 @@ mod tests {
         ModDef {
             target,
             depth,
-            waves: vec![Wave { rate_hz: 1.0, phase, shape: LfoShape::Sine, clock: Clock::Piece }],
+            waves: vec![Wave { rate_hz: 1.0, phase, shape: WaveShape::Builtin(LfoShape::Sine), clock: Clock::Piece }],
         }
     }
 
@@ -177,8 +238,8 @@ mod tests {
             target: ModTarget::Frequency,
             depth: 10.0,
             waves: vec![
-                Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Piece },
-                Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Piece },
+                Wave { rate_hz: 1.0, phase: 0.25, shape: WaveShape::Builtin(LfoShape::Sine), clock: Clock::Piece },
+                Wave { rate_hz: 1.0, phase: 0.25, shape: WaveShape::Builtin(LfoShape::Sine), clock: Clock::Piece },
             ],
         };
         let (mut f, mut g) = (0.0, 1.0);
@@ -190,8 +251,8 @@ mod tests {
                 target: ModTarget::Frequency,
                 depth: 10.0,
                 waves: vec![
-                    Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Piece },
-                    Wave { rate_hz: 1.0, phase: 0.0, shape: LfoShape::Sine, clock: Clock::Piece },
+                    Wave { rate_hz: 1.0, phase: 0.25, shape: WaveShape::Builtin(LfoShape::Sine), clock: Clock::Piece },
+                    Wave { rate_hz: 1.0, phase: 0.0, shape: WaveShape::Builtin(LfoShape::Sine), clock: Clock::Piece },
                 ],
             }],
             0, 0, 0, 48_000.0, &mut f, &mut g,
@@ -204,7 +265,7 @@ mod tests {
         let w = ModDef {
             target: ModTarget::Frequency,
             depth: 10.0,
-            waves: vec![Wave { rate_hz: 1.0, phase: 0.25, shape: LfoShape::Sine, clock: Clock::Note }],
+            waves: vec![Wave { rate_hz: 1.0, phase: 0.25, shape: WaveShape::Builtin(LfoShape::Sine), clock: Clock::Note }],
         };
         // Deep into the piece but at the note's first sample: the peak.
         let (mut f, mut g) = (0.0, 1.0);

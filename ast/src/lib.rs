@@ -5,6 +5,7 @@ pub mod color;
 pub mod datagen;
 pub mod drum_presets;
 pub mod effects;
+pub mod fn_expr;
 pub mod follow;
 pub mod generator;
 pub mod lists;

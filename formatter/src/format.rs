@@ -1354,16 +1354,27 @@ fn format_mod_param<'a>(
     }
     parts.push(arena.text("rate: ").append(format_rational(arena, &lfo.rate)));
     parts.push(arena.text("depth: ").append(format_rational(arena, &lfo.depth)));
-    let shape = match lfo.shape {
-        weresocool_ast::LfoShape::Sine => None,
-        weresocool_ast::LfoShape::Triangle => Some("Tri"),
-        weresocool_ast::LfoShape::Saw => Some("Saw"),
-        weresocool_ast::LfoShape::Square => Some("Square"),
-        weresocool_ast::LfoShape::SampleHold => Some("Sh"),
-        weresocool_ast::LfoShape::Walk => Some("Walk"),
+    let points = |name: &'static str, pts: &[Rational64]| {
+        let items: Vec<_> = pts.iter().map(|r| format_rational(arena, r)).collect();
+        arena
+            .text("shape: ")
+            .append(arena.text(name))
+            .append(arena.text(" ["))
+            .append(arena.intersperse(items, arena.text(", ")))
+            .append(arena.text("]"))
     };
-    if let Some(s) = shape {
-        parts.push(arena.text("shape: ").append(arena.text(s)));
+    match &lfo.shape {
+        weresocool_ast::LfoShape::Sine => {}
+        weresocool_ast::LfoShape::Triangle => parts.push(arena.text("shape: Tri")),
+        weresocool_ast::LfoShape::Saw => parts.push(arena.text("shape: Saw")),
+        weresocool_ast::LfoShape::Square => parts.push(arena.text("shape: Square")),
+        weresocool_ast::LfoShape::SampleHold => parts.push(arena.text("shape: Sh")),
+        weresocool_ast::LfoShape::Walk => parts.push(arena.text("shape: Walk")),
+        weresocool_ast::LfoShape::Env(p) => parts.push(points("Env", p)),
+        weresocool_ast::LfoShape::Table(p) => parts.push(points("Table", p)),
+        weresocool_ast::LfoShape::Fn(src) => {
+            parts.push(arena.text("shape: Fn `").append(arena.text(src.clone())).append(arena.text("`")))
+        }
     }
     if *lfo.phase.numer() != 0 {
         parts.push(arena.text("phase: ").append(format_rational(arena, &lfo.phase)));

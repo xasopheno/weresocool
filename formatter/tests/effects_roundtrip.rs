@@ -234,3 +234,12 @@ fn the_old_infix_spelling_still_parses_and_normalises() {
         out
     );
 }
+
+#[test]
+fn env_table_and_fn_shapes_roundtrip() {
+    assert_roundtrip("Gm Lfo { base: 1/2, rate: 1/4, depth: 1/2, shape: Env [-1, 1, 0, -1], clock: Note }");
+    assert_roundtrip("Xa Lfo { rate: 1/4, depth: 2, shape: Table [0, 1, 1/2, -1] }");
+    assert_roundtrip("Fa Lfo { rate: 1/2, depth: 20, shape: Fn `sin(tau * x) * exp(-3 * x)` }");
+    let out = fmt_ast(&wrap("Gm Lfo { base: 1/2, rate: 1/4, depth: 1/2, shape: Env [-1, 1, -1] }"));
+    assert!(out.contains("shape: Env [-1, 1, -1]"), "output:\n{}", out);
+}

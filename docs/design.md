@@ -51,6 +51,23 @@ the concatenation of both. `Fm Lfo{…} | Fm Lfo{…}` therefore has an exact
 meaning, and it is a musically real one. Nothing is approximated and nothing
 is an error.
 
+A wave is any pure function of its clock, and the ring never looks inside
+one, so the shape list is open. Six are built in — `Sine` `Tri` `Saw`
+`Square` `Sh` `Walk` — and three carry their own data:
+
+```
+shape: Env [-1, 1, -1]                 -- one shot: points across one cycle, last point held
+shape: Table [0, 1, 1/2, -1]           -- the same, periodic
+shape: Fn `sin(tau * x) * exp(-3 * x)` -- a function of the phase x, seconds t, cycles k
+```
+
+`Env` on the note clock is an envelope, and because a rest continues the
+note's clock it stays where it ended — the one-shot `AD` could only
+approximate. What a wave may not be is stateful: nothing reads history, so
+a render is identical offline, live, at any block size and across a seek.
+A bus stage's parameter takes the six built-ins only; the data-carrying
+shapes belong to the point's own slots.
+
 Every wave reads one of two clocks. `clock: Piece` is the default and the
 absolute sample position: eight notes with eight start times share one
 rotation, and a render is identical offline, live, at any block size and across
@@ -64,7 +81,7 @@ placement and modulations, and continues its note clock rather than starting
 one: a placed note far away releases far away, and a `clock: Note` gain that
 had reached zero stays there. The pad after the last note is the same rule.
 A periodic wave keeps cycling into the rest, because that is what continuing
-a clock means; a one-shot shape wants `AD`.
+a clock means; a one-shot shape is `Env`.
 
 ## 2. A processor inside the voice
 

@@ -93,6 +93,10 @@ quarter note. See `modular.socool` for a whole rack.
 ```
 Sine | Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }             -- vibrato
 Saw  | Gm Lfo { base: 1, rate: 2, depth: 1/2, shape: Tri }     -- tremolo
+Saw  | Gm Lfo { base: 1/2, depth: 1/2, rate: 1/4, shape: Env [-1, 1, -1], clock: Note }
+                                                                -- a one-shot swell across a 4-second note
+Saw  | Fa Lfo { rate: 1/2, depth: 20, shape: Fn `sin(tau * x) * exp(-3 * x)` }
+                                                                -- any function of the phase
 pad  | Pa Lfo { rate: 1/8, depth: 1 }                          -- it walks across
 ```
 

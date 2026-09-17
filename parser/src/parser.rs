@@ -1050,6 +1050,12 @@ fn num<T>(
                     format!("{} `{}`: a bus effect has no note, so its Lfo reads the piece clock — `clock: Note` belongs on Fm, Fa, Gm or Pa", op, key),
                 );
             }
+            if m.lfo.as_ref().is_some_and(|l| !l.shape.is_builtin()) {
+                return param_error(
+                    location,
+                    format!("{} `{}`: a bus stage's Lfo is Sine, Tri, Saw, Square, Sh or Walk — Env, Table and Fn belong on the point's own slots (Fm, Gm, Pa, Xa, Ya, Za, Ry)", op, key),
+                );
+            }
             Ok(Some(m))
         }
         Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
@@ -1310,10 +1316,21 @@ pub fn lfo_def<T>(
     let shape = match shape {
         Some(LfoArg::Shape(s)) => s,
         Some(_) => {
-            return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square, Sh or Walk".to_string())
+            return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square, Sh, Walk, Env [ … ], Table [ … ] or Fn `…`".to_string())
         }
         None => weresocool_ast::LfoShape::Sine,
     };
+    match &shape {
+        weresocool_ast::LfoShape::Env(p) | weresocool_ast::LfoShape::Table(p) if p.is_empty() => {
+            return param_error(location, "Lfo shape needs at least one point".to_string())
+        }
+        weresocool_ast::LfoShape::Fn(src) => {
+            if let Err((at, msg)) = weresocool_ast::fn_expr::parse(src) {
+                return param_error(location, format!("Fn `{}`: {} (at offset {})", src, msg, at));
+            }
+        }
+        _ => {}
+    }
     let clock = match clock {
         Some(LfoArg::Clock(c)) => c,
         Some(_) => return param_error(location, "Lfo `clock` is Piece or Note".to_string()),

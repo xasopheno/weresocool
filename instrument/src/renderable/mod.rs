@@ -684,7 +684,7 @@ fn mod_to_signal(p: &ModParam, scale: f64, l_seconds: f64) -> Signal {
             rate_hz: r_to_f64(l.rate) / l_seconds,
             depth: r_to_f64(l.depth) * scale,
             phase: r_to_f64(l.phase),
-            shape: lfo_shape_to_def(l.shape),
+            shape: lfo_shape_to_def(&l.shape),
         }),
     }
 }
@@ -826,11 +826,23 @@ fn axis_poly(point_op: &PointOp, target: weresocool_ast::ModTarget, offset: Rati
     }
 }
 
+fn wave_shape_to_def(s: &weresocool_ast::LfoShape) -> weresocool_synth::WaveShape {
+    use weresocool_ast::LfoShape as S;
+    use weresocool_synth::WaveShape as W;
+    match s {
+        S::Env(p) => W::Env(p.iter().map(|r| r_to_f64(*r)).collect()),
+        S::Table(p) => W::Table(p.iter().map(|r| r_to_f64(*r)).collect()),
+        // The parser validated the text; a failure here would be a parser bug.
+        S::Fn(src) => W::Fn(weresocool_ast::fn_expr::parse(src).expect("Fn was validated at parse time")),
+        builtin => W::Builtin(lfo_shape_to_def(builtin)),
+    }
+}
+
 fn wave_to_def(w: &weresocool_ast::Wave, l_seconds: f64) -> ModWave {
     ModWave {
         rate_hz: r_to_f64(w.rate) / l_seconds,
         phase: r_to_f64(w.phase),
-        shape: lfo_shape_to_def(w.shape),
+        shape: wave_shape_to_def(&w.shape),
         clock: match w.clock {
             weresocool_ast::LfoClock::Piece => ModClock::Piece,
             weresocool_ast::LfoClock::Note => ModClock::Note,
@@ -854,7 +866,9 @@ pub fn placement_to_def(point_op: &PointOp, basis: &Basis) -> PlacementDef {
 }
 
 
-fn lfo_shape_to_def(s: weresocool_ast::LfoShape) -> LfoShape {
+/// The six built-in shapes, for a bus stage's `LfoDef`. The data-carrying
+/// shapes never reach a bus stage: the parser refuses them there.
+fn lfo_shape_to_def(s: &weresocool_ast::LfoShape) -> LfoShape {
     match s {
         weresocool_ast::LfoShape::Sine => LfoShape::Sine,
         weresocool_ast::LfoShape::Triangle => LfoShape::Triangle,
@@ -862,6 +876,9 @@ fn lfo_shape_to_def(s: weresocool_ast::LfoShape) -> LfoShape {
         weresocool_ast::LfoShape::Square => LfoShape::Square,
         weresocool_ast::LfoShape::SampleHold => LfoShape::SampleHold,
         weresocool_ast::LfoShape::Walk => LfoShape::Walk,
+        weresocool_ast::LfoShape::Env(_) | weresocool_ast::LfoShape::Table(_) | weresocool_ast::LfoShape::Fn(_) => {
+            unreachable!("the parser keeps Env, Table and Fn off bus stages")
+        }
     }
 }
 
