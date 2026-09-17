@@ -28,6 +28,14 @@ pub struct Voice {
     pub filter_crossfade_index: usize,
     pub osc_crossfade_index: usize,
     pub smoothed_gain: f64,  // Exponentially smoothed gain for click-free transitions
+    /// The envelope's value at the end of the last block rendered, in the
+    /// units of `current.gain`. This is where the voice actually IS when an
+    /// op ends — an `AD` note has decayed to nothing by its last sample —
+    /// and it is where the next op's ramp has to start. Starting from the
+    /// written gain instead put a re-attack, one block wide, at the head of
+    /// every rest after every `AD` note: inaudible at a big offline block,
+    /// a click at a live one. Measured.
+    pub envelope_at_end: f64,
     pub drum_state: DrumState,  // Per-voice biquad filter states for drum synth
     /// The ear. Built on first use, because a `Voice` is created before the
     /// sample rate is known and a placement is rare enough not to pay for
@@ -90,6 +98,7 @@ impl Voice {
             filter_crossfade_index: 0,
             osc_crossfade_index: 0,
             smoothed_gain: 0.0,
+            envelope_at_end: 0.0,
             drum_state: {
                 let mut s = DrumState::default();
                 s.voice_index = index as u32;
@@ -153,13 +162,15 @@ impl Voice {
         } else {
             loudness_normalization(self.offset_current.frequency)
         };
-        let op_gain = self.calculate_op_gain(
+        let envelope = self.calculate_op_gain(
             op.next_out(),
             silence_now,
             self.silence_next(op),
             op.sample_index() + op.duration_samples(),
             op.total_samples(),
-        ) * loudness;
+        );
+        self.envelope_at_end = envelope;
+        let op_gain = envelope * loudness;
 
         // .model
 
@@ -277,7 +288,14 @@ impl Voice {
             // we let *rising* gain pass through instantly (transient survives)
             // but still smooth *falling* gain so the tail doesn't click when
             // a note ends. Sustained tones smooth in both directions.
-            let gain = if is_drum {
+            // The envelope: the ramp toward this block's target. Modulation
+            // rides on top of it per sample and is NOT folded back into it —
+            // the block's end value latched below is this ramp, so the next
+            // block starts from the envelope, not from the envelope times the
+            // LFO. Latching the modulated value compounded the LFO at every
+            // block boundary: a window at its peak came out 1.6× too high
+            // with one LFO and 12× with two. Measured.
+            let ramp_gain = if is_drum {
                 if gain_factor >= self.smoothed_gain {
                     self.smoothed_gain = gain_factor;
                 } else {
@@ -297,9 +315,9 @@ impl Voice {
             // Per-voice modulation, read off the piece clock so two voices
             // carrying the same `Mod` agree and `phase` is what separates them.
             let (frequency, gain) = if mods.is_empty() {
-                (frequency, gain)
+                (frequency, ramp_gain)
             } else {
-                let (mut f, mut g) = (frequency, gain);
+                let (mut f, mut g) = (frequency, ramp_gain);
                 crate::modulation::apply(
                     mods,
                     self.index,
@@ -380,7 +398,7 @@ impl Voice {
 
             if index == last_sample_index {
                 last_freq_at_end = frequency;
-                last_gain_at_end = gain;
+                last_gain_at_end = ramp_gain;
             }
 
             // Apply distortion effects (after oscillator, before filters)
@@ -490,6 +508,7 @@ impl Voice {
         self.current.gain = 0.0;
         self.current.frequency = 0.0;
         self.smoothed_gain = 0.0;
+        self.envelope_at_end = 0.0;
     }
 
     /// Re-latch this voice's per-op state (freq/gain/osc/envelope/filters)
@@ -513,7 +532,13 @@ impl Voice {
         self.current.frequency = op.frequency();
         self.past.osc_type = self.current.osc_type.clone();
 
-        self.past.gain = self.past_gain_from_op(op);
+        // The next ramp starts from the gain the voice actually rendered, not
+        // the gain the last op wrote — see `envelope_at_end`. The tilt
+        // `past_gain_from_op` applies between oscillator families is a ratio
+        // of the written gain, so it is applied to the rendered one the same.
+        let written = self.past_gain_from_op(op);
+        let tilt = if self.current.gain != 0.0 { written / self.current.gain } else { 1.0 };
+        self.past.gain = self.envelope_at_end * tilt;
         self.current.gain = self.current_gain_from_op(op);
     }
 

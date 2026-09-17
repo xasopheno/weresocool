@@ -67,7 +67,11 @@ pub fn calculate_short_gain(
     if index < attack_length {
         gain_at_index(past_gain, current_gain, index, attack_length)
     } else if index > total_length - decay_length && silence_next {
-        gain_at_index(current_gain, 0.0, total_length - index, decay_length)
+        // From full at the start of the decay window to nothing at the note's
+        // last sample. This ran backwards — `total_length - index` — so a
+        // "decay" rose from nothing to full over its window and every `AD`
+        // note of this kind ended at its loudest.
+        gain_at_index(current_gain, 0.0, index - (total_length - decay_length), decay_length)
     } else {
         current_gain
     }

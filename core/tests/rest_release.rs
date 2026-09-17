@@ -65,3 +65,16 @@ fn rests_chain() {
     );
     assert!(peak(&l[96_000..]) < 0.01, "{:.4}", peak(&l[96_000..]));
 }
+
+/// An `AD` note decays to nothing by its last sample. Its rest has to start
+/// from THAT — the gain the voice actually rendered — not from the note's
+/// written gain. It used to restart from the written gain and fade from
+/// there: a re-attack on the first block of every rest after every `AD` note,
+/// one block wide, which at a live block size is a click.
+#[test]
+fn a_decayed_note_does_not_come_back_in_its_rest() {
+    let l = render("Seq [Sine | Fm 5 | Gm 1/2 | Lm 1/2 | AD(1/16, 1/4, 1), Silence 1 | Lm 1]");
+    let (note, rest) = (peak(&l[..24_000]), peak(&l[25_000..]));
+    assert!(note > 0.02, "the note sounds: {note:.4}");
+    assert!(rest < 0.01, "the rest should be silent after a decayed note, got {rest:.4}");
+}

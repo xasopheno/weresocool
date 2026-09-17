@@ -133,16 +133,27 @@ pub fn apply(
     frequency: &mut f64,
     gain: &mut f64,
 ) {
+    // A slot is ONE value: a constant plus the sum of its terms. Gain and
+    // pan terms are summed and applied once. Multiplying the gain by
+    // `(1 + v)` per term rendered a product of the terms instead — right for
+    // a single LFO, wrong the moment two are composed: `Gm Lfo{…} | Gm Lfo{…}`
+    // is three terms after the multiply law distributes it, and their product
+    // put a squared window at four times its written height. Measured.
+    let (mut dg, mut dp) = (0.0, 0.0);
     for m in mods {
         let v = m.value(piece_at, note_at, sample_rate);
         match m.target {
             ModTarget::Frequency => *frequency += v,
-            ModTarget::Gain => *gain *= (1.0 + v).max(0.0),
-            ModTarget::Pan => {
-                let tilt = if channel == 0 { 1.0 + v } else { 1.0 - v };
-                *gain *= tilt.max(0.0);
-            }
+            ModTarget::Gain => dg += v,
+            ModTarget::Pan => dp += v,
         }
+    }
+    if dg != 0.0 {
+        *gain *= (1.0 + dg).max(0.0);
+    }
+    if dp != 0.0 {
+        let tilt = if channel == 0 { 1.0 + dp } else { 1.0 - dp };
+        *gain *= tilt.max(0.0);
     }
 }
 
