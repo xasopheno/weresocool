@@ -134,6 +134,7 @@ pub mod tests {
                 wgsl: vec![],
                 color_gradient: None,
                 color_mix: 1.0,
+            pos: None,
             },
             Op4D {
                 t: 1.5,
@@ -148,6 +149,7 @@ pub mod tests {
                 wgsl: vec![],
                 color_gradient: None,
                 color_mix: 1.0,
+            pos: None,
             },
         ];
         assert_eq!(result, expected);

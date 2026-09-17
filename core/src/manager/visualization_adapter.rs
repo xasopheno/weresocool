@@ -1,3 +1,4 @@
+use weresocool_shared::Settings;
 /// Visualization Adapter for WereSoCool
 ///
 /// Handles conversion from RenderOp to Op4D for visualization systems
@@ -93,10 +94,16 @@ impl VisualizationAdapter {
             _ => (render_op.f, render_op.l),
         };
 
+        let sr = Settings::global().sample_rate;
         let mut op4d = Op4D {
             y: visual_freq.log10(),  // Convert to log scale before normalization
             z: (render_op.g.0 + render_op.g.1) / 2.0,
             x: render_op.p,
+            pos: render_op.placement.as_ref().map(|p| {
+                let at = (render_op.t * sr) as u64 + render_op.index as u64;
+                let (x, y, z) = p.at(at, render_op.index as u64, sr);
+                [x, y, z]
+            }),
             l: visual_length,
             t: render_op.t,
             voice: render_op.voice,
@@ -171,6 +178,7 @@ impl VisualizationAdapter {
 
         let mut current_time = render_op.t;
         let mut remaining = total_length;
+        let sr = Settings::global().sample_rate;
 
         // Convert color hash IDs to their decimal-string form once per RenderOp
         // rather than once per output slice (a single op can produce dozens of slices).
@@ -185,10 +193,19 @@ impl VisualizationAdapter {
             };
 
             // Build a brand-new Op4D for just this slice
+            // Where the point is DURING this slice, not at the op's start:
+            // a moving point moves frame by frame.
+            let pos = render_op.placement.as_ref().map(|p| {
+                let piece_at = (current_time * sr) as u64;
+                let note_at = ((current_time - render_op.t).max(0.0) * sr) as u64;
+                let (x, y, z) = p.at(piece_at, note_at, sr);
+                [x, y, z]
+            });
             let mut op4d = Op4D {
                 y: visual_freq.log10(),  // Convert to log scale before normalization
                 z: (render_op.g.0 + render_op.g.1) / 2.0,
                 x: render_op.p,
+                pos,
                 l: slice_len,
                 t: current_time,
                 voice: render_op.voice,

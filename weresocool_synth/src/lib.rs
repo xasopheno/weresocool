@@ -97,10 +97,16 @@ pub trait SynthOp: Send + Sync {
         &[]
     }
 
-    /// Where this op sits in the room, if it was placed. `None` leaves the
-    /// voice's output exactly as it was. See `crate::spatial`.
+    /// Where this op sits, if it was placed. See `crate::spatial`. The voice
+    /// renders it for a head only when [`SynthOp::binaural`] says so; the
+    /// placement itself is also what the eye draws from.
     fn placement(&self) -> Option<&spatial::PlacementDef> {
         None
+    }
+
+    /// Render the placement binaurally.
+    fn binaural(&self) -> bool {
+        false
     }
 
     /// Absolute position of this op's first sample in the piece. The clock the

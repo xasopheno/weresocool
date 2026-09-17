@@ -121,8 +121,11 @@ for `Ry` is the one slot the design names and does not build.
 ## The eye and the ear
 
 Position is a property of the point, not of the audio or of the visuals, so
-both read it. The visualiser today places a point by pan, log-pitch and gain;
-when a point carries a position, that is where it should be drawn, with the
-old projection as the fallback. The listener is the camera. That change lives
-on the kintaro side and is not made here; the evaluated position is exposed on
-the render op so it can be.
+both read it. A placed point carries its listener-space position onto the
+`Op4D` the visualiser consumes, evaluated at each frame slice's own time, so a
+moving point moves; an unplaced point falls back to the pan-and-pitch
+projection every piece was drawn with before. The listener is the camera: on
+the kintaro side a placed mark is drawn relative to the play camera's
+transform, forward along its local `-z`, and the camera's own moves carry the
+field with the head, exactly as the ear is carried. `Binaural` is what gives
+the ear the position; the eye needs no ears.

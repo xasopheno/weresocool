@@ -155,8 +155,9 @@ pinna notch climbing 6 to 11 kHz with height, and a `1/r` level law with air
 absorption. It has to be written, because the reference position is not an
 identity — the fractional delay is a lowpass and the notch is a filter — so
 running it on every point would change every piece that never asked. And a
-point can carry a position for the eye with no ears at all: the evaluated
-position is on every render op whether or not it is `Binaural`.
+point can carry a position for the eye with no ears at all: a placed point's
+position rides onto the visualiser's `Op4D`, evaluated per frame, whether or
+not it is `Binaural`, and kintaro draws it there relative to the camera.
 
 **Headphones.** All of this is binaural. On speakers each ear hears both
 channels and it collapses to a slightly odd stereo mix.

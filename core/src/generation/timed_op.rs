@@ -67,6 +67,8 @@ impl TimedOp {
             // None/1.0 here — gradient data silently never reached JSON).
             color_gradient: self.ext.visual.color_distribution.gradient,
             color_mix: self.ext.visual.color_distribution.mix,
+            // A TimedOp does not carry position; the live adapter does.
+            pos: None,
         }
     }
 
@@ -98,6 +100,7 @@ impl TimedOp {
             zm: Rational64::new(1, 1),
             ry: Rational64::new(0, 1),
             binaural: false,
+            placed: false,
             //TODO
             is_out: false,
             follows: vec![],

@@ -50,17 +50,17 @@ pub struct RenderOp {
     /// the voice: the oscillator reads it per sample.
     #[serde(default)]
     pub modulations: Vec<ModDef>,
-    /// Where this op sits, rendered for a head — present iff the point is
-    /// `Binaural`. Per voice, like `modulations`: the two voices ARE the two
-    /// ears, so each reads the same position and disagrees about it exactly
-    /// as a head does.
+    /// Where this op sits — present iff the point was placed by any position
+    /// op. The eye reads it whether or not the point is `Binaural`; the ear
+    /// reads it only when it is. Per voice, like `modulations`: the two voices
+    /// ARE the two ears, so each reads the same position and disagrees about
+    /// it exactly as a head does. Evaluate it at a time with
+    /// [`PlacementDef::at`].
     #[serde(default)]
     pub placement: Option<PlacementDef>,
-    /// The point's position at its first sample, `R(ry) · (offset ⊙ scale) +
-    /// basis`, for anything that draws it. Present whether or not the point
-    /// is `Binaural`; the eye does not need ears.
+    /// Render the placement for a head.
     #[serde(default)]
-    pub position: [f64; 3],
+    pub binaural: bool,
     pub next_out: bool,
     pub follows: Vec<FollowNF>,
     /// Scalar gain (pre-pan), derived from g * basis.g
@@ -204,7 +204,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
-            position: [0.0, 0.0, 1.0],
+            binaural: false,
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -239,7 +239,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
-            position: [0.0, 0.0, 1.0],
+            binaural: false,
             follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
@@ -273,7 +273,7 @@ impl RenderOp {
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
-            position: [0.0, 0.0, 1.0],
+            binaural: false,
             follows: Vec::new(),
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -314,7 +314,7 @@ impl RenderOp {
             effects: vec![],
             modulations: vec![],
             placement: None,
-            position: [0.0, 0.0, 1.0],
+            binaural: false,
             follows: vec![],
             gain_scalar: 0.0,
             ext: RenderExt::init(),
@@ -491,6 +491,11 @@ impl weresocool_synth::SynthOp for RenderOp {
         self.placement.as_ref()
     }
 
+    #[inline(always)]
+    fn binaural(&self) -> bool {
+        self.binaural
+    }
+
 
     /// Absolute position of this op's first sample. `t` is the note's start in
     /// seconds and `index` how far into it this batch begins.
@@ -592,8 +597,8 @@ fn pointop_to_renderop(
             .filter(|t| !t.target.is_position())
             .map(|t| term_to_def(t, basis, point_op))
             .collect(),
-        placement: if point_op.binaural { Some(placement_to_def(point_op, basis)) } else { None },
-        position: position_of(point_op, basis),
+        placement: if point_op.placed { Some(placement_to_def(point_op, basis)) } else { None },
+        binaural: point_op.binaural,
         next_out,
         follows: point_op.follows.clone(),
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
@@ -807,7 +812,7 @@ fn wave_to_def(w: &weresocool_ast::Wave, l_seconds: f64) -> ModWave {
 
 /// The point's position for a head: the three axes and the turn as
 /// polynomials in time, and the listener's frame to add after the rotation.
-fn placement_to_def(point_op: &PointOp, basis: &Basis) -> PlacementDef {
+pub fn placement_to_def(point_op: &PointOp, basis: &Basis) -> PlacementDef {
     use weresocool_ast::ModTarget as T;
     let l = r_to_f64(basis.l);
     let one = Rational64::new(1, 1);
@@ -820,11 +825,6 @@ fn placement_to_def(point_op: &PointOp, basis: &Basis) -> PlacementDef {
     }
 }
 
-/// Where the point is at its first sample, for the eye.
-fn position_of(point_op: &PointOp, basis: &Basis) -> [f64; 3] {
-    let (x, y, z) = placement_to_def(point_op, basis).at(0, 0, 1.0);
-    [x, y, z]
-}
 
 fn lfo_shape_to_def(s: weresocool_ast::LfoShape) -> LfoShape {
     match s {
@@ -996,7 +996,7 @@ fn create_render_ops(
     }
 
     if pad_end {
-        let (filters, distortions, effects, modulations, placement) = match vec_point_op.last() {
+        let (filters, distortions, effects, modulations, placement, binaural) = match vec_point_op.last() {
             Some(last_op) => (
                 last_op.filters.to_vec(),
                 last_op.distortions.iter().map(distortion_to_def).collect(),
@@ -1011,9 +1011,10 @@ fn create_render_ops(
                     .filter(|t| !t.target.is_position())
                     .map(|t| term_to_def(t, basis, last_op))
                     .collect(),
-                if last_op.binaural { Some(placement_to_def(last_op, basis)) } else { None },
+                if last_op.placed { Some(placement_to_def(last_op, basis)) } else { None },
+                last_op.binaural,
             ),
-            None => (vec![], vec![], vec![], vec![], None),
+            None => (vec![], vec![], vec![], vec![], None, false),
         };
         let mut pad = RenderOp::init_silent_with_length_osc_type_reverb_and_filters(
             1.0,
@@ -1030,6 +1031,7 @@ fn create_render_ops(
         pad.effects = effects;
         pad.modulations = modulations;
         pad.placement = placement;
+        pad.binaural = binaural;
         // Distortion is applied per sample from the CURRENT op's list, and the
         // release renders under this pad. Without carrying it, a wavefolded
         // note held at a folded 0.13 and then, on the first sample of its own

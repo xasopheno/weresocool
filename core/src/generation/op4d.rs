@@ -17,6 +17,15 @@ pub struct Op4D {
     pub color_gradient: Option<(f32, f32, f32)>,
     /// Color mix: 0 = pure gradient, 1 = pure random
     pub color_mix: f32,
+    /// THE ONE SPACE. Where the point is, in the listener's frame — `x` right,
+    /// `y` up, `z` forward, the same numbers the ear renders — evaluated at
+    /// this op's own time, so a moving point moves. `Some` iff the point was
+    /// placed by a position op; `None` falls back to `x`/`y` as pan and
+    /// pitch, which is how every point was drawn before position existed.
+    /// The listener is the camera: draw it relative to the eye. Left out of
+    /// an export when absent, so a piece with no positions exports as it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pos: Option<[f64; 3]>,
 }
 
 impl std::default::Default for Op4D {
@@ -34,6 +43,7 @@ impl std::default::Default for Op4D {
             wgsl: vec![],
             color_gradient: None,
             color_mix: 1.0,
+            pos: None,
         }
     }
 }

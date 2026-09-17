@@ -239,6 +239,10 @@ pub struct PointOp {
     pub ry: Rational64,
     /// Render the position for a head. Assign law: once set, set.
     pub binaural: bool,
+    /// Any position op was written. The eye draws a placed point where it
+    /// is; an unplaced one falls back to the pan-and-pitch projection. Assign
+    /// law, like `binaural`. `Binaural` implies it.
+    pub placed: bool,
     /// Should fade out to nothing
     pub is_out: bool,
     pub follows: Vec<crate::follow::types::FollowNF>,
@@ -340,6 +344,7 @@ impl Default for PointOp {
             zm: Ratio::new(1, 1),
             ry: Ratio::new(0, 1),
             binaural: false,
+            placed: false,
             is_out: false,
             follows: vec![],
             ext: Ext::default(),
@@ -554,6 +559,7 @@ impl Mul<PointOp> for PointOp {
             zm: self.zm * other.zm,
             ry: self.ry + other.ry,
             binaural: self.binaural || other.binaural,
+            placed: self.placed || other.placed,
             is_out: other.is_out,
             follows: self
                 .follows
@@ -624,6 +630,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
             zm: self.zm * other.zm,
             ry: self.ry + other.ry,
             binaural: self.binaural || other.binaural,
+            placed: self.placed || other.placed,
             is_out: other.is_out,
             follows: self
                 .follows
@@ -692,6 +699,7 @@ impl MulAssign for PointOp {
             zm: self.zm * other.zm,
             ry: self.ry + other.ry,
             binaural: self.binaural || other.binaural,
+            placed: self.placed || other.placed,
             is_out: other.is_out,
             follows: self
                 .follows
@@ -770,6 +778,7 @@ impl PointOp {
             zm: self.zm * other.zm,
             ry: self.ry + other.ry,
             binaural: self.binaural || other.binaural,
+            placed: self.placed || other.placed,
             is_out: other.is_out,
             follows: self
                 .follows

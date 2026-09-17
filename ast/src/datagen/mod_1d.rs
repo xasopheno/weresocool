@@ -128,6 +128,7 @@ pub fn eeg_datum_to_point_op(
         zm: Rational64::new(1, 1),
         ry: Rational64::new(0, 1),
         binaural: false,
+        placed: false,
         is_out: false,
         follows: vec![],
         ext: Default::default(),
