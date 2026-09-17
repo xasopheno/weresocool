@@ -15,6 +15,44 @@ pub struct BusTree {
     nodes: HashMap<Vec<u64>, Node>,
     master: StereoWaveform,
     block_len: usize,
+    /// The one shared room. See [`Room`].
+    room: Option<Room>,
+}
+
+/// The shared room every `At { room: … }` send feeds.
+///
+/// It is not a node in `nodes`, and that is the point: a node is identified by
+/// its chain, so keying the room by the chain that fed it gave one room per
+/// distinct feeding chain. There is only ever one room, so it gets its own
+/// field and its own identity.
+///
+/// Where its wet RETURNS is then a separate question from what it is, and the
+/// answer is `return_key`: the longest common suffix of every chain that fed it
+/// this block. That is exactly what "the master bus" means here — the effects
+/// all the feeders agree on downstream. In the ordinary case every op ends with
+/// the same `| Limit` written on `main`, so the wet comes back through it, and
+/// a piece cannot clip past its own ceiling merely by adding a send. When two
+/// feeders share nothing downstream the suffix is empty and the wet goes
+/// straight to master, which is the only honest answer.
+#[derive(Debug)]
+struct Room {
+    fx: ReverbFx,
+    input: StereoWaveform,
+    /// Longest common suffix of this block's feeder chains.
+    return_key: Vec<u64>,
+    fed_this_block: bool,
+    quiet_samples: usize,
+}
+
+/// Longest common suffix of two chains, compared from the downstream end.
+fn common_suffix(a: &[u64], b: &[u64]) -> Vec<u64> {
+    let n = a
+        .iter()
+        .rev()
+        .zip(b.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    a[a.len() - n..].to_vec()
 }
 
 #[derive(Debug)]
@@ -69,27 +107,6 @@ impl FxState {
     }
 }
 
-/// The shared room's node id.
-///
-/// The room is an ordinary node with a reserved id at the HEAD of its feeder's
-/// chain, so it runs, tails off and is garbage-collected like every other
-/// effect, and its output returns through exactly the effects the dry went
-/// through on its way to master. That last part is not a detail: with the room
-/// keyed on its own, its return reached master having bypassed the piece's own
-/// `Limit`, and a piece could clip past its own ceiling just by adding a send.
-///
-/// Keying it this way also means the room follows the rule the rest of the bus
-/// already follows — same downstream chain, same instance — rather than being
-/// an exception to it. Voices on one chain, which is the ordinary case, share
-/// one tank however many of them there are.
-///
-/// It differs from a `Reverb` written on a chain in the one way that matters: a
-/// chain effect is fed a voice's audio AFTER the distance law, so a far voice's
-/// reverb is attenuated by 1/r just as much as its direct sound and the ratio
-/// never moves. The room is fed a send that distance has been taken back out
-/// of, which is the only way that ratio can become the cue.
-pub const ROOM_ID: u64 = u64::MAX;
-
 /// A node is dropped after this much silent, unfed output.
 pub const QUIET_SECONDS: f64 = 2.0;
 /// Output below this peak counts as silence for tail tracking (-100 dBFS —
@@ -104,6 +121,7 @@ impl BusTree {
             nodes: HashMap::new(),
             master: StereoWaveform::new_empty(),
             block_len: 0,
+            room: None,
         }
     }
 
@@ -115,7 +133,7 @@ impl BusTree {
     /// keeps feeding empty blocks after the last voice ends until this
     /// clears.
     pub fn is_ringing(&self) -> bool {
-        !self.nodes.is_empty()
+        !self.nodes.is_empty() || self.room.is_some()
     }
 
     pub fn begin_block(&mut self, len: usize) {
@@ -124,6 +142,14 @@ impl BusTree {
         for node in self.nodes.values_mut() {
             node.input = StereoWaveform::new(len);
             node.fed_this_block = false;
+        }
+        if let Some(room) = self.room.as_mut() {
+            room.input = StereoWaveform::new(len);
+            // `return_key` is deliberately NOT cleared. It is re-derived from
+            // whoever feeds the room this block, and a room ringing out with
+            // nothing feeding it keeps the last path rather than suddenly
+            // returning somewhere else halfway through its own tail.
+            room.fed_this_block = false;
         }
     }
 
@@ -158,9 +184,11 @@ impl BusTree {
     /// per-sample gain that undoes its distance law, so the room receives a
     /// signal whose level does not fall with distance.
     ///
-    /// One node, however many voices: a send bus is the opposite of a
-    /// per-writer instance. The per-voice part is a scalar on the way in, and
-    /// costs nothing.
+    /// ONE room, however many voices and however many different chains. A send
+    /// bus is the opposite of a per-writer instance: the per-voice part is a
+    /// scalar on the way in and costs nothing. `chain` is not part of the
+    /// room's identity — it only contributes to where the wet returns, which is
+    /// the longest suffix every feeder agrees on.
     pub fn add_send(
         &mut self,
         chain: &[FxDef],
@@ -174,21 +202,27 @@ impl BusTree {
         }
         let len = self.block_len;
         let sr = self.sample_rate;
-        let mut key: Vec<u64> = Vec::with_capacity(chain.len() + 1);
-        key.push(ROOM_ID);
-        key.extend(chain.iter().map(|f| f.id));
-        let node = self.nodes.entry(key).or_insert_with(|| Node {
-            fx: FxState::new(&FxKind::Reverb(*room), sr),
-            input: StereoWaveform::new(len),
-            fed_this_block: false,
-            quiet_samples: 0,
-        });
         // Fully wet: the dry already reached master by the ordinary path, and
         // adding it again here would only raise the level and undo the cue.
         let mut wet = *room;
         wet.mix = crate::effects::Signal::constant(1.0);
-        node.fx.effect().set_kind(&FxKind::Reverb(wet));
-        node.fed_this_block = true;
+
+        let ids: Vec<u64> = chain.iter().map(|f| f.id).collect();
+        let r = self.room.get_or_insert_with(|| Room {
+            fx: ReverbFx::new(wet, sr),
+            input: StereoWaveform::new(len),
+            return_key: ids.clone(),
+            fed_this_block: false,
+            quiet_samples: 0,
+        });
+        r.fx.set_kind(&FxKind::Reverb(wet));
+        r.return_key = if r.fed_this_block {
+            common_suffix(&r.return_key, &ids)
+        } else {
+            ids
+        };
+        r.fed_this_block = true;
+
         let n = wave
             .l_buffer
             .len()
@@ -196,8 +230,8 @@ impl BusTree {
             .min(len.saturating_sub(offset));
         for i in 0..n {
             let g = send[i];
-            node.input.l_buffer[offset + i] += wave.l_buffer[i] * g;
-            node.input.r_buffer[offset + i] += wave.r_buffer[i] * g;
+            r.input.l_buffer[offset + i] += wave.l_buffer[i] * g;
+            r.input.r_buffer[offset + i] += wave.r_buffer[i] * g;
         }
     }
 
@@ -210,6 +244,37 @@ impl BusTree {
         keys.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
 
         let quiet_limit = (QUIET_SECONDS * self.sample_rate) as usize;
+
+        // The room runs FIRST, and its wet is summed into whatever it returns
+        // through before that node is reached below. Every node's input was
+        // cleared by `begin_block`, so this is simply more input arriving
+        // early; the return key is a SUFFIX of its feeders' chains, so its node
+        // is never longer than theirs and therefore never runs before this.
+        if let Some(mut room) = self.room.take() {
+            let mut out = std::mem::replace(&mut room.input, StereoWaveform::new_empty());
+            let fed = room.fed_this_block || !is_silent(&out);
+            room.fx
+                .process(&mut out.l_buffer, &mut out.r_buffer, start_sample);
+            if fed || !is_silent(&out) {
+                room.quiet_samples = 0;
+            } else {
+                room.quiet_samples += out.l_buffer.len();
+            }
+            if room.return_key.is_empty() {
+                sum_into(&mut self.master, 0, &out);
+            } else if let Some(p) = self.nodes.get_mut(&room.return_key) {
+                p.fed_this_block |= fed;
+                sum_into(&mut p.input, 0, &out);
+            } else {
+                // The return path was garbage-collected while the room still
+                // rang. Keep the audio rather than dropping it.
+                sum_into(&mut self.master, 0, &out);
+            }
+            if room.quiet_samples < quiet_limit {
+                self.room = Some(room);
+            }
+        }
+
         for key in keys {
             let mut node = self.nodes.remove(&key).expect("key came from the map");
             let mut out = std::mem::replace(&mut node.input, StereoWaveform::new_empty());
@@ -286,6 +351,72 @@ mod tests {
         w.l_buffer[0] = 1.0;
         w.r_buffer[0] = 1.0;
         w
+    }
+
+    fn room() -> crate::effects::ReverbDef {
+        crate::effects::ReverbDef {
+            size: Signal::constant(0.5),
+            damp: Signal::constant(0.5),
+            mix: Signal::constant(1.0),
+        }
+    }
+
+    /// The invariant the language-level tests cannot see: however many chains
+    /// feed the room, there is ONE of it. Keying it by feeder chain gave one
+    /// per chain, and a level assertion cannot tell one tank from two.
+    #[test]
+    fn two_chains_feed_one_room() {
+        let mut t = BusTree::new(48_000.0);
+        t.begin_block(8);
+        let a = [delay(1, 2.0), delay(9, 3.0)];
+        let b = [delay(9, 3.0)];
+        let ones = vec![1.0; 8];
+        t.add(&a, 0, &impulse(8));
+        t.add_send(&a, 0, &impulse(8), &ones, &room());
+        t.add(&b, 0, &impulse(8));
+        t.add_send(&b, 0, &impulse(8), &ones, &room());
+        assert!(t.room.is_some(), "the room exists");
+        assert_eq!(t.nodes.len(), 2, "two chain nodes, and the room is not one of them");
+        // The wet returns through what both feeders share downstream: id 9.
+        assert_eq!(t.room.as_ref().unwrap().return_key, vec![9]);
+    }
+
+    /// Feeders that share nothing return to master.
+    #[test]
+    fn unrelated_chains_return_the_room_to_master() {
+        let mut t = BusTree::new(48_000.0);
+        t.begin_block(8);
+        let ones = vec![1.0; 8];
+        t.add_send(&[delay(1, 2.0)], 0, &impulse(8), &ones, &room());
+        t.add_send(&[delay(2, 2.0)], 0, &impulse(8), &ones, &room());
+        assert!(t.room.as_ref().unwrap().return_key.is_empty());
+    }
+
+    /// A room ringing out with nothing feeding it keeps returning where it did,
+    /// rather than snapping to master halfway through its own tail.
+    #[test]
+    fn an_unfed_room_keeps_its_return_path() {
+        let mut t = BusTree::new(48_000.0);
+        t.begin_block(8);
+        let chain = [delay(7, 2.0)];
+        t.add(&chain, 0, &impulse(8));
+        t.add_send(&chain, 0, &impulse(8), &vec![1.0; 8], &room());
+        t.finish_block(0);
+        t.begin_block(8);
+        t.finish_block(8);
+        assert_eq!(
+            t.room.as_ref().map(|r| r.return_key.clone()),
+            Some(vec![7]),
+            "still returning through 7"
+        );
+    }
+
+    #[test]
+    fn common_suffix_compares_from_the_downstream_end() {
+        assert_eq!(common_suffix(&[1, 2, 3], &[9, 2, 3]), vec![2, 3]);
+        assert_eq!(common_suffix(&[1, 2, 3], &[1, 2, 4]), Vec::<u64>::new());
+        assert_eq!(common_suffix(&[3], &[1, 2, 3]), vec![3]);
+        assert_eq!(common_suffix(&[], &[1]), Vec::<u64>::new());
     }
 
     #[test]

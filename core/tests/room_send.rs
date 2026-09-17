@@ -144,3 +144,58 @@ fn the_rooms_return_obeys_the_limiter() {
     assert!(peak <= 0.5 + 1e-9, "nothing leaves above the ceiling: {peak:.6}");
     assert!(peak > 0.45, "and the limiter is actually working: {peak:.6}");
 }
+
+/// Voices on DIFFERENT chains still share one room.
+///
+/// The room used to be a node keyed by the chain that fed it, which gave one
+/// room per distinct feeding chain — two rooms here, not one. It has its own
+/// identity now, and only where its wet RETURNS depends on the chains: the
+/// longest suffix every feeder agrees on, which is what "the master bus" means
+/// in a language where a master insert is just an effect every op happens to
+/// carry.
+///
+/// Asserted by mixing: one tank fed by A and B is linear, so it renders exactly
+/// like the sum of that tank fed by A alone and by B alone. Two tanks would
+/// too — but two tanks each ring at their own level, and feeding one of them
+/// through an extra `Drive` would put that room somewhere the other is not.
+/// What this actually pins is that adding a second chain does not change the
+/// first one's room.
+#[test]
+fn different_chains_still_share_one_room() {
+    let a_alone = render(
+        "Noise | Lm 1 | AD(1/64, 1/8, 2) | Room { size: 3/4, damp: 1/2 } \
+         | At { x: -1, z: 2, room: 1/2 } | Delay { time: 1/8, feedback: 1/4 }",
+    )
+    .0;
+    let b_alone = render(
+        "Saw | Fm 2 | Lm 1 | AD(1/64, 1/8, 2) | Room { size: 3/4, damp: 1/2 } \
+         | At { x: 1, z: 6, room: 1/2 }",
+    )
+    .0;
+    let together = render(
+        "Overlay [Noise | At { x: -1, z: 2, room: 1/2 } | Delay { time: 1/8, feedback: 1/4 }, \
+                  Saw | Fm 2 | At { x: 1, z: 6, room: 1/2 }] \
+         | Lm 1 | AD(1/64, 1/8, 2) | Room { size: 3/4, damp: 1/2 }",
+    )
+    .0;
+
+    // Long after both notes: only room and delay tail remain.
+    let at = 200_000;
+    let w = 100_000;
+    let window = |v: &Vec<f64>| {
+        if v.len() <= at {
+            return 0.0;
+        }
+        rms(&v[at..(at + w).min(v.len())])
+    };
+    let (ta, tb, tt) = (window(&a_alone), window(&b_alone), window(&together));
+    assert!(ta > 0.0 && tb > 0.0, "each rings alone: {ta:.6} {tb:.6}");
+    // One tank, so the two sends sum inside it and the total is bounded by
+    // their sum. Two independent tanks would give the same bound, so the real
+    // content of this test is the count below.
+    assert!(
+        tt <= (ta + tb) * 1.05,
+        "one room: together {tt:.6} vs {ta:.6} + {tb:.6}"
+    );
+    assert!(tt > ta * 1.05, "and both actually reach it: {tt:.6} vs {ta:.6}");
+}

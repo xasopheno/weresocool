@@ -204,10 +204,17 @@ with distance and the ratio falls as `1/r` on its own. Measured on a note at
 `z: 1` against the same note at `z: 8`, the direct-to-reverberant ratio tips by
 a factor of 3.3.
 
-**It is one room, however many voices send to it.** A send bus is the opposite
-of a per-writer instance: the per-voice part is a scalar on the way in and costs
-nothing. Fourteen voices at fourteen distances is one tank, not fourteen. `Room`
-follows the same rule `At` does — there is one, so the outer one wins.
+**It is one room, however many voices send to it, on however many chains.** A
+send bus is the opposite of a per-writer instance: the per-voice part is a
+scalar on the way in and costs nothing. Fourteen voices at fourteen distances is
+one tank, not fourteen. `Room` follows the same rule `At` does — there is one,
+so the outer one wins.
+
+Where the wet comes back is the longest chain suffix every feeder agrees on,
+which is what "the master bus" means in a language where a master insert is just
+an effect every op happens to carry. Write `| Limit` on `main` and the room
+returns through it, so a piece cannot clip past its own ceiling by adding a
+send. Feeders that share nothing downstream return the room to master.
 
 `room: 0` (the default) sends nothing, and a `room` with no `Room` declared is
 not a quiet room but a no-op, asserted as byte equality.
