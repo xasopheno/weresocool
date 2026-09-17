@@ -1,0 +1,146 @@
+{ f: 196, l: 1, g: 1, p: 0 }
+
+-- helix.socool — one shape, drawn three times.
+--
+-- HEADPHONES.
+--
+-- `spatial.socool` is the diagnostic: eight sections of noise proving each cue
+-- separately. This is the piece. One structure, a helix, traced by a run of
+-- plucks that walk a circle around your head while climbing.
+--
+-- The trick that makes it legible is that PITCH AND HEIGHT RISE TOGETHER. Up
+-- is the weak axis: it is carried by one narrow notch in your outer ear and
+-- nothing else, and for some listeners it barely reads at all. But everyone
+-- hears pitch as height already. Lock the two and the strong cue vouches for
+-- the weak one. Twenty-four notes climb three octaves; one saw ramp climbs the
+-- same three seconds of room. They reset together, so the shape closes.
+--
+-- The anchors matter as much as the moving part. Nothing is "over there"
+-- without a "here" to be over there FROM, so two fixed points and a drone hold
+-- the room still while the helix turns inside it.
+--
+--   1  the room    two fixed corners and a drone. Learn the space first.
+--   2  the helix   twenty-four plucks per turn, three turns, climbing
+--   3  again       the same path at double speed — the same shape, confirmed
+--   4  left        the room again, with the helix still in the reverb
+--
+-- Play: weresocool play helix.socool
+
+x = { Silence 1 }
+
+-- The gaps are THREE SECONDS and a second and a half, and that is not a
+-- rhythmic choice. Every LFO in the language runs on the absolute piece clock,
+-- so the circle below does not restart when a section does — it is already
+-- turning when the plucks arrive. The scale climbs in three seconds and the
+-- helix turns in three seconds, but they only climb TOGETHER if the section
+-- begins on a multiple of three. So the rests are sized to land it.
+rest = { x | Lm 3 }
+half_rest = { x | Lm 3/2 }
+
+-- A pluck needs a BROADBAND ATTACK or it cannot be placed. The ear locates on
+-- onsets, and a pure tone has no edge to compare between the two sides. So
+-- every note is a saw and a scrap of noise together: the noise is a tenth of
+-- the level and a twentieth of the length, inaudible as a sound and decisive
+-- as a cue.
+pluck = {
+    Overlay [
+        Saw | Gm 1 | AD(1/300, 1/7, 2),
+        Noise | Gm 1/10 | Lm 1/20 | AD(1/600, 1/40, 2)
+    ]
+    | Filter { cutoff: 6, res: 2/5, drive: 3/2 }
+}
+
+-- ── 1. the room ───────────────────────────────────────────────────────
+-- Two corners, held, one low and near on the left, one high and far on the
+-- right, and a drone straight ahead at the reference distance. Front and back
+-- are genuinely ambiguous on headphones, so nothing here is placed behind you
+-- — the room is a wedge in front, which is a shape the ears can actually hold.
+near_left  = { Sine | Fm 1/2  | Gm 3/5 | At { x: -3/2, y: -1/2, z: 3/4 } }
+far_right  = { Sine | Fm 5/2  | Gm 2/5 | At { x: 3/2,  y: 1,    z: 3 } }
+ahead      = { Sine | Fm 1    | Gm 1/2 | At { z: 1 } }
+
+room = {
+    Overlay [near_left, far_right, ahead]
+    | Lm 6
+    | Gm 0.8
+    | AD(1/3, 1/2, 2)
+    | Reverb { size: 1/2, damp: 3/5, mix: 1/4 }
+}
+
+-- ── 2. the helix ──────────────────────────────────────────────────────
+-- Twenty-four steps, three octaves, eight to the octave in plain ratios. At
+-- 1/8 of a second each the run takes three seconds, and every LFO below turns
+-- once in the same three seconds. So one lap of the circle is one climb of the
+-- scale, and the note that starts the scale is the note that starts the lap.
+octave = { Seq [Fm 1, Fm 9/8, Fm 5/4, Fm 4/3, Fm 3/2, Fm 5/3, Fm 15/8, Fm 2] }
+run = { Seq [octave, octave | Fm 2, octave | Fm 4] | Lm 1/8 }
+
+-- x and z a quarter cycle apart is a circle. y on a rising saw is the climb,
+-- snapping back at the same instant the scale does. A saw of depth 3/2 around
+-- 0 runs y from -3/2 to +3/2, so the run starts below your ears and ends above
+-- them, and the pinna notch sweeps from about 7.3 to 9.8 kHz on the way. Half
+-- that range and the notch barely moves, which is the usual reason elevation
+-- "doesn't work": the geometry was too timid, not the ear.
+turn = {
+    At { x: 0   ~ Lfo { rate: 1/3, depth: 5/4 },
+         z: 3/2 ~ Lfo { rate: 1/3, depth: 1, phase: 1/4 },
+         y: 0   ~ Lfo { rate: 1/3, depth: 3/2, shape: Saw } }
+}
+
+-- Three laps. The second is a fifth above and the third back down, so the
+-- shape repeats while the music does not — the ear needs the path to be the
+-- same thing twice before it will accept it as a thing.
+climb = { Seq [run, run | Fm 3/2, run] }
+
+helix = {
+    Overlay [
+        pluck | climb | turn,
+        ahead | Lm 9 | Gm 2/5 | AD(1/2, 1, 2)
+    ]
+    | Gm 1.1
+    | Reverb { size: 3/5, damp: 1/2, mix: 3/10 }
+}
+
+-- ── 3. again ──────────────────────────────────────────────────────────
+-- The same helix at double speed: half the note length, twice the LFO rate, so
+-- the path is identical and only the pace changes. Hearing a shape twice at two
+-- speeds is how you find out whether you were hearing a shape at all — a
+-- texture would just sound faster, a structure re-draws.
+turn_fast = {
+    At { x: 0   ~ Lfo { rate: 2/3, depth: 5/4 },
+         z: 3/2 ~ Lfo { rate: 2/3, depth: 1, phase: 1/4 },
+         y: 0   ~ Lfo { rate: 2/3, depth: 3/2, shape: Saw } }
+}
+
+climb_fast = { Seq [run, run | Fm 3/2, run | Fm 2, run] | Lm 1/2 }
+
+again = {
+    Overlay [
+        pluck | climb_fast | turn_fast,
+        -- The anchor stays dead ahead and stays quiet. A loud drone off to one
+        -- side competes with the helix for the same cue and wins, because a
+        -- sustained tone holds the ear where a pluck only touches it.
+        ahead | Lm 6 | Gm 1/3 | AD(1/2, 1, 2)
+    ]
+    | Gm 1.1
+    | Reverb { size: 3/5, damp: 1/2, mix: 2/5 }
+}
+
+-- ── 4. left ───────────────────────────────────────────────────────────
+-- The room, once more, while the last turn is still decaying in it. The
+-- corners have not moved. If the helix read, they are where you left them.
+left = {
+    Overlay [near_left, far_right, ahead]
+    | Lm 6
+    | Gm 0.7
+    | AD(1, 2, 2)
+    | Reverb { size: 3/5, damp: 3/5, mix: 2/5 }
+}
+
+main = {
+-- room 6 + rest 3 = 9, so the helix starts on lap 3 with the scale at its
+-- bottom and the climb at its bottom. helix 9 ends at 18, half_rest to 19.5,
+-- which is thirteen turns of the fast circle. The arithmetic IS the lock.
+    Seq [room, rest, helix, half_rest, again, half_rest, left]
+    | Limit { gain: 5/2, ceiling: 9/10 }
+}
