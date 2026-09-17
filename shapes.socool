@@ -1,0 +1,245 @@
+{ f: 165, l: 1, g: 1, p: 0 }
+
+-- shapes.socool — solids you can hear the corners of.
+--
+-- HEADPHONES.
+--
+-- A curve has no corners, so a smooth orbit reads as "something moving" and
+-- never as "a thing". A polygon IS its vertices. So a shape here is not a path
+-- at all — it is a list of literal places, one strike per corner, going round:
+--
+--     Seq [ At { x: 0, z: 4 },        -- far
+--           At { x: 3/2, z: 5/2 },    -- right
+--           At { x: 0, z: 1 },        -- near
+--           At { x: -3/2, z: 5/2 } ]  -- left
+--
+-- That is a square lying in front of you, and it is four obviously different
+-- places: far, right, near, left. Three of them is a triangle. Eight, as two
+-- rings of four at two heights, is a cube.
+--
+-- Every shape is STRUCK STATIC FIRST, many times, and only then set turning.
+-- That order is the whole thing. Repetition is what turns four positions into
+-- one object; a figure that is already rotating when it arrives never gets to
+-- become anything. Once it IS an object, rotating it proves it is rigid.
+--
+-- To turn a shape, give every vertex one rotation and a different phase:
+--
+--     x: 0 ~ Lfo { rate: f, depth: r, phase: k/n }
+--     z: c ~ Lfo { rate: f, depth: r, phase: k/n + 1/4 }
+--
+-- Sine and cosine of a single angle. A rigid rotation, exactly. Two
+-- independent wobbles would only ever give you a blob.
+--
+-- The object stays in FRONT, centred at z = 5/2. Behind is not worth using:
+-- front and back fold onto one cone of confusion, so a corner that passed
+-- through the rear would come back inside out.
+--
+--   1  triangle   three corners, held, then turning
+--   2  square     four. The count is audible before the shape is.
+--   3  cube       eight, in two rings, pitch locked to height
+--   4  tumble     the cube spinning, driven, swinging at you
+--   5  solid      the corners stop being struck and start being held
+--   6  scatter    the same rhythm with the geometry deleted
+--
+-- Play: weresocool play shapes.socool
+
+x = { Silence 1 }
+rest = { x | Lm 1/2 }
+
+-- The striker: a noise transient for the ears to locate on, a saw under it for
+-- pitch, into a comb tuned to the piece's `f`. One metal body, struck in
+-- different places. The comb is a bus effect, so it runs after the placement —
+-- safe, because it puts each channel through its own state with the same
+-- delay, and an interaural difference goes in and comes out intact.
+hit = {
+    Overlay [
+        Noise | Gm 1   | Lm 1/40 | AD(1/900, 1/80, 2),
+        Saw   | Gm 2/5 | AD(1/500, 1/7, 2)
+    ]
+    | Comb { fm: 1, feedback: 3/4, damp: 2/5, mix: 1/2 }
+    | Filter { cutoff: 14, res: 1/3, drive: 3/2 }
+}
+
+-- ── 1. triangle ───────────────────────────────────────────────────────
+-- Radius 3/2 about a centre at z = 5/2. Held for five passes, then the same
+-- three corners on one rotation, a turn every twelve seconds — slow enough
+-- that the triangle stays a triangle while it goes round.
+tri_hold = {
+    Seq [
+        At { x: 0,      z: 4   } | Fm 1    | Gm 3/2,
+        At { x: 13/10,  z: 7/4 } | Fm 5/4  | Gm 3/4,
+        At { x: -13/10, z: 7/4 } | Fm 3/2  | Gm 3/4
+    ] | Lm 1/4
+}
+tri_turn = {
+    Seq [
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },              z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4   } } | Fm 1,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/3 },  z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 7/12  } } | Fm 5/4,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 2/3 },  z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 11/12 } } | Fm 3/2
+    ] | Lm 1/4
+}
+s1 = {
+    Seq [
+        hit | Seq [tri_hold] | Repeat 5,
+        hit | Seq [tri_turn] | Repeat 7,
+        rest
+    ]
+    | Gm 1.3
+    | Reverb { size: 1/2, damp: 3/5, mix: 1/5 }
+}
+
+-- ── 2. square ─────────────────────────────────────────────────────────
+-- One more corner. Far, right, near, left — the four most distinguishable
+-- places there are, because near and far use a different mechanism from left
+-- and right and cannot be confused with them. Then it turns.
+--
+-- The `Gm` on the near and far corners is a trim, not a mix decision. Level
+-- falls as 1/r, so a corner parked at z = 1 arrives four times louder than one
+-- at z = 4 and rings straight over the strike after it. Two thirds of that is
+-- given back, which leaves distance plainly audible and stops the near corner
+-- eating the figure. A TURNING shape needs none of this: every vertex visits
+-- every distance, so the pumping is the cue doing its job.
+sq_hold = {
+    Seq [
+        At { x: 0,    z: 4   } | Fm 1    | Gm 3/2,
+        At { x: 3/2,  z: 5/2 } | Fm 5/4,
+        At { x: 0,    z: 1   } | Fm 3/2  | Gm 5/8,
+        At { x: -3/2, z: 5/2 } | Fm 15/8
+    ] | Lm 1/4
+}
+sq_turn = {
+    Seq [
+        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/4 } } | Fm 1,
+        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/2 } } | Fm 5/4,
+        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 3/4 } } | Fm 3/2,
+        At { x: 0 ~ Lfo { rate: 1/8, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/8, depth: 3/2, phase: 0   } } | Fm 15/8
+    ] | Lm 1/4
+}
+s2 = {
+    Seq [
+        hit | Seq [sq_hold] | Repeat 4,
+        hit | Seq [sq_turn] | Repeat 6,
+        rest
+    ]
+    | Gm 1.3
+    | Reverb { size: 1/2, damp: 3/5, mix: 1/5 }
+}
+
+-- ── 3. cube ───────────────────────────────────────────────────────────
+-- The same square at two heights. A cube whose vertices sit 3/2 off the
+-- vertical axis has a half-edge of 3/2 over root two, which is 17/16 to three
+-- places — so y = ±17/16 and this is an actual cube, not a box.
+--
+-- Struck FLOOR, CEILING, FLOOR, CEILING around the ring, and every ceiling
+-- corner sounds an octave above the floor corner beneath it. Height is the
+-- weak axis: one narrow notch in your outer ear carries it and nothing else
+-- does. Pitch is not that axis, but everyone hears pitch as height already, so
+-- tying them gives the weak cue a witness. Take the octave away and the cube
+-- collapses back into the square from section 2.
+cube_hold = {
+    Seq [
+        At { x: 0,    y: -17/16, z: 4   } | Fm 1   | Gm 3/2,  At { x: 0,    y: 17/16, z: 4   } | Fm 2    | Gm 3/2,
+        At { x: 3/2,  y: -17/16, z: 5/2 } | Fm 5/4,            At { x: 3/2,  y: 17/16, z: 5/2 } | Fm 5/2,
+        At { x: 0,    y: -17/16, z: 1   } | Fm 3/2 | Gm 5/8,   At { x: 0,    y: 17/16, z: 1   } | Fm 3    | Gm 5/8,
+        At { x: -3/2, y: -17/16, z: 5/2 } | Fm 15/8,           At { x: -3/2, y: 17/16, z: 5/2 } | Fm 15/4
+    ] | Lm 1/6
+}
+cube_turn = {
+    Seq [
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y: -17/16 } | Fm 15/8,
+        At { x: 0 ~ Lfo { rate: 1/12, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/12, depth: 3/2, phase: 0   }, y: 17/16  } | Fm 15/4
+    ] | Lm 1/6
+}
+s3 = {
+    Seq [
+        hit | Seq [cube_hold] | Repeat 4,
+        hit | Seq [cube_turn] | Repeat 6,
+        rest
+    ]
+    | Gm 1.6
+    | Reverb { size: 3/5, damp: 1/2, mix: 1/4 }
+}
+
+-- A twelve-second turn: over the six passes the cube comes round about two
+-- thirds of the way. Faster than that and consecutive passes stop matching,
+-- which reads as scrambling rather than turning.
+
+-- ── 4. tumble ─────────────────────────────────────────────────────────
+-- The cube spinning four times faster, with the whole object walking in and
+-- out on a slow triangle. Distance is a 1/r level law and an air lowpass, so
+-- the approach swells and brightens together — which is what an object
+-- arriving actually does, and it is the cue the strikes alone cannot give you.
+tumble = {
+    Seq [
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, y: -17/16 } | Fm 1,
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2 },             z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, y: 17/16  } | Fm 2,
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, y: -17/16 } | Fm 5/4,
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, y: 17/16  } | Fm 5/2,
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, y: -17/16 } | Fm 3/2,
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 1/2 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, y: 17/16  } | Fm 3,
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 0   }, y: -17/16 } | Fm 15/8,
+        At { x: 0 ~ Lfo { rate: 1/2, depth: 3/2, phase: 3/4 }, z: 5/2 ~ Lfo { rate: 1/2, depth: 3/2, phase: 0   }, y: 17/16  } | Fm 15/4
+    ] | Lm 1/8
+}
+s4 = {
+    Seq [
+        hit | Seq [tumble] | Repeat 9,
+        rest
+    ]
+    | Gm 1.4
+    | Drive { gain: 3, out: 3/5, shape: Tanh }
+    | Reverb { size: 3/5, damp: 1/2, mix: 1/4 }
+}
+
+-- ── 5. solid ──────────────────────────────────────────────────────────
+-- The corners stop being struck and start being held. Four at a time, the
+-- ceiling then the floor, because past about four simultaneous positions the
+-- ear fuses them and a shape stops being an outline. That fusion is worth
+-- hearing on purpose: this is the same cube with its faces filled in.
+drone = { Overlay [Saw | Gm 1/2, Noise | Gm 1/6] | Filter { mode: Bandpass, cutoff: 5, res: 3/5, drive: 1 } }
+up   = { Overlay [drone | At { x: 0, y: 17/16, z: 4 } | Fm 2 | Gm 3/2,     drone | At { x: 3/2, y: 17/16, z: 5/2 } | Fm 5/2,
+                  drone | At { x: 0, y: 17/16, z: 1 } | Fm 3 | Gm 5/8,     drone | At { x: -3/2, y: 17/16, z: 5/2 } | Fm 15/4] }
+down = { Overlay [drone | At { x: 0, y: -17/16, z: 4 } | Fm 1 | Gm 3/2,    drone | At { x: 3/2, y: -17/16, z: 5/2 } | Fm 5/4,
+                  drone | At { x: 0, y: -17/16, z: 1 } | Fm 3/2 | Gm 5/8,  drone | At { x: -3/2, y: -17/16, z: 5/2 } | Fm 15/8] }
+s5 = {
+    Seq [
+        Seq [up | Lm 5/2, down | Lm 5/2, up | Lm 2, down | Lm 2]
+        -- A bandpass this narrow throws most of the signal away, and four
+        -- sustained voices do not sum the way eight transients do, so this
+        -- needs a lot of gain just to sit level with the struck sections.
+        | Gm 4
+        | AD(1/4, 1/2, 2)
+        | Grain { size: 1/6, density: 20, pitch: 1 ~ Lfo { rate: 1/10, depth: 1/4, shape: Walk }, spray: 1/2, mix: 2/5 }
+        | Reverb { size: 7/10, damp: 1/2, mix: 2/5 },
+        rest
+    ]
+}
+
+-- ── 6. scatter ────────────────────────────────────────────────────────
+-- The cube once more, hard, and then the same eight pitches in the same rhythm
+-- with a sample-and-hold on all three axes: every strike lands somewhere new.
+-- Identical music, no geometry. If the cube was ever there, this is where you
+-- notice it has gone.
+scatter = {
+    At { x: 0 ~ Lfo { rate: 6, depth: 2,   shape: Sh },
+         y: 0 ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 1/3 },
+         z: 5/2 ~ Lfo { rate: 6, depth: 3/2, shape: Sh, phase: 2/3 } }
+}
+dust = { Seq [Fm 1, Fm 2, Fm 5/4, Fm 5/2, Fm 3/2, Fm 3, Fm 15/8, Fm 15/4] | Lm 1/6 | scatter }
+s6 = {
+    Seq [
+        hit | Seq [cube_hold] | Repeat 4,
+        hit | Seq [dust] | Repeat 5
+    ]
+    | Gm 1.4
+    | Drive { gain: 4, out: 1/2, shape: Fold }
+    | Reverb { size: 3/5, damp: 1/2, mix: 3/10 }
+}
+
+main = { Seq [s1, s2, s3, s4, s5, s6] | Limit { gain: 5/2, ceiling: 9/10 } }
