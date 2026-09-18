@@ -69,3 +69,4 @@ fn a_window_and_a_vibrato_do_not_disturb_each_other() {
     let both = render(&format!("{NOTE} | {WIN} | Fm Lfo {{ base: 1, rate: 5, depth: 1/100 }}"));
     assert!(close(amp(&both, 6.45), plain, 0.03), "peak {:.4} vs {plain:.4}", amp(&both, 6.45));
 }
+

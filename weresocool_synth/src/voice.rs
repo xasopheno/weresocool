@@ -36,6 +36,9 @@ pub struct Voice {
     /// every rest after every `AD` note: inaudible at a big offline block,
     /// a click at a live one. Measured.
     pub envelope_at_end: f64,
+    /// One entry per modulation term of the current op — see
+    /// `modulation::apply_cached`.
+    pub mod_cache: Vec<crate::modulation::ModCache>,
     pub drum_state: DrumState,  // Per-voice biquad filter states for drum synth
     /// The ear. Built on first use, because a `Voice` is created before the
     /// sample rate is known and a placement is rare enough not to pay for
@@ -99,6 +102,7 @@ impl Voice {
             osc_crossfade_index: 0,
             smoothed_gain: 0.0,
             envelope_at_end: 0.0,
+            mod_cache: Vec::new(),
             drum_state: {
                 let mut s = DrumState::default();
                 s.voice_index = index as u32;
@@ -241,6 +245,9 @@ impl Voice {
         let sample_index_base = if any_drum { drum_base } else { op_sample_index };
         let mods = op.modulations();
         let mod_start = op.modulation_start();
+        if self.mod_cache.len() != mods.len() {
+            self.mod_cache = vec![crate::modulation::ModCache::EMPTY; mods.len()];
+        }
         let room_gain = op.room_send_gain();
         // A room's send arm is not heard by an ear — see `feeds_room_first`.
         let placement = if op.binaural() && !op.feeds_room_first() {
@@ -323,8 +330,9 @@ impl Voice {
                 (frequency, ramp_gain)
             } else {
                 let (mut f, mut g) = (frequency, ramp_gain);
-                crate::modulation::apply(
+                crate::modulation::apply_cached(
                     mods,
+                    &mut self.mod_cache,
                     self.index,
                     mod_start + index as u64,
                     note_base + index as u64,
@@ -516,6 +524,7 @@ impl Voice {
         self.current.frequency = 0.0;
         self.smoothed_gain = 0.0;
         self.envelope_at_end = 0.0;
+        self.mod_cache.clear();
     }
 
     /// Re-latch this voice's per-op state (freq/gain/osc/envelope/filters)
@@ -543,6 +552,8 @@ impl Voice {
         // the gain the last op wrote — see `envelope_at_end`. The tilt
         // `past_gain_from_op` applies between oscillator families is a ratio
         // of the written gain, so it is applied to the rendered one the same.
+        // A new op may carry different terms under the same indices.
+        self.mod_cache.clear();
         let written = self.past_gain_from_op(op);
         let tilt = if self.current.gain != 0.0 { written / self.current.gain } else { 1.0 };
         self.past.gain = self.envelope_at_end * tilt;

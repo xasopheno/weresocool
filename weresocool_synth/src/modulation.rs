@@ -188,6 +188,89 @@ impl Poly {
     }
 }
 
+/// Waves slower than this are evaluated on the control grid and interpolated
+/// between grid points; faster ones — audio-rate FM — are evaluated exactly.
+pub const FAST_HZ: f64 = 100.0;
+/// The control grid, in samples, on the ABSOLUTE clock: grid points sit at
+/// multiples of this in the piece, so a render is the same at any block size
+/// and across a seek. 32 samples is 1500 Hz at 48 kHz — a 5 Hz vibrato
+/// sampled there and drawn straight between points is off by parts in
+/// 10⁵, and a `step` in an `Fn` becomes a 0.7 ms ramp, which is a mercy.
+pub const CONTROL_GRID: u64 = 32;
+
+impl ModDef {
+    /// Whether any wave in this term is fast enough to need per-sample
+    /// evaluation.
+    #[inline]
+    pub fn is_fast(&self) -> bool {
+        self.waves.iter().any(|w| w.rate_hz.abs() >= FAST_HZ)
+    }
+}
+
+/// One term's last two grid values, for interpolation. `grid == u64::MAX`
+/// means nothing cached.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModCache {
+    pub grid: u64,
+    pub v0: f64,
+    pub v1: f64,
+}
+
+impl ModCache {
+    pub const EMPTY: ModCache = ModCache { grid: u64::MAX, v0: 0.0, v1: 0.0 };
+}
+
+/// As [`apply`], with slow terms read off the control grid. `cache` holds
+/// one entry per term and belongs to the voice; it is invalidated by the voice
+/// when its op changes.
+#[inline]
+pub fn apply_cached(
+    mods: &[ModDef],
+    cache: &mut [ModCache],
+    channel: usize,
+    piece_at: u64,
+    note_at: u64,
+    sample_rate: f64,
+    frequency: &mut f64,
+    gain: &mut f64,
+) {
+    let k = piece_at / CONTROL_GRID;
+    let off = piece_at - k * CONTROL_GRID;
+    let frac = off as f64 / CONTROL_GRID as f64;
+    let (mut dg, mut dp) = (0.0, 0.0);
+    for (m, c) in mods.iter().zip(cache.iter_mut()) {
+        let v = if m.is_fast() {
+            m.value(piece_at, note_at, sample_rate)
+        } else {
+            if c.grid != k {
+                // The note clock at the grid points, kept in step with the
+                // piece clock (they advance together within an op).
+                let note0 = note_at.saturating_sub(off);
+                let v0 = if c.grid != u64::MAX && c.grid + 1 == k {
+                    c.v1
+                } else {
+                    m.value(k * CONTROL_GRID, note0, sample_rate)
+                };
+                let v1 = m.value((k + 1) * CONTROL_GRID, note0 + CONTROL_GRID, sample_rate);
+                *c = ModCache { grid: k, v0, v1 };
+            }
+            c.v0 + (c.v1 - c.v0) * frac
+        };
+        match m.target {
+            ModTarget::Frequency => *frequency += v,
+            ModTarget::Gain => dg += v,
+            ModTarget::Pan => dp += v,
+        }
+    }
+    if dg != 0.0 {
+        *gain *= (1.0 + dg).max(0.0);
+    }
+    if dp != 0.0 {
+        let tilt = if channel == 0 { 1.0 + dp } else { 1.0 - dp };
+        *gain *= tilt.max(0.0);
+    }
+}
+
 /// Apply a voice's modulations to one sample's frequency and gain.
 ///
 /// `channel` is the voice's index: 0 is left, 1 is right. `piece_at` is the
@@ -230,6 +313,46 @@ pub fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::Clock as ModClock;
+
+    /// A slow wave is read off the 32-sample control grid and drawn straight
+    /// between points. Against the exact per-sample evaluation that is parts in
+    /// ten thousand on a 5 Hz vibrato — and the grid is on the piece clock, so
+    /// the same render comes out of any block size.
+    #[test]
+    fn a_slow_wave_on_the_grid_is_the_exact_wave_to_a_part_in_ten_thousand() {
+    let m = ModDef {
+        target: ModTarget::Frequency,
+        depth: 3.0,
+        waves: vec![Wave { rate_hz: 5.0, phase: 0.1, shape: WaveShape::Builtin(LfoShape::Sine), clock: ModClock::Piece }],
+    };
+    let mut cache = vec![ModCache::EMPTY];
+    let mut worst = 0.0f64;
+    for at in 1000u64..1000 + 48_000 {
+        let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
+        apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, &mut fb, &mut gb);
+        worst = worst.max((fa - fb).abs());
+    }
+    assert!(worst < 3.0 * 1e-4, "worst error {worst}");
+}
+
+    /// A fast wave — audio-rate FM — is not put on the grid; it is exact.
+    #[test]
+    fn a_fast_wave_is_exact() {
+    let m = ModDef {
+        target: ModTarget::Frequency,
+        depth: 300.0,
+        waves: vec![Wave { rate_hz: 283.0, phase: 0.0, shape: WaveShape::Builtin(LfoShape::Sine), clock: ModClock::Piece }],
+    };
+    let mut cache = vec![ModCache::EMPTY];
+    for at in 0u64..4_800 {
+        let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
+        apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, &mut fb, &mut gb);
+        assert_eq!(fa, fb);
+    }
+}
     use crate::effects::LfoShape;
 
     fn m(target: ModTarget, depth: f64, phase: f64) -> ModDef {
