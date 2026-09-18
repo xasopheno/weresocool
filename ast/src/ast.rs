@@ -74,20 +74,9 @@ pub enum Op {
     FMOsc {
         defs: Vec<FmOscDef>,
     },
-    Lowpass {
-        hash: String,
-        cutoff_frequency: Rational64,
-        q_factor: Rational64,
-    },
-    Highpass {
-        hash: String,
-        cutoff_frequency: Rational64,
-        q_factor: Rational64,
-    },
-    Bandpass {
-        hash: String,
-        cutoff_frequency: Rational64,
-        q_factor: Rational64,
+    /// `Lowpass { cutoff: 30, q: 1 }`, `Highpass { … }`, `Bandpass { … }`.
+    VoiceFilter {
+        filter: crate::effects::VoiceFilter,
     },
     //
     FunctionCall {

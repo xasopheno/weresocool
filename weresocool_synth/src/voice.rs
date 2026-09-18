@@ -25,6 +25,11 @@ pub struct Voice {
     pub asr: ASR,
     pub filters: Option<Vec<BiquadFilter>>,
     pub old_filters: Option<Vec<BiquadFilter>>,
+    /// What `filters` was built from — compared to the next op's to decide
+    /// on a crossfade, and read on the control grid to retune the ones
+    /// with waves on them.
+    pub filter_defs: Vec<crate::VoiceFilterDef>,
+    pub filters_modulated: bool,
     pub filter_crossfade_index: usize,
     pub osc_crossfade_index: usize,
     pub smoothed_gain: f64,  // Exponentially smoothed gain for click-free transitions
@@ -98,6 +103,8 @@ impl Voice {
             asr: ASR::Long,
             filters: None,
             old_filters: None,
+            filter_defs: Vec::new(),
+            filters_modulated: false,
             filter_crossfade_index: 0,
             osc_crossfade_index: 0,
             smoothed_gain: 0.0,
@@ -420,6 +427,17 @@ impl Voice {
                 new_sample = crate::distortion::process_distortions(new_sample, distortions_slice);
             }
 
+            // A filter with waves on it is retuned on the control grid.
+            if self.filters_modulated && (mod_start + index as u64) % crate::modulation::CONTROL_GRID == 0 {
+                if let Some(fs) = self.filters.as_mut() {
+                    for (f, d) in fs.iter_mut().zip(&self.filter_defs) {
+                        if d.is_modulated() {
+                            let (a, b) = d.coefs(mod_start + index as u64, note_base + index as u64, sample_rate);
+                            f.set_coefs(a, b);
+                        }
+                    }
+                }
+            }
             if sound_to_silence && has_old_filters {
                 new_sample = Voice::process_filter(&mut self.old_filters, new_sample);
             } else if filter_branch_active {
@@ -507,13 +525,7 @@ impl Voice {
     }
 
     fn should_update_filters<Op: SynthOp>(&self, op: &Op) -> bool {
-        self.filters.as_ref().map_or(true, |self_filters| {
-            self_filters.len() != op.filters().len()
-                || self_filters
-                    .iter()
-                    .zip(op.filters().iter())
-                    .any(|(self_filter, op_filter)| self_filter.hash != op_filter.hash)
-        })
+        self.filters.is_none() || self.filter_defs.as_slice() != op.filters()
     }
 
     fn reset(&mut self) {
@@ -606,7 +618,11 @@ impl Voice {
             self.filters = None;
         }
 
-        self.filters = Some(op.filters().iter().map(|f| f.to_filter()).collect());
+        let sr = Settings::global().sample_rate;
+        let (at, note_at) = (op.modulation_start(), op.note_sample_index());
+        self.filters = Some(op.filters().iter().map(|f| f.to_filter(at, note_at, sr)).collect());
+        self.filter_defs = op.filters().to_vec();
+        self.filters_modulated = self.filter_defs.iter().any(|f| f.is_modulated());
     }
 
     fn update_offset_gain_and_frequency(&mut self, offset: &Offset) {

@@ -11,11 +11,10 @@ use weresocool_ast::{
     Defs,
 };
 use weresocool_error::Error;
-use weresocool_filter::BiquadFilterDef;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
-use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_synth::{VoiceFilterDef, CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 /// A room send folded onto a voice: the gain the send arm was written with,
 /// and the arm's whole chain, `Room` first.
@@ -47,7 +46,7 @@ pub struct RenderOp {
     pub next_l_silent: bool,
     pub next_r_silent: bool,
     pub names: Vec<String>,
-    pub filters: Vec<BiquadFilterDef>,
+    pub filters: Vec<VoiceFilterDef>,
     pub distortions: Vec<DistortionDef>,
     /// Bus effect chain in signal order — NOT rendered by the voice. The
     /// mixer routes this op's audio through shared instances keyed by the
@@ -311,7 +310,7 @@ impl RenderOp {
         l: f64,
         osc_type: OscType,
         reverb: Option<f64>,
-        filters: Vec<BiquadFilterDef>,
+        filters: Vec<VoiceFilterDef>,
         sample_rate: f64,
     ) -> Self {
         Self {
@@ -450,7 +449,7 @@ impl weresocool_synth::SynthOp for RenderOp {
     }
 
     #[inline(always)]
-    fn filters(&self) -> &[BiquadFilterDef] {
+    fn filters(&self) -> &[VoiceFilterDef] {
         &self.filters
     }
 
@@ -628,16 +627,7 @@ fn pointop_to_renderop(
         next_l_silent,
         next_r_silent,
         names: point_op.names.to_vec(),
-        filters: point_op
-            .filters
-            .iter()
-            .map(|f| BiquadFilterDef {
-                hash: f.hash.clone(),
-                filter_type: f.filter_type,
-                cutoff_frequency: f.cutoff_frequency * basis.f,
-                q_factor: f.q_factor,
-            })
-            .collect(),
+        filters: point_op.filters.iter().map(|f| voice_filter_to_def(f, basis)).collect(),
         distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op
             .effects
@@ -837,6 +827,40 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 /// ratio of `f` becomes Hz here so the voice has one frequency path.
 /// One position slot in render units: `offset × scale` plus its terms, the
 /// terms' depths scaled too, exactly as `Pa`'s are by `pm`.
+/// A written parameter — `30`, or `Lfo { base: 30, … }` — as a polynomial in
+/// time, scaled into render units.
+fn mod_param_to_poly(p: &ModParam, scale: f64, l_seconds: f64) -> Poly {
+    Poly {
+        base: r_to_f64(p.base) * scale,
+        terms: p
+            .lfo
+            .iter()
+            .map(|l| TermDef {
+                depth: r_to_f64(l.depth) * scale,
+                waves: vec![wave_to_def(
+                    &weresocool_ast::Wave { rate: l.rate, shape: l.shape.clone(), phase: l.phase, clock: l.clock },
+                    l_seconds,
+                )],
+            })
+            .collect(),
+    }
+}
+
+/// `Lowpass { cutoff: 30, q: 1 }` in render units: cutoff a ratio of `f`
+/// becomes Hz, `q` is as written.
+fn voice_filter_to_def(f: &weresocool_ast::effects::VoiceFilter, basis: &Basis) -> VoiceFilterDef {
+    let l_seconds = r_to_f64(basis.l);
+    VoiceFilterDef {
+        mode: match f.mode {
+            weresocool_ast::FilterMode::Lowpass => FilterMode::Lowpass,
+            weresocool_ast::FilterMode::Highpass => FilterMode::Highpass,
+            weresocool_ast::FilterMode::Bandpass => FilterMode::Bandpass,
+        },
+        cutoff: mod_param_to_poly(&f.cutoff, r_to_f64(basis.f), l_seconds),
+        q: mod_param_to_poly(&f.q, 1.0, l_seconds),
+    }
+}
+
 fn axis_poly(point_op: &PointOp, target: weresocool_ast::ModTarget, offset: Rational64, scale: Rational64, l_seconds: f64) -> Poly {
     let k = r_to_f64(scale);
     Poly {

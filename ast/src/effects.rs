@@ -192,6 +192,19 @@ pub struct ModParam {
     pub lfo: Option<Lfo>,
 }
 
+/// A filter inside the voice: `Lowpass { cutoff: 30, q: 1 }`. A processor in
+/// the fixed order oscillator → distortion → filters → placement. `cutoff` is
+/// a ratio of the point's `f`, `q` is the resonance; both take an `Lfo`, and
+/// as the point's own parameters they take every shape and either clock.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct VoiceFilter {
+    pub mode: FilterMode,
+    pub cutoff: ModParam,
+    pub q: ModParam,
+}
+
+pub const VOICE_FILTER_KEYS: &[&str] = &["cutoff", "q"];
+
 impl ModParam {
     pub fn constant(base: Rational64) -> Self {
         Self { base, lfo: None }

@@ -22,10 +22,8 @@ impl GetLengthRatio for Op {
             | Op::Mute {}
             | Op::Follow(..)
             | Op::Out {}
-            | Op::Lowpass { .. }
+            | Op::VoiceFilter { .. }
             | Op::FMOsc { .. }
-            | Op::Highpass { .. }
-            | Op::Bandpass { .. }
             | Op::AD { .. }
             | Op::Portamento { .. }
             | Op::Sine { .. }

@@ -1,7 +1,6 @@
 use num_rational::{Rational64};
 use std::str::FromStr;
 use std::string::String;
-use weresocool_shared::helpers::generate_random_hash_string;
 use weresocool_ast::{
         Op::*,
         ExtOp::*,
@@ -52,7 +51,7 @@ use weresocool_ast::follow::types::{
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_repeat_recursively, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, lfo_def, LfoArg, EffectVal};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_repeat_recursively, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal};
 use crate::indices::{et, random_seed};
 use crate::float_to_rational::helpers::*;
 use regex::Regex;
@@ -413,20 +412,12 @@ BaseOperation: Term = {
     "Zm" <m:Rational> => Term::Op(Zm {m}),
     "Ry" <a:ModValue> => Term::Op(Ry {a}),
     "Binaural" => Term::Op(Binaural),
-    r"Lowpass|LowPass" <c:Rational> <q:Rational> => Term::Op(Lowpass {
-      hash: generate_random_hash_string(),
-      cutoff_frequency: c, 
-      q_factor: q
-    }),
-    r"Highpass|HighPass" <c:Rational> <q:Rational> => Term::Op(Highpass {
-      hash: generate_random_hash_string(),
-      cutoff_frequency: c, 
-      q_factor: q
-    }),
-    r"Bandpass|BandPass" <c:Rational> <q:Rational> => Term::Op(Bandpass {
-      hash: generate_random_hash_string(),
-      cutoff_frequency: c, 
-      q_factor: q
+    <start:@L> <mode: VoiceFilterKw> "{" <kv: Comma<EffectParam>> "}" =>? {
+        voice_filter_params(start, mode, kv).map(|filter| Term::Op(weresocool_ast::Op::VoiceFilter { filter }))
+    },
+    // Legacy: `Lowpass 30 1` is `Lowpass { cutoff: 30, q: 1 }`. Still parses; nothing prints it.
+    <mode: VoiceFilterKw> <c:Rational> <q:Rational> => Term::Op(weresocool_ast::Op::VoiceFilter {
+        filter: weresocool_ast::effects::VoiceFilter { mode, cutoff: ModParam::constant(c), q: ModParam::constant(q) }
     }),
     "AsIs" => Term::Op(AsIs {}),
     // Source keyword `None` → AST variant `Mute` (renamed to avoid
@@ -1187,6 +1178,12 @@ Ints = Comma<Int>;
 EffectParam: (String, EffectVal) = {
     <name: Name> ":" <value: ModValue> => (name, EffectVal::Mod(value)),
     <name: Name> ":" <word: EffectWord> => (name, EffectVal::Word(word)),
+};
+
+VoiceFilterKw: weresocool_ast::FilterMode = {
+    r"Lowpass|LowPass" => weresocool_ast::FilterMode::Lowpass,
+    r"Highpass|HighPass" => weresocool_ast::FilterMode::Highpass,
+    r"Bandpass|BandPass" => weresocool_ast::FilterMode::Bandpass,
 };
 
 EffectWord: &'static str = {

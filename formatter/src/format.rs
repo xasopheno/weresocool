@@ -1090,15 +1090,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         }
 
         // Filters
-        Op::Lowpass { cutoff_frequency, q_factor, .. } => {
-            format_filter_op(arena, "Lp", cutoff_frequency, q_factor)
-        }
-        Op::Highpass { cutoff_frequency, q_factor, .. } => {
-            format_filter_op(arena, "Hp", cutoff_frequency, q_factor)
-        }
-        Op::Bandpass { cutoff_frequency, q_factor, .. } => {
-            format_filter_op(arena, "Bp", cutoff_frequency, q_factor)
-        }
+        Op::VoiceFilter { filter } => format_voice_filter(arena, filter),
 
         // WGSL - lookup the ORIGINAL source from defs (preserves DSL syntax like Ym 2/3)
         Op::Ext(ExtOp::WGSL(id)) => {
@@ -1404,18 +1396,22 @@ fn format_osc_op<'a>(
     }
 }
 
-fn format_filter_op<'a>(
+fn format_voice_filter<'a>(
     arena: &'a Arena<'a>,
-    name: &'static str,
-    cutoff: &Rational64,
-    q: &Rational64,
+    f: &weresocool_ast::effects::VoiceFilter,
 ) -> DocBuilder<'a, Arena<'a>> {
+    let name = match f.mode {
+        weresocool_ast::FilterMode::Lowpass => "Lowpass",
+        weresocool_ast::FilterMode::Highpass => "Highpass",
+        weresocool_ast::FilterMode::Bandpass => "Bandpass",
+    };
     arena
         .text(name)
-        .append(arena.text(" "))
-        .append(format_rational(arena, cutoff))
-        .append(arena.text(", "))
-        .append(format_rational(arena, q))
+        .append(arena.text(" { cutoff: "))
+        .append(format_mod_param(arena, &f.cutoff))
+        .append(arena.text(", q: "))
+        .append(format_mod_param(arena, &f.q))
+        .append(arena.text(" }"))
 }
 
 fn format_collection<'a>(

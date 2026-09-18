@@ -32,7 +32,8 @@ pub use spatial::{PlacementDef, Spatializer};
 
 // Re-export from dependencies
 pub use weresocool_ast::{OscType, ASR};
-pub use weresocool_filter::BiquadFilterDef;
+pub mod voice_filter;
+pub use voice_filter::VoiceFilterDef;
 
 /// Generic synthesis operation interface
 ///
@@ -65,7 +66,7 @@ pub trait SynthOp: Send + Sync {
     fn oscillator_type(&self) -> &OscType;
 
     /// Biquad filter definitions to apply
-    fn filters(&self) -> &[BiquadFilterDef];
+    fn filters(&self) -> &[VoiceFilterDef];
 
     /// Attack envelope duration in samples
     fn envelope_attack(&self) -> f64;

@@ -1123,6 +1123,31 @@ pub fn filter_params<T>(
     })
 }
 
+/// `Lowpass { cutoff: 30, q: 1 }` and its siblings. A voice filter belongs to
+/// the point, so its parameters take every shape and either clock.
+pub fn voice_filter_params<T>(
+    location: usize,
+    mode: weresocool_ast::FilterMode,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::effects::VoiceFilter, lalrpop_util::ParseError<usize, T, String>> {
+    let name = match mode {
+        weresocool_ast::FilterMode::Lowpass => "Lowpass",
+        weresocool_ast::FilterMode::Highpass => "Highpass",
+        weresocool_ast::FilterMode::Bandpass => "Bandpass",
+    };
+    let mut v = take_params(location, name, weresocool_ast::effects::VOICE_FILTER_KEYS, kv)?;
+    let point_num = |key: &str, v: Option<EffectVal>| match v {
+        Some(EffectVal::Mod(m)) => Ok(Some(m)),
+        Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", name, key, w)),
+        None => Ok(None),
+    };
+    let cutoff = point_num("cutoff", v[0].take())?.ok_or_else(|| lalrpop_util::ParseError::User {
+        error: format!("{}:param:{} needs `cutoff` (a ratio of f)", location, name),
+    })?;
+    let q = point_num("q", v[1].take())?.unwrap_or_else(|| weresocool_ast::ModParam::constant(Rational64::new(1, 1)));
+    Ok(weresocool_ast::effects::VoiceFilter { mode, cutoff, q })
+}
+
 pub fn drive_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,

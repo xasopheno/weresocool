@@ -244,3 +244,11 @@ fn env_table_and_fn_shapes_roundtrip() {
     let out = fmt_ast(&wrap("Gm Lfo { base: 1/2, rate: 1/4, depth: 1/2, shape: Env [-1, 1, -1] }"));
     assert!(out.contains("shape: Env [-1, 1, -1]"), "output:\n{}", out);
 }
+
+#[test]
+fn voice_filters_are_blocks() {
+    assert_roundtrip("Lowpass { cutoff: 30, q: 1 }");
+    assert_roundtrip("Highpass { cutoff: Lfo { base: 12, rate: 1/4, depth: 4, shape: Env [-1, 1], clock: Note }, q: 3/2 }");
+    let out = fmt_ast(&wrap("Lowpass 30 1"));
+    assert!(out.contains("Lowpass { cutoff: 30, q: 1 }"), "the old spelling prints as the block:\n{}", out);
+}

@@ -106,6 +106,13 @@ impl BiquadFilter {
         }
     }
 
+    /// Retune in place: new coefficients, the history kept, so a sweep is a
+    /// sweep and not a restart.
+    pub fn set_coefs(&mut self, feedforward_coefs: [f64; 3], feedback_coefs: [f64; 3]) {
+        self.feedforward_coefs = feedforward_coefs;
+        self.feedback_coefs = feedback_coefs;
+    }
+
     pub fn process(&mut self, input_sample: f64) -> f64 {
         let filtered_output = self.feedforward_coefs[0] * input_sample
             + self.feedforward_coefs[1] * self.input_history[0]

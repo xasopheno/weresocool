@@ -8,7 +8,6 @@ use crate::{Distortion, FunDef, Op, OscType, Term, Term::*, wgsl::rational_to_f3
 use num_rational::Ratio;
 use num_traits::CheckedMul;
 use weresocool_error::Error;
-use weresocool_filter::BiquadFilterDef;
 use weresocool_shared::lossy_rational_mul;
 
 impl Normalize for Op {
@@ -85,46 +84,8 @@ impl Normalize for Op {
                     defs: defs.to_owned(),
                 }
             }),
-            Op::Lowpass {
-                hash,
-                cutoff_frequency,
-                q_factor,
-            } => {
-                let filter_def = BiquadFilterDef {
-                    hash: hash.to_owned(),
-                    filter_type: weresocool_filter::BiquadFilterType::Lowpass,
-                    cutoff_frequency: *cutoff_frequency,
-                    q_factor: *q_factor,
-                };
-                input.fmap_mut(|op| op.filters.push(filter_def.clone()));
-            }
-
-            Op::Highpass {
-                hash,
-                cutoff_frequency,
-                q_factor,
-            } => {
-                let filter_def = BiquadFilterDef {
-                    hash: hash.to_owned(),
-                    filter_type: weresocool_filter::BiquadFilterType::Highpass,
-                    cutoff_frequency: *cutoff_frequency,
-                    q_factor: *q_factor,
-                };
-                input.fmap_mut(|op| op.filters.push(filter_def.clone()));
-            }
-
-            Op::Bandpass {
-                hash,
-                cutoff_frequency,
-                q_factor,
-            } => {
-                let filter_def = BiquadFilterDef {
-                    hash: hash.to_owned(),
-                    filter_type: weresocool_filter::BiquadFilterType::Bandpass,
-                    cutoff_frequency: *cutoff_frequency,
-                    q_factor: *q_factor,
-                };
-                input.fmap_mut(|op| op.filters.push(filter_def.clone()));
+            Op::VoiceFilter { filter } => {
+                input.fmap_mut(|op| op.filters.push(filter.clone()));
             }
 
             Op::CSV1d { path, scale } => {

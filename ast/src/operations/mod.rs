@@ -6,7 +6,6 @@ use std::{
     ops::{Mul, MulAssign},
 };
 use weresocool_error::Error;
-use weresocool_filter::BiquadFilterDef;
 pub mod ext;
 mod get_length_ratio;
 pub mod helpers;
@@ -212,7 +211,7 @@ pub struct PointOp {
     /// Set of Names
     pub names: NameSet,
     /// Filters
-    pub filters: Vec<BiquadFilterDef>,
+    pub filters: Vec<crate::effects::VoiceFilter>,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
     /// Bus effects (delay, reverb) in signal order. Unlike everything else on

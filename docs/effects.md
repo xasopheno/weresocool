@@ -37,11 +37,20 @@ main = {
 | `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
 | `Room { … }` | `size`, `damp` — a `Reverb` fed with the distance law undone, fully wet; see *The room* | `3/4, 1/2` |
 
-The per-voice filters `Lowpass c q`, `Highpass c q` and `Bandpass c q` take
-their cutoff the same way `Filter` does: **as a ratio of the header's `f`, not
-in Hz**. At `f: 165`, `Lowpass 8` is 1320 Hz and `Lowpass 1400` is 231 kHz. It
-is the header's `f` that scales it, not the note's, so these do not track pitch.
-A cutoff past Nyquist is clamped rather than allowed to go unstable.
+The per-voice filters are blocks like everything else:
+
+```
+Saw | Lowpass { cutoff: 8, q: 1 }
+Saw | Lowpass { cutoff: Lfo { base: 4, depth: 20, shape: Env [-1, 1], rate: 1/4, clock: Note }, q: 2 }
+```
+
+`cutoff` is **a ratio of the header's `f`, not Hz**, the same way `Filter`'s
+is: at `f: 165`, `cutoff: 8` is 1320 Hz. It is the header's `f` that scales
+it, not the note's, so these do not track pitch. `q` defaults to 1. Both take
+an `Lfo`, and since a voice filter belongs to the point, every shape and either
+clock — a modulated filter is retuned on the 32-sample control grid. A cutoff
+past Nyquist is clamped rather than allowed to go unstable. `Lowpass 8 1` is the
+old spelling and still parses; the formatter prints the block.
 
 The core ops `Fm`, `Fa`, `Gm` and `Pa` take an `Lfo { … }` in place of a
 number, which is how a note's own parameters vary in time; see below. Position
@@ -294,5 +303,4 @@ pitch, gain or place. For those, position in the pipe carries no meaning, and
 
 Effects do not touch note envelopes, and a point's own `Lm` does not scale a
 delay time (only the piece's `l` does, like a filter cutoff follows `f`).
-Per-voice parameter modulation (an LFO on a `Lowpass` cutoff) and
-audio-rate cross-modulation between named voices are the next milestones.
+Audio-rate cross-modulation between named voices is the next milestone.
