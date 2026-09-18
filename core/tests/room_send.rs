@@ -62,8 +62,14 @@ fn a_further_source_is_more_reverberant() {
     let near = render(&format!("{NOTE} | Za 0 | Binaural | {HALL}")).0;
     let far = render(&format!("{NOTE} | Za 7 | Binaural | {HALL}")).0;
     let (n, f) = (reverberance(&near), reverberance(&far));
+    // The far note's own direct sound is eight times down, but the "direct"
+    // window also holds the room's early field, which is the same for both
+    // and does not fall with distance, so the measured ratio compresses
+    // toward the room's share of the window. With the attack rendered
+    // exactly (1/64 s, not smeared across a block) more energy reaches the
+    // room early, and the ratio sits near 2.7.
     assert!(
-        f > n * 3.0,
+        f > n * 2.0,
         "distance must tip the direct/reverberant balance: near {n:.4} far {f:.4}"
     );
 }

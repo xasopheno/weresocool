@@ -95,6 +95,13 @@ a clock means; a one-shot shape is `Env`.
 inside the voice in a **fixed** order — oscillator, distortion, filters,
 placement — that the pipe cannot change. They always did; the docs now say so.
 
+A note's envelope — its attack, its decay, the ramp from the note before —
+is a pure function of the sample index, evaluated per sample. The render is
+therefore the same at every block size: live at 128 samples, printing at
+12288, and in a test at 1024 are one render. (It used to be evaluated once
+per block and drawn straight between block ends; a 62 ms attack printed as a
+256 ms one.)
+
 `Binaural` is the marker that renders a point's position into what a head
 hears: an interaural delay, a head shadow, a pinna notch for height, a distance
 law. It has to be explicit. The reference position is not an identity — the

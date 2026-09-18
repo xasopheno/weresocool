@@ -1,10 +1,10 @@
-//! DIAGNOSTIC: does the audio block size change how a note sounds?
+//! Does the audio block size change how a note sounds?
 //!
 //! It must not. Block size is a property of the audio device (live) or of
-//! `Settings::buffer_size` (offline batching), never of the music. But the
-//! sustained-tone gain ramp is measured against `RenderOp.samples`, which
-//! `render_voice.rs` sets to `samples_left_in_batch` — the BLOCK, not the
-//! note.
+//! `Settings::buffer_size` (offline batching), never of the music. It used
+//! to: the envelope was evaluated once per block and drawn straight between
+//! block ends. It is a pure function of the sample index now, and this file
+//! holds the line.
 //!
 //! WHY THIS FILE IS WRITTEN CAREFULLY: an earlier version of it built its
 //! test note with `RenderOp::init_fglps`, which hardcodes `attack: 512.0`
@@ -85,35 +85,24 @@ fn worst_diff(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b.iter()).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()))
 }
 
+/// Block size does not change a note. The envelope is a pure function of the
+/// sample index now, evaluated per sample, so a note chunked into 128-sample
+/// blocks, 256, 12288 or rendered whole comes out identical.
 #[test]
-#[ignore = "DIAGNOSTIC, not a regression. Run with --ignored to print the \
-onset tables. Whether this is a real defect depends on the numbers it prints \
-for REAL notes (attack = 1s), not for the synthetic 512-sample-attack op an \
-earlier version of this test used."]
-fn how_much_does_block_size_change_a_note() {
+fn block_size_does_not_change_a_note() {
     Settings::init_test();
-    println!();
-
-    // lulupea's actual scale: thing1's notes measured 0.167 s and 0.5 s.
-    // A low note and a high one, because the report is that the LOW end
-    // suffers.
     for (label, hz, secs) in [
         ("55 Hz, 0.167 s", 55.0, 0.167),
         ("55 Hz, 0.5 s", 55.0, 0.5),
         ("440 Hz, 0.167 s", 440.0, 0.167),
-        // Past the `is_short` threshold (attack + decay = 2 s), so the OTHER
-        // branch of `calculate_long_gain` is covered.
         ("55 Hz, 3 s", 55.0, 3.0),
     ] {
         let op = real_note(hz, secs);
         let rows = report(label, &op);
         let watch = &rows[0].1;
         for (name, buf) in rows.iter().skip(1) {
-            println!(
-                "  {:<22} {:<10} worst difference vs watch: {:.4}",
-                "", name, worst_diff(watch, buf)
-            );
+            let d = worst_diff(watch, buf);
+            assert!(d < 1e-12, "{label}: {name} differs from 128-sample blocks by {d}");
         }
-        println!();
     }
 }

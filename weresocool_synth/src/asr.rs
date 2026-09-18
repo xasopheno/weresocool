@@ -23,28 +23,42 @@ impl Voice {
         } else {
             self.past.gain
         };
+        envelope_at(
+            past_gain,
+            self.current.gain,
+            next_out || self.asr == ASR::Long,
+            silence_now,
+            silence_next,
+            index,
+            self.attack,
+            self.decay,
+            total_length,
+        )
+    }
+}
 
-        if next_out || self.asr == ASR::Long {
-            calculate_long_gain(
-                past_gain,
-                self.current.gain,
-                silence_now,
-                index,
-                self.attack,
-                self.decay,
-                total_length,
-            )
-        } else {
-            calculate_short_gain(
-                past_gain,
-                self.current.gain,
-                silence_next,
-                index,
-                self.attack,
-                self.decay,
-                total_length,
-            )
-        }
+/// The envelope at one sample, as a pure function — evaluated per sample by
+/// the voice, so the shape is the same at every block size. It used to be
+/// evaluated once per block, at the block's end, and drawn straight from the
+/// last block's value: exact at block ends, and between them a line, so a
+/// 62 ms attack rendered offline in 256 ms blocks took 256 ms.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn envelope_at(
+    past_gain: f64,
+    current_gain: f64,
+    long: bool,
+    silence_now: bool,
+    silence_next: bool,
+    index: usize,
+    attack_length: usize,
+    decay_length: usize,
+    total_length: usize,
+) -> f64 {
+    if long {
+        calculate_long_gain(past_gain, current_gain, silence_now, index, attack_length, decay_length, total_length)
+    } else {
+        calculate_short_gain(past_gain, current_gain, silence_next, index, attack_length, decay_length, total_length)
     }
 }
 

@@ -78,3 +78,17 @@ fn a_decayed_note_does_not_come_back_in_its_rest() {
     assert!(note > 0.02, "the note sounds: {note:.4}");
     assert!(rest < 0.01, "the rest should be silent after a decayed note, got {rest:.4}");
 }
+
+/// A pitch change is not a level change. Loudness normalisation differs
+/// between the two notes; the second starts its ramp from the level the
+/// first actually reached, so there is no step at the boundary.
+#[test]
+fn a_pitch_change_does_not_step_the_level() {
+    let l = render("Seq [Sine | Fm 1/4 | Gm 1/2 | Lm 2, Sine | Fm 2 | Gm 1/2 | Lm 2]");
+    // Around the boundary at 2 s: the largest sample-to-sample jump must be
+    // no more than a 1 kHz sine's own slope at this level.
+    let at = 96_000usize;
+    let jump = l[at - 200..at + 200].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max);
+    let slope = 0.2 * std::f64::consts::TAU * 440.0 / 48_000.0;
+    assert!(jump < slope * 1.5, "step at the boundary: {jump:.4} (slope {slope:.4})");
+}

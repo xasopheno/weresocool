@@ -19,7 +19,6 @@
 --   7:00  front       a storm comes over and passes
 --   8:40  night       bells, wandered among
 --   9:40  home        the harmonic series, all around, a halo
-
 -- ── bodies (gains from measured levels) ──────────────────────────────
 pad     = { Saw | Gm 2 | Lowpass 30 1 }
 big     = { Saw | Gm 12/5 | Lowpass 30 1 }

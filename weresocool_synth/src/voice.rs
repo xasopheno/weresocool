@@ -41,6 +41,11 @@ pub struct Voice {
     /// every rest after every `AD` note: inaudible at a big offline block,
     /// a click at a live one. Measured.
     pub envelope_at_end: f64,
+    /// `envelope_at_end` carried across an op change, in RENDERED units
+    /// (after loudness normalisation), so the next op starts its ramp at the
+    /// level the ear last heard even when its own loudness differs. Divided
+    /// by the new op's loudness on its first block to become `past.gain`.
+    pub past_rendered: f64,
     /// One entry per modulation term of the current op — see
     /// `modulation::apply_cached`.
     pub mod_cache: Vec<crate::modulation::ModCache>,
@@ -109,6 +114,7 @@ impl Voice {
             osc_crossfade_index: 0,
             smoothed_gain: 0.0,
             envelope_at_end: 0.0,
+            past_rendered: 0.0,
             mod_cache: Vec::new(),
             drum_state: {
                 let mut s = DrumState::default();
@@ -172,21 +178,30 @@ impl Voice {
         } else {
             loudness_normalization(self.offset_current.frequency)
         };
+        // The last op's ending level was carried over in rendered units; put
+        // it in this op's envelope units so the ramp starts where the ear is.
+        if op.sample_index() == 0 && loudness > 0.0 {
+            self.past.gain = self.past_rendered / loudness;
+        }
         // A `Gm Lfo { base: 0, … }` op has no envelope of its own: the wave is
         // the gain, at the unit gain, from the first sample.
         let term_only = op.term_base().is_some();
+        let silence_next = self.silence_next(op);
+        let next_out = op.next_out();
+        let total_samples = op.total_samples();
+        // The envelope, per sample. Everything it reads is fixed for the op.
+        let env_past = if is_drum && !silence_now { self.current.gain } else { self.past.gain };
+        let (env_current, env_long, env_attack, env_decay) =
+            (self.current.gain, next_out || self.asr == ASR::Long, self.attack, self.decay);
+        let env_at = move |i: usize| {
+            crate::asr::envelope_at(env_past, env_current, env_long, silence_now, silence_next, i, env_attack, env_decay, total_samples)
+        };
         let envelope = if term_only {
             self.current.gain
         } else {
-            self.calculate_op_gain(
-                op.next_out(),
-                silence_now,
-                self.silence_next(op),
-                op.sample_index() + op.duration_samples(),
-                op.total_samples(),
-            )
+            env_at(op.sample_index() + op.duration_samples())
         };
-        self.envelope_at_end = envelope;
+        self.envelope_at_end = envelope * loudness;
         let op_gain = envelope * loudness;
 
         // .model
@@ -220,11 +235,6 @@ impl Voice {
         // osc state are mutated in `update*` methods, not inside this loop.
         let portamento_length = op.portamento();
         let duration_samples = op.duration_samples();
-        // Fade length for sustained tones: the gain ramps from the previous
-        // op's ending gain to this op's target across the WHOLE op duration
-        // (min 250 samples to keep very short ops click-free). This is what
-        // makes a long fade actually take its full written length.
-        let sample_limit = if duration_samples > 250 { duration_samples } else { 250 };
         let last_sample_index = duration_samples.saturating_sub(1);
         let total_samples_for_info = op.total_samples();
         let op_sample_index = op.sample_index();
@@ -332,12 +342,8 @@ impl Voice {
             } else if term_only {
                 gain_factor
             } else {
-                // Sustained tones: linear ramp from the previous op's ending
-                // gain to this op's target across the full op duration. This
-                // IS the fade envelope — using the fixed-time-constant
-                // exponential smoother here collapsed every fade (however
-                // long) into an ~11 ms glide, which broke fade rendering.
-                gain_at_index(self.offset_past.gain, gain_factor, index, sample_limit)
+                // Sustained tones: the envelope itself, at this sample.
+                env_at(op_sample_index + index) * loudness * offset.gain
             };
 
             // Per-voice modulation, read off the piece clock so two voices
@@ -546,6 +552,7 @@ impl Voice {
         self.current.frequency = 0.0;
         self.smoothed_gain = 0.0;
         self.envelope_at_end = 0.0;
+        self.past_rendered = 0.0;
         self.mod_cache.clear();
     }
 
@@ -578,7 +585,10 @@ impl Voice {
         self.mod_cache.clear();
         let written = self.past_gain_from_op(op);
         let tilt = if self.current.gain != 0.0 { written / self.current.gain } else { 1.0 };
-        self.past.gain = self.envelope_at_end * tilt;
+        self.past_rendered = self.envelope_at_end * tilt;
+        // Provisional, in the old op's units; the first block of the new op
+        // rescales it by its own loudness — see `generate_waveform_into`.
+        self.past.gain = self.past_rendered;
         self.current.gain = self.current_gain_from_op(op);
     }
 
