@@ -137,7 +137,7 @@ impl BusTree {
     /// out, because a room's reverberant field does not fall with source
     /// distance. Every other stage hears the placed signal as it is. That one
     /// multiply is the whole difference between `Room` and `Reverb`.
-    pub fn add(&mut self, chain: &[FxDef], offset: usize, wave: &StereoWaveform, send: &[f64]) {
+    pub fn add(&mut self, chain: &[FxDef], offset: usize, wave: &StereoWaveform) {
         if chain.is_empty() {
             sum_into(&mut self.master, offset, wave);
             return;
@@ -155,16 +155,7 @@ impl BusTree {
             if i == 0 {
                 node.fx.effect().set_kind(&live_kind(&chain[0].kind));
                 node.fed_this_block = true;
-                let is_room = matches!(chain[0].kind, FxKind::Room(_));
-                if is_room && !send.is_empty() {
-                    let n = wave.l_buffer.len().min(send.len()).min(len.saturating_sub(offset));
-                    for k in 0..n {
-                        node.input.l_buffer[offset + k] += wave.l_buffer[k] * send[k];
-                        node.input.r_buffer[offset + k] += wave.r_buffer[k] * send[k];
-                    }
-                } else {
-                    sum_into(&mut node.input, offset, wave);
-                }
+                sum_into(&mut node.input, offset, wave);
             }
         }
     }
@@ -268,23 +259,22 @@ mod tests {
         }
     }
 
-    /// The one thing a `Room` head does differently: its input is the signal
-    /// times the send gain, which is the voice's distance `r`. A `Reverb` head
-    /// ignores the send entirely.
+    /// A `Room` head is fed like any other stage: what reaches it is what the
+    /// voice sent, which for a room send is the pre-head source times the
+    /// send gain, already computed by the voice.
     #[test]
-    fn a_room_head_is_fed_the_distance_law_undone() {
-        let send = vec![4.0; 8];
+    fn a_room_head_is_fed_what_it_is_given() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[room(9)], 0, &impulse(8), &send);
+        t.add(&[room(9)], 0, &impulse(8));
         let fed = t.nodes.get(&vec![9]).unwrap().input.l_buffer[0];
-        assert_eq!(fed, 4.0, "room input is wave × send");
+        assert_eq!(fed, 1.0);
 
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[delay(9, 2.0)], 0, &impulse(8), &send);
+        t.add(&[delay(9, 2.0)], 0, &impulse(8));
         let fed = t.nodes.get(&vec![9]).unwrap().input.l_buffer[0];
-        assert_eq!(fed, 1.0, "any other head hears the signal as placed");
+        assert_eq!(fed, 1.0);
     }
 
     /// A room is fully wet whatever `mix` was written: the dry already went to
@@ -303,9 +293,8 @@ mod tests {
     fn two_chains_ending_in_the_same_room_share_it() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        let ones = vec![1.0; 8];
-        t.add(&[delay(1, 2.0), room(9)], 0, &impulse(8), &ones);
-        t.add(&[room(9)], 0, &impulse(8), &ones);
+        t.add(&[delay(1, 2.0), room(9)], 0, &impulse(8));
+        t.add(&[room(9)], 0, &impulse(8));
         assert_eq!(t.nodes.len(), 2, "the delay node and ONE room node");
         assert!(t.nodes.contains_key(&vec![9]));
     }
@@ -314,8 +303,8 @@ mod tests {
     fn empty_chain_is_a_plain_sum() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[], 0, &impulse(8), &[]);
-        t.add(&[], 2, &impulse(4), &[]);
+        t.add(&[], 0, &impulse(8));
+        t.add(&[], 2, &impulse(4));
         let out = t.finish_block(0);
         assert_eq!(out.l_buffer[0], 1.0);
         assert_eq!(out.l_buffer[2], 1.0);
@@ -326,7 +315,7 @@ mod tests {
     fn chain_of_two_delays_adds_their_times() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), &[]);
+        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32));
         let out = t.finish_block(0);
         assert!(
             (out.l_buffer[7] - 1.0).abs() < 1e-9,
@@ -341,8 +330,8 @@ mod tests {
         // a | Delay#1 | Delay#2   and   b | Delay#2
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), &[]);
-        t.add(&[delay(2, 4.0)], 0, &impulse(32), &[]);
+        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32));
+        t.add(&[delay(2, 4.0)], 0, &impulse(32));
         let out = t.finish_block(0);
         assert!((out.l_buffer[4] - 1.0).abs() < 1e-9, "b's echo");
         assert!((out.l_buffer[7] - 1.0).abs() < 1e-9, "a's echo");
@@ -353,7 +342,7 @@ mod tests {
     fn segments_offset_inside_the_block_land_in_time() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 5.0)], 10, &impulse(8), &[]);
+        t.add(&[delay(1, 5.0)], 10, &impulse(8));
         let out = t.finish_block(0);
         assert!(
             (out.l_buffer[15] - 1.0).abs() < 1e-9,
@@ -366,7 +355,7 @@ mod tests {
     fn tails_persist_across_blocks() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(4);
-        t.add(&[delay(1, 6.0)], 0, &impulse(4), &[]);
+        t.add(&[delay(1, 6.0)], 0, &impulse(4));
         let a = t.finish_block(0);
         assert!(a.l_buffer.iter().all(|x| x.abs() < 1e-12));
         assert!(t.is_ringing());
@@ -379,7 +368,7 @@ mod tests {
     fn quiet_unfed_nodes_are_dropped() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(4);
-        t.add(&[delay(1, 2.0)], 0, &impulse(4), &[]);
+        t.add(&[delay(1, 2.0)], 0, &impulse(4));
         t.finish_block(0);
         assert_eq!(t.nodes.len(), 1);
         let block = 4800;

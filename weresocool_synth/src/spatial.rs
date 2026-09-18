@@ -126,8 +126,6 @@ struct Coefs {
     a1: f64,
     a2: f64,
     a3: f64,
-    /// `r`, for the room send.
-    r: f64,
 }
 
 impl Coefs {
@@ -142,7 +140,6 @@ impl Coefs {
             a1: (target.a1 - self.a1) * inv,
             a2: (target.a2 - self.a2) * inv,
             a3: (target.a3 - self.a3) * inv,
-            r: (target.r - self.r) * inv,
         }
     }
     #[inline(always)]
@@ -154,7 +151,6 @@ impl Coefs {
         self.a1 += step.a1;
         self.a2 += step.a2;
         self.a3 += step.a3;
-        self.r += step.r;
     }
 }
 
@@ -300,28 +296,13 @@ impl Spatializer {
             a1,
             a2,
             a3,
-            r,
         }
     }
 
     /// Place one sample. `at` is the absolute piece position, the same clock
     /// every LFO in the language reads.
-    ///
-    /// Writes into `send` the gain that UNDOES the distance law — `r` — so that
-    /// multiplying the returned direct sample by it gives a signal whose level
-    /// no longer falls with distance. That is what a `Room` stage is fed: the
-    /// reverberant field does not fall with source distance, so the ratio of
-    /// direct to reverberant becomes the distance cue on its own.
     #[inline]
-    pub fn process(
-        &mut self,
-        def: &PlacementDef,
-        channel: usize,
-        at: u64,
-        note_at: u64,
-        input: f64,
-        send: &mut f64,
-    ) -> f64 {
+    pub fn process(&mut self, def: &PlacementDef, channel: usize, at: u64, note_at: u64, input: f64) -> f64 {
         // A jump of more than one buffer length means everything held in the
         // delay line predates the gap.
         let gap = self
@@ -347,7 +328,6 @@ impl Spatializer {
         self.cur.advance(&self.step);
         self.left -= 1;
         let c = self.cur;
-        *send = c.r;
 
         // ── run it ───────────────────────────────────────────────────────
         self.delay[self.write] = input;
@@ -390,9 +370,8 @@ mod tests {
     fn ears(def: &PlacementDef, input: &[f64]) -> (Vec<f64>, Vec<f64>) {
         let mut l = Spatializer::new(SR);
         let mut r = Spatializer::new(SR);
-        let mut s = 0.0;
-        let lo: Vec<f64> = input.iter().enumerate().map(|(i, x)| l.process(def, 0, i as u64, i as u64, *x, &mut s)).collect();
-        let ro: Vec<f64> = input.iter().enumerate().map(|(i, x)| r.process(def, 1, i as u64, i as u64, *x, &mut s)).collect();
+        let lo: Vec<f64> = input.iter().enumerate().map(|(i, x)| l.process(def, 0, i as u64, i as u64, *x)).collect();
+        let ro: Vec<f64> = input.iter().enumerate().map(|(i, x)| r.process(def, 1, i as u64, i as u64, *x)).collect();
         (lo, ro)
     }
 
@@ -542,13 +521,13 @@ mod tests {
         let mut s = Spatializer::new(SR);
         // A loud note.
         for i in 0..4_800u64 {
-            s.process(&def, 0, i, i, 0.9, &mut 0.0);
+            s.process(&def, 0, i, i, 0.9);
         }
         // Silence for a second — during which nothing calls `process` at all,
         // which is exactly the bug: the buffer keeps what it had.
         // Then a new, quiet note a second later.
         let after: Vec<f64> = (0..256u64)
-            .map(|i| s.process(&def, 0, 100_000 + i, i, 0.001, &mut 0.0))
+            .map(|i| s.process(&def, 0, 100_000 + i, i, 0.001))
             .collect();
         let loudest = after.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
         assert!(
@@ -572,7 +551,7 @@ mod tests {
             while (at_i as usize) < input.len() {
                 let end = ((at_i as usize) + block).min(input.len());
                 for i in (at_i as usize)..end {
-                    out.push(s.process(&def, 0, i as u64, i as u64, input[i], &mut 0.0));
+                    out.push(s.process(&def, 0, i as u64, i as u64, input[i]));
                 }
                 at_i = end as u64;
             }

@@ -122,12 +122,18 @@ fully wet, returning into whatever follows it, shared by everyone who writes the
 same parameters. The send amount is the `Gm` on the copy and composes like any
 gain. A hall is a def.
 
-`Room` keeps exactly one line of difference from `Reverb`. Its input is the
-signal with the distance law taken back out, because a room's reverberant field
-does not fall with source distance while an effect on the sound does. That is
-the only way the ratio of direct to reverberant can become the distance cue,
-and it is the strongest one there is. The cost is a second voice per sent
-element, which is honest about what a send is.
+`Room` keeps exactly one line of difference from `Reverb`: it is fed by the
+source, before the head — no distance law, no interaural delay, no shadow —
+because a room's reverberant field does not fall with source distance while
+an effect on the sound does. That is the only way the ratio of direct to
+reverberant can become the distance cue, and it is the strongest one there is.
+
+The language spells the send as a parallel copy, and the renderer does not pay
+for one: a voice whose every op has a `Room` at the head of its chain is
+matched to the voice it is a copy of, and the pair renders as one voice with a
+send. Same written parameters, same room instance, however many voices send
+to it — the composer chooses how many rooms there are by how many they write,
+and a thousand voices into one room cost a thousand voices and one room.
 
 ## What is not in the language
 

@@ -10,10 +10,9 @@ pub struct Segment {
     pub chain: Vec<FxDef>,
     pub offset: usize,
     pub audio: StereoWaveform,
-    /// Per-sample gain that undoes the voice's distance law, empty for a
-    /// voice that was never placed. Read by the bus in one case only: a chain
-    /// whose head is a `Room`.
-    pub send: Vec<f64>,
+    /// The room send riding this run — its chain (`Room` first) and the
+    /// signal for it — when the ops here carry one. Same length as `audio`.
+    pub room: Option<(Vec<FxDef>, StereoWaveform)>,
 }
 
 fn same_chain(a: &[FxDef], b: &[FxDef]) -> bool {
@@ -77,7 +76,7 @@ pub fn render_segments(
         }
         let rendered = op.render_with_send(oscillator, offset);
         let mut wave = rendered.audio;
-        let send = rendered.send;
+        let room = rendered.send.map(|s| (op.room_send.as_ref().expect("a send has a chain").chain.clone(), s));
         let n = wave.l_buffer.len();
         fade.on_op(&op.effects);
 
@@ -96,15 +95,12 @@ pub fn render_segments(
                 wave.r_buffer[i] *= w_in;
             }
             fade.remaining -= k;
-            // The send follows the audio it belongs to, so the faded-out copy
-            // takes the first `k` gains and the faded-in copy keeps the rest.
-            // The fade itself is already in the samples; scaling the gains too
-            // would apply it twice.
-            let out_send: Vec<f64> = send.iter().take(k).copied().collect();
-            push_segment(&mut segments, &fade.from, at, out, out_send);
+            // The room send is the source itself and does not change chain
+            // with the dry path, so it rides the faded-in run whole.
+            push_segment(&mut segments, &fade.from, at, out, None);
         }
 
-        push_segment(&mut segments, &op.effects, at, wave, send);
+        push_segment(&mut segments, &op.effects, at, wave, room);
         at += n;
     }
     segments
@@ -115,28 +111,42 @@ fn push_segment(
     chain: &[FxDef],
     at: usize,
     wave: StereoWaveform,
-    send: Vec<f64>,
+    room: Option<(Vec<FxDef>, StereoWaveform)>,
 ) {
     let n = wave.l_buffer.len();
     if n == 0 {
         return;
     }
+    let same_room = |a: &Option<(Vec<FxDef>, StereoWaveform)>, b: &Option<(Vec<FxDef>, StereoWaveform)>| match (a, b) {
+        (Some((x, _)), Some((y, _))) => same_chain(x, y),
+        _ => true,
+    };
     match segments
         .iter_mut()
         .rev()
-        .find(|s| same_chain(&s.chain, chain))
+        .find(|s| same_chain(&s.chain, chain) && same_room(&s.room, &room))
     {
         Some(last) if last.offset + last.audio.l_buffer.len() == at => {
-            // Appending to a run: the send has to stay the same length as the
-            // audio, so a segment that sent nothing still contributes silence
-            // rather than shortening the envelope under everything after it.
-            if !last.send.is_empty() || !send.is_empty() {
-                last.send.resize(last.audio.l_buffer.len(), 0.0);
-                if send.is_empty() {
-                    last.send.resize(last.audio.l_buffer.len() + n, 0.0);
-                } else {
-                    last.send.extend_from_slice(&send);
+            // Appending to a run: the room signal has to stay the same length
+            // as the audio, so an op that sends nothing still contributes
+            // silence under everything after it.
+            let have = last.audio.l_buffer.len();
+            match (&mut last.room, room) {
+                (Some((_, r)), Some((_, s))) => {
+                    r.l_buffer.resize(have, 0.0);
+                    r.r_buffer.resize(have, 0.0);
+                    r.append(s);
                 }
+                (Some((_, r)), None) => {
+                    r.l_buffer.resize(have + n, 0.0);
+                    r.r_buffer.resize(have + n, 0.0);
+                }
+                (slot @ None, Some((c, s))) => {
+                    let mut r = StereoWaveform::new(have);
+                    r.append(s);
+                    *slot = Some((c, r));
+                }
+                (None, None) => {}
             }
             last.audio.append(wave);
         }
@@ -144,7 +154,7 @@ fn push_segment(
             chain: chain.to_vec(),
             offset: at,
             audio: wave,
-            send,
+            room,
         }),
     }
 }
@@ -178,7 +188,7 @@ pub struct RenderVoice {
 /// voices directly and never builds a `BusTree`. A `Room` is a chain effect
 /// like any other, so it counts by the same test.
 fn ops_have_effects(ops: &[RenderOp]) -> bool {
-    ops.iter().any(|op| !op.effects.is_empty())
+    ops.iter().any(|op| !op.effects.is_empty() || op.room_send.is_some())
 }
 
 impl Default for RenderVoice {
@@ -281,6 +291,7 @@ impl RenderVoice {
                 samples: samples_left_in_batch,
                 index: self.sample_index,
                 names: current_op.names.clone(),
+                room_send: current_op.room_send.clone(),
                 filters: current_op.filters.clone(),
                 distortions: current_op.distortions.clone(),
                 effects: current_op.effects.clone(),
@@ -298,6 +309,7 @@ impl RenderVoice {
                 samples: n_samples,
                 index: self.sample_index,
                 names: current_op.names.clone(),
+                room_send: current_op.room_send.clone(),
                 filters: current_op.filters.clone(),
                 distortions: current_op.distortions.clone(),
                 effects: current_op.effects.clone(),

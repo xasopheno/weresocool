@@ -122,6 +122,7 @@ mod tests {
                 ext: Default::default(),
                 initial_phase: None,
                 note_clock_offset: 0,
+                room_send: None,
             },
             RenderOp {
                 f: 330.0,
@@ -156,6 +157,7 @@ mod tests {
                 ext: Default::default(),
                 initial_phase: None,
                 note_clock_offset: 0,
+                room_send: None,
             },
             // The end pad: the last note's release. It starts where the piece
             // left off, and continues that note's clock.
@@ -191,6 +193,7 @@ mod tests {
                 ext: Default::default(),
                 initial_phase: None,
                 note_clock_offset: 44_100,
+                room_send: None,
             },
         ]];
         assert_eq!(result, expected);

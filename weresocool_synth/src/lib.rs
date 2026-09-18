@@ -93,6 +93,15 @@ pub trait SynthOp: Send + Sync {
         false
     }
 
+    /// The gain of this op's room send, or zero for none. `Overlay [Gm 1,
+    /// Gm k | Room { … }]` is rendered as ONE voice whose pre-head signal,
+    /// times `k`, goes to the room — see `fuse_room_sends` in the
+    /// instrument. The send is taken before the head because a room is fed
+    /// by the source, not by an ear.
+    fn room_send_gain(&self) -> f64 {
+        0.0
+    }
+
     /// Initial oscillator phase (radians) to seed at voice birth.
     /// `None` = legacy behavior (phase integrates from 0).
     fn initial_phase(&self) -> Option<f64> {

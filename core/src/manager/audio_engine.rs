@@ -264,7 +264,10 @@ impl AudioEngine {
                                 let bus = self.bus();
                                 bus.begin_block(samples_rendered);
                                 for seg in &segments {
-                                    bus.add(&seg.chain, seg.offset, &seg.audio, &seg.send);
+                                    bus.add(&seg.chain, seg.offset, &seg.audio);
+                                    if let Some((chain, room)) = &seg.room {
+                                        bus.add(chain, seg.offset, room);
+                                    }
                                 }
                                 bus.finish_block(clock)
                             } else {

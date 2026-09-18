@@ -1,12 +1,13 @@
 use crate::{stereo_waveform::StereoWaveform, voice::Voice, Offset, SynthOp};
 use num_rational::Rational64;
 
-/// One op's rendered audio, with the send gain that goes with it.
+/// One op's rendered audio, with its room send if it has one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rendered {
     pub audio: StereoWaveform,
-    /// Per-sample gain for the shared room, empty when this op sends nothing.
-    pub send: Vec<f64>,
+    /// The signal for the room: the pre-head source times the send gain.
+    /// `None` when this op sends nothing.
+    pub send: Option<StereoWaveform>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,22 +82,20 @@ impl Oscillator {
         self.generate_with_send(op, offset).audio
     }
 
-    /// Render one op, and with it the per-sample send gain for the shared room.
+    /// Render one op, and with it its room send, if it has one.
     pub fn generate_with_send<Op: SynthOp>(&mut self, op: &Op, offset: &Offset) -> Rendered {
         let (ref mut l_voice, ref mut r_voice) = self.voices;
-
-        let mut send: Vec<f64> = Vec::new();
-        let l_buffer = l_voice.generate_waveform_into(op, offset, Some(&mut send));
-        let r_buffer = r_voice.generate_waveform(op, offset);
-
-        // Nothing placed, or placed with no room: hand back an empty send so
-        // the mixer can skip the node entirely.
-        if send.iter().all(|g| *g == 0.0) {
-            send.clear();
+        if op.room_send_gain() == 0.0 {
+            let l_buffer = l_voice.generate_waveform(op, offset);
+            let r_buffer = r_voice.generate_waveform(op, offset);
+            return Rendered { audio: StereoWaveform { l_buffer, r_buffer }, send: None };
         }
+        let (mut send_l, mut send_r) = (Vec::new(), Vec::new());
+        let l_buffer = l_voice.generate_waveform_into(op, offset, Some(&mut send_l));
+        let r_buffer = r_voice.generate_waveform_into(op, offset, Some(&mut send_r));
         Rendered {
             audio: StereoWaveform { l_buffer, r_buffer },
-            send,
+            send: Some(StereoWaveform { l_buffer: send_l, r_buffer: send_r }),
         }
     }
 }

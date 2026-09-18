@@ -118,3 +118,51 @@ fn the_rooms_return_obeys_the_limiter() {
     assert!(peak <= 0.5 + 1e-9, "nothing leaves above the ceiling: {peak:.6}");
     assert!(peak > 0.45, "and the limiter is actually working: {peak:.6}");
 }
+
+/// `Overlay [Gm 1, Gm k | Room { … }]` is rendered as ONE voice with a send.
+/// The fused render is the two-voice render, sample for sample, with half the
+/// voices.
+#[test]
+fn a_fused_send_is_the_two_voice_send() {
+    use weresocool_core::generation::parsed_to_render::render_from_voices;
+    use weresocool_core::generation::{RenderReturn, RenderType};
+    use weresocool_core::interpretable::{InputType, Interpretable};
+    use weresocool_instrument::renderable::nf_to_vec_renderable_with;
+    use weresocool_instrument::renderables_to_render_voices;
+    use weresocool_shared::Settings;
+    Settings::init(48_000.0, 1024);
+    let src = "{ f: 220, l: 1, g: 1, p: 0 }
+hall = { Overlay [Gm 1, Gm 1/8 | Room { size: 3/4, damp: 1/2 }] }
+thing = { Sine | Gm 1/2 | Lowpass 20 1 | Fm Lfo { base: 1, rate: 3, depth: 1/100 } }
+main = {
+    Overlay [
+        Seq [thing | Fm 1 | Lm 1, Silence 1 | Lm 1/2, thing | Fm 3/2 | Lm 1] | Xa 2 | Za 3 | Binaural | hall,
+        Seq [thing | Fm 2 | Lm 3/2, thing | Fm 5/2 | Lm 1] | Xa -1 | Ya 1 | Za 2 | Binaural | hall,
+        Sine | Fm 1/2 | Lm 5/2
+    ]
+}
+";
+    let render = |fuse: bool| {
+        let (nf, basis, mut defs) = match InputType::Language(src).make(RenderType::NfBasisAndTable, None).expect("parses") {
+            RenderReturn::NfBasisAndTable(nf, b, d) => (nf, b, d),
+            _ => unreachable!(),
+        };
+        let r = nf_to_vec_renderable_with(&nf, &mut defs, &basis, fuse).expect("renderable");
+        let voices = r.len();
+        (voices, render_from_voices(renderables_to_render_voices(r)))
+    };
+    let (n_two, two) = render(false);
+    let (n_one, one) = render(true);
+    assert_eq!(n_two, 5, "two placed elements, each two arms, plus one plain voice");
+    assert_eq!(n_one, 3, "each pair became one voice");
+    let diff = two
+        .l_buffer
+        .iter()
+        .zip(&one.l_buffer)
+        .chain(two.r_buffer.iter().zip(&one.r_buffer))
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f64::max);
+    let peak = two.l_buffer.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    assert!(peak > 0.01, "something rendered: {peak}");
+    assert!(diff < 1e-9, "fused and two-voice renders differ by {diff}");
+}

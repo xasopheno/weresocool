@@ -418,7 +418,10 @@ fn render_from_voices_through_bus(
 
         bus.begin_block(len);
         for seg in batches.iter().flatten() {
-            bus.add(&seg.chain, seg.offset, &seg.audio, &seg.send);
+            bus.add(&seg.chain, seg.offset, &seg.audio);
+            if let Some((chain, room)) = &seg.room {
+                bus.add(chain, seg.offset, room);
+            }
         }
         result.append(bus.finish_block(clock));
         clock += len as u64;

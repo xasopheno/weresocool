@@ -122,10 +122,9 @@ impl Voice {
         self.generate_waveform_into(op, offset, None)
     }
 
-    /// As `generate_waveform`, and additionally fill `send` with the per-sample
-    /// gain that undoes this op's distance law. Both ears compute the same
-    /// figure — distance is not an interaural quantity — so only one voice is
-    /// asked for it and the other passes `None`.
+    /// As `generate_waveform`, and additionally fill `send` with this op's
+    /// room send: the pre-head signal times the send gain, per sample, when
+    /// the op has one (`room_send_gain`). Each ear fills its own.
     pub fn generate_waveform_into<Op: SynthOp>(
         &mut self,
         op: &Op,
@@ -242,6 +241,7 @@ impl Voice {
         let sample_index_base = if any_drum { drum_base } else { op_sample_index };
         let mods = op.modulations();
         let mod_start = op.modulation_start();
+        let room_gain = op.room_send_gain();
         // A room's send arm is not heard by an ear — see `feeds_room_first`.
         let placement = if op.binaural() && !op.feeds_room_first() {
             op.placement().cloned()
@@ -436,22 +436,24 @@ impl Voice {
             // the head do to it on the way to this ear. `self.index` IS the
             // ear: voice 0 is left, voice 1 is right, and the two run the
             // same position to opposite conclusions.
+            // THE ROOM SEND, before the head: the source as it is, times the
+            // send gain. A room is fed by the source, not by an ear.
+            if room_gain != 0.0 {
+                if let Some(s) = send.as_deref_mut() {
+                    s[index] = new_sample * room_gain;
+                }
+            }
             if let Some(ref def) = placement {
                 let sp = self
                     .spatializer
                     .get_or_insert_with(|| crate::spatial::Spatializer::new(sample_rate));
-                let mut g = 0.0;
                 new_sample = sp.process(
                     def,
                     self.index,
                     mod_start + index as u64,
                     note_base + index as u64,
                     new_sample,
-                    &mut g,
                 );
-                if let Some(s) = send.as_deref_mut() {
-                    s[index] = g;
-                }
             }
 
             *sample += new_sample;

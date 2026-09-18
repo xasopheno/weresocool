@@ -17,6 +17,14 @@ use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
 use weresocool_synth::{CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
+/// A room send folded onto a voice: the gain the send arm was written with,
+/// and the arm's whole chain, `Room` first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoomSend {
+    pub gain: f64,
+    pub chain: Vec<FxDef>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RenderOp {
     pub f: f64,
@@ -80,6 +88,11 @@ pub struct RenderOp {
     /// zero stays at zero through the rest instead of swelling back in.
     #[serde(default)]
     pub note_clock_offset: u64,
+    /// This op's room send, when `Overlay [Gm 1, Gm k | Room { … }]` was
+    /// folded into one voice — see [`fuse_room_sends`]. The pre-head signal
+    /// times `gain` goes down `chain`, whose head is the `Room`.
+    #[serde(default)]
+    pub room_send: Option<RoomSend>,
 }
 
 /// The EXTENSION REGISTRY in f64/render space — the projection of
@@ -217,6 +230,7 @@ impl RenderOp {
             ext: RenderExt::init(),
             initial_phase: None,
             note_clock_offset: 0,
+            room_send: None,
         }
     }
 
@@ -253,6 +267,7 @@ impl RenderOp {
             ext: RenderExt::init(),
             initial_phase: None,
             note_clock_offset: 0,
+            room_send: None,
         }
     }
     pub fn init_silent_with_length(l: f64) -> Self {
@@ -288,6 +303,7 @@ impl RenderOp {
             ext: RenderExt::init(),
             initial_phase: None,
             note_clock_offset: 0,
+            room_send: None,
         }
     }
 
@@ -330,6 +346,7 @@ impl RenderOp {
             ext: RenderExt::init(),
             initial_phase: None,
             note_clock_offset: 0,
+            room_send: None,
         }
     }
 }
@@ -480,6 +497,10 @@ impl weresocool_synth::SynthOp for RenderOp {
         self.effects.first().is_some_and(|f| matches!(f.kind, FxKind::Room(_)))
     }
 
+    fn room_send_gain(&self) -> f64 {
+        self.room_send.as_ref().map_or(0.0, |s| s.gain)
+    }
+
     #[inline(always)]
     fn total_samples(&self) -> usize {
         self.total_samples
@@ -539,6 +560,7 @@ fn carry_release(op: &mut RenderOp, prev: &RenderOp) {
     op.placement = prev.placement.clone();
     op.binaural = prev.binaural;
     op.note_clock_offset = prev.note_clock_offset + prev.total_samples as u64;
+    op.room_send = prev.room_send.clone();
 }
 
 fn pointop_to_renderop(
@@ -636,6 +658,7 @@ fn pointop_to_renderop(
         ext: RenderExt::from_point_op(point_op, color_map, layer_opacity),
         initial_phase: point_op.phase.map(r_to_f64),
         note_clock_offset: 0,
+        room_send: None,
     };
 
     *time += point_op.l * basis.l;
@@ -980,6 +1003,17 @@ pub fn nf_to_vec_renderable(
     defs: &mut Defs,
     basis: &Basis,
 ) -> Result<Vec<Vec<RenderOp>>, Error> {
+    nf_to_vec_renderable_with(composition, defs, basis, true)
+}
+
+/// As [`nf_to_vec_renderable`], with the room-send fusion switchable — for
+/// the test that proves the fused render is the unfused one.
+pub fn nf_to_vec_renderable_with(
+    composition: &NormalForm,
+    defs: &mut Defs,
+    basis: &Basis,
+    fuse: bool,
+) -> Result<Vec<Vec<RenderOp>>, Error> {
     // We have `composition: &NormalForm` already and only read `.operations` below,
     // so cloning the whole NF was pure waste — a previous comment claimed clone was
     // "much faster than the old approach", but the actual cheapest option is no clone
@@ -1007,7 +1041,135 @@ pub fn nf_to_vec_renderable(
         composition.operations.len(),
         composition.operations.iter().map(|v| v.len()).sum::<usize>());
 
+    let mut result = result;
+    if fuse {
+        fuse_room_sends(&mut result);
+    }
     Ok(result)
+}
+
+/// Whether `arm` is `dry` with a `Room` put in front of its chain and its gain
+/// scaled by one constant — the two voices `Overlay [Gm 1, Gm k | Room { … }]`
+/// makes of one element. `k` is learned from the first sounding op and must
+/// hold for every op after.
+fn is_send_arm_of(dry: &RenderOp, arm: &RenderOp, k: &mut Option<f64>) -> bool {
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-12);
+    let same_chain = arm.effects.len() == dry.effects.len() + 1
+        && matches!(arm.effects[0].kind, FxKind::Room(_))
+        && arm.effects[1..].iter().zip(&dry.effects).all(|(a, b)| a.id == b.id);
+    if !same_chain {
+        return false;
+    }
+    let same = dry.f == arm.f
+        && dry.p == arm.p
+        && dry.l == arm.l
+        && dry.t == arm.t
+        && dry.samples == arm.samples
+        && dry.total_samples == arm.total_samples
+        && dry.attack == arm.attack
+        && dry.decay == arm.decay
+        && dry.asr == arm.asr
+        && dry.portamento == arm.portamento
+        && dry.reverb == arm.reverb
+        && dry.osc_type == arm.osc_type
+        && dry.next_l_silent == arm.next_l_silent
+        && dry.next_r_silent == arm.next_r_silent
+        && dry.filters == arm.filters
+        && dry.distortions == arm.distortions
+        && same_mods(&dry.modulations, &arm.modulations)
+        && dry.placement == arm.placement
+        && dry.binaural == arm.binaural
+        && dry.follows == arm.follows
+        && dry.initial_phase == arm.initial_phase
+        && dry.note_clock_offset == arm.note_clock_offset;
+    if !same {
+        return false;
+    }
+    // Gains: silent together, or in one ratio.
+    let silent = |g: (f64, f64)| g.0 == 0.0 && g.1 == 0.0;
+    if silent(dry.g) || silent(arm.g) {
+        return silent(dry.g) && silent(arm.g);
+    }
+    let (kl, kr) = (arm.g.0 / dry.g.0, arm.g.1 / dry.g.1);
+    if !close(kl, kr) {
+        return false;
+    }
+    if dry.gain_scalar != 0.0 && !close(arm.gain_scalar / dry.gain_scalar, kl) {
+        return false;
+    }
+    match k {
+        Some(k) => close(*k, kl),
+        None => {
+            *k = Some(kl);
+            true
+        }
+    }
+}
+
+/// Gain terms are stored relative to the op's own gain, so the arm's `k·d /
+/// (k·g)` and the dry voice's `d / g` are the same number rounded twice.
+fn same_mods(a: &[ModDef], b: &[ModDef]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.target == y.target
+                && x.waves == y.waves
+                && (x.depth - y.depth).abs() <= 1e-9 * x.depth.abs().max(y.depth.abs()).max(1e-12)
+        })
+}
+
+/// Fold every `Overlay [Gm 1, Gm k | Room { … }]` into one voice with a send.
+///
+/// The language spells a send as a parallel copy, which is right — and the
+/// renderer used to render the copy: a second voice, oscillator, filters and
+/// all, whose only difference was a `Room` at the head of its chain and a
+/// gain. Here a voice whose every op has a `Room` at the head of its chain is
+/// matched against a voice that is the same in everything but that, and the
+/// pair becomes the dry voice carrying a `room_send`: its pre-head signal,
+/// times the gain, goes to the room. Half the voices of a sent piece, and
+/// bit-for-bit what the two would have summed to.
+pub fn fuse_room_sends(voices: &mut Vec<Vec<RenderOp>>) {
+    let is_arm = |ops: &[RenderOp]| {
+        !ops.is_empty()
+            && ops.iter().all(|op| op.effects.first().is_some_and(|f| matches!(f.kind, FxKind::Room(_))))
+    };
+    let arms: Vec<usize> = (0..voices.len()).filter(|&j| is_arm(&voices[j])).collect();
+    if arms.is_empty() {
+        return;
+    }
+    let mut taken = vec![false; voices.len()];
+    let mut removed = vec![false; voices.len()];
+    for j in arms {
+        let found = (0..voices.len()).find(|&i| {
+            i != j
+                && !taken[i]
+                && !removed[i]
+                && !is_arm(&voices[i])
+                && voices[i].len() == voices[j].len()
+                && {
+                    let mut k = None;
+                    voices[i].iter().zip(&voices[j]).all(|(d, a)| is_send_arm_of(d, a, &mut k)) && k.is_some()
+                }
+        });
+        if let Some(i) = found {
+            let mut k = None;
+            for (d, a) in voices[i].iter().zip(&voices[j]) {
+                is_send_arm_of(d, a, &mut k);
+            }
+            let gain = k.expect("matched");
+            let chain = voices[j][0].effects.clone();
+            for op in voices[i].iter_mut() {
+                op.room_send = Some(RoomSend { gain, chain: chain.clone() });
+            }
+            taken[i] = true;
+            removed[j] = true;
+        }
+    }
+    let mut idx = 0;
+    voices.retain(|_| {
+        let keep = !removed[idx];
+        idx += 1;
+        keep
+    });
 }
 
 fn create_render_ops(
