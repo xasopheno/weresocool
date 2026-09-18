@@ -224,6 +224,10 @@ impl ModCache {
 /// one entry per term and belongs to the voice; it is invalidated by the voice
 /// when its op changes.
 #[inline]
+///
+/// `base_mult` is 1 for an ordinary op, whose gain terms are relative to its
+/// written gain (`g · (1 + Σv)`), and 0 for one whose written gain is zero,
+/// whose gain terms are then the whole gain (`unit · Σv`).
 pub fn apply_cached(
     mods: &[ModDef],
     cache: &mut [ModCache],
@@ -231,6 +235,7 @@ pub fn apply_cached(
     piece_at: u64,
     note_at: u64,
     sample_rate: f64,
+    base_mult: f64,
     frequency: &mut f64,
     gain: &mut f64,
 ) {
@@ -262,8 +267,8 @@ pub fn apply_cached(
             ModTarget::Pan => dp += v,
         }
     }
-    if dg != 0.0 {
-        *gain *= (1.0 + dg).max(0.0);
+    if dg != 0.0 || base_mult != 1.0 {
+        *gain *= (base_mult + dg).max(0.0);
     }
     if dp != 0.0 {
         let tilt = if channel == 0 { 1.0 + dp } else { 1.0 - dp };
@@ -331,7 +336,7 @@ mod tests {
     for at in 1000u64..1000 + 48_000 {
         let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
         apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
-        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, &mut fb, &mut gb);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb);
         worst = worst.max((fa - fb).abs());
     }
     assert!(worst < 3.0 * 1e-4, "worst error {worst}");
@@ -349,7 +354,7 @@ mod tests {
     for at in 0u64..4_800 {
         let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
         apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
-        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, &mut fb, &mut gb);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb);
         assert_eq!(fa, fb);
     }
 }

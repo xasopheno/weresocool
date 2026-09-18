@@ -172,13 +172,20 @@ impl Voice {
         } else {
             loudness_normalization(self.offset_current.frequency)
         };
-        let envelope = self.calculate_op_gain(
-            op.next_out(),
-            silence_now,
-            self.silence_next(op),
-            op.sample_index() + op.duration_samples(),
-            op.total_samples(),
-        );
+        // A `Gm Lfo { base: 0, … }` op has no envelope of its own: the wave is
+        // the gain, at the unit gain, from the first sample.
+        let term_only = op.term_base().is_some();
+        let envelope = if term_only {
+            self.current.gain
+        } else {
+            self.calculate_op_gain(
+                op.next_out(),
+                silence_now,
+                self.silence_next(op),
+                op.sample_index() + op.duration_samples(),
+                op.total_samples(),
+            )
+        };
         self.envelope_at_end = envelope;
         let op_gain = envelope * loudness;
 
@@ -322,6 +329,8 @@ impl Voice {
                         * (gain_factor - self.smoothed_gain);
                 }
                 self.smoothed_gain
+            } else if term_only {
+                gain_factor
             } else {
                 // Sustained tones: linear ramp from the previous op's ending
                 // gain to this op's target across the full op duration. This
@@ -344,6 +353,7 @@ impl Voice {
                     mod_start + index as u64,
                     note_base + index as u64,
                     sample_rate,
+                    if term_only { 0.0 } else { 1.0 },
                     &mut f,
                     &mut g,
                 );

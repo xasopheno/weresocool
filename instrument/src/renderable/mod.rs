@@ -92,6 +92,12 @@ pub struct RenderOp {
     /// times `gain` goes down `chain`, whose head is the `Room`.
     #[serde(default)]
     pub room_send: Option<RoomSend>,
+    /// The channel gains this point would have at `Gm 1` — the basis gain
+    /// through the pan — so that a point whose written gain is zero but
+    /// which carries a wave on its gain (`Gm Lfo { base: 0, … }`) has a
+    /// gain for the wave to be: the wave times this.
+    #[serde(default)]
+    pub unit_g: (f64, f64),
 }
 
 /// The EXTENSION REGISTRY in f64/render space — the projection of
@@ -230,6 +236,7 @@ impl RenderOp {
             initial_phase: None,
             note_clock_offset: 0,
             room_send: None,
+            unit_g: (0.0, 0.0),
         }
     }
 
@@ -267,6 +274,7 @@ impl RenderOp {
             initial_phase: None,
             note_clock_offset: 0,
             room_send: None,
+            unit_g: (0.0, 0.0),
         }
     }
     pub fn init_silent_with_length(l: f64) -> Self {
@@ -303,6 +311,7 @@ impl RenderOp {
             initial_phase: None,
             note_clock_offset: 0,
             room_send: None,
+            unit_g: (0.0, 0.0),
         }
     }
 
@@ -346,6 +355,7 @@ impl RenderOp {
             initial_phase: None,
             note_clock_offset: 0,
             room_send: None,
+            unit_g: (0.0, 0.0),
         }
     }
 }
@@ -500,6 +510,14 @@ impl weresocool_synth::SynthOp for RenderOp {
         self.room_send.as_ref().map_or(0.0, |s| s.gain)
     }
 
+    fn term_base(&self) -> Option<(f64, f64)> {
+        if self.gain_scalar == 0.0 && self.modulations.iter().any(|m| m.target == ModTarget::Gain) {
+            Some(self.unit_g)
+        } else {
+            None
+        }
+    }
+
     #[inline(always)]
     fn total_samples(&self) -> usize {
         self.total_samples
@@ -560,6 +578,7 @@ fn carry_release(op: &mut RenderOp, prev: &RenderOp) {
     op.binaural = prev.binaural;
     op.note_clock_offset = prev.note_clock_offset + prev.total_samples as u64;
     op.room_send = prev.room_send.clone();
+    op.unit_g = prev.unit_g;
 }
 
 fn pointop_to_renderop(
@@ -582,7 +601,7 @@ fn pointop_to_renderop(
             let (l, r) = point_op_to_gains(op, basis);
             next_l_gain = l;
             next_r_gain = r;
-            next_silent = op.is_silent();
+            next_silent = op.is_rest();
             next_out = op.is_out;
         }
 
@@ -649,6 +668,7 @@ fn pointop_to_renderop(
         initial_phase: point_op.phase.map(r_to_f64),
         note_clock_offset: 0,
         room_send: None,
+        unit_g: unit_gains(basis, point_op),
     };
 
     *time += point_op.l * basis.l;
@@ -950,8 +970,11 @@ fn term_to_def(t: &ModTerm, basis: &Basis, point_op: &PointOp) -> ModDef {
         weresocool_ast::ModTarget::Fm => (ModTarget::Frequency, r_to_f64(basis.f)),
         weresocool_ast::ModTarget::Fa => (ModTarget::Frequency, 1.0),
         weresocool_ast::ModTarget::Gm => {
+            // Relative to the written gain — or, when that is zero, in units
+            // of the point's gain at `Gm 1` (`RenderOp::unit_g`): the wave is
+            // then the whole gain. See `SynthOp::term_base`.
             let g = r_to_f64(point_op.g);
-            (ModTarget::Gain, if g == 0.0 { 0.0 } else { 1.0 / g })
+            (ModTarget::Gain, if g == 0.0 { 1.0 } else { 1.0 / g })
         }
         weresocool_ast::ModTarget::Pa => (ModTarget::Pan, r_to_f64(point_op.pm)),
         t if t.is_position() => unreachable!("position terms are rendered by the placement, not the voice"),
@@ -984,6 +1007,13 @@ pub fn pan_of(basis: &Basis, point_op: &PointOp) -> f64 {
 /// mattered, so what it actually produced was a level ripple of up to 0.75 dB
 /// with a period of about 565 Hz against pitch, scaled by pan. Nothing about
 /// that was a head. The binaural model in `weresocool_synth::spatial` is.
+/// The channel gains at `Gm 1`: the basis gain through the pan.
+pub fn unit_gains(basis: &Basis, point_op: &PointOp) -> (f64, f64) {
+    let g = r_to_f64(basis.g);
+    let pan = pan_of(basis, point_op);
+    (g * (1.0 + pan) / 2.0, g * (1.0 - pan) / 2.0)
+}
+
 pub fn point_op_to_gains(point_op: &PointOp, basis: &Basis) -> (f64, f64) {
     if *point_op.g.numer() == 0 {
         return (0.0, 0.0);
@@ -1006,7 +1036,7 @@ pub fn calculate_fgpl(basis: &Basis, point_op: &PointOp) -> (f64, (f64, f64), f6
     let settings = Settings::global();
     let p = pan_of(basis, point_op);
 
-    let (mut f, mut g) = if point_op.is_silent() {
+    let (mut f, mut g) = if point_op.is_rest() {
         (0.0, (0.0, 0.0))
     } else {
         let f = m_a_and_basis_to_f64(basis.f, point_op.fm, point_op.fa);
@@ -1239,7 +1269,7 @@ fn create_render_ops(
         // than it had just been — and with no gain modulation, so a `Gm`
         // triangle that had reached zero snapped back to its base. A burst at
         // the start of every rest, in every lane of a piece. Measured.
-        if p_op.is_silent() {
+        if p_op.is_rest() {
             if let Some(prev) = result.last() {
                 carry_release(&mut op, prev);
             }

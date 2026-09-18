@@ -718,6 +718,19 @@ impl PointOp {
         self.fm == zero && self.fa < Rational64::new(20, 1) || self.g == zero
     }
 
+    /// Whether any wave rides this point's gain.
+    pub fn has_gain_terms(&self) -> bool {
+        self.modulations
+            .iter()
+            .any(|t| t.target == crate::effects::ModTarget::Gm && *t.depth.numer() != 0)
+    }
+
+    /// A rest: silent, and with no wave on its gain. `Gm Lfo { base: 0, … }`
+    /// is silent by its written gain and NOT a rest — the wave is its gain.
+    pub fn is_rest(&self) -> bool {
+        self.is_silent() && !self.has_gain_terms()
+    }
+
     pub fn silence(&mut self) {
         self.fm = Rational64::from_integer(0);
         self.fa = Rational64::from_integer(0);

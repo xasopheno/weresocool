@@ -51,6 +51,11 @@ the concatenation of both. `Fm Lfo{…} | Fm Lfo{…}` therefore has an exact
 meaning, and it is a musically real one. Nothing is approximated and nothing
 is an error.
 
+A gain wave on a written gain of zero — `Gm Lfo { base: 0, depth: 1, shape:
+Env [1, 0] }` — is the note's whole gain: no attack, no decay, no ramp from
+the note before; the wave, at the point's gain at `Gm 1`, from the first
+sample. Such a note is not a rest, and a rest after it carries the wave on.
+
 A wave is any pure function of its clock, and the ring never looks inside
 one, so the shape list is open. Six are built in — `Sine` `Tri` `Saw`
 `Square` `Sh` `Walk` — and four carry their own data:

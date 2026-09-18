@@ -103,6 +103,15 @@ pub trait SynthOp: Send + Sync {
         0.0
     }
 
+    /// `Some(unit gains)` when this op's written gain is zero but a wave
+    /// rides its gain: `Gm Lfo { base: 0, … }`. The wave is then the whole
+    /// gain — no attack, no decay, no ramp from the last op; the voice's
+    /// gain is the unit gain times the wave, and a rest after it carries the
+    /// wave on. `None` for every ordinary op.
+    fn term_base(&self) -> Option<(f64, f64)> {
+        None
+    }
+
     /// Initial oscillator phase (radians) to seed at voice birth.
     /// `None` = legacy behavior (phase integrates from 0).
     fn initial_phase(&self) -> Option<f64> {

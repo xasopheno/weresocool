@@ -23,7 +23,10 @@ impl Voice {
 
     pub fn current_gain_from_op<Op: SynthOp>(&self, op: &Op) -> f64 {
         let mut gain = if op.frequency() > 20.0 {
-            (op.gain_left(), op.gain_right())
+            match op.term_base() {
+                Some(unit) => unit,
+                None => (op.gain_left(), op.gain_right()),
+            }
         } else {
             (0., 0.)
         };

@@ -70,3 +70,36 @@ fn a_window_and_a_vibrato_do_not_disturb_each_other() {
     assert!(close(amp(&both, 6.45), plain, 0.03), "peak {:.4} vs {plain:.4}", amp(&both, 6.45));
 }
 
+
+/// `Gm Lfo { base: 0, … }`: the written gain is zero, so the wave IS the gain
+/// — at the point's unit gain, from the first sample, with no attack ramp of
+/// its own. `Env [1, 0]` over two seconds on the note clock is a two-second
+/// fade from full.
+#[test]
+fn a_gain_wave_with_base_zero_is_the_whole_gain() {
+    let plain = render("Sine | Fm 1 | Gm 1/2 | Lm 4");
+    let full = amp(&plain, 3.0);
+    let w = render("Sine | Fm 1 | Gm 1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [1, 0], rate: 1/2, clock: Note } | Lm 2");
+    assert!(close(amp(&w, 0.05), full * 0.95, 0.06), "full at once: {:.4} vs {:.4}", amp(&w, 0.05), full * 0.95);
+    assert!(close(amp(&w, 0.95), full * 0.5, 0.06), "half at one second: {:.4} vs {:.4}", amp(&w, 0.95), full * 0.5);
+    assert!(amp(&w, 1.9) < full * 0.08, "gone at two: {:.4}", amp(&w, 1.9));
+}
+
+/// The rest after it carries the wave on, at its last point: silent.
+#[test]
+fn a_base_zero_note_rests_where_its_wave_left_it() {
+    let l = render("Seq [Sine | Fm 1 | Gm 1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [1, 0], rate: 1/2, clock: Note } | Lm 2, Silence 1 | Lm 1]");
+    assert!(amp(&l, 2.5) < 0.005, "{:.4}", amp(&l, 2.5));
+}
+
+/// A periodic wave at `base: 0` is the unit gain times the wave: at its
+/// peak it stands where the relative form stands at its wave's zero.
+#[test]
+fn base_zero_and_base_half_agree() {
+    let rel = render("Sine | Fm 1 | Gm 1/2 | Lm 4 | Gm Lfo { base: 1/2, depth: 1/2, shape: Tri, phase: 3/4, rate: 1/13 }");
+    let abs = render("Sine | Fm 1 | Gm 1/2 | Lm 4 | Gm Lfo { base: 0, depth: 1/2, shape: Tri, rate: 1/13 }");
+    // Relative: g·(1/2)(1 + T), T = 0 at 3.25 s. Absolute: g·(1/2)·T', T' = 1 at 3.25 s.
+    let (a, b) = (amp(&rel, 3.2), amp(&abs, 3.2));
+    assert!(close(a, b, 0.05), "{a:.4} vs {b:.4}");
+    assert!(b > 0.02, "the base-zero note sounds: {b:.4}");
+}
