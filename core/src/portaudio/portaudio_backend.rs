@@ -15,6 +15,9 @@ use weresocool_portaudio as pa;
 use weresocool_ring_buffer::RingBuffer;
 use weresocool_shared::Settings;
 use std::sync::{Arc, Mutex};
+
+/// Blocks the audio thread had to play as silence because none was rendered in time.
+pub static UNDERRUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 /// One block of captured microphone audio, tagged with the output playhead
@@ -108,6 +111,18 @@ impl PortAudioBackend {
                     played_frames.fetch_add(buffer_frames, Ordering::Relaxed);
                     pa::Continue
                 } else {
+                    // The renderer fell behind: this block is silence, which
+                    // the ear hears as a click at each edge. Say so — first,
+                    // tenth, hundredth… so the audio thread never spams —
+                    // because a click that is a dropout and a click that is
+                    // in the piece are different problems.
+                    let n = UNDERRUNS.fetch_add(1, Ordering::Relaxed) + 1;
+                    if n.is_power_of_two() || n % 100 == 0 {
+                        eprintln!(
+                            "[audio] underrun #{n}: no rendered block ready at {:.1} s — the render is slower than real time here",
+                            played_frames.load(Ordering::Relaxed) as f64 / Settings::global().sample_rate
+                        );
+                    }
                     write_output_buffer(
                         args.buffer,
                         StereoWaveform::new(Settings::global().buffer_size),
