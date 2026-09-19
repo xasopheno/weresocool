@@ -616,7 +616,11 @@ impl Voice {
     fn reset(&mut self) {
         self.filters = None;
         self.old_filters = None;
-        self.body = None;
+        // The body's tails ring on across a wrap or a seek; only the struck
+        // banks are released, so the next note strikes fresh ones.
+        if let Some(b) = self.body.as_mut() {
+            b.release();
+        }
         self.old_osc_type = None;
         self.current.gain = 0.0;
         self.current.frequency = 0.0;

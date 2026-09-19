@@ -115,7 +115,9 @@ impl Feedback {
     }
 
     /// Add the loop's return into a head's input for this block. Reads only
-    /// what earlier blocks wrote, so the block size cannot leak in.
+    /// what earlier blocks wrote, so the block size cannot leak in. The line
+    /// is indexed by its own count of samples written, not the piece clock:
+    /// a looping player wraps the clock and the loop must not notice.
     pub fn read_into(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
         let floor = l.len() as f64 + 1.0;
@@ -124,7 +126,7 @@ impl Feedback {
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let t = self.time.next(self.def.time.at(s, sr).max(floor).min(max));
-            let p = s as f64 - t;
+            let p = (self.head + i as u64) as f64 - t;
             l[i] += self.at(0, p);
             r[i] += self.at(1, p);
         }
@@ -161,7 +163,7 @@ impl Effect for Feedback {
                 self.line[ch][self.write] = saturate(def.shape, drive, v);
             }
             self.write = (self.write + 1) % cap;
-            self.head = s + 1;
+            self.head += 1;
         }
     }
 }
@@ -223,6 +225,32 @@ mod tests {
         let late = x[40_000..].iter().fold(0.0f64, |m, v| m.max(v.abs()));
         assert!(late > 0.5, "still loud after 400 laps: {late}");
         assert!(late <= 1.0, "bounded: {late}");
+    }
+
+    /// A looping player wraps the piece clock. The line counts its own
+    /// samples, so the return neither drops out nor doubles at the wrap.
+    #[test]
+    fn a_clock_wrap_does_not_break_the_loop() {
+        let d = def(0.5, 100.0, 0.0);
+        let straight = run(d.clone(), 1000, 32, true);
+        let mut fb = Feedback::new(d, 48_000.0);
+        let mut out = Vec::new();
+        let mut at = 0u64;
+        for b in 0..(1000 / 32) {
+            let mut l = vec![0.0; 32];
+            let mut r = vec![0.0; 32];
+            if b == 0 {
+                l[0] = 1.0;
+                r[0] = 1.0;
+            }
+            // the clock wraps every 300 samples
+            let clock = at % 300;
+            fb.read_into(&mut l, &mut r, clock);
+            fb.process(&mut l, &mut r, clock);
+            out.extend_from_slice(&l);
+            at += 32;
+        }
+        assert!(straight.iter().zip(&out).all(|(x, y)| (x - y).abs() < 1e-12));
     }
 
     #[test]

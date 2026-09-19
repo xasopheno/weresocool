@@ -180,6 +180,19 @@ impl VoiceBody {
         }
     }
 
+    /// Let go of every struck bank: it joins the tails, and the next note
+    /// strikes a fresh one. For a wrap or a seek — nothing is cut.
+    pub fn release(&mut self) {
+        for b in &mut self.bodies {
+            if let Some(c) = b.current.take() {
+                b.ringing.push(c);
+                if b.ringing.len() > MAX_BANKS {
+                    b.ringing.remove(0);
+                }
+            }
+        }
+    }
+
     /// A note begins at `hz`. The same pitch keeps its bank; a new pitch
     /// gets a fresh bank and the old one joins the tails.
     pub fn note_on(&mut self, hz: f64, piece_at: u64, note_at: u64) {
