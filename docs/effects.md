@@ -63,7 +63,25 @@ Saw | Lowpass { cutoff: Lfo { base: 4, depth: 20, shape: Env [-1, 1], rate: 1/4,
 
 `cutoff` is **a ratio of the header's `f`, not Hz**, the same way `Filter`'s
 is: at `f: 165`, `cutoff: 8` is 1320 Hz. It is the header's `f` that scales
-it, not the note's, so these do not track pitch. `q` defaults to 1. Both take
+it, not the note's, so these do not track pitch.
+
+`Body` is the one voice block that DOES track the note. It is a modal
+bank the note strikes — `Body { fm, modes, decay, bright, spread, mix,
+drive, shape }`, the keys of `Resonator` — whose modes sit at the note's
+frequency times `fm` and follow it as a `Portamento` glides. When the note
+changes the old bank keeps ringing at the old pitch while a fresh one
+takes the new, so one line rings like a marimba, a bar, a bell:
+
+```
+Noise | AD(1/128, 1/16, 1) | Fm [1, 9/8, 5/4, 3/2] | Body { modes: 9, decay: 3/2, spread: 3/2 } | Repeat 8
+```
+
+Feed it clicks and noise; that is what strikes a thing. A sustained sine
+on a mode is a bow pressed too hard — the body swells into its saturator
+and holds. A rest after a note carries the tail; an op without a `Body`
+passes by the tails, which ring on beneath it. `decay` is in `l`; every
+key takes an `Lfo` on either clock. The defaults are `1, 12, 1, 3/4, 1,
+1/2, 1, Tanh`, and only the keys you write are printed back. `q` defaults to 1. Both take
 an `Lfo`, and since a voice filter belongs to the point, every shape and either
 clock — a modulated filter is retuned on the 32-sample control grid. A cutoff
 past Nyquist is clamped rather than allowed to go unstable. `Lowpass 8 1` is the

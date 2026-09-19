@@ -89,6 +89,7 @@ impl TimedOp {
             osc_type: self.osc_type.clone(),
             names: NameSet::new(),
             filters: Vec::new(),
+            bodies: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),

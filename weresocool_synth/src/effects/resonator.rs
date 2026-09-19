@@ -105,13 +105,15 @@ impl Resonator {
             let w = TAU * f / sr;
             m.b1 = 2.0 * r * w.cos();
             m.b2 = -r * r;
-            // An impulse rings this mode at `amp`.
-            m.gain = amp * w.sin();
-            sum += amp;
+            // Unity power gain for noise at the mode, whatever its decay:
+            // a burst of noise comes out about as loud as it went in, and
+            // a click rings on quietly, as a click on a real bar does.
+            m.gain = amp * w.sin() * (2.0 * (1.0 - r * r)).sqrt();
+            sum += amp * amp;
             amp *= bright;
         }
         self.active = n.min(MAX_MODES);
-        self.norm = if sum > 0.0 { 1.0 / sum } else { 1.0 };
+        self.norm = if sum > 0.0 { 1.0 / sum.sqrt() } else { 1.0 };
     }
 }
 
@@ -153,8 +155,8 @@ impl Effect for Resonator {
             }
             // Into the saturator, not divided back out: more drive is more
             // distortion at the same level, the way a struck thing works.
-            l[i] = ins[0] * (1.0 - mix) + super::Drive::shape(def.shape, wet[0] * self.norm * 2.0 * drive) * mix;
-            r[i] = ins[1] * (1.0 - mix) + super::Drive::shape(def.shape, wet[1] * self.norm * 2.0 * drive) * mix;
+            l[i] = ins[0] * (1.0 - mix) + super::Drive::shape(def.shape, wet[0] * self.norm * drive) * mix;
+            r[i] = ins[1] * (1.0 - mix) + super::Drive::shape(def.shape, wet[1] * self.norm * drive) * mix;
         }
     }
 }

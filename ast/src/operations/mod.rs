@@ -244,6 +244,8 @@ pub struct PointOp {
     pub names: NameSet,
     /// Filters
     pub filters: Vec<crate::effects::VoiceFilter>,
+    /// Bodies the note strikes, in series. See `crate::effects::VoiceBody`.
+    pub bodies: Vec<crate::effects::VoiceBody>,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
     /// Bus effects (delay, reverb) in signal order. Unlike everything else on
@@ -355,6 +357,7 @@ impl Default for PointOp {
             osc_type: OscType::None,
             names: NameSet::new(),
             filters: vec![],
+            bodies: vec![],
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -560,6 +563,12 @@ impl Mul<PointOp> for PointOp {
                 .chain(&other.filters)
                 .map(|f| f.to_owned())
                 .collect(),
+            bodies: self
+                .bodies
+                .iter()
+                .chain(&other.bodies)
+                .cloned()
+                .collect(),
             distortions: self
                 .distortions
                 .iter()
@@ -631,6 +640,12 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .chain(&other.filters)
                 .map(|f| f.to_owned())
                 .collect(),
+            bodies: self
+                .bodies
+                .iter()
+                .chain(&other.bodies)
+                .cloned()
+                .collect(),
             distortions: self
                 .distortions
                 .iter()
@@ -699,6 +714,12 @@ impl MulAssign for PointOp {
                 .iter()
                 .chain(&other.filters)
                 .map(|f| f.to_owned())
+                .collect(),
+            bodies: self
+                .bodies
+                .iter()
+                .chain(&other.bodies)
+                .cloned()
                 .collect(),
             distortions: self
                 .distortions
@@ -791,6 +812,12 @@ impl PointOp {
                 .iter()
                 .chain(&other.filters)
                 .map(|f| f.to_owned())
+                .collect(),
+            bodies: self
+                .bodies
+                .iter()
+                .chain(&other.bodies)
+                .cloned()
                 .collect(),
             distortions: self
                 .distortions

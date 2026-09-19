@@ -487,3 +487,24 @@ fn body_feedback_and_loop_drives_parse_and_old_delays_hash_as_before() {
     let err = parse("main = { Saw | Resonator { modes: 4, size: 2 } }\n").unwrap_err();
     assert!(err.contains("unknown Resonator key `size`") && err.contains("fm, modes, decay, bright, spread, mix"), "{err}");
 }
+
+/// `Body` on a point: defaults fill the unwritten keys, a knob rides `decay`,
+/// and the point carries it in series with the filters.
+#[test]
+fn a_body_rides_the_point_and_takes_knobs() {
+    let body = "a = { Noise | Fm 3/2 | Body Ctl { modes: 9, decay: 3/2, spread: 3/2 } | Lowpass { cutoff: 8 } }\nmain = { a }\n";
+    let defs = parse(body).unwrap();
+    let op = first_op(&defs, "a");
+    assert_eq!(op.bodies.len(), 1);
+    let b = &op.bodies[0];
+    assert_eq!(b.modes.base, r(9, 1));
+    assert_eq!(b.decay.base, r(3, 2));
+    assert_eq!(b.bright.base, r(3, 4), "an unwritten key is its default");
+    assert_eq!(b.shape, weresocool_ast::DriveShape::Tanh);
+    assert!(defs.surface.find("a.Body.decay").is_some(), "Ctl knobs the body");
+    assert_eq!(op.filters.len(), 1);
+    let err = parse("main = { Noise | Body { size: 2 } }\n").unwrap_err();
+    assert!(err.contains("unknown Body key `size`"), "{err}");
+    let err = parse("main = { Noise | Body { shape: Sine } }\n").unwrap_err();
+    assert!(err.contains("Tanh, Fold, Clip"), "{err}");
+}

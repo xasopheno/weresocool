@@ -420,6 +420,21 @@ resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
 resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
 resolve_opt_fields!(Placement, [x, y, z]);
 
+impl ResolveLater for VoiceBody {
+    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
+        Ok(VoiceBody {
+            fm: self.fm.resolve(env, ctx, visit)?,
+            modes: self.modes.resolve(env, ctx, visit)?,
+            decay: self.decay.resolve(env, ctx, visit)?,
+            bright: self.bright.resolve(env, ctx, visit)?,
+            spread: self.spread.resolve(env, ctx, visit)?,
+            mix: self.mix.resolve(env, ctx, visit)?,
+            drive: self.drive.resolve(env, ctx, visit)?,
+            shape: self.shape,
+        })
+    }
+}
+
 impl ResolveLater for VoiceFilter {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
         Ok(VoiceFilter { mode: self.mode, cutoff: self.cutoff.resolve(env, ctx, visit)?, q: self.q.resolve(env, ctx, visit)?, gain: self.gain.resolve(env, ctx, visit)? })
@@ -883,6 +898,43 @@ impl std::hash::Hash for VoiceFilter {
 }
 
 pub const VOICE_FILTER_KEYS: &[&str] = &["cutoff", "q", "gain"];
+
+/// A body inside the voice: `Body { modes: 12, decay: 3/2, spread: 3/2 }`.
+/// A modal bank the note strikes, whose modes sit at the NOTE's frequency
+/// times `fm` and follow it as it glides; when the note changes the old
+/// bank keeps ringing while a fresh one takes the new pitch. Every key is
+/// filled at parse, so the struct is always whole.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct VoiceBody {
+    /// The first mode as a ratio of the note's frequency.
+    pub fm: ModParam,
+    pub modes: ModParam,
+    /// 60 dB time of the first mode, in `l` units.
+    pub decay: ModParam,
+    pub bright: ModParam,
+    pub spread: ModParam,
+    pub mix: ModParam,
+    pub drive: ModParam,
+    pub shape: DriveShape,
+}
+
+impl Default for VoiceBody {
+    /// `fm 1, modes 12, decay 1, bright 3/4, spread 1, mix 1/2, drive 1, Tanh`.
+    fn default() -> Self {
+        VoiceBody {
+            fm: ModParam::constant(r(1, 1)),
+            modes: ModParam::constant(r(12, 1)),
+            decay: ModParam::constant(r(1, 1)),
+            bright: ModParam::constant(r(3, 4)),
+            spread: ModParam::constant(r(1, 1)),
+            mix: ModParam::constant(r(1, 2)),
+            drive: ModParam::constant(r(1, 1)),
+            shape: DriveShape::Tanh,
+        }
+    }
+}
+
+pub const VOICE_BODY_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape"];
 
 impl ModParam {
     pub fn constant(base: Rational64) -> Self {

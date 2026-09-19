@@ -14,7 +14,7 @@ use weresocool_error::Error;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
-use weresocool_synth::{VoiceFilterDef, ResonatorDef, CombDef, FeedbackDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_synth::{VoiceBodyDef, VoiceFilterDef, ResonatorDef, CombDef, FeedbackDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 /// A room send folded onto a voice: the gain the send arm was written with,
 /// and the arm's whole chain, `Room` first.
@@ -47,6 +47,9 @@ pub struct RenderOp {
     pub next_r_silent: bool,
     pub names: Vec<String>,
     pub filters: Vec<VoiceFilterDef>,
+    /// Modal bodies the note strikes, in series — see `weresocool_synth::voice_body`.
+    #[serde(default)]
+    pub bodies: Vec<VoiceBodyDef>,
     pub distortions: Vec<DistortionDef>,
     /// Bus effect chain in signal order — NOT rendered by the voice. The
     /// mixer routes this op's audio through shared instances keyed by the
@@ -225,6 +228,7 @@ impl RenderOp {
             next_out: false,
             names: Vec::new(),
             filters: Vec::new(),
+            bodies: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -263,6 +267,7 @@ impl RenderOp {
             next_out: false,
             names: Vec::new(),
             filters: Vec::new(),
+            bodies: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -300,6 +305,7 @@ impl RenderOp {
             next_out: false,
             names: Vec::new(),
             filters: Vec::new(),
+            bodies: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -344,6 +350,7 @@ impl RenderOp {
             next_out: false,
             names: vec![],
             filters,
+            bodies: Vec::new(),
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -461,6 +468,11 @@ impl weresocool_synth::SynthOp for RenderOp {
     #[inline(always)]
     fn filters(&self) -> &[VoiceFilterDef] {
         &self.filters
+    }
+
+    #[inline(always)]
+    fn bodies(&self) -> &[VoiceBodyDef] {
+        &self.bodies
     }
 
     #[inline(always)]
@@ -650,6 +662,7 @@ fn pointop_to_renderop(
         next_r_silent,
         names: point_op.names.to_vec(),
         filters: point_op.filters.iter().map(|f| voice_filter_to_def(f, basis)).collect(),
+        bodies: point_op.bodies.iter().map(|b| voice_body_to_def(b, basis)).collect(),
         distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op
             .effects
@@ -918,6 +931,22 @@ fn voice_filter_to_def(f: &weresocool_ast::effects::VoiceFilter, basis: &Basis) 
         cutoff: mod_param_to_poly(&f.cutoff, r_to_f64(basis.f), l_seconds),
         q: mod_param_to_poly(&f.q, 1.0, l_seconds),
         gain: mod_param_to_poly(&f.gain, 1.0, l_seconds),
+    }
+}
+
+/// `Body { … }` in render units: `fm` stays a ratio (of the note, applied
+/// by the voice), `decay` in `l` becomes seconds.
+fn voice_body_to_def(b: &weresocool_ast::VoiceBody, basis: &Basis) -> VoiceBodyDef {
+    let l_seconds = r_to_f64(basis.l);
+    VoiceBodyDef {
+        fm: mod_param_to_poly(&b.fm, 1.0, l_seconds),
+        modes: mod_param_to_poly(&b.modes, 1.0, l_seconds),
+        decay: mod_param_to_poly(&b.decay, l_seconds, l_seconds),
+        bright: mod_param_to_poly(&b.bright, 1.0, l_seconds),
+        spread: mod_param_to_poly(&b.spread, 1.0, l_seconds),
+        mix: mod_param_to_poly(&b.mix, 1.0, l_seconds),
+        drive: mod_param_to_poly(&b.drive, 1.0, l_seconds),
+        shape: drive_shape(b.shape),
     }
 }
 

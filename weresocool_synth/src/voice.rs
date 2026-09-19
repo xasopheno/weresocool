@@ -37,6 +37,10 @@ pub struct Voice {
     /// with waves on them.
     pub filter_defs: Vec<crate::VoiceFilterDef>,
     pub filters_modulated: bool,
+    /// The bodies this voice's notes strike, with their tails. See
+    /// `crate::voice_body`. `None` until an op carries a `Body`; kept after,
+    /// so the tails ring through the rests and notes that follow.
+    pub body: Option<crate::VoiceBody>,
     pub filter_crossfade_index: usize,
     pub osc_crossfade_index: usize,
     pub smoothed_gain: f64,  // Exponentially smoothed gain for click-free transitions
@@ -127,6 +131,7 @@ impl Voice {
             old_filters: None,
             filter_defs: Vec::new(),
             filters_modulated: false,
+            body: None,
             filter_crossfade_index: 0,
             osc_crossfade_index: 0,
             smoothed_gain: 0.0,
@@ -269,6 +274,8 @@ impl Voice {
         let has_distortions = !distortions_slice.is_empty();
         let has_filters = self.filters.is_some();
         let has_old_filters = self.old_filters.is_some();
+        let op_has_body = !op.bodies().is_empty();
+        let has_body = self.body.is_some();
         let has_old_osc = self.old_osc_type.is_some();
         let filter_branch_active = has_filters || has_old_filters;
 
@@ -503,6 +510,14 @@ impl Voice {
                 }
             }
 
+            // THE BODY. After the filters, before the room: the note
+            // strikes it and it rings at the note.
+            if has_body {
+                if let Some(b) = self.body.as_mut() {
+                    new_sample = b.tick(new_sample, frequency, mod_start + index as u64, note_base + index as u64, op_has_body);
+                }
+            }
+
             // PLACE IT. Last, on the finished sample, because everything
             // above is what the source does and this is what the room and
             // the head do to it on the way to this ear. `self.index` IS the
@@ -565,9 +580,33 @@ impl Voice {
             if self.should_update_filters(op) {
                 self.update_filters(op);
             }
+            self.update_body(op);
         };
 
         self.update_offset_gain_and_frequency(offset);
+    }
+
+    /// At an op's first sample: adopt its bodies if they changed, and strike
+    /// them at the op's frequency. An op without a body leaves the tails
+    /// ringing; nothing new is struck.
+    fn update_body<Op: SynthOp>(&mut self, op: &Op) {
+        let defs = op.bodies();
+        if defs.is_empty() {
+            return;
+        }
+        let sr = Settings::global().sample_rate;
+        match self.body.as_mut() {
+            None => self.body = Some(crate::VoiceBody::new(defs, sr)),
+            Some(b) => {
+                if b.defs().as_slice() != defs {
+                    b.set_defs(defs);
+                }
+            }
+        }
+        let hz = op.frequency();
+        if let Some(b) = self.body.as_mut() {
+            b.note_on(hz, op.modulation_start(), op.note_sample_index());
+        }
     }
 
     fn should_update_filters<Op: SynthOp>(&self, op: &Op) -> bool {
@@ -577,6 +616,7 @@ impl Voice {
     fn reset(&mut self) {
         self.filters = None;
         self.old_filters = None;
+        self.body = None;
         self.old_osc_type = None;
         self.current.gain = 0.0;
         self.current.frequency = 0.0;
@@ -600,6 +640,7 @@ impl Voice {
         if self.should_update_filters(op) {
             self.update_filters(op);
         }
+        self.update_body(op);
     }
 
     fn update_current_and_past<Op: SynthOp>(&mut self, op: &Op) {

@@ -95,6 +95,10 @@ pub enum Op {
     VoiceFilter {
         filter: crate::effects::VoiceFilter,
     },
+    /// A modal body the note strikes — see `crate::effects::VoiceBody`.
+    Body {
+        body: crate::effects::VoiceBody,
+    },
     //
     FunctionCall {
         name: String,

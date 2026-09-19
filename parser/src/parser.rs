@@ -1536,6 +1536,32 @@ fn shape_word<T>(
     }))
 }
 
+/// `Body { fm: 1, modes: 12, decay: 3/2, bright: 3/4, spread: 3/2, mix: 1/2, drive: 1, shape: Tanh }`.
+/// A body belongs to the point, so its parameters take every shape and
+/// either clock. Unwritten keys take the defaults.
+pub fn voice_body_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::VoiceBody, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Body", weresocool_ast::effects::VOICE_BODY_KEYS, kv)?;
+    let d = weresocool_ast::VoiceBody::default();
+    let point_num = |key: &str, v: Option<EffectVal>, or: weresocool_ast::ModParam| match v {
+        Some(EffectVal::Mod(m)) => Ok(m),
+        Some(EffectVal::Word(w)) => param_error(location, format!("Body `{}` wants a number, not `{}`", key, w)),
+        None => Ok(or),
+    };
+    Ok(weresocool_ast::VoiceBody {
+        fm: point_num("fm", v[0].take(), d.fm)?,
+        modes: point_num("modes", v[1].take(), d.modes)?,
+        decay: point_num("decay", v[2].take(), d.decay)?,
+        bright: point_num("bright", v[3].take(), d.bright)?,
+        spread: point_num("spread", v[4].take(), d.spread)?,
+        mix: point_num("mix", v[5].take(), d.mix)?,
+        drive: point_num("drive", v[6].take(), d.drive)?,
+        shape: shape_word(location, "Body", v[7].take())?.unwrap_or_default(),
+    })
+}
+
 pub fn drive_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,

@@ -34,6 +34,8 @@ pub use spatial::{PlacementDef, Spatializer};
 pub use weresocool_ast::{OscType, ASR};
 pub mod voice_filter;
 pub use voice_filter::VoiceFilterDef;
+pub mod voice_body;
+pub use voice_body::{VoiceBody, VoiceBodyDef};
 
 /// Generic synthesis operation interface
 ///
@@ -67,6 +69,11 @@ pub trait SynthOp: Send + Sync {
 
     /// Biquad filter definitions to apply
     fn filters(&self) -> &[VoiceFilterDef];
+
+    /// Modal bodies that follow the note — see `crate::voice_body`.
+    fn bodies(&self) -> &[VoiceBodyDef] {
+        &[]
+    }
 
     /// Attack envelope duration in samples
     fn envelope_attack(&self) -> f64;

@@ -99,6 +99,10 @@ impl Normalize for Op {
                 let filter = filter.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.filters.push(filter.clone()));
             }
+            Op::Body { body } => {
+                let body = body.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                input.fmap_mut(|op| op.bodies.push(body.clone()));
+            }
 
             Op::CSV1d { path, scale } => {
                 csv1d_to_normalform(path, *scale)?.apply_to_normal_form(input, defs)?;

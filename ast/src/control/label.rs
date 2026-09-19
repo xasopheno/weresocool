@@ -3,7 +3,7 @@
 //! knob gets its group, its path, its text and its default range.
 
 use super::{default_range, label_of, CtlError};
-use crate::effects::{ModParam, VoiceFilter};
+use crate::effects::{ModParam, VoiceBody, VoiceFilter};
 use crate::{Defs, Op, Term};
 use std::collections::HashMap;
 use weresocool_shared::{Control, CtlKey, CtlPath};
@@ -49,6 +49,16 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
             f(Site { op, index, key: Some("cutoff") }, cutoff);
             f(Site { op, index, key: Some("q") }, q);
             f(Site { op, index, key: Some("gain") }, gain);
+        }
+        Op::Body { body: VoiceBody { fm, modes, decay, bright, spread, mix, drive, .. } } => {
+            let index = site("Body", counts);
+            f(Site { op: "Body", index, key: Some("fm") }, fm);
+            f(Site { op: "Body", index, key: Some("modes") }, modes);
+            f(Site { op: "Body", index, key: Some("decay") }, decay);
+            f(Site { op: "Body", index, key: Some("bright") }, bright);
+            f(Site { op: "Body", index, key: Some("spread") }, spread);
+            f(Site { op: "Body", index, key: Some("mix") }, mix);
+            f(Site { op: "Body", index, key: Some("drive") }, drive);
         }
         Op::Delay { params } => opt_keys!("Delay", params, [time, feedback, mix, damp, cross, drive]),
         Op::Reverb { params } => opt_keys!("Reverb", params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
@@ -136,6 +146,11 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
             f(ValueSite::Param(q));
             f(ValueSite::Param(gain));
         }
+        Op::Body { body: VoiceBody { fm, modes, decay, bright, spread, mix, drive, .. } } => {
+            for p in [fm, modes, decay, bright, spread, mix, drive] {
+                f(ValueSite::Param(p));
+            }
+        }
         Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross, drive]),
         Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
         Op::Room { params } => opt_keys!(params, [size, damp]),
@@ -210,6 +225,11 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
             cutoff.rekey_draws(next);
             q.rekey_draws(next);
             gain.rekey_draws(next);
+        }
+        Op::Body { body: VoiceBody { fm, modes, decay, bright, spread, mix, drive, .. } } => {
+            for p in [fm, modes, decay, bright, spread, mix, drive] {
+                p.rekey_draws(next);
+            }
         }
         Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross, drive]),
         Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),

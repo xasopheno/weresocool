@@ -1226,6 +1226,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
 
         // Filters
         Op::VoiceFilter { filter } => format_voice_filter(arena, &ctx.defs.surface, filter),
+        Op::Body { body } => format_voice_body(arena, &ctx.defs.surface, body),
 
         // WGSL - lookup the ORIGINAL source from defs (preserves DSL syntax like Ym 2/3)
         Op::Ext(ExtOp::WGSL(id)) => {
@@ -1688,6 +1689,34 @@ fn format_voice_filter<'a>(
         .append(format_mod_param(arena, surface, &f.q));
     let doc = if f.gain == unit { doc } else { doc.append(arena.text(", gain: ")).append(format_mod_param(arena, surface, &f.gain)) };
     doc.append(arena.text(" }"))
+}
+
+/// `Body { … }` with only the keys that differ from the defaults; bare
+/// `Body` when none do.
+fn format_voice_body<'a>(
+    arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
+    b: &weresocool_ast::VoiceBody,
+) -> DocBuilder<'a, Arena<'a>> {
+    let d = weresocool_ast::VoiceBody::default();
+    let mut parts: Vec<DocBuilder<'a, Arena<'a>>> = vec![];
+    for (key, v, dv) in [("fm", &b.fm, &d.fm), ("modes", &b.modes, &d.modes), ("decay", &b.decay, &d.decay), ("bright", &b.bright, &d.bright), ("spread", &b.spread, &d.spread), ("mix", &b.mix, &d.mix), ("drive", &b.drive, &d.drive)] {
+        if v != dv {
+            parts.push(arena.text(key).append(arena.text(": ")).append(format_mod_param(arena, surface, v)));
+        }
+    }
+    if b.shape != d.shape {
+        let w = match b.shape {
+            weresocool_ast::DriveShape::Tanh => "Tanh",
+            weresocool_ast::DriveShape::Fold => "Fold",
+            weresocool_ast::DriveShape::Clip => "Clip",
+        };
+        parts.push(arena.text("shape: ").append(arena.text(w)));
+    }
+    if parts.is_empty() {
+        return arena.text("Body");
+    }
+    arena.text("Body { ").append(arena.intersperse(parts, arena.text(", "))).append(arena.text(" }"))
 }
 
 fn format_collection<'a>(
