@@ -2,7 +2,7 @@ use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GrainDef {
     /// Grain length in samples.
     pub size: Signal,
@@ -102,13 +102,13 @@ impl Granular {
 impl Effect for Granular {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Grain(def) = kind {
-            self.def = *def;
+            self.def = def.clone();
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        let def = &self.def;
         let cap = self.buf[0].len();
         for i in 0..l.len() {
             let s = start_sample + i as u64;
@@ -229,7 +229,7 @@ mod tests {
     fn frozen_buffer_keeps_playing_after_input_stops() {
         let sr = 48_000.0;
         let mut d = def(4800.0, 20.0, 1.0);
-        let mut g = Granular::new(d, sr);
+        let mut g = Granular::new(d.clone(), sr);
         let mut l = sine(48_000, 220.0);
         let mut r = l.clone();
         g.process(&mut l, &mut r, 0);
@@ -250,7 +250,7 @@ mod tests {
         let n = 24_000;
         let input: Vec<f64> = (0..n).map(|i| ((i * 7919) % 101) as f64 / 50.0 - 1.0).collect();
         let render = |block: usize| {
-            let mut g = Granular::new(d, sr);
+            let mut g = Granular::new(d.clone(), sr);
             let mut l = input.clone();
             let mut r = input.clone();
             let mut at = 0;

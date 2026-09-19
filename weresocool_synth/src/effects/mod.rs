@@ -28,6 +28,7 @@ pub mod reverb;
 pub mod ring;
 
 use serde::{Deserialize, Serialize};
+use weresocool_shared::ParamTable;
 
 pub use bus::BusTree;
 pub use comb::{Comb, CombDef};
@@ -45,32 +46,50 @@ pub use ring::Ring;
 /// additive in the parameter's own units (`depth` is samples for a delay
 /// time, a 0..1 ratio for a mix). Evaluated per sample from the absolute
 /// sample position, so the result never depends on block size.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Signal {
     pub base: f64,
     pub lfo: Option<LfoDef>,
+    /// The knob part of the value, in this signal's unit: zero until a knob
+    /// moves.
+    #[serde(default)]
+    pub knobs: Vec<crate::modulation::KnobTermDef>,
+    /// How far the knob part can reach, so a delay line can be sized for
+    /// where the knobs can go rather than where they started.
+    #[serde(default)]
+    pub knob_bound: f64,
 }
 
 impl Signal {
     pub const fn constant(base: f64) -> Self {
-        Self { base, lfo: None }
+        Self { base, lfo: None, knobs: Vec::new(), knob_bound: 0.0 }
+    }
+
+    #[inline(always)]
+    fn base_now(&self) -> f64 {
+        if self.knobs.is_empty() {
+            self.base
+        } else {
+            self.base + crate::modulation::knobs_at(&self.knobs)
+        }
     }
 
     #[inline(always)]
     pub fn at(&self, sample: u64, sample_rate: f64) -> f64 {
         match self.lfo {
-            None => self.base,
-            Some(lfo) => self.base + lfo.at(sample, sample_rate),
+            None => self.base_now(),
+            Some(lfo) => self.base_now() + lfo.at(sample, sample_rate),
         }
     }
 
     pub fn is_modulated(&self) -> bool {
-        self.lfo.is_some_and(|l| l.depth != 0.0)
+        !self.knobs.is_empty() || self.lfo.is_some_and(|l| l.depth != 0.0)
     }
 
-    /// Largest value this signal can reach — the LFO swings ±depth.
+    /// Largest value this signal can reach — the LFO swings ±depth, and the
+    /// knobs can be turned to their tops.
     pub fn max(&self) -> f64 {
-        self.base + self.lfo.map_or(0.0, |l| l.depth.abs())
+        self.base + self.knob_bound + self.lfo.map_or(0.0, |l| l.depth.abs())
     }
 }
 
@@ -111,7 +130,7 @@ impl Slew {
 }
 
 /// Feedback delay parameters, in render units.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DelayDef {
     /// Delay time in SAMPLES (the language's `l`-unit time × basis.l × sr).
     pub time: Signal,
@@ -127,7 +146,7 @@ pub struct DelayDef {
 }
 
 /// Plate reverb parameters, all 0..1 ratios.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReverbDef {
     /// Tank decay: 0 = a small room, 1 = a very long tail.
     pub size: Signal,
@@ -137,7 +156,7 @@ pub struct ReverbDef {
     pub mix: Signal,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum FxKind {
     Delay(DelayDef),
     Reverb(ReverbDef),
@@ -162,7 +181,7 @@ pub use ring::RingDef;
 /// same id ⇒ same instance. Both effects are linear, so two writers sharing
 /// an instance sound exactly like two instances would — and a re-parse in
 /// watch mode finds its tails still ringing.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FxDef {
     pub id: u64,
     pub kind: FxKind,
@@ -176,4 +195,25 @@ pub trait Effect {
     /// Process one block IN PLACE. `start_sample` is the absolute position
     /// of `l[0]` on the piece clock — the LFO time base.
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64);
+}
+
+#[cfg(test)]
+mod signal_tests {
+    use super::*;
+    use weresocool_shared::TEST_SLOT_BASE;
+
+    #[test]
+    fn a_knob_on_a_signal_is_scaled_into_its_unit_and_sizes_for_its_top() {
+        let slot = TEST_SLOT_BASE + 3;
+        ParamTable::global().set(slot, 0.25);
+        // Written `^1/4`, scale 400: base 100, term 400 × (table − 1/4).
+        let term = crate::modulation::KnobTermDef { coef: 400.0, slots: vec![(slot, 0.25)] };
+        let bound = term.bound(&[(0.0, 2.0); 256]);
+        let s = Signal { base: 100.0, lfo: None, knobs: vec![term], knob_bound: bound };
+        assert!(s.is_modulated());
+        assert_eq!(s.at(0, 48_000.0), 100.0);
+        ParamTable::global().set(slot, 0.5);
+        assert_eq!(s.at(0, 48_000.0), 200.0);
+        assert_eq!(s.max(), 800.0, "the delay line is sized for the knob's top, not its init");
+    }
 }

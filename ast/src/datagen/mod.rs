@@ -1,5 +1,5 @@
 use crate::effects::ModParam;
-use crate::{Axis, NameSet, Op, Term};
+use crate::{NameSet, Op, Term};
 use num_rational::{Ratio, Rational64};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -23,6 +23,15 @@ pub struct Point {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CsvData {
     data: Vec<f32>,
+}
+
+/// A header axis, as `Csv2d(f: 2, l: 1/2)` names one.
+#[derive(Clone, Eq, PartialEq, Debug, Hash)]
+pub enum Axis {
+    F,
+    G,
+    L,
+    P,
 }
 
 #[derive(Clone, PartialEq, Debug, Hash)]
@@ -109,7 +118,7 @@ fn point_to_point_op(
                 a: ModParam::constant(scales[0].apply(fa)),
             }),
             Term::Op(Op::Length {
-                m: f32_to_rational(lm),
+                m: f32_to_rational(lm).into(),
             }),
         ],
     })

@@ -1,0 +1,10 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- With a count, the list cycles: a, a | b, a | b | a.
+main = {
+  Accum 3 [Fm 9/8, Fm 10/9]
+}
+
+expect = {
+  Seq [Fm 9/8, Fm 5/4, Fm 45/32]
+}

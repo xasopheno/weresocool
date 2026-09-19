@@ -143,14 +143,17 @@ pub fn parsed_to_render(
             println!("main as function not yet supported.");
             return Err(Error::with_msg("main as function not yet supported"));
         }
-        Term::Lop(_) => {
-            println!("main as list not yet supported.");
-            return Err(Error::with_msg("main as list not yet supported"));
-        }
-        _ => unimplemented!(),
     };
 
     let basis = basis_from_init(&parsed_composition.init);
+
+    // An offline render is what the source says: every knob at its written
+    // init, whatever a live session left in the table. The live path
+    // (`NfBasisAndTable`) is seeded by `RenderManager::adopt_surface`, which
+    // keeps a knob's live value across a reload.
+    if !matches!(return_type, RenderType::NfBasisAndTable) {
+        parsed_composition.defs.surface.seed(weresocool_shared::ParamTable::global());
+    }
 
     match return_type {
         RenderType::Visual => {

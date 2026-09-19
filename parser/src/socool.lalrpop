@@ -7,16 +7,7 @@ use weresocool_ast::{
         Term,
         ASR,
         FunDef,
-        ListOp,
-        Direction,
-        CoefState,
-        Coefs,
-        Coef,
         Axis,
-        Generator,
-        GenOp,
-        Indices,
-        Index,
         Scale,
         FmOscDef,
         Defs,
@@ -51,10 +42,10 @@ use weresocool_ast::follow::types::{
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_repeat_recursively, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal};
-use crate::indices::{et, random_seed};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_ref, value_div, structural};
+use weresocool_ast::effects::{Value, LaterKind, Const};
+use weresocool_ast::control::CtlStyle;
 use crate::float_to_rational::helpers::*;
-use regex::Regex;
 use weresocool_ast::wgsl::validate_wgsl;
 
 grammar<'defs>(
@@ -157,7 +148,15 @@ HeaderTerm: HeaderTerm = {
     // `rand_seed: 42` — the piece carries its own seed: every Choose draw
     // is pinned, so separate renders of the file (audio stems, video)
     // make the same decisions. No seed → truly random per run.
-    "rand_seed:" <n: Int> => HeaderTerm::Seed(n as u128),
+    // A knob on the seed is structural: turning it rewrites the file, and
+    // the reload is the re-roll.
+    <start:@L> "rand_seed:" <v: Const> =>? {
+        let n = structural(defs, "rand_seed", Some("header"), v).resolve(&defs.rand_ctx, 0).constant;
+        if *n.denom() != 1 || *n.numer() < 0 {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:rand_seed is a whole number", start) });
+        }
+        Ok(HeaderTerm::Seed(*n.numer() as u128))
+    },
 };
 
 LetDefs = Lets<LetDef>;
@@ -180,19 +179,90 @@ LetDef: () = {
         defs.ops.insert("global", s.to_owned(), o); ()
     },
 
-    <start: @L> <name: Name> "=" <list: List> <end: @R> => {
-        defs.spans.insert_def(name.clone(), Span::new(start, end));
-        defs.ops.insert("global", name.to_owned(), Term::Lop(list)); ()
-    },
-
-    <start: @L> <name: Name> "=" <generator: Generator> <end: @R> => {
-        defs.spans.insert_def(name.clone(), Span::new(start, end));
-        defs.ops.insert("global", name.to_owned(), Term::Gen(generator)); ()
-    },
-
     <stems: Stems> =>{
       defs.ops.stems.extend(stems); ()
-    }
+    },
+
+    // A value def: `speed = ^2 { max: 4 }`, `bright = 8 + 30 * speed`. A
+    // value is defined before it is used.
+    <start: @L> <name: Name> "=" <v: ValueExpr> <end: @R> =>? {
+        if defs.values.contains_key(&name) {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:value `{}` is defined twice", start, name) });
+        }
+        defs.spans.insert_def(name.clone(), Span::new(start, end));
+        defs.values.insert(name, v.0);
+        Ok(())
+    },
+};
+
+// A value: numbers, knobs, named values, and `+ - * /` over them. `/` by a
+// number only. `3/4` is one token, the ratio; `a / b` divides. The span
+// rides along only for a plain number, which is what a block-level `Ctl`
+// may put a knob on.
+ValueExpr: (Value, Option<Span>) = {
+    <a: ValueExpr> "+" <b: ValueTerm> => (a.0.add(&b.0), None),
+    <a: ValueExpr> "-" <b: ValueTerm> => (a.0.add(&b.0.neg()), None),
+    ValueTerm,
+};
+
+ValueTerm: (Value, Option<Span>) = {
+    <a: ValueTerm> "*" <b: ValueAtom> => (a.0.mul(&b.0), None),
+    <start:@L> <a: ValueTerm> "/" <b: ValueAtom> =>? Ok((value_div(start, a.0, b.0)?, None)),
+    ValueAtom,
+};
+
+ValueAtom: (Value, Option<Span>) = {
+    <l:@L> <n: Number> <r:@R> => (Value::constant(n), Some(Span::new(l, r))),
+    <start:@L> "^" <l:@L> <n: Number> <r:@R> <opts: CtlOptsBlock?> =>? {
+        let decl = ctl_decl(start, n, Span::new(l, r), opts.unwrap_or_default())?;
+        let slot = alloc_ctl(&mut defs.surface, start, &decl)?;
+        Ok((Value::knob(slot, n), None))
+    },
+    <start:@L> <name: Name> =>? Ok((value_ref(start, defs, &name)?, None)),
+    // What is not known until the visit. A cell `[a, b, c]` steps through
+    // its list, one element per time around (`Repeat`, a `Seq` child, an
+    // `Accum` step). `Rr(lo..hi)` and `Rc(a, b, c)` draw, fresh per visit,
+    // under `rand_seed`, keyed by where they are written.
+    <start:@L> "[" <items: Comma<ValueExpr>> "]" =>? {
+        if items.is_empty() {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:a cell has at least one element", start) });
+        }
+        Ok((Value::later(start, LaterKind::Cycle(items.into_iter().map(|i| i.0).collect())), None))
+    },
+    <start:@L> "Rr" "(" <lo: Number> ".." <hi: Number> ")" => (Value::later(start, LaterKind::Range(lo, hi)), None),
+    <start:@L> "Rc" "(" <choices: Comma<Number>> ")" =>? {
+        if choices.is_empty() {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Rc needs at least one choice", start) });
+        }
+        Ok((Value::later(start, LaterKind::Choice(choices)), None))
+    },
+    "(" <v: ValueExpr> ")" => (v.0, None),
+};
+
+// A number in a value: `3/2` is one token, the ratio; `a / b` with a space
+// is division (of the same result). Both read as they always did.
+Number: Rational64 = {
+    <n: Float> => f32_to_rational(n),
+    <n: Exponential> => exponential_to_rational(n),
+    <n: Int> => Rational64::new(n, 1),
+    <f: Fraction> => f,
+};
+
+// A knob's options: `^2 { min: 0, max: 4, step: 1/8, style: Knob, name: "pad" }`
+CtlOptsBlock: Vec<(String, CtlArg)> = {
+    "{" <kv: Comma<CtlParam>> "}" => kv,
+};
+
+CtlParam: (String, CtlArg) = {
+    <name: Name> ":" <l:@L> <v: Rational> <r:@R> => (name, CtlArg::Num(v, Span::new(l, r))),
+    <name: Name> ":" <s: StringLit> => (name, CtlArg::Str(s)),
+    <name: Name> ":" <s: CtlStyleTok> => (name, CtlArg::Style(s)),
+};
+
+CtlStyleTok: CtlStyle = {
+    "Slider" => CtlStyle::Slider,
+    "Knob" => CtlStyle::Knob,
+    "Toggle" => CtlStyle::Toggle,
 };
 
 
@@ -216,148 +286,13 @@ Operation: Term = {
     },
 
     <op: ComposeOperation> => op,
-
-    <list: List> => Term::Lop(list),
-
-    <generator: Generator> => Term::Gen(generator)
-}
-
-Generator: GenOp = {
-  <generator: GeneratorBase> "Take" <n: Int> <seed: ("Seed" Int)?> => {
-    GenOp::init_taken(generator, n as usize, seed)
-  },
-  <generator: GeneratorBase> => generator
-
-}
-
-GeneratorBase: GenOp = {
-  r"(Gen|\*)" "(" <coefs: Comma<CoefState>> ")" <seed: ("Seed" Int)?>   =>  {
-    GenOp::init_const(Generator {coefs}, seed)
-  },
-
-  r"(Gen|\*)" <name: Name> <seed: ("Seed" Int)?>  => {
-    GenOp::init_named(name, seed)
-  },
-}
-
-
-CoefState: CoefState = {
-  <axis: Axis> <div: CoefStart> <coefs: Coefs> => { 
-    CoefState::new(
-      div.0,
-      div.1,
-      axis,
-      coefs
-     )
-  }
-}
-
-
-Coefs: Coefs = {
-  "[" <coefs: Comma<Coef>> "]" => Coefs::init_const(coefs),
-  "Poly" "[" <coefs: Comma<Rational>> "]" => Coefs::init_polynomial(coefs) ,
-  "Expr" <expr: Expr> => {
-    Coefs::init_expr(expr[1..expr.len() -1].to_string())
-  }
 }
 
 Expr: String = <s:r#"`[^`]*`"#> => s.to_string();
 
-CoefType: Coef = {
-  "RR" "(" <start: Int> ".." <end: Int> ")" => Coef::RandRange(start..=end),
-  "RC" "(" <choices: Comma<ChoiceTimes>> ")" => Coef::RandChoice(choices.into_iter().flatten().collect()),
-  <v: Int> => Coef::Int(v)
-}
-
-Coef: Vec<Coef> = {
-  <coef: CoefType> <times: CoefTimes> => vec![coef; times],
-  <coef: CoefType> => vec![coef]
-
-}
-
-ChoiceTimes: Vec<i64> = {
-  <coef: Int> <times: CoefTimes> => vec![coef; times],
-  <coef: Int> => vec![coef]
-}
-
-CoefTimes: usize = {
-  <s:r"\*([0-9]+)"> => {
-    let regex = Regex::new("\\*([0-9]+)").unwrap();
-    let captures = regex.captures(s).unwrap();
-    let n = captures[1].parse::<usize>().unwrap();
-   
-    n as usize
-  }
-} 
-
-
-List: ListOp = {
-  <listops: ListConcat> => ListOp::Concat{ listops },
-  <list: ListIndexed> => list,
-
-}
-
-ListConcat = Concat<ListIndexed>;
-
-ListIndexed: ListOp = {
-  <listop: ListIndexed> "@" "[" <indices: Indices> "]" => {
-    ListOp::ListOpIndexed { list_op: Box::new(listop), indices, direction: Direction::Sequence}
-  },
-
-  <listop: ListIndexed> "%" "[" <indices: Indices> "]" => {
-    ListOp::ListOpIndexed { list_op: Box::new(listop), indices, direction: Direction::Overlay}
-  },
-
-   "<" <list: List> ">" => list,
-
-  <list: ListBase> => list,
-}
-
-ListBase: ListOp = {
-  r"(List|&)" "[" <terms: Operations> "]" => {
-    ListOp::Const{ terms }
-  },
-
-  r"(List|&)" <name: Name> => {
-    ListOp::Named { name }
-  },
-
-  "ET" "(" <n: Int> ")" => {
-    ListOp::Const{ terms: et(n) }
-  },
-
-  r"(List|&)" <generator: Generator> => ListOp::GenOp { generator }
-}
-
-Indices: Indices = {
-  <indices: Comma<Index>> => Indices(indices),
-};
-
-Index: Index = {
-  <index: Int> => Index::Const { indices: vec![index] },
-  "(" <indices: Comma<Int>> ")" => Index::Const { indices },
-  <start: Int?>":"<end: Int?><skip: (":" Int)?> => { 
-      match skip {
-        Some(skip) => Index::Slice { start, end, skip: skip.1 },
-        None => Index::Slice { start, end, skip: 1 }
-      }
-  },
-  "Random" "(" <n: Int> <seed: ("," Int)?> ")" => {
-      match seed {
-        Some(seed) => {
-          Index::Random { n, seed: seed.1 }
-        },
-        None => {
-          Index::Random { n, seed: random_seed() }
-        }
-      }
-  },
-  <index: Index> "|" <term: Composeable> => Index::IndexAndTerm {index: Box::new(index), term},
-} 
-
 ComposeOperation: Term = {
     <terms: Pipe<Composeable>> => {
-      Term::Op(Compose { operations: handle_fit_length_recursively(handle_repeat_recursively(terms)) })
+      Term::Op(Compose { operations: handle_fit_length_recursively(handle_prefix_binders(terms)) })
     },
     <o: BaseOperation> => o,
 }
@@ -365,16 +300,21 @@ ComposeOperation: Term = {
 
 Composeable: Term = {
   <base_operation: BaseOperation> => base_operation,
-  <list: List> => Term::Lop(list),
-  <generator: Generator> => Term::Gen(generator),
 }
 
 Scale: Scale = {
   <axis: Axis> <value: Rational> => Scale { axis, value }
 }
 
+Axis: Axis = {
+    F => Axis::F,
+    G => Axis::G,
+    L => Axis::L,
+    P => Axis::P,
+};
+
 BaseOperation: Term = {
-    "Csv1d" <scale: Parenthesized<Rational>?> <path: Import>  => Term::Op(CSV1d { path, scale }),
+    "Csv1d" <scale: Parenthesized<Number>?> <path: Import>  => Term::Op(CSV1d { path, scale }),
     "Csv2d" <scales: Parenthesized<Comma<Scale>>> <path: Import>  => Term::Op(CSV2d { path, scales }),
     "FromSound" "(" <voices: Int> "," <fps: Int> ")" <path: AudioImport>  => Term::Op(FromSound { path, voices: voices as usize, fps: fps as usize }),
     "FromSound" "(" <voices: Int> ")" <path: AudioImport>  => Term::Op(FromSound { path, voices: voices as usize, fps: 30 }),
@@ -395,24 +335,25 @@ BaseOperation: Term = {
     // `Fm 3/2` wobbled; the slot it lands in becomes a polynomial. `Pm` and
     // `Lm` stay constants: a pan multiplier is not something anyone has asked
     // to wobble, and a length cannot vary within the note it is the length of.
-    <fm: Fm> <m:ModValue> => Term::Op(TransposeM {m}),
-    <fa: Fa> <a:ModValue> => Term::Op(TransposeA {a}),
-    <pm: Pm>  <m:Rational> => Term::Op(PanM {m}),
-    <pa: Pa>   <a:ModValue> => Term::Op(PanA {a}),
-    <lm: Lm> <m:Rational> => Term::Op(Length {m}),
-    <gain: Gm> <m:ModValue> => Term::Op(Gain {m}),
+    <fm: Fm> <m:ModValue> => Term::Op(TransposeM {m: m.0}),
+    <fa: Fa> <a:ModValue> => Term::Op(TransposeA {a: a.0}),
+    <pm: Pm>  <m:Const> => Term::Op(PanM {m: Const::from_value(structural(defs, "Pm", None, m))}),
+    <pa: Pa>   <a:ModValue> => Term::Op(PanA {a: a.0}),
+    <lm: Lm> <m:Const> => Term::Op(Length {m: Const::from_value(structural(defs, "Lm", None, m))}),
+    <gain: Gm> <m:ModValue> => Term::Op(Gain {m: m.0}),
     // Position: three offset slots and a turn, the pan law. `Xa` adds and
     // takes an Lfo; `Xm` scales the offset. `Ry` is in turns about the
     // vertical. `Binaural` renders the position for a head.
-    "Xa" <a:ModValue> => Term::Op(Xa {a}),
-    "Ya" <a:ModValue> => Term::Op(Ya {a}),
-    "Za" <a:ModValue> => Term::Op(Za {a}),
-    "Xm" <m:Rational> => Term::Op(Xm {m}),
-    "Ym" <m:Rational> => Term::Op(Ym {m}),
-    "Zm" <m:Rational> => Term::Op(Zm {m}),
-    "Ry" <a:ModValue> => Term::Op(Ry {a}),
+    "Xa" <a:ModValue> => Term::Op(Xa {a: a.0}),
+    "Ya" <a:ModValue> => Term::Op(Ya {a: a.0}),
+    "Za" <a:ModValue> => Term::Op(Za {a: a.0}),
+    "Xm" <m:Const> => Term::Op(Xm {m: Const::from_value(structural(defs, "Xm", None, m))}),
+    "Ym" <m:Const> => Term::Op(Ym {m: Const::from_value(structural(defs, "Ym", None, m))}),
+    "Zm" <m:Const> => Term::Op(Zm {m: Const::from_value(structural(defs, "Zm", None, m))}),
+    "Ry" <a:ModValue> => Term::Op(Ry {a: a.0}),
     "Binaural" => Term::Op(Binaural),
-    <start:@L> <mode: VoiceFilterKw> "{" <kv: Comma<EffectParam>> "}" =>? {
+    <start:@L> <mode: VoiceFilterKw> <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? {
+        let kv = knob_all(&mut defs.surface, start, all.is_some(), false, kv)?;
         voice_filter_params(start, mode, kv).map(|filter| Term::Op(weresocool_ast::Op::VoiceFilter { filter }))
     },
     // Legacy: `Lowpass 30 1` is `Lowpass { cutoff: 30, q: 1 }`. Still parses; nothing prints it.
@@ -435,13 +376,6 @@ BaseOperation: Term = {
     "Sine" <pow: Rational?> => {
       Term::Op(Sine { pow })
     },
-    "Sine" "[" <pows: Comma<Rational>> "]" => {
-        let mut operations = Vec::new();
-        for pow in pows {
-            operations.push(Term::Op(Sine { pow: Some(pow) }))
-        }
-        Term::Op(Sequence { operations })
-    },
     "FmOsc" "[" <osc_defs: Comma<FMOvertoneDef>> "]" => Term::Op(FMOsc { 
         defs: osc_defs.iter().map(|d| FmOscDef {
           fm: d.0, 
@@ -454,22 +388,8 @@ BaseOperation: Term = {
     r"Saw" => {
       Term::Op(Saw)
     },
-    r"Triangle|Tri" "[" <pows: Comma<Rational>> "]" => {
-        let mut operations = Vec::new();
-        for pow in pows {
-            operations.push(Term::Op(Triangle { pow: Some(pow) }))
-        }
-        Term::Op(Sequence { operations })
-    },
     r"Square|Pulse" <width: Rational?> => {
       Term::Op(Square { width })
-    },
-    r"Square|Pulse" "[" <widths: Comma<Rational>> "]" => {
-        let mut operations = Vec::new();
-        for width in widths {
-            operations.push(Term::Op(Square { width: Some(width) }))
-        }
-        Term::Op(Sequence { operations })
     },
     "Noise" => Term::Op(Noise {}),
     // Drum synthesis — with optional named preset and/or param overrides:
@@ -568,13 +488,14 @@ BaseOperation: Term = {
     },
     "Reverse" => Term::Op(Reverse {}),
     "Invert" => Term::Op(FInvert),
-    "Repeat" <i: Int> => {
-        let mut vec = Vec::new();
-        for x in 0..i {
-            vec.push(Term::Op(AsIs))
-        }
-        Term::Op(Sequence { operations: vec })
-    },
+    // `x | Repeat n` binds the pipe to its left: the grammar leaves the
+    // operations empty and `handle_prefix_binders` fills them in.
+    "Repeat" <i: Int> => Term::Op(Repeat { operations: vec![], count: i }),
+    // `Accum [a, b, c]` is `Seq [a, a | b, a | b | c]`; `Accum n [ … ]` takes
+    // n steps, cycling the list. Like `Seq`, it distributes over what is
+    // before it.
+    "Accum" <n: Int> "[" <operations: Operations> "]" => Term::Op(Accum { operations, count: Some(n as usize) }),
+    "Accum" "[" <operations: Operations> "]" => Term::Op(Accum { operations, count: None }),
     "AD" "("
         <attack:Rational> ","
         <decay: Rational> ","
@@ -582,7 +503,7 @@ BaseOperation: Term = {
           let asr = if decay_type == 2 {ASR::Long} else {ASR::Short};
           Term::Op(AD {attack, decay, asr})
         },
-    "Portamento" <m:Rational> => Term::Op(Portamento {m}),
+    "Portamento" <m:Const> => Term::Op(Portamento {m: structural(defs, "Portamento", None, m).resolve(&defs.rand_ctx, 0).constant}),
     "Fade" <m:Rational> => Term::Op(Ext(Fade {m})),
     "Layer" "(" <name: StringLit> ")" => Term::Op(Ext(Layer { name })),
     "Attach" "(" <name: StringLit> ")" => Term::Op(Ext(Attach { name })),
@@ -597,28 +518,28 @@ BaseOperation: Term = {
     // `Reverb { mix: 1 }`. Unknown keys are a parse error naming the keys.
     "Reverb" => Term::Op(Reverb { params: ReverbParams::default() }),
     "Reverb" <m:Rational> => Term::Op(Reverb { params: ReverbParams { mix: Some(ModParam::constant(m)), ..Default::default() } }),
-    <start:@L> "Reverb" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Reverb { params: reverb_params(start, kv)? })),
+    <start:@L> "Reverb" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Reverb { params: reverb_params(start, kv)? })) },
     "Delay" => Term::Op(Delay { params: DelayParams::default() }),
-    <start:@L> "Delay" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Delay { params: delay_params(start, kv)? })),
+    <start:@L> "Delay" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Delay { params: delay_params(start, kv)? })) },
     "Filter" => Term::Op(Filter { params: FilterParams::default() }),
-    <start:@L> "Filter" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Filter { params: filter_params(start, kv)? })),
+    <start:@L> "Filter" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Filter { params: filter_params(start, kv)? })) },
     "Drive" => Term::Op(Drive { params: DriveParams::default() }),
-    <start:@L> "Drive" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Drive { params: drive_params(start, kv)? })),
+    <start:@L> "Drive" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Drive { params: drive_params(start, kv)? })) },
     "Ring" => Term::Op(Ring { params: RingParams::default() }),
-    <start:@L> "Ring" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Ring { params: ring_params(start, kv)? })),
+    <start:@L> "Ring" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Ring { params: ring_params(start, kv)? })) },
     "Comb" => Term::Op(Comb { params: CombParams::default() }),
-    <start:@L> "Comb" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Comb { params: comb_params(start, kv)? })),
+    <start:@L> "Comb" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Comb { params: comb_params(start, kv)? })) },
     "Crush" => Term::Op(Crush { params: CrushParams::default() }),
-    <start:@L> "Crush" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Crush { params: crush_params(start, kv)? })),
+    <start:@L> "Crush" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Crush { params: crush_params(start, kv)? })) },
     "Grain" => Term::Op(Grain { params: GrainParams::default() }),
-    <start:@L> "Grain" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Grain { params: grain_params(start, kv)? })),
+    <start:@L> "Grain" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Grain { params: grain_params(start, kv)? })) },
     // Legacy: `Mod { on: Fm, … }` is `Fm Lfo { base: 1, … }`. Still parses; nothing prints it.
-    <start:@L> "Mod" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(mod_params(start, kv)?)),
-    <start:@L> "At" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(At { placement: at_params(start, kv)? })),
+    <start:@L> "Mod" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(mod_params(start, knob_all(&mut defs.surface, start, false, false, kv)?)?)),
+    <start:@L> "At" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(At { placement: at_params(start, knob_all(&mut defs.surface, start, false, false, kv)?)? })),
     "Room" => Term::Op(Room { params: RoomParams::default() }),
-    <start:@L> "Room" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Room { params: room_params(start, kv)? })),
+    <start:@L> "Room" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Room { params: room_params(start, kv)? })) },
     "Limit" => Term::Op(Limit { params: LimitParams::default() }),
-    <start:@L> "Limit" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(Limit { params: limit_params(start, kv)? })),
+    <start:@L> "Limit" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Limit { params: limit_params(start, kv)? })) },
     "Wavefolder" "(" <threshold:Rational> "," <stages:Int> <gains:("," Rational "," Rational)?> ")" => {
         let (input_gain, output_gain) = gains
             .map(|(_, i, _, o)| (i, o))
@@ -645,7 +566,7 @@ BaseOperation: Term = {
         let output_gain = output_gain.map(|(_, o)| o).unwrap_or(Rational64::new(1, 1));
         Term::Op(Tanh { input_gain, output_gain })
     },
-    "Silence" <m:Rational> => Term::Op(Silence {m}),
+    "Silence" <m:Const> => Term::Op(Silence {m: Const::from_value(structural(defs, "Silence", None, m))}),
     <seq_kw: r"Sequence|Seq"> "[" <operations: Operations> "]" => Term::Op(Sequence {
         operations: operations
     }),
@@ -710,12 +631,6 @@ BaseOperation: Term = {
             }
         )
     },
-    <fm: Rational>"^"<length: Rational> => {
-        Term::Op(Compose { operations: vec! [
-            Term::Op(TransposeM { m: ModParam::constant(fm) }),
-            Term::Op(Length { m: length }),
-        ]})
-    },
     BracedOvertone,
     ColorValue,
 };
@@ -767,11 +682,7 @@ Lets<T>: Vec<T> = {
   <v:(<T>)*> => v
 };
 Overtones = Comma<Overtone>;
-Compose = Pipe<Operation>;
 Operations = Comma<Operation>;
-CoefStart: (i64, i64) = {
-    <n: Int> "|" <d:Int> => (n, d),
-}
 
 Follow: Follow = {
     "Follow {" <rules: Comma<FollowRule>> "}" => Follow { rules }
@@ -854,17 +765,6 @@ Comma<T>: Vec<T> = {
 
 Pipe<T>: Vec<T> = {
     <v:(<T> "|")+> <e:T?> => match e {
-        None=> v,
-        Some(e) => {
-          let mut v = v;
-          v.push(e);
-          v
-        }
-    }
-};
-
-Concat<T>: Vec<T> = {
-    <v:(<T> "++")+> <e:T?> => match e {
         None=> v,
         Some(e) => {
           let mut v = v;
@@ -1175,9 +1075,11 @@ Ints = Comma<Int>;
 
 // `key: 3/8`, `key: 3/8 ~ Lfo { rate: 1/4, depth: 1/16 }`, or a word
 // (`mode: Bandpass`, `shape: Fold`)
-EffectParam: (String, EffectVal) = {
-    <name: Name> ":" <value: ModValue> => (name, EffectVal::Mod(value)),
-    <name: Name> ":" <word: EffectWord> => (name, EffectVal::Word(word)),
+// The value's spans ride along so `Delay Ctl { … }` can put a knob on each
+// number it finds and still know where to save it.
+EffectParam: (String, EffectVal, ModSpans) = {
+    <name: Name> ":" <value: ModValue> => (name, EffectVal::Mod(value.0), value.1),
+    <name: Name> ":" <word: EffectWord> => (name, EffectVal::Word(word), ModSpans::default()),
 };
 
 VoiceFilterKw: weresocool_ast::FilterMode = {
@@ -1216,25 +1118,35 @@ EffectWord: &'static str = {
 // `X ~ Lfo { … }` is the old spelling and still parses. It was the only infix
 // operator in the language besides the pipe, which is reason enough to retire
 // it; `base` was the one thing an `Lfo` block could not say.
-ModValue: ModParam = {
-    <base: Rational> => ModParam::constant(base),
-    <lfo: LfoBlock> => ModParam { base: lfo.0, lfo: Some(lfo.1) },
-    <start:@L> <base: Rational> "~" <lfo: LfoBlock> =>? {
+//
+// Every number position takes a value: a number, a knob (`^2`, or `^2 { min:
+// 0, max: 4 }`), a named value, or arithmetic over them. A bare number
+// carries its span out so a block-level `Ctl` can knob it. See
+// `weresocool_ast::control`.
+ModValue: (ModParam, ModSpans) = {
+    <v: ValueExpr> => (ModParam::from_value(&v.0), ModSpans { value: v.1, ..Default::default() }),
+    <lfo: LfoBlock> => (ModParam { base: lfo.0, lfo: Some(lfo.1), knobs: lfo.2, later: lfo.4 }, ModSpans { value: None, lfo: lfo.3 }),
+    <start:@L> <v: ValueExpr> "~" <lfo: LfoBlock> =>? {
+        let v = v.0;
         if *lfo.0.numer() != 0 {
             return Err(lalrpop_util::ParseError::User {
-                error: format!("{}:param:write the base once — either `{} ~ Lfo {{ … }}` or `Lfo {{ base: …, … }}`, not both", start, base),
+                error: format!("{}:param:write the base once — either `{} ~ Lfo {{ … }}` or `Lfo {{ base: …, … }}`, not both", start, v.constant),
             });
         }
-        Ok(ModParam { base, lfo: Some(lfo.1) })
+        let mut knobs = v.knobs;
+        knobs.extend(lfo.2);
+        let mut later = v.later;
+        later.extend(lfo.4);
+        Ok((ModParam { base: v.constant, lfo: Some(lfo.1), knobs, later }, ModSpans::default()))
     },
 };
 
-LfoBlock: (Rational64, Lfo) = {
-    <start:@L> "Lfo" "{" <kv: Comma<LfoParam>> "}" =>? lfo_def(start, kv),
+LfoBlock: (Rational64, Lfo, Vec<weresocool_ast::KnobTerm>, crate::parser::LfoSpans, Vec<weresocool_ast::Later>) = {
+    <start:@L> "Lfo" <all: "Ctl"?> "{" <kv: Comma<LfoParam>> "}" =>? lfo_def(start, all.is_some(), kv, &mut defs.surface, &defs.values),
 };
 
 LfoParam: (String, LfoArg) = {
-    <name: Name> ":" <value: Rational> => (name, LfoArg::Num(value)),
+    <name: Name> ":" <v: ValueExpr> => (name, LfoArg::Val(v.0, v.1)),
     <name: Name> ":" <shape: LfoShapeTok> => (name, LfoArg::Shape(shape)),
     <name: Name> ":" <clock: LfoClockTok> => (name, LfoArg::Clock(clock)),
 };
@@ -1257,18 +1169,17 @@ LfoShapeTok: LfoShape = {
     "Walk" => LfoShape::Walk,
 };
 
-Rational: Rational64 = {
-    <n: Float> => f32_to_rational(n),
-    <n: Exponential> => exponential_to_rational(n),
-    <n: Int> => Rational64::new(n, 1),
-    <n: Int> "/" <d:Int> => Rational64::new(n, d),
+// A number that cannot vary in time: a length, a scale, a drum's tone, a
+// point of a shape. Any value goes — a named one, arithmetic, a knob. A
+// knob here is structural: the number is what was written, and turning
+// the knob rewrites the source. `Const` hands the value to an op that
+// names the knob (`Lm`, `Pm`); `Rational` is for everything else.
+Const: Value = {
+    <v: ValueExpr> => v.0,
 };
 
-Axis: Axis = {
-    F => Axis::F,
-    G => Axis::G,
-    L => Axis::L,
-    P => Axis::P,
+Rational: Rational64 = {
+    <v: Const> => structural(defs, "const", None, v).resolve(&defs.rand_ctx, 0).constant,
 };
 
 Stems: Vec<String> = {
@@ -1295,3 +1206,8 @@ StringLit: String = <s:r#""[^"]*""#> => s[1..s.len()-1].to_string();
 Float: String = <s:r"-?(0|([1-9]\d*))\.\d+"> => s.to_string();
 Exponential: String = <s:r"-?(0|([1-9]\d*))\.\d+(?:[eE]([-+]?\d+))"> => s.to_string();
 Int: i64 = <s:r"-?[0-9]+"> => i64::from_str(s).unwrap();
+// `3/2` as one token, so a knob or a value reads a ratio whole.
+Fraction: Rational64 = <s:r"-?[0-9]+/[0-9]+"> => {
+    let (n, d) = s.split_once('/').unwrap();
+    Rational64::new(i64::from_str(n).unwrap(), i64::from_str(d).unwrap())
+};

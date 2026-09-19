@@ -46,10 +46,30 @@ pub struct AudioEngine {
     /// parameters, so they survive render swaps (watch mode) and seeks with
     /// their tails intact. Built lazily at the current sample rate.
     bus: Option<BusTree>,
+    /// The render just replaced by `take_next_render_crossfaded`, still
+    /// playing while it fades out under the new one, and how far the fade
+    /// has come. Both are rendered for the fade's length and mixed before
+    /// the bus, so a reverb hears one continuous signal — a hard switch put
+    /// a step through it that read as a thump.
+    fading_out: Option<(Vec<RenderVoice>, usize)>,
 }
 
 /// Length of the post-seek gain ramp in samples. ~5 ms at 44.1 kHz.
 const SEEK_RAMP_SAMPLES: usize = 220;
+/// Length of the crossfade between renders, in samples: 43 ms at 48 kHz.
+const CROSSFADE_SAMPLES: usize = 2048;
+
+/// The crossfade's gain at each sample of a batch: `progress` samples of it
+/// are already done, `offset` is the batch's start within the block.
+fn crossfade(sw: &mut StereoWaveform, offset: usize, progress: usize, fade_in: bool) {
+    let n = sw.l_buffer.len().min(sw.r_buffer.len());
+    for i in 0..n {
+        let t = ((progress + offset + i) as f64 / CROSSFADE_SAMPLES as f64).min(1.0);
+        let g = if fade_in { t } else { 1.0 - t };
+        sw.l_buffer[i] *= g;
+        sw.r_buffer[i] *= g;
+    }
+}
 
 /// Result of a rendering operation
 pub struct RenderResult {
@@ -70,6 +90,7 @@ impl AudioEngine {
             seek_ramp_total: 0,
             loop_region: None,
             bus: None,
+            fading_out: None,
         }
     }
 
@@ -121,6 +142,13 @@ impl AudioEngine {
         // Arm the ramp. If a previous ramp was still in flight (seek
         // during seek), we restart it — the latest discontinuity is the
         // one that matters.
+        self.seek_ramp_remaining = SEEK_RAMP_SAMPLES;
+        self.seek_ramp_total = SEEK_RAMP_SAMPLES;
+    }
+
+    /// Fade the next block in from silence — after a pause, the same ramp
+    /// a seek uses.
+    pub fn arm_fade_in(&mut self) {
         self.seek_ramp_remaining = SEEK_RAMP_SAMPLES;
         self.seek_ramp_total = SEEK_RAMP_SAMPLES;
     }
@@ -186,6 +214,9 @@ impl AudioEngine {
 
         // Track absolute sample position at the start of this read
         let read_start_samples = self.samples_processed;
+        // Taken out for the loop: the current render is borrowed from
+        // `self` below, and the fading one is rendered alongside it.
+        let mut fading = self.fading_out.take();
 
         while remaining_buffer_size > 0 {
             // Compute next_exists before mutable borrow
@@ -211,7 +242,8 @@ impl AudioEngine {
                         // Voices that route through bus effects come back
                         // as per-chain segments; otherwise the plain sum
                         // below is exactly the pre-effects mixer.
-                        let segmented = render_voices.iter().any(|v| v.has_effects);
+                        let segmented = render_voices.iter().any(|v| v.has_effects)
+                            || fading.as_ref().is_some_and(|(old, _)| old.iter().any(|v| v.has_effects));
                         let mut segments: Vec<Segment> = Vec::new();
 
                         // Render each voice serially. See the file-level note —
@@ -256,6 +288,50 @@ impl AudioEngine {
                                     total_ops.extend_at(voice_index, viz_ops);
                                 }
                             }
+                        }
+
+                        // The render being replaced plays on under this one
+                        // for the length of the fade: this one in, that one
+                        // out, both before the bus.
+                        if let Some((old_voices, progress)) = fading.as_mut() {
+                            if samples_rendered > 0 {
+                                for w in rendered_per_voice.iter_mut() {
+                                    crossfade(w, 0, *progress, true);
+                                }
+                                for seg in segments.iter_mut() {
+                                    crossfade(&mut seg.audio, seg.offset, *progress, true);
+                                    if let Some((_, room)) = seg.room.as_mut() {
+                                        crossfade(room, seg.offset, *progress, true);
+                                    }
+                                }
+                                let old: Vec<PerVoiceOutput> = old_voices
+                                    .iter_mut()
+                                    .enumerate()
+                                    .map(|(i, voice)| render_one_voice(i, voice, samples_rendered, false, &offset, false, 0, segmented))
+                                    .collect();
+                                for out in old {
+                                    let Some(VoiceRenderData { voice_rendered, .. }) = out.rendered else { continue };
+                                    match voice_rendered {
+                                        VoiceAudio::Whole(mut w) => {
+                                            crossfade(&mut w, 0, *progress, false);
+                                            rendered_per_voice.push(w);
+                                        }
+                                        VoiceAudio::Segments(s) => {
+                                            for mut seg in s {
+                                                crossfade(&mut seg.audio, seg.offset, *progress, false);
+                                                if let Some((_, room)) = seg.room.as_mut() {
+                                                    crossfade(room, seg.offset, *progress, false);
+                                                }
+                                                segments.push(seg);
+                                            }
+                                        }
+                                    }
+                                }
+                                *progress += samples_rendered;
+                            }
+                        }
+                        if fading.as_ref().is_some_and(|(_, p)| *p >= CROSSFADE_SAMPLES) {
+                            fading = None;
                         }
 
                         if any_data_rendered && samples_rendered > 0 {
@@ -346,6 +422,8 @@ impl AudioEngine {
             }
         }
 
+        self.fading_out = fading;
+
         // If we rendered anything, pad to the buffer size and return
         if combined_sw.l_buffer.len() > 0 {
             combined_sw.pad(buffer_size);
@@ -401,6 +479,20 @@ impl AudioEngine {
 
         *self.current_render() = None;
         self.render_idx = (self.render_idx + 1) % 2;
+    }
+
+    /// Take the pushed render now, crossfading from the one playing: the
+    /// old voices play on under the new for `CROSSFADE_SAMPLES`. For a host
+    /// that reloads under loop play, where the engine would otherwise wait
+    /// for the loop's end. The playhead goes to 0.
+    pub fn take_next_render_crossfaded(&mut self) {
+        if !self.exists_next_render() {
+            return;
+        }
+        let old = self.current_render().take();
+        self.render_idx = (self.render_idx + 1) % 2;
+        self.samples_processed = 0;
+        self.fading_out = old.map(|voices| (voices, 0));
     }
 
     pub fn current_render(&mut self) -> &mut Option<Vec<RenderVoice>> {

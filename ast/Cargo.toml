@@ -21,7 +21,6 @@ indexmap = "2.6"
 colored = "2.1"
 num-traits = "0.2"
 num-integer = "0.1"
-meval = { git = "https://github.com/xasopheno/meval-rs"}
 csv = "1.3"
 dyn-clone = "1.0"
 # WGSL validation of `wgsl { }` blocks. Optional: iOS/wasm builds are audio-only.

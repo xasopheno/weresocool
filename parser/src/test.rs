@@ -136,7 +136,7 @@ pub mod test {
         parse_str.push_str("PanM 3/2");
         test_parsed_operation(
             parse_str,
-            PanM { m: Ratio::new(3, 2) },
+            PanM { m: Ratio::new(3, 2).into() },
         );
     }
 
@@ -156,7 +156,7 @@ pub mod test {
         parse_str.push_str("Length 0.5");
         test_parsed_operation(
             parse_str,
-            Length { m: Ratio::new(1, 2) },
+            Length { m: Ratio::new(1, 2).into() },
         );
     }
 
@@ -478,7 +478,10 @@ pub mod test {
                             shape: weresocool_ast::LfoShape::Triangle,
                             phase: r(1, 4),
                             clock: weresocool_ast::LfoClock::Piece,
+                            ctl: Default::default(),
                         }),
+                        knobs: vec![],
+                        later: vec![],
                     }),
                     ..Default::default()
                 },
@@ -535,7 +538,10 @@ pub mod test {
                             shape: weresocool_ast::LfoShape::SampleHold,
                             phase: r(0, 1),
                             clock: weresocool_ast::LfoClock::Piece,
+                            ctl: Default::default(),
                         }),
+                        knobs: vec![],
+                        later: vec![],
                     }),
                     res: constant(4, 5),
                     drive: None,
@@ -596,7 +602,9 @@ pub mod test {
                     pitch: constant(-1, 1),
                     spray: Some(weresocool_ast::ModParam {
                         base: r(1, 2),
-                        lfo: Some(weresocool_ast::Lfo { rate: r(1, 16), depth: r(1, 4), shape: weresocool_ast::LfoShape::Walk, phase: r(0, 1), clock: weresocool_ast::LfoClock::Piece }),
+                        lfo: Some(weresocool_ast::Lfo { rate: r(1, 16), depth: r(1, 4), shape: weresocool_ast::LfoShape::Walk, phase: r(0, 1), clock: weresocool_ast::LfoClock::Piece, ctl: Default::default() }),
+                        knobs: vec![],
+                        later: vec![],
                     }),
                     freeze: constant(1, 1),
                     mix: None,
@@ -647,7 +655,10 @@ pub mod test {
                     shape: weresocool_ast::LfoShape::Triangle,
                     phase: r(1, 4),
                     clock: weresocool_ast::LfoClock::Piece,
+                    ctl: Default::default(),
                 }),
+                knobs: vec![],
+                later: vec![],
             },
         };
         let mut s = mock_init();
@@ -673,7 +684,10 @@ pub mod test {
                         shape: weresocool_ast::LfoShape::Sine,
                         phase: r(0, 1),
                         clock: weresocool_ast::LfoClock::Note,
+                        ctl: Default::default(),
                     }),
+                    knobs: vec![],
+                    later: vec![],
                 },
             },
         );

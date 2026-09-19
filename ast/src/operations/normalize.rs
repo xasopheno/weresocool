@@ -1,5 +1,6 @@
 use crate::datagen::{csv2d_to_normalform, mod_1d::csv1d_to_normalform};
 use crate::follow::normalize::ToNF;
+use crate::effects::ResolveLater;
 use crate::operations::Rational64;
 use crate::operations::{
     helpers::*, substitute::insert_function_args, GetLengthRatio, NormalForm, Normalize, Substitute, Defs,
@@ -85,6 +86,7 @@ impl Normalize for Op {
                 }
             }),
             Op::VoiceFilter { filter } => {
+                let filter = filter.resolve_later(&defs.rand_ctx, defs.visit);
                 input.fmap_mut(|op| op.filters.push(filter.clone()));
             }
 
@@ -154,14 +156,6 @@ impl Normalize for Op {
                                 println!("Function Op stored in FunDef");
                                 return Err(Error::with_msg("Function Op stored in FunDef"));
                             }
-                            Term::Lop(lop) => {
-                                let result = lop.substitute(input, defs)?;
-                                result.apply_to_normal_form(input, defs)?
-                            }
-                            Term::Gen(gen_op) => {
-                                let result = gen_op.substitute(input, defs)?;
-                                result.apply_to_normal_form(input, defs)?
-                            }
                         }
                     }
                     _ => {
@@ -196,80 +190,104 @@ impl Normalize for Op {
                 }
             }
 
-            Op::Reverb { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Reverb(params.clone()))
-            }),
+            Op::Reverb { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Reverb(params.clone())))
+            }
 
-            Op::Delay { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Delay(params.clone()))
-            }),
+            Op::Delay { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Delay(params.clone())))
+            }
 
-            Op::Filter { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Filter(params.clone()))
-            }),
+            Op::Filter { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Filter(params.clone())))
+            }
 
-            Op::Drive { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Drive(params.clone()))
-            }),
+            Op::Drive { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Drive(params.clone())))
+            }
 
-            Op::Ring { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Ring(params.clone()))
-            }),
+            Op::Ring { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Ring(params.clone())))
+            }
 
-            Op::Comb { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Comb(params.clone()))
-            }),
+            Op::Comb { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Comb(params.clone())))
+            }
 
-            Op::Crush { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Crush(params.clone()))
-            }),
+            Op::Crush { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Crush(params.clone())))
+            }
 
-            Op::Grain { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Grain(params.clone()))
-            }),
+            Op::Grain { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Grain(params.clone())))
+            }
 
-            Op::Limit { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Limit(params.clone()))
-            }),
+            Op::Limit { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Limit(params.clone())))
+            }
 
             // Position is three offset slots and a turn. `At` is the legacy
             // spelling and lands in the same slots; `z` was absolute there, so
             // it becomes an offset from the reference distance of 1.
-            Op::Xa { a } => input.fmap_mut(|op| { op.placed = true; op.xa += a.base; op.add_slot(crate::effects::ModTarget::Xa, a.lfo.as_ref()); }),
-            Op::Ya { a } => input.fmap_mut(|op| { op.placed = true; op.ya += a.base; op.add_slot(crate::effects::ModTarget::Ya, a.lfo.as_ref()); }),
-            Op::Za { a } => input.fmap_mut(|op| { op.placed = true; op.za += a.base; op.add_slot(crate::effects::ModTarget::Za, a.lfo.as_ref()); }),
-            Op::Ry { a } => input.fmap_mut(|op| { op.placed = true; op.ry += a.base; op.add_slot(crate::effects::ModTarget::Ry, a.lfo.as_ref()); }),
-            Op::Xm { m } => input.fmap_mut(|op| { op.placed = true; op.xm *= m }),
-            Op::Ym { m } => input.fmap_mut(|op| { op.placed = true; op.ym *= m }),
-            Op::Zm { m } => input.fmap_mut(|op| { op.placed = true; op.zm *= m }),
+            Op::Xa { a } => {
+                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| { op.placed = true; op.xa += a.base; op.add_slot(crate::effects::ModTarget::Xa, a); })
+            }
+            Op::Ya { a } => {
+                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| { op.placed = true; op.ya += a.base; op.add_slot(crate::effects::ModTarget::Ya, a); })
+            }
+            Op::Za { a } => {
+                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| { op.placed = true; op.za += a.base; op.add_slot(crate::effects::ModTarget::Za, a); })
+            }
+            Op::Ry { a } => {
+                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| { op.placed = true; op.ry += a.base; op.add_slot(crate::effects::ModTarget::Ry, a); })
+            }
+            Op::Xm { m } => {
+                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| { op.placed = true; op.xm *= m })
+            }
+            Op::Ym { m } => {
+                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| { op.placed = true; op.ym *= m })
+            }
+            Op::Zm { m } => {
+                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| { op.placed = true; op.zm *= m })
+            }
             Op::Binaural => input.fmap_mut(|op| { op.binaural = true; op.placed = true; }),
-            Op::At { placement } => input.fmap_mut(|op| {
+            Op::At { placement } => {
+                let placement = &placement.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| {
                 use crate::effects::ModTarget;
-                if let Some(x) = &placement.x { op.xa += x.base; op.add_slot(ModTarget::Xa, x.lfo.as_ref()); }
-                if let Some(y) = &placement.y { op.ya += y.base; op.add_slot(ModTarget::Ya, y.lfo.as_ref()); }
+                if let Some(x) = &placement.x { op.xa += x.base; op.add_slot(ModTarget::Xa, x); }
+                if let Some(y) = &placement.y { op.ya += y.base; op.add_slot(ModTarget::Ya, y); }
                 if let Some(z) = &placement.z {
                     op.za += z.base - Rational64::new(1, 1);
-                    op.add_slot(ModTarget::Za, z.lfo.as_ref());
+                    op.add_slot(ModTarget::Za, z);
                 }
                 op.binaural = true;
                 op.placed = true;
-            }),
+                })
+            }
 
             // A stage like `Reverb`; what makes it a room is what the mixer
             // feeds it, not where it sits.
-            Op::Room { params } => input.fmap_mut(|op| {
-                op.effects
-                    .push(crate::effects::EffectDef::Room(params.clone()))
-            }),
+            Op::Room { params } => {
+                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Room(params.clone())))
+            }
 
             Op::Wavefolder {
                 threshold,
@@ -374,44 +392,60 @@ impl Normalize for Op {
             // multiplies the whole polynomial by `base + lfo`, and the terms are
             // handled BEFORE the constant is updated because the product needs
             // the constant as it was.
-            Op::TransposeM { m } => input.fmap_mut(|op| {
-                let current = op.fm;
-                op.mul_slot(crate::effects::ModTarget::Fm, current, m.base, m.lfo.as_ref());
-                op.fm = current
-                    .checked_mul(&m.base)
-                    .unwrap_or_else(|| lossy_rational_mul(current, m.base))
-            }),
+            Op::TransposeM { m } => {
+                let m = &m.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| {
+                    let current = op.fm;
+                    op.mul_slot(crate::effects::ModTarget::Fm, current, m);
+                    op.fm = current
+                        .checked_mul(&m.base)
+                        .unwrap_or_else(|| lossy_rational_mul(current, m.base))
+                })
+            }
 
-            Op::TransposeA { a } => input.fmap_mut(|op| {
-                op.fa += a.base;
-                op.add_slot(crate::effects::ModTarget::Fa, a.lfo.as_ref());
-            }),
+            Op::TransposeA { a } => {
+                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| {
+                    op.fa += a.base;
+                    op.add_slot(crate::effects::ModTarget::Fa, a);
+                })
+            }
 
-            Op::PanA { a } => input.fmap_mut(|op| {
-                op.pa += a.base;
-                op.add_slot(crate::effects::ModTarget::Pa, a.lfo.as_ref());
-            }),
+            Op::PanA { a } => {
+                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| {
+                    op.pa += a.base;
+                    op.add_slot(crate::effects::ModTarget::Pa, a);
+                })
+            }
 
-            Op::PanM { m, .. } => input.fmap_mut(|op| {
-                op.pm = op
-                    .pm
-                    .checked_mul(m)
-                    .unwrap_or_else(|| lossy_rational_mul(op.pm, *m))
-            }),
+            Op::PanM { m, .. } => {
+                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| {
+                    op.pm = op
+                        .pm
+                        .checked_mul(&m)
+                        .unwrap_or_else(|| lossy_rational_mul(op.pm, m))
+                })
+            }
 
-            Op::Gain { m } => input.fmap_mut(|op| {
-                let current = op.g;
-                op.mul_slot(crate::effects::ModTarget::Gm, current, m.base, m.lfo.as_ref());
-                op.g = current
-                    .checked_mul(&m.base)
-                    .unwrap_or_else(|| lossy_rational_mul(current, m.base))
-            }),
+            Op::Gain { m } => {
+                let m = &m.resolve(&defs.rand_ctx, defs.visit);
+                input.fmap_mut(|op| {
+                    let current = op.g;
+                    op.mul_slot(crate::effects::ModTarget::Gm, current, m);
+                    op.g = current
+                        .checked_mul(&m.base)
+                        .unwrap_or_else(|| lossy_rational_mul(current, m.base))
+                })
+            }
 
             Op::Length { m, .. } => {
+                let m = m.resolve(&defs.rand_ctx, defs.visit);
                 input.fmap_mut(|op| {
                     op.l =
-                        op.l.checked_mul(m)
-                            .unwrap_or_else(|| lossy_rational_mul(op.l, *m))
+                        op.l.checked_mul(&m)
+                            .unwrap_or_else(|| lossy_rational_mul(op.l, m))
                 });
 
                 input.length_ratio *= m;
@@ -419,6 +453,7 @@ impl Normalize for Op {
 
 
             Op::Silence { m } => {
+                let m = m.resolve(&defs.rand_ctx, defs.visit);
                 input.fmap_mut(|op| {
                     op.fm = Ratio::new(0, 1);
                     op.fa = Ratio::new(0, 1);
@@ -433,10 +468,12 @@ impl Normalize for Op {
                 let mut result = NormalForm::init_empty();
                 result.operations.reserve(operations.len() * input.operations.len());
                 let saved_rand_ctx = defs.rand_ctx;
+                let saved_visit = defs.visit;
                 let last_i = operations.len().saturating_sub(1);
                 for (i, op) in operations.iter().enumerate() {
                     // Each sequence item gets a unique rand_ctx based on its index
                     defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
+                    defs.visit = i as u64;
                     // For the final iteration, move `input` instead of cloning —
                     // we overwrite it with `result` immediately after the loop.
                     let mut working = if i == last_i {
@@ -472,6 +509,7 @@ impl Normalize for Op {
                     }
                 }
                 defs.rand_ctx = saved_rand_ctx;
+                defs.visit = saved_visit;
 
                 *input = result
             }
@@ -506,7 +544,7 @@ impl Normalize for Op {
                 let main_length = input.length_ratio;
                 let target_length = with_length_of.get_length_ratio(input, defs)?;
                 let ratio = target_length / main_length;
-                let new_op = Op::Length { m: ratio };
+                let new_op = Op::Length { m: ratio.into() };
 
                 new_op.apply_to_normal_form(input, defs)?;
 
@@ -567,7 +605,7 @@ impl Normalize for Op {
 
                 // Scale modulator to match input length
                 Op::Length {
-                    m: input.length_ratio / modulator.length_ratio,
+                    m: (input.length_ratio / modulator.length_ratio).into(),
                 }
                 .apply_to_normal_form(&mut modulator, defs)?;
 
@@ -693,11 +731,13 @@ impl Normalize for Op {
                 let mut result = NormalForm::init_empty();
                 result.operations.reserve(count * input.operations.len());
                 let saved_rand_ctx = defs.rand_ctx;
+                let saved_visit = defs.visit;
 
                 let last_i = count.saturating_sub(1);
                 for i in 0..count {
                     // Bump epoch for each iteration so Choose gets fresh randomness
                     defs.rand_ctx = defs.rand_ctx.bump_epoch();
+                    defs.visit = i as u64;
                     // For the final iteration, move `input` instead of cloning —
                     // we overwrite it with `result` immediately after the loop.
                     let mut working = if i == last_i {
@@ -714,6 +754,28 @@ impl Normalize for Op {
                 }
 
                 defs.rand_ctx = saved_rand_ctx;
+                defs.visit = saved_visit;
+                *input = result
+            }
+
+            Op::Accum { operations, count } => {
+                let steps = accum_steps(operations, *count)?;
+                let saved_rand_ctx = defs.rand_ctx;
+                let saved_visit = defs.visit;
+                let mut result = NormalForm::init_empty();
+                for k in 0..steps.len() {
+                    let mut working = input.clone();
+                    // Step j reads visit j whichever step it is compounded
+                    // into, so a cell or a draw inside is one value per step.
+                    for (j, step) in steps.iter().take(k + 1).enumerate() {
+                        defs.rand_ctx = saved_rand_ctx.child_ord(j as u64);
+                        defs.visit = j as u64;
+                        step.apply_to_normal_form(&mut working, defs)?;
+                    }
+                    result = join_sequence(result, working);
+                }
+                defs.rand_ctx = saved_rand_ctx;
+                defs.visit = saved_visit;
                 *input = result
             }
 
@@ -723,11 +785,13 @@ impl Normalize for Op {
                 }
 
                 let saved_rand_ctx = defs.rand_ctx;
+                let saved_visit = defs.visit;
                 let last_i = operations.len() - 1;
                 let mut normal_forms: Vec<NormalForm> = Vec::with_capacity(operations.len());
                 for (i, op) in operations.iter().enumerate() {
                     // Each overlay item gets a unique rand_ctx based on its index
                     defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
+                    defs.visit = i as u64;
                     // For the final iteration, move `input` instead of cloning —
                     // `*input` is unconditionally overwritten at the end of this arm.
                     let mut working = if i == last_i {
@@ -739,6 +803,7 @@ impl Normalize for Op {
                     normal_forms.push(working);
                 }
                 defs.rand_ctx = saved_rand_ctx;
+                defs.visit = saved_visit;
 
                 let max_lr = normal_forms
                     .iter()
@@ -767,4 +832,14 @@ impl Normalize for Op {
         }
         Ok(())
     }
+}
+
+/// The steps `Accum` compounds: its list, cycled to `count` steps when a
+/// count is written.
+pub fn accum_steps(operations: &[Term], count: Option<usize>) -> Result<Vec<Term>, Error> {
+    if operations.is_empty() {
+        return Err(Error::with_msg("Accum needs at least one step: `Accum [Fm 9/8, Fm 10/9]` or `Accum 8 [Fm Rc(9/8, 8/9)]`"));
+    }
+    let n = count.unwrap_or(operations.len());
+    Ok((0..n).map(|j| operations[j % operations.len()].clone()).collect())
 }

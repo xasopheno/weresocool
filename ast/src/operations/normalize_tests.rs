@@ -42,7 +42,7 @@ pub mod tests {
                                 }),
                         Op(Id("foo".to_string())),
                         Op(Length {
-                            m: Rational64::new(2, 1),
+                            m: Rational64::new(2, 1).into(),
                                 }),
                     ],
                 }),
@@ -61,7 +61,7 @@ pub mod tests {
                     a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                 }),
                 Op(Length {
-                    m: Rational64::new(2, 1),
+                    m: Rational64::new(2, 1).into(),
                 }),
             ],
         }
@@ -445,7 +445,7 @@ pub mod tests {
         let mut input = NormalForm::init();
         let mut pt = make_parse_table();
         PanM {
-            m: Ratio::new(2, 1),
+            m: Ratio::new(2, 1).into(),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -508,7 +508,7 @@ pub mod tests {
         let mut input = NormalForm::init();
         let mut pt = make_parse_table();
         Silence {
-            m: Ratio::new(2, 1),
+            m: Ratio::new(2, 1).into(),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -532,7 +532,7 @@ pub mod tests {
         let mut input = NormalForm::init();
         let mut pt = make_parse_table();
         Length {
-            m: Ratio::new(2, 1),
+            m: Ratio::new(2, 1).into(),
         }
         .apply_to_normal_form(&mut input, &mut pt)
         .unwrap();
@@ -560,7 +560,7 @@ pub mod tests {
                     m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
                 }),
                 Op(Length {
-                    m: Ratio::new(2, 1),
+                    m: Ratio::new(2, 1).into(),
                 }),
             ],
         }
@@ -591,7 +591,7 @@ pub mod tests {
                     m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
                 }),
                 Op(Length {
-                    m: Ratio::new(2, 1),
+                    m: Ratio::new(2, 1).into(),
                 }),
             ],
         }
@@ -628,7 +628,7 @@ pub mod tests {
                     m: crate::effects::ModParam::constant(Ratio::new(2, 1)),
                 }),
                 Op(Length {
-                    m: Ratio::new(2, 1),
+                    m: Ratio::new(2, 1).into(),
                 }),
             ],
         }
@@ -676,13 +676,13 @@ pub mod tests {
             with_length_of: Box::new(Op(Sequence {
                 operations: vec![
                     Op(Length {
-                        m: Ratio::new(2, 1),
+                        m: Ratio::new(2, 1).into(),
                         }),
                     Op(Length {
-                        m: Ratio::new(4, 1),
+                        m: Ratio::new(4, 1).into(),
                         }),
                     Op(Length {
-                        m: Ratio::new(3, 1),
+                        m: Ratio::new(3, 1).into(),
                         }),
                 ],
                 })),

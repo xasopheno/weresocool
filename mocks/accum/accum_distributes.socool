@@ -1,0 +1,11 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- Like Seq, Accum distributes over what is before it: the timbre is applied
+-- once, only the steps compound.
+main = {
+  Overlay [Sine, Saw | Gm 1/2] | Fm 2 | Accum 3 [Fm 9/8]
+}
+
+expect = {
+  Overlay [Sine, Saw | Gm 1/2] | Fm 2 | Seq [Fm 9/8, Fm 81/64, Fm 729/512]
+}

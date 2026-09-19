@@ -22,6 +22,7 @@ use weresocool_instrument::renderable::{
     nf_to_vec_renderable, render_voice::renderables_to_render_voices, RenderOp, render_voice::RenderVoice,
 };
 use weresocool_instrument::{Offset, StereoWaveform};
+use weresocool_shared::{ParamTable, Surface};
 use weresocool_shared::Settings;
 use crate::events::{Events, RenderEvent, StateEvent};
 
@@ -88,6 +89,9 @@ pub struct RenderManager {
     once: bool,
     paused: bool,
     paused_at: Option<Instant>,
+    /// The pause is the visualizer handshake (`inc_render` waits for
+    /// `VisReady`), not the composer's. Only that one times out.
+    paused_for_vis: bool,
     /// How long a `pause()` may wait for `VisReady` before giving up and
     /// playing anyway. One second is right for a CLI that has no renderer to
     /// wait for; a windowed session needs longer, because wgpu pipeline
@@ -109,6 +113,9 @@ pub struct RenderManager {
     // Follow voices in the pre-rendered composition track the mic. See
     // `LiveOffset`.
     live_offset: Arc<LiveOffset>,
+    /// The current render's control surface, once a host adopts one. See
+    /// `adopt_surface`.
+    surface: Option<Surface>,
 }
 pub struct RenderManagerSettings {
     pub sample_rate: f64,
@@ -144,6 +151,7 @@ impl RenderManager {
             once,
             paused: false,
             paused_at: None,
+            paused_for_vis: false,
             vis_ready_timeout: Duration::from_secs(1),
             midi_controller: crate::manager::midi_controller::MidiClient::new("127.0.0.1:6479")
                 .ok()
@@ -152,6 +160,7 @@ impl RenderManager {
             stream_active: Arc::new(AtomicBool::new(true)),
             played_frames: Arc::new(AtomicU64::new(0)),
             live_offset: Arc::new(LiveOffset::default()),
+            surface: None,
         }
     }
 
@@ -181,12 +190,14 @@ impl RenderManager {
             once: false,
             paused: false,
             paused_at: None,
+            paused_for_vis: false,
             vis_ready_timeout: Duration::from_secs(1),
             midi_controller: None,
             buffer_manager,
             stream_active: Arc::new(AtomicBool::new(true)),
             played_frames: Arc::new(AtomicU64::new(0)),
             live_offset: Arc::new(LiveOffset::default()),
+            surface: None,
         }
     }
 
@@ -205,8 +216,13 @@ impl RenderManager {
     }
 
     pub fn play(&mut self) {
+        if self.paused {
+            // The first block after silence fades in, as after a seek.
+            self.audio_engine.arm_fade_in();
+        }
         self.paused = false;
         self.paused_at = None;
+        self.paused_for_vis = false;
         if self.events.state.has_subscribers() {
             self.events.state.emit(StateEvent::Paused(false));
         }
@@ -217,9 +233,22 @@ impl RenderManager {
         self.vis_ready_timeout = timeout;
     }
 
+    /// The composer's pause: stays paused until `play`.
     pub fn pause(&mut self) {
         self.paused = true;
+        self.paused_at = None;
+        self.paused_for_vis = false;
+        if self.events.state.has_subscribers() {
+            self.events.state.emit(StateEvent::Paused(true));
+        }
+    }
+
+    /// The handshake pause after a new render: plays again on `VisReady`,
+    /// or after `vis_ready_timeout` if it never comes.
+    pub fn pause_for_vis(&mut self) {
+        self.paused = true;
         self.paused_at = Some(Instant::now());
+        self.paused_for_vis = true;
         if self.events.state.has_subscribers() {
             self.events.state.emit(StateEvent::Paused(true));
         }
@@ -255,6 +284,9 @@ impl RenderManager {
     /// Check for VisReady event and unpause if received (non-blocking)
     /// Also enforces a 1-second timeout - if paused for too long, automatically unpause
     pub fn check_vis_ready(&mut self) -> bool {
+        if !self.paused_for_vis {
+            return false;
+        }
         // Check for timeout - auto-unpause after 1 second if VisReady never arrives
         if let Some(paused_time) = self.paused_at {
             if paused_time.elapsed() > self.vis_ready_timeout {
@@ -382,9 +414,20 @@ impl RenderManager {
         Some((result.waveform, ramp, result.ops_per_voice))
     }
 
+    /// Take a pushed render now, crossfaded from the one playing. See
+    /// `AudioEngine::take_next_render_crossfaded`.
+    pub fn take_next_render(&mut self) {
+        self.audio_engine.take_next_render_crossfaded();
+        self.announce_new_render();
+    }
+
     pub fn inc_render(&mut self, copy_oscillators: bool) {
         // Delegate to AudioEngine for render switching
         self.audio_engine.inc_render(copy_oscillators);
+        self.announce_new_render();
+    }
+
+    fn announce_new_render(&mut self) {
 
         // Send visualization reset and audio ready events (non-blocking to prevent audio glitches)
         if self.events.render.has_subscribers() {
@@ -394,7 +437,7 @@ impl RenderManager {
             // Only pause if there's a reverse channel (external visualizer that can respond)
             // This prevents hanging CLI tools that subscribe to events but can't send VisReady
             if self.reverse_channel.is_some() {
-                self.pause();
+                self.pause_for_vis();
             }
         }
     }
@@ -508,6 +551,62 @@ impl BackgroundRenderable for RenderManager {
     }
 }
 
+impl RenderManager {
+    /// Take a new render's surface: the knob table is seeded from its
+    /// inits, except that a knob the composer has been turning keeps its
+    /// live value when the same control is still there with the same init
+    /// (`Surface::adopt_values`). Call BEFORE `push_render` or
+    /// `swap_current_render`, so the first block reads the right values.
+    pub fn adopt_surface(&mut self, surface: Surface) {
+        surface.adopt_values(self.surface.as_ref(), ParamTable::global());
+        self.surface = Some(surface);
+    }
+
+    pub fn surface(&self) -> Option<&Surface> {
+        self.surface.as_ref()
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    /// The knob table. Process-global and lock-free: a host writes it from
+    /// its UI thread without touching this manager's mutex.
+    pub fn params(&self) -> &'static ParamTable {
+        ParamTable::global()
+    }
+
+    /// Blocks the audio callback had to fill with silence because the
+    /// render fell behind. Read lock-free from the audio thread's counter.
+    pub fn underruns(&self) -> u64 {
+        #[cfg(feature = "app")]
+        {
+            crate::portaudio::portaudio_backend::UNDERRUNS.load(std::sync::atomic::Ordering::Relaxed)
+        }
+        #[cfg(not(feature = "app"))]
+        {
+            0
+        }
+    }
+}
+
+/// Everything a control surface host needs from one parse: the voices to
+/// play, the surface to draw, and how long the piece is. Does not touch
+/// the knob table — `adopt_surface` does.
+pub struct LivePrepared {
+    pub voices: Vec<RenderVoice>,
+    pub defs: Defs,
+    pub surface: Surface,
+    pub total_samples: usize,
+}
+
+pub fn prepare_live(input: InputType<'_>, working_path: Option<PathBuf>) -> Result<LivePrepared, Error> {
+    let (voices, defs) = prepare_render_outside(input, working_path)?;
+    let total_samples = voices.first().map(|v| v.ops.iter().map(|op| op.samples).sum()).unwrap_or(0);
+    let surface = defs.surface.clone();
+    Ok(LivePrepared { voices, defs, surface, total_samples })
+}
+
 pub fn prepare_render_outside(
     input: InputType<'_>,
     working_path: Option<PathBuf>,
@@ -570,8 +669,15 @@ mod render_manager_tests {
         Settings::init_test();
         let mut rm = RenderManager::init(None, None, false, None);
 
-        // Manually pause to simulate inc_render pause
+        // The composer's pause never times out.
         rm.pause();
+        assert!(rm.paused);
+        assert!(rm.paused_at.is_none());
+        assert!(!rm.check_vis_ready());
+        rm.play();
+
+        // The handshake pause after a new render does.
+        rm.pause_for_vis();
         assert!(rm.paused);
         assert!(rm.paused_at.is_some());
 

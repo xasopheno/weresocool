@@ -11,7 +11,7 @@ pub enum FilterMode {
 }
 
 /// State-variable filter parameters, in render units.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct FilterDef {
     /// Cutoff in Hz (the language writes it as a ratio of `f`).
     pub cutoff_hz: Signal,
@@ -73,13 +73,16 @@ impl Svf {
 impl Effect for Svf {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Filter(def) = kind {
-            self.def = *def;
+            self.def = def.clone();
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        // Moved out for the block, not cloned: `tick` needs all of `self`,
+        // and reads the mode, which stays.
+        let def = std::mem::take(&mut self.def);
+        self.def.mode = def.mode;
         let max_fc = sr * 0.45;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
@@ -97,6 +100,7 @@ impl Effect for Svf {
             l[i] = self.tick(0, xl, g, k);
             r[i] = self.tick(1, xr, g, k);
         }
+        self.def = def;
     }
 }
 
@@ -162,7 +166,7 @@ mod tests {
         let n = 4096;
         let input: Vec<f64> = (0..n).map(|i| ((i * 7919) % 101) as f64 / 50.0 - 1.0).collect();
         let render = |block: usize| {
-            let mut f = Svf::new(d, 48_000.0);
+            let mut f = Svf::new(d.clone(), 48_000.0);
             let mut l = input.clone();
             let mut r = input.clone();
             let mut at = 0;

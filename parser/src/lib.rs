@@ -30,10 +30,11 @@ pub mod error_handling;
 pub use weresocool_error::nearest_names;
 pub mod float_to_rational;
 pub mod imports;
-pub mod indices;
 #[allow(clippy::all)]
 pub mod parser;
 pub mod tests;
+#[cfg(test)]
+mod control_test;
 pub mod wgsl_dsl;
 
 pub use self::parser::{

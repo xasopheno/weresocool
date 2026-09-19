@@ -2,13 +2,12 @@
 extern crate serde;
 pub mod ast;
 pub mod color;
+pub mod control;
 pub mod datagen;
 pub mod drum_presets;
 pub mod effects;
 pub mod fn_expr;
 pub mod follow;
-pub mod generator;
-pub mod lists;
 pub mod nameset;
 pub mod operations;
 pub mod rand_ctx;
@@ -24,21 +23,14 @@ pub use crate::{
         CssOrHex, Color, ColorMap, ColorSet, ColorSets, ColorValue, GradientColor, GenColor,
         RandColor, RandColorSet,
     },
-    datagen::Scale,
-    effects::{CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FilterMode, FilterParams, GrainParams, Lfo, LfoClock, LfoShape, LimitParams, ModParam, ModTarget, Placement, Term as ModTerm, Wave, ReverbParams, RoomParams, RingParams},
-    generator::{
-        coefs::{Coef, Coefs},
-        Axis, CoefState, GenOp, Generator,
-    },
-    lists::{
-        normalize_listop::join_list_nf, Direction, Index, IndexVector, Indices, ListOp, TermVector,
-    },
+    datagen::{Axis, Scale},
+    effects::{CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FilterMode, FilterParams, GrainParams, Const, KnobTerm, Later, LaterKind, Lfo, LfoClock, LfoCtl, LfoShape, LimitParams, ModParam, ModTarget, Placement, Term as ModTerm, Value, Wave, WaveCtl, ReverbParams, RoomParams, RingParams},
     nameset::NameSet,
     operations::{
         helpers::{handle_id_error, join_sequence},
         substitute::substitute_operations,
         GetLengthRatio, NormalForm, Normalize, PointOp, Substitute,
-        Defs, RecordingRegistry, Span, SpanMap,
+        Defs, RecordingRegistry, Span, SpanMap, Values,
         Ext, ExtensionPayload, MidiExt, VisualExt,
     },
     term::Term,

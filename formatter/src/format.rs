@@ -9,7 +9,7 @@ use pretty::{Arena, DocAllocator, DocBuilder};
 use std::collections::HashSet;
 use weresocool_ast::{
     ExtOp,
-    FunDef, ListOp, GenOp, Op, Term,
+    FunDef, Op, Term,
     color::{ColorValue, CssOrHex},
     operations::Defs,
 };
@@ -62,7 +62,7 @@ pub fn format_composition_with_source(parsed: &ParsedComposition, original_sourc
 /// Format just an init block
 pub fn format_init_block(init: &Init, config: &FormatConfig) -> String {
     let arena = Arena::new();
-    let doc = format_init(&arena, init);
+    let doc = format_init(&arena, init, None);
     let mut output = String::new();
     doc.render_fmt(config.max_width, &mut output).unwrap();
     output
@@ -80,10 +80,12 @@ fn format_composition_doc<'a>(
         original_source: if original_source.is_empty() { None } else { Some(original_source) },
         span_source: if span_source.is_empty() { None } else { Some(span_source) },
     };
-    let init_doc = format_init(arena, &parsed.init);
+    let init_doc = format_init(arena, &parsed.init, Some(&parsed.defs.surface));
 
     // Get definitions from global scope
-    let mut defs_docs: Vec<DocBuilder<'a, Arena<'a>>> = Vec::new();
+    // (source position, doc): op defs and value defs, emitted in source order.
+    let mut defs_docs: Vec<(usize, DocBuilder<'a, Arena<'a>>)> = Vec::new();
+    let start_of = |name: &str| parsed.defs.spans.get_def(name).map(|s| s.start).unwrap_or(usize::MAX);
     for (scope_name, scope) in parsed.defs.ops.iter() {
         // Only format global scope definitions
         if scope_name == "global" {
@@ -102,7 +104,7 @@ fn format_composition_doc<'a>(
                                 let base_doc = arena.text(normalized);
                                 // Append stems from parsed data (not from source string)
                                 let def_doc = append_stems_if_main(arena, base_doc, name, &parsed.defs.ops.stems);
-                                defs_docs.push(def_doc);
+                                defs_docs.push((start_of(name), def_doc));
                                 continue;
                             }
                         }
@@ -121,14 +123,28 @@ fn format_composition_doc<'a>(
                         append_stems_if_main(arena, base_doc, name, &parsed.defs.ops.stems)
                     }
                 };
-                defs_docs.push(def_doc);
+                defs_docs.push((start_of(name), def_doc));
             }
         }
     }
 
+    // Value defs: `speed = ^2 { max: 4 }`. Kept as written; a value's knobs
+    // and arithmetic are not reconstructed from the polynomial.
+    for name in parsed.defs.values.keys() {
+        let doc = match (ctx.span_source, parsed.defs.spans.get_def(name)) {
+            (Some(src), Some(span)) if span.end <= src.len() => arena.text(normalize_def_whitespace(&src[span.start..span.end])),
+            _ => {
+                let v = &parsed.defs.values[name];
+                arena.text(format!("{} = ", name)).append(format_rational(arena, &v.constant))
+            }
+        };
+        defs_docs.push((start_of(name), doc));
+    }
+    defs_docs.sort_by_key(|(at, _)| *at);
+
     // Build final document: init block, then definitions separated by blank lines
     let mut result = init_doc;
-    for def in defs_docs {
+    for (_, def) in defs_docs {
         result = result
             .append(arena.hardline())
             .append(arena.hardline())
@@ -466,7 +482,7 @@ fn find_def_in_source(source: &str, name: &str) -> Option<(usize, usize)> {
     }
 }
 
-fn format_init<'a>(arena: &'a Arena<'a>, init: &Init) -> DocBuilder<'a, Arena<'a>> {
+fn format_init<'a>(arena: &'a Arena<'a>, init: &Init, surface: Option<&weresocool_ast::control::Surface>) -> DocBuilder<'a, Arena<'a>> {
     // { f: 311.127, l: 1, g: 1/1, p: 0 }
     let f_doc = arena
         .text("f: ")
@@ -506,10 +522,17 @@ fn format_init<'a>(arena: &'a Arena<'a>, init: &Init) -> DocBuilder<'a, Arena<'a
     // Keep the piece's seed through a reformat — dropping it would silently
     // turn a pinned composition back into a random one.
     let fields = if let Some(seed) = init.rand_seed {
+        // A seed on a knob prints as its knob: `rand_seed: ^19 { max: 99 }`.
+        let knob = surface.and_then(|s| s.controls.iter().find(|c| c.group == "header" && c.path.op == "rand_seed"));
+        let seed_doc = match knob {
+            Some(c) => format_knob(arena, surface.unwrap(), c.slot, &Rational64::from_integer(seed as i64)),
+            None => arena.text(seed.to_string()),
+        };
         fields
             .append(arena.text(","))
             .append(arena.space())
-            .append(arena.text(format!("rand_seed: {}", seed)))
+            .append(arena.text("rand_seed: "))
+            .append(seed_doc)
     } else {
         fields
     };
@@ -616,8 +639,6 @@ fn format_term<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, term: &Term) -> Do
         Term::Op(op) => format_op(arena, ctx, op),
         Term::Nf(_) => arena.text("<NormalForm>"), // NormalForms shouldn't appear in source
         Term::FunDef(fun) => format_fundef(arena, ctx, fun),
-        Term::Lop(lop) => format_listop(arena, ctx, lop),
-        Term::Gen(r#gen) => format_genop(arena, ctx, r#gen),
     }
 }
 
@@ -848,13 +869,13 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
 
         // Single rational parameter ops
         // NOTE: Syntax preservation will be implemented in Phase 4 using FormatTree
-        Op::TransposeM { m } => format_mod_op(arena, "Fm", m),
-        Op::TransposeA { a } => format_mod_op(arena, "Fa", a),
-        Op::PanM { m } => format_single_rational_op(arena, "PanM", m),
-        Op::PanA { a } => format_mod_op(arena, "PanA", a),
-        Op::Gain { m } => format_mod_op(arena, "Gain", m),
-        Op::Length { m } => format_single_rational_op(arena, "Lm", m),
-        Op::Silence { m } => format_single_rational_op(arena, "Silence", m),
+        Op::TransposeM { m } => format_mod_op(arena, &ctx.defs.surface, "Fm", m),
+        Op::TransposeA { a } => format_mod_op(arena, &ctx.defs.surface, "Fa", a),
+        Op::PanM { m } => format_const_op(arena, ctx, "PanM", m),
+        Op::PanA { a } => format_mod_op(arena, &ctx.defs.surface, "PanA", a),
+        Op::Gain { m } => format_mod_op(arena, &ctx.defs.surface, "Gain", m),
+        Op::Length { m } => format_const_op(arena, ctx, "Lm", m),
+        Op::Silence { m } => format_const_op(arena, ctx, "Silence", m),
         Op::Portamento { m } => format_single_rational_op(arena, "Portamento", m),
         Op::Ext(ExtOp::Fade { m }) => format_single_rational_op(arena, "Fade", m),
         Op::Ext(ExtOp::Layer { name }) => arena.text(format!("Layer(\"{}\")", name)),
@@ -863,23 +884,23 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Ext(ExtOp::LayerXa { a }) => format_single_rational_op(arena, "LayerX", a),
         Op::Ext(ExtOp::LayerYa { a }) => format_single_rational_op(arena, "LayerY", a),
         Op::Ext(ExtOp::LayerRz { a }) => format_single_rational_op(arena, "LayerR", a),
-        Op::Xa { a } => format_mod_op(arena, "Xa", a),
-        Op::Ya { a } => format_mod_op(arena, "Ya", a),
-        Op::Za { a } => format_mod_op(arena, "Za", a),
-        Op::Xm { m } => format_single_rational_op(arena, "Xm", m),
-        Op::Ym { m } => format_single_rational_op(arena, "Ym", m),
-        Op::Zm { m } => format_single_rational_op(arena, "Zm", m),
-        Op::Ry { a } => format_mod_op(arena, "Ry", a),
+        Op::Xa { a } => format_mod_op(arena, &ctx.defs.surface, "Xa", a),
+        Op::Ya { a } => format_mod_op(arena, &ctx.defs.surface, "Ya", a),
+        Op::Za { a } => format_mod_op(arena, &ctx.defs.surface, "Za", a),
+        Op::Xm { m } => format_const_op(arena, ctx, "Xm", m),
+        Op::Ym { m } => format_const_op(arena, ctx, "Ym", m),
+        Op::Zm { m } => format_const_op(arena, ctx, "Zm", m),
+        Op::Ry { a } => format_mod_op(arena, &ctx.defs.surface, "Ry", a),
         Op::Binaural => arena.text("Binaural"),
 
-        Op::Reverb { params } => format_effect_op(arena, "Reverb", {
+        Op::Reverb { params } => format_effect_op(arena, &ctx.defs.surface, "Reverb", {
             let mut v = vec![];
             if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             v
         }),
-        Op::Delay { params } => format_effect_op(arena, "Delay", {
+        Op::Delay { params } => format_effect_op(arena, &ctx.defs.surface, "Delay", {
             let mut v = vec![];
             if let Some(ref p) = params.time { v.push(("time", FxPrint::Mod(p))); }
             if let Some(ref p) = params.feedback { v.push(("feedback", FxPrint::Mod(p))); }
@@ -888,7 +909,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.cross { v.push(("cross", FxPrint::Mod(p))); }
             v
         }),
-        Op::Filter { params } => format_effect_op(arena, "Filter", {
+        Op::Filter { params } => format_effect_op(arena, &ctx.defs.surface, "Filter", {
             let mut v = vec![];
             if let Some(ref p) = params.cutoff { v.push(("cutoff", FxPrint::Mod(p))); }
             if let Some(ref p) = params.res { v.push(("res", FxPrint::Mod(p))); }
@@ -902,7 +923,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             }
             v
         }),
-        Op::Drive { params } => format_effect_op(arena, "Drive", {
+        Op::Drive { params } => format_effect_op(arena, &ctx.defs.surface, "Drive", {
             let mut v = vec![];
             if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
             if let Some(ref p) = params.out { v.push(("out", FxPrint::Mod(p))); }
@@ -915,13 +936,13 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             }
             v
         }),
-        Op::Ring { params } => format_effect_op(arena, "Ring", {
+        Op::Ring { params } => format_effect_op(arena, &ctx.defs.surface, "Ring", {
             let mut v = vec![];
             if let Some(ref p) = params.fm { v.push(("fm", FxPrint::Mod(p))); }
             if let Some(ref p) = params.depth { v.push(("depth", FxPrint::Mod(p))); }
             v
         }),
-        Op::Comb { params } => format_effect_op(arena, "Comb", {
+        Op::Comb { params } => format_effect_op(arena, &ctx.defs.surface, "Comb", {
             let mut v = vec![];
             if let Some(ref p) = params.fm { v.push(("fm", FxPrint::Mod(p))); }
             if let Some(ref p) = params.feedback { v.push(("feedback", FxPrint::Mod(p))); }
@@ -929,7 +950,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             v
         }),
-        Op::Crush { params } => format_effect_op(arena, "Crush", {
+        Op::Crush { params } => format_effect_op(arena, &ctx.defs.surface, "Crush", {
             let mut v = vec![];
             if let Some(ref p) = params.bits { v.push(("bits", FxPrint::Mod(p))); }
             if let Some(ref p) = params.rate { v.push(("rate", FxPrint::Mod(p))); }
@@ -940,23 +961,23 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         // so it comes out as an offset from the reference distance of 1.
         Op::At { placement } => {
             let mut parts = vec![];
-            if let Some(ref x) = placement.x { parts.push(format_mod_op(arena, "Xa", x)); }
-            if let Some(ref y) = placement.y { parts.push(format_mod_op(arena, "Ya", y)); }
+            if let Some(ref x) = placement.x { parts.push(format_mod_op(arena, &ctx.defs.surface, "Xa", x)); }
+            if let Some(ref y) = placement.y { parts.push(format_mod_op(arena, &ctx.defs.surface, "Ya", y)); }
             if let Some(ref z) = placement.z {
                 let mut shifted = z.clone();
                 shifted.base -= Rational64::new(1, 1);
-                parts.push(format_mod_op(arena, "Za", &shifted));
+                parts.push(format_mod_op(arena, &ctx.defs.surface, "Za", &shifted));
             }
             parts.push(arena.text("Binaural"));
             arena.intersperse(parts, arena.text(" | "))
         }
-        Op::Room { params } => format_effect_op(arena, "Room", {
+        Op::Room { params } => format_effect_op(arena, &ctx.defs.surface, "Room", {
             let mut v = vec![];
             if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
             v
         }),
-        Op::Limit { params } => format_effect_op(arena, "Limit", {
+        Op::Limit { params } => format_effect_op(arena, &ctx.defs.surface, "Limit", {
             let mut v = vec![];
             if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
             if let Some(ref p) = params.ceiling { v.push(("ceiling", FxPrint::Mod(p))); }
@@ -964,7 +985,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.lookahead { v.push(("lookahead", FxPrint::Mod(p))); }
             v
         }),
-        Op::Grain { params } => format_effect_op(arena, "Grain", {
+        Op::Grain { params } => format_effect_op(arena, &ctx.defs.surface, "Grain", {
             let mut v = vec![];
             if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }
             if let Some(ref p) = params.density { v.push(("density", FxPrint::Mod(p))); }
@@ -1050,6 +1071,14 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             }
         }
 
+        Op::Accum { operations, count } => {
+            let word = match count {
+                Some(n) => format!("Accum {n} "),
+                None => "Accum ".to_string(),
+            };
+            arena.text(word).append(format_term_list(arena, ctx, operations))
+        }
+
         // ModulateBy
         Op::ModulateBy { operations, output } => {
             let inner = format_term_list(arena, ctx, operations);
@@ -1090,7 +1119,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         }
 
         // Filters
-        Op::VoiceFilter { filter } => format_voice_filter(arena, filter),
+        Op::VoiceFilter { filter } => format_voice_filter(arena, &ctx.defs.surface, filter),
 
         // WGSL - lookup the ORIGINAL source from defs (preserves DSL syntax like Ym 2/3)
         Op::Ext(ExtOp::WGSL(id)) => {
@@ -1245,6 +1274,60 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
     }
 }
 
+/// `Lm 2`, or `Lm [1, 1/2]` when the number is a cell or a draw.
+fn format_const_op<'a>(
+    arena: &'a Arena<'a>,
+    ctx: &FormatContext,
+    name: &'static str,
+    m: &weresocool_ast::Const,
+) -> DocBuilder<'a, Arena<'a>> {
+    match m {
+        weresocool_ast::Const::Fixed(r) => format_single_rational_op(arena, name, r),
+        weresocool_ast::Const::Later(v) => arena.text(name).append(arena.text(" ")).append(format_full_value(arena, &ctx.defs.surface, v)),
+    }
+}
+
+/// A value with what it does not know yet: `[1, 3/2, 2]`, `Rr(-1..1)`,
+/// `Rc(1, 2)`, or the sum of such things scaled.
+fn format_full_value<'a>(
+    arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
+    v: &weresocool_ast::Value,
+) -> DocBuilder<'a, Arena<'a>> {
+    use weresocool_ast::LaterKind;
+    let one = Rational64::new(1, 1);
+    let later = |l: &weresocool_ast::Later| -> DocBuilder<'a, Arena<'a>> {
+        match &l.kind {
+            LaterKind::Cycle(items) => {
+                let docs: Vec<_> = items.iter().map(|i| format_full_value(arena, surface, i)).collect();
+                arena.text("[").append(arena.intersperse(docs, arena.text(", "))).append(arena.text("]"))
+            }
+            LaterKind::Range(lo, hi) => arena.text("Rr(").append(format_rational(arena, lo)).append(arena.text("..")).append(format_rational(arena, hi)).append(arena.text(")")),
+            LaterKind::Choice(cs) => {
+                let docs: Vec<_> = cs.iter().map(|c| format_rational(arena, c)).collect();
+                arena.text("Rc(").append(arena.intersperse(docs, arena.text(", "))).append(arena.text(")"))
+            }
+        }
+    };
+    let plain_is_zero = *v.constant.numer() == 0 && v.knobs.is_empty();
+    if plain_is_zero && v.later.len() == 1 && v.later[0].coef == weresocool_ast::Value::constant(one) {
+        return later(&v.later[0]);
+    }
+    let mut parts = vec![];
+    if !plain_is_zero || v.later.is_empty() {
+        parts.push(format_value(arena, surface, &v.constant, &v.knobs));
+    }
+    for l in &v.later {
+        let term = if l.coef == weresocool_ast::Value::constant(one) {
+            later(l)
+        } else {
+            format_full_value(arena, surface, &l.coef).append(arena.text(" * ")).append(later(l))
+        };
+        parts.push(term);
+    }
+    arena.intersperse(parts, arena.text(" + "))
+}
+
 fn format_single_rational_op<'a>(
     arena: &'a Arena<'a>,
     name: &'static str,
@@ -1298,6 +1381,7 @@ enum FxPrint<'p> {
 
 fn format_effect_op<'a>(
     arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
     name: &'static str,
     params: Vec<(&'static str, FxPrint<'_>)>,
 ) -> DocBuilder<'a, Arena<'a>> {
@@ -1308,7 +1392,7 @@ fn format_effect_op<'a>(
         .into_iter()
         .map(|(key, p)| {
             let value = match p {
-                FxPrint::Mod(m) => format_mod_param(arena, m),
+                FxPrint::Mod(m) => format_mod_param(arena, surface, m),
                 FxPrint::Word(w) => arena.text(w),
             };
             arena.text(key).append(arena.text(": ")).append(value)
@@ -1324,28 +1408,87 @@ fn format_effect_op<'a>(
 /// `Fm 3/2`, or `Fm Lfo { base: 3/2, … }`: a core op whose argument may vary.
 fn format_mod_op<'a>(
     arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
     name: &'static str,
     p: &weresocool_ast::ModParam,
 ) -> DocBuilder<'a, Arena<'a>> {
-    arena.text(name).append(arena.text(" ")).append(format_mod_param(arena, p))
+    arena.text(name).append(arena.text(" ")).append(format_mod_param(arena, surface, p))
+}
+
+/// A value with knobs. One plain knob prints as `^2`, or `^2 { min: 0, max:
+/// 4 }` with what was written (the formatter's parse allocated it; the
+/// surface holds its keys, NaN = unwritten). Anything else — a named value,
+/// arithmetic — prints as its number: the source text is kept for every def
+/// the formatter can find, so this is the fallback only.
+fn format_value<'a>(
+    arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
+    constant: &Rational64,
+    knobs: &[weresocool_ast::KnobTerm],
+) -> DocBuilder<'a, Arena<'a>> {
+    let one = Rational64::new(1, 1);
+    match knobs {
+        [k] if k.coef == one && k.slots.len() == 1 && k.slots[0].1 == *constant => format_knob(arena, surface, k.slots[0].0, constant),
+        _ => format_rational(arena, constant),
+    }
+}
+
+fn format_knob<'a>(
+    arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
+    slot: u32,
+    value: &Rational64,
+) -> DocBuilder<'a, Arena<'a>> {
+    let mut parts = vec![];
+    if let Some(c) = surface.controls.get(slot as usize) {
+        let num = |v: f64| arena.text(weresocool_ast::control::rational_text(v, None));
+        if !c.id.is_empty() {
+            parts.push(arena.text(format!("name: \"{}\"", c.id)));
+        }
+        if c.min.is_finite() {
+            parts.push(arena.text("min: ").append(num(c.min)));
+        }
+        if c.max.is_finite() {
+            parts.push(arena.text("max: ").append(num(c.max)));
+        }
+        if let Some(step) = c.step {
+            parts.push(arena.text("step: ").append(num(step)));
+        }
+        match c.style {
+            weresocool_ast::control::CtlStyle::Slider => {}
+            weresocool_ast::control::CtlStyle::Knob => parts.push(arena.text("style: Knob")),
+            weresocool_ast::control::CtlStyle::Toggle => parts.push(arena.text("style: Toggle")),
+        }
+    }
+    let head = arena.text("^").append(format_rational(arena, value));
+    if parts.is_empty() {
+        return head;
+    }
+    head.append(arena.text(" { ")).append(arena.intersperse(parts, arena.text(", "))).append(arena.text(" }"))
 }
 
 fn format_mod_param<'a>(
     arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
     p: &weresocool_ast::ModParam,
 ) -> DocBuilder<'a, Arena<'a>> {
-    let base = format_rational(arena, &p.base);
+    let base = if p.later.is_empty() {
+        format_value(arena, surface, &p.base, &p.knobs)
+    } else {
+        format_full_value(arena, surface, &weresocool_ast::Value { constant: p.base, knobs: p.knobs.clone(), later: p.later.clone() })
+    };
     let Some(lfo) = &p.lfo else { return base };
     // `Lfo { base: …, … }`, not `… ~ Lfo { … }`. A modulated parameter is an
     // ordinary block like everything else; the old infix spelling still parses
     // but nothing prints it any more. A zero base is left out, the same way an
     // unwritten `phase` or a `Sine` shape is.
     let mut parts = vec![];
-    if *p.base.numer() != 0 {
+    if *p.base.numer() != 0 || !p.knobs.is_empty() || !p.later.is_empty() {
         parts.push(arena.text("base: ").append(base));
     }
-    parts.push(arena.text("rate: ").append(format_rational(arena, &lfo.rate)));
-    parts.push(arena.text("depth: ").append(format_rational(arena, &lfo.depth)));
+    let knob_or = |knobs: &[weresocool_ast::KnobTerm], v: &Rational64| format_value(arena, surface, v, knobs);
+    parts.push(arena.text("rate: ").append(knob_or(&lfo.ctl.rate, &lfo.rate)));
+    parts.push(arena.text("depth: ").append(knob_or(&lfo.ctl.depth, &lfo.depth)));
     let points = |name: &'static str, pts: &[Rational64]| {
         let items: Vec<_> = pts.iter().map(|r| format_rational(arena, r)).collect();
         arena
@@ -1368,9 +1511,11 @@ fn format_mod_param<'a>(
         weresocool_ast::LfoShape::Fn(src) => {
             parts.push(arena.text("shape: Fn `").append(arena.text(src.clone())).append(arena.text("`")))
         }
+        // A knob is never a written shape; it rides a term, not an Lfo.
+        weresocool_ast::LfoShape::Ctl { .. } => {}
     }
-    if *lfo.phase.numer() != 0 {
-        parts.push(arena.text("phase: ").append(format_rational(arena, &lfo.phase)));
+    if *lfo.phase.numer() != 0 || !lfo.ctl.phase.is_empty() {
+        parts.push(arena.text("phase: ").append(knob_or(&lfo.ctl.phase, &lfo.phase)));
     }
     if lfo.clock == weresocool_ast::LfoClock::Note {
         parts.push(arena.text("clock: Note"));
@@ -1398,6 +1543,7 @@ fn format_osc_op<'a>(
 
 fn format_voice_filter<'a>(
     arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
     f: &weresocool_ast::effects::VoiceFilter,
 ) -> DocBuilder<'a, Arena<'a>> {
     let name = match f.mode {
@@ -1408,9 +1554,9 @@ fn format_voice_filter<'a>(
     arena
         .text(name)
         .append(arena.text(" { cutoff: "))
-        .append(format_mod_param(arena, &f.cutoff))
+        .append(format_mod_param(arena, surface, &f.cutoff))
         .append(arena.text(", q: "))
-        .append(format_mod_param(arena, &f.q))
+        .append(format_mod_param(arena, surface, &f.q))
         .append(arena.text(" }"))
 }
 
@@ -1623,40 +1769,6 @@ fn extract_overtone_values(operations: &[Term]) -> Option<(Rational64, Rational6
     match (f, a, g, p) {
         (Some(f), Some(a), Some(g), Some(p)) => Some((f, a, g, p)),
         _ => None,
-    }
-}
-
-fn format_listop<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, lop: &ListOp) -> DocBuilder<'a, Arena<'a>> {
-    match lop {
-        ListOp::Const { terms } => format_term_list(arena, ctx, terms),
-        ListOp::Named { name } => arena.text(name.clone()),
-        ListOp::ListOpIndexed { list_op, indices, direction } => {
-            let base = format_listop(arena, ctx, list_op);
-            let dir = match direction {
-                weresocool_ast::Direction::Overlay => "O",
-                weresocool_ast::Direction::Sequence => "S",
-            };
-            let idx_str = format!("{:?}", indices); // Simplified
-            base.append(arena.text(format!("[{}]{}", idx_str, dir)))
-        }
-        ListOp::GenOp { generator } => format_genop(arena, ctx, generator),
-        ListOp::Concat { listops } => {
-            let parts: Vec<_> = listops.iter().map(|l| format_listop(arena, ctx, l)).collect();
-            arena.intersperse(parts, arena.text(" ++ "))
-        }
-    }
-}
-
-fn format_genop<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, r#gen: &GenOp) -> DocBuilder<'a, Arena<'a>> {
-    match r#gen {
-        GenOp::Named { name, .. } => arena.text(name.clone()),
-        GenOp::Const { .. } => arena.text("<Generator>"),
-        GenOp::Taken { generator, n, .. } => {
-            let inner = format_genop(arena, ctx, generator);
-            inner
-                .append(arena.text(" |> Take "))
-                .append(arena.text(n.to_string()))
-        }
     }
 }
 

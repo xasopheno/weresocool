@@ -1,7 +1,7 @@
 use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CrushDef {
     /// Bit depth 1..16 (fractional depths interpolate the step).
     pub bits: Signal,
@@ -48,13 +48,13 @@ impl Crush {
 impl Effect for Crush {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Crush(def) = kind {
-            self.def = *def;
+            self.def = def.clone();
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        let def = &self.def;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let bits = self.bits.next(def.bits.at(s, sr));

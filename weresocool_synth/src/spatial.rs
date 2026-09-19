@@ -501,7 +501,7 @@ mod tests {
         let mut def = at(0.0, 0.0, 2.0);
         def.x.terms.push(crate::modulation::TermDef {
             depth: 2.0,
-            waves: vec![crate::modulation::Wave { rate_hz: 1.0, phase: 0.0, shape: Default::default(), clock: Default::default() }],
+            waves: vec![crate::modulation::Wave { rate_hz: 1.0, phase: 0.0, shape: Default::default(), clock: Default::default(), ctl: None }],
         });
         let (l, r) = ears(&def, &noise(96_000));
         assert!(l.iter().chain(r.iter()).all(|x| x.is_finite()));
@@ -541,7 +541,7 @@ mod tests {
         let mut def = at(1.0, 0.5, 2.0);
         def.z.terms.push(crate::modulation::TermDef {
             depth: 1.5,
-            waves: vec![crate::modulation::Wave { rate_hz: 0.7, phase: 0.0, shape: Default::default(), clock: Default::default() }],
+            waves: vec![crate::modulation::Wave { rate_hz: 0.7, phase: 0.0, shape: Default::default(), clock: Default::default(), ctl: None }],
         });
         let input = noise(16_384);
         let render = |block: usize| {

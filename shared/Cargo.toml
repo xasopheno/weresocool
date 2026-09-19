@@ -11,3 +11,4 @@ resolver="2"
 float-cmp = "0.10"
 num-rational = "0.4"
 rand = "0.8"
+serde = { version = "1.0", features = ["derive"] }

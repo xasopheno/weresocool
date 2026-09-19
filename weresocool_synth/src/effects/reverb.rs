@@ -194,13 +194,13 @@ fn allpass(line: &mut Line_, x: f64, delay: f64, g: f64) -> f64 {
 impl Effect for ReverbFx {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Reverb(def) = kind {
-            self.def = *def;
+            self.def = def.clone();
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        let def = &self.def;
 
         for i in 0..l.len() {
             let s = start_sample + i as u64;
@@ -389,7 +389,7 @@ mod tests {
         let n = 8192;
         let input: Vec<f64> = (0..n).map(|i| ((i * 7919) % 101) as f64 / 50.0 - 1.0).collect();
         let render = |block: usize| {
-            let mut fx = ReverbFx::new(d, 48_000.0);
+            let mut fx = ReverbFx::new(d.clone(), 48_000.0);
             let mut l = input.clone();
             let mut r = input.clone();
             let mut at = 0;

@@ -170,22 +170,12 @@ main = {
     // Create both defs with the same seed to ensure determinism
     let seed = 0x1234_5678_9ABC_DEF0;
     let mut defs1 = Defs {
-        ops: Default::default(),
-        colors: weresocool_ast::color::ColorMap::new(),
-        wgsl: weresocool_ast::wgsl::WgslMap::new(),
         rand_ctx: RandCtx::from_u128(seed),
-        spans: weresocool_ast::SpanMap::new(),
-        recordings: Default::default(),
-        pending_performs: Default::default(),
+        ..Default::default()
     };
     let mut defs2 = Defs {
-        ops: Default::default(),
-        colors: weresocool_ast::color::ColorMap::new(),
-        wgsl: weresocool_ast::wgsl::WgslMap::new(),
         rand_ctx: RandCtx::from_u128(seed),
-        spans: weresocool_ast::SpanMap::new(),
-        recordings: Default::default(),
-        pending_performs: Default::default(),
+        ..Default::default()
     };
 
     let _init1 = socool::SoCoolParser::new().parse(&mut defs1, parse_str).unwrap();

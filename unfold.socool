@@ -1,0 +1,52 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- unfold.socool — one knob, from a sine to a machine.
+--
+--   weresocool ui unfold.socool          HEADPHONES
+--
+-- At 0 a lone sine on a slow four-note walk. Turn `unfold` and, in this
+-- order: a second root detunes off the first and beats; the major triad
+-- bends by ratio into a suspended chord; the harmonic series comes up out
+-- of the root, each partial through its own step-sequencer gate, every
+-- gate a fifth of a cycle later than the last so the spectrum becomes a
+-- round, all of them speeding up, the seventh on a dice roll whose odds
+-- are the knob; the whole thing starts to orbit the head; the filter
+-- opens; the delay and the room fill in. Every one of those is arithmetic
+-- on the knob; nothing here is a preset.
+
+unfold = ^0 { max: 1 }
+u2     = unfold * unfold
+
+-- The gate: a gain sequencer, off when unfolded, invisible at rest. Each
+-- partial gets one with its own phase, below.
+--   steps: 0 = sound, -1 = silence (gain = 1 − unfold there)
+
+main = {
+  Overlay [
+    -- the root, and a twin that drifts a comma sharp and beats against it
+    Fm 1,
+    Fm 1 + unfold / 60 | Gm unfold,
+
+    -- the chord: 5/4 → 4/3, 3/2 → 8/5 — a major triad becoming a sus4
+    Fm 5/4 + unfold / 12 | Gm 1/2,
+    Fm 3/2 + unfold / 10 | Gm 1/2,
+
+    -- the series, revealed by the square of the knob, gated in a round
+    Fm 2 | Gm u2 / 2 | Gm Lfo { base: 1, rate: 1 + 7 * unfold, depth: unfold, shape: Steps [0, -1, 0, 0, -1, 0, -1, -1], phase: unfold / 5 },
+    Fm 3 | Gm u2 / 3 | Gm Lfo { base: 1, rate: 1 + 7 * unfold, depth: unfold, shape: Steps [0, -1, 0, 0, -1, 0, -1, -1], phase: 2 * unfold / 5 },
+    Fm 4 | Gm u2 / 4 | Gm Lfo { base: 1, rate: 1 + 7 * unfold, depth: unfold, shape: Steps [0, -1, 0, 0, -1, 0, -1, -1], phase: 3 * unfold / 5 },
+    Fm 5 | Gm u2 / 5 | Gm Lfo { base: 1, rate: 1 + 7 * unfold, depth: unfold, shape: Steps [0, -1, 0, 0, -1, 0, -1, -1], phase: 4 * unfold / 5 },
+    Fm 6 | Gm u2 / 6 | Gm Lfo { base: 1, rate: 1 + 7 * unfold, depth: unfold, shape: Steps [0, -1, 0, 0, -1, 0, -1, -1], phase: unfold },
+    -- the seventh: a dice-roll gate, its chance to sound is the knob
+    Fm 7 | Gm u2 / 8 | Gm Lfo { base: 1, rate: 1 + 7 * unfold, depth: 1, shape: Fn `step(1 - unfold, sh(k)) - 1` },
+  ]
+  | Sine
+  | Seq [Fm 1 | Lm 4, Fm 9/8 | Lm 4, Fm 3/4 | Lm 4, Fm 5/6 | Lm 4]
+  | Xa Lfo { base: 0, rate: 1/4 + unfold, depth: 3 * u2, shape: Sine }
+  | Za Lfo { base: 0, rate: 1/3, depth: u2, shape: Sine, phase: 1/4 }
+  | Binaural
+  | Lowpass { cutoff: 4 + 40 * unfold, q: 1 + unfold }
+  | Delay  { time: 3/16, feedback: 3/5 * unfold, mix: unfold / 3, cross: 1 }
+  | Reverb { size: 3/4, damp: 1/2, mix: 1/4 + unfold / 4 }
+  | Limit  { gain: 1, ceiling: 9/10 }
+}

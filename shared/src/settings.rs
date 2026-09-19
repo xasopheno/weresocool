@@ -121,6 +121,19 @@ impl Settings {
         Self::set_static(settings);
     }
 
+    /// Config files first (sample rate, device), then the two latency knobs
+    /// forced. For an interactive host that turns knobs and wants to hear
+    /// them: the default 12288 × 3 is a second of pre-rendered audio, which
+    /// is a fine cushion for a piece and a terrible one for a slider. Call
+    /// BEFORE `RenderManager::init`, whose guard then leaves it alone.
+    pub fn init_low_latency(buffer_size: usize, lookahead_buffers: usize) {
+        Self::init_default();
+        let mut settings = Self::global().clone();
+        settings.buffer_size = buffer_size;
+        settings.lookahead_buffers = lookahead_buffers;
+        Self::set_static(settings);
+    }
+
     /// Initialize with test settings
     pub fn init_test() {
         Self::set_static(get_test_settings());

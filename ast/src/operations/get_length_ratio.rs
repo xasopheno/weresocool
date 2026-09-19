@@ -133,21 +133,31 @@ impl GetLengthRatio for Op {
                 op.get_length_ratio(normal_form, defs)
             }
 
-            Op::Length { m, .. } | Op::Silence { m } => Ok(*m),
+            Op::Length { m, .. } | Op::Silence { m } => Ok(m.resolve(&defs.rand_ctx, defs.visit)),
 
+            // The children are visited exactly as normalization visits
+            // them, so a cell or a draw in a length reads the same visit.
             Op::Sequence { operations, .. } => {
+                let (saved_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
                 let mut new_total = Ratio::from_integer(0);
-                for operation in operations {
+                for (i, operation) in operations.iter().enumerate() {
+                    defs.rand_ctx = saved_ctx.child_ord(i as u64);
+                    defs.visit = i as u64;
                     new_total += operation.get_length_ratio(normal_form, defs)?;
                 }
+                defs.rand_ctx = saved_ctx;
+                defs.visit = saved_visit;
                 Ok(new_total)
             }
 
             Op::Compose { operations, .. } => {
+                let saved_ctx = defs.rand_ctx;
                 let mut new_total = Ratio::from_integer(1);
-                for operation in operations {
+                for (i, operation) in operations.iter().enumerate() {
+                    defs.rand_ctx = saved_ctx.child_ord(i as u64);
                     new_total *= operation.get_length_ratio(normal_form, defs)?;
                 }
+                defs.rand_ctx = saved_ctx;
                 Ok(new_total)
             }
 
@@ -207,7 +217,7 @@ impl GetLengthRatio for Op {
                         // Bind keeper names to their scaled lengths via substitute
                         let scope = defs.ops.create_uuid_scope();
                         for (i, name) in keeper_names.iter().enumerate() {
-                            let length_op = Op::Length { m: scaled_keeper_lengths[i] };
+                            let length_op = Op::Length { m: scaled_keeper_lengths[i].into() };
                             defs.ops.insert(&scope, name, Term::Op(length_op));
                         }
 
@@ -235,13 +245,18 @@ impl GetLengthRatio for Op {
                 * op_to_apply.get_length_ratio(normal_form, defs)?),
 
             Op::Overlay { operations, .. } => {
+                let (saved_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
                 let mut max = Ratio::new(0, 1);
-                for op in operations {
+                for (i, op) in operations.iter().enumerate() {
+                    defs.rand_ctx = saved_ctx.child_ord(i as u64);
+                    defs.visit = i as u64;
                     let next = op.get_length_ratio(normal_form, defs)?;
                     if next > max {
                         max = next;
                     }
                 }
+                defs.rand_ctx = saved_ctx;
+                defs.visit = saved_visit;
                 Ok(max)
             }
 
@@ -258,13 +273,38 @@ impl GetLengthRatio for Op {
             }
 
             Op::Repeat { operations, count } => {
-                // Calculate length of one iteration
-                let mut total_ratio = Ratio::from_integer(1);
-                for op in operations {
-                    total_ratio *= op.get_length_ratio(normal_form, defs)?;
+                // Each iteration is its own visit, as in normalization.
+                let (saved_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
+                let mut total = Ratio::from_integer(0);
+                for i in 0..(*count).max(0) as u64 {
+                    defs.rand_ctx = defs.rand_ctx.bump_epoch();
+                    defs.visit = i;
+                    let mut one = Ratio::from_integer(1);
+                    for op in operations {
+                        one *= op.get_length_ratio(normal_form, defs)?;
+                    }
+                    total += one;
                 }
-                // Multiply by repeat count
-                Ok(total_ratio * Ratio::from_integer(*count))
+                defs.rand_ctx = saved_ctx;
+                defs.visit = saved_visit;
+                Ok(total)
+            }
+            Op::Accum { operations, count } => {
+                let steps = crate::operations::normalize::accum_steps(operations, *count)?;
+                // Step k is the product of steps 0..=k; the whole is their
+                // sum. Each step is its own visit, as in normalization.
+                let (saved_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
+                let mut total = Ratio::from_integer(0);
+                let mut running = Ratio::from_integer(1);
+                for (j, step) in steps.iter().enumerate() {
+                    defs.rand_ctx = saved_ctx.child_ord(j as u64);
+                    defs.visit = j as u64;
+                    running *= step.get_length_ratio(normal_form, defs)?;
+                    total += running;
+                }
+                defs.rand_ctx = saved_ctx;
+                defs.visit = saved_visit;
+                Ok(total)
             }
         }
     }

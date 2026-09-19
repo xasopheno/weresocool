@@ -119,6 +119,10 @@ impl Substitute for Op {
                 operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
                 count: *count,
             })),
+            Op::Accum { operations, count } => Ok(Term::Op(Op::Accum {
+                operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
+                count: *count,
+            })),
             Op::Lambda {
                 term,
                 input_name,
@@ -153,14 +157,6 @@ pub fn substitute_operations(
             }
             Term::FunDef(_fun) => {
                 return Err(Error::with_msg("Cannot get length_ratio of FunDef."))
-            }
-            Term::Lop(lop) => {
-                let subbed = lop.substitute(normal_form, defs)?;
-                result.push(subbed)
-            }
-            Term::Gen(r#gen) => {
-                let subbed = r#gen.substitute(normal_form, defs)?;
-                result.push(subbed)
             }
         }
     }

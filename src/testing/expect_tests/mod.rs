@@ -123,23 +123,23 @@ mod generated_tests {
     }
 
     #[test]
-    fn list_generated() {
-        run_mock_dir("mocks/list");
-    }
-
-    #[test]
-    fn gen_op_generated() {
-        run_mock_dir("mocks/generator");
-    }
-
-    #[test]
     fn imports_generated() {
         run_mock_dir("mocks/imports");
     }
 
     #[test]
-    fn index_generated() {
-        run_mock_dir("mocks/index");
+    fn accum_generated() {
+        run_mock_dir("mocks/accum");
+    }
+
+    #[test]
+    fn cells_generated() {
+        run_mock_dir("mocks/cells");
+    }
+
+    #[test]
+    fn random_generated() {
+        run_mock_dir("mocks/random");
     }
 
     #[test]

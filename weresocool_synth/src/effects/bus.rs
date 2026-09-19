@@ -43,15 +43,15 @@ enum FxState {
 impl FxState {
     fn new(kind: &FxKind, sample_rate: f64) -> Self {
         match kind {
-            FxKind::Delay(d) => FxState::Delay(Delay::new(*d, sample_rate)),
-            FxKind::Reverb(r) => FxState::Reverb(ReverbFx::new(*r, sample_rate)),
-            FxKind::Filter(f) => FxState::Filter(Svf::new(*f, sample_rate)),
-            FxKind::Drive(d) => FxState::Drive(Drive::new(*d, sample_rate)),
-            FxKind::Ring(r) => FxState::Ring(Ring::new(*r, sample_rate)),
-            FxKind::Comb(c) => FxState::Comb(Comb::new(*c, sample_rate)),
-            FxKind::Crush(c) => FxState::Crush(Crush::new(*c, sample_rate)),
-            FxKind::Grain(g) => FxState::Grain(Box::new(Granular::new(*g, sample_rate))),
-            FxKind::Limit(x) => FxState::Limit(Limit::new(*x, sample_rate)),
+            FxKind::Delay(d) => FxState::Delay(Delay::new(d.clone(), sample_rate)),
+            FxKind::Reverb(r) => FxState::Reverb(ReverbFx::new(r.clone(), sample_rate)),
+            FxKind::Filter(f) => FxState::Filter(Svf::new(f.clone(), sample_rate)),
+            FxKind::Drive(d) => FxState::Drive(Drive::new(d.clone(), sample_rate)),
+            FxKind::Ring(r) => FxState::Ring(Ring::new(r.clone(), sample_rate)),
+            FxKind::Comb(c) => FxState::Comb(Comb::new(c.clone(), sample_rate)),
+            FxKind::Crush(c) => FxState::Crush(Crush::new(c.clone(), sample_rate)),
+            FxKind::Grain(g) => FxState::Grain(Box::new(Granular::new(g.clone(), sample_rate))),
+            FxKind::Limit(x) => FxState::Limit(Limit::new(x.clone(), sample_rate)),
             FxKind::Room(r) => FxState::Reverb(ReverbFx::new(wet(r), sample_rate)),
         }
     }
@@ -74,7 +74,7 @@ impl FxState {
 /// A room is fully wet: the dry already reached master by the ordinary path,
 /// and adding it again would only raise the level and undo the cue.
 fn wet(def: &crate::effects::ReverbDef) -> crate::effects::ReverbDef {
-    let mut w = *def;
+    let mut w = def.clone();
     w.mix = crate::effects::Signal::constant(1.0);
     w
 }

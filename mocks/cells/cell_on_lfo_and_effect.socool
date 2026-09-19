@@ -1,0 +1,13 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- Cells on an Lfo key and on a bus argument step too.
+main = {
+  Fm 1 | Gm Lfo { rate: [1, 2], depth: 1/2 } | Delay { time: [1/4, 1/2], mix: 1/3 } | Repeat 2
+}
+
+expect = {
+  Seq [
+    Fm 1 | Gm Lfo { rate: 1, depth: 1/2 } | Delay { time: 1/4, mix: 1/3 },
+    Fm 1 | Gm Lfo { rate: 2, depth: 1/2 } | Delay { time: 1/2, mix: 1/3 },
+  ]
+}

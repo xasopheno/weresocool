@@ -53,6 +53,25 @@ pub fn app() -> clap::Command {
                         .help("Suppress banner output"),
                 ),
         )
+        .subcommand(
+            Command::new("ui")
+                .about("Play a .socool file with a timeline and its knobs (a `^` on a number puts it on the surface)")
+                .arg(arg!([filename]).required(true))
+                .arg(
+                    Arg::new("buffer")
+                        .long("buffer")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("1024")
+                        .help("Render block size in samples; smaller is quicker to the ear and easier to underrun"),
+                )
+                .arg(
+                    Arg::new("lookahead")
+                        .long("lookahead")
+                        .value_parser(clap::value_parser!(usize))
+                        .default_value("2")
+                        .help("Blocks rendered ahead of the audio device"),
+                ),
+        )
         .subcommand(Command::new("demo").about("Hear a cool sound"))
         .subcommand(
             Command::new("fmt")

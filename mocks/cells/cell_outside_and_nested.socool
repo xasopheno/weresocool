@@ -1,0 +1,19 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- Outside any visit a cell is its first element. Nested, the innermost
+-- visit counts: each Repeat starts over.
+c = [1, 3/2, 2]
+
+main = {
+  Seq [
+    Fm c,
+    Seq [Fm c | Repeat 2, Fm c | Repeat 2],
+  ]
+}
+
+expect = {
+  Seq [
+    Fm 1,
+    Seq [Fm 1, Fm 3/2, Fm 1, Fm 3/2],
+  ]
+}

@@ -27,7 +27,7 @@ pub use self::{
     stereo_waveform::{Normalize, StereoWaveform},
     voice::Voice,
 };
-pub use modulation::{Clock as ModClock, ModDef, ModTarget, Poly, TermDef, Wave as ModWave, WaveShape};
+pub use modulation::{knobs_at, Clock as ModClock, KnobTermDef, ModDef, ModTarget, Poly, TermDef, Wave as ModWave, WaveCtl, WaveShape};
 pub use spatial::{PlacementDef, Spatializer};
 
 // Re-export from dependencies

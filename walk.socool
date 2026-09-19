@@ -1,0 +1,30 @@
+{ f: 165, l: 1/4, g: 1, p: 0, rand_seed: ^19 { max: 99 } }
+
+-- A walk. Nine pitches against five lengths, so the line closes every
+-- forty-five notes; a random interval walk that compounds; a hat line
+-- rolled per step. The seed is a knob: turn it, the file rewrites, the
+-- piece re-rolls. Nothing here is a preset.
+--
+-- Play: weresocool ui walk.socool
+
+x = { Silence 1 }
+
+scale = [1, 9/8, 5/4, 4/3, 3/2, 5/3, 15/8, 2, 9/4]
+talea = [1, 1/2, 1/2, 2, 1]
+steps = Rc(9/8, 10/9, 16/15, 8/9, 9/10, 15/16)
+
+body = { Overlay [Saw, Sine | Fm 2 | Gm 1/3] | Lowpass { cutoff: ^12 { max: 40 }, q: 2 } }
+
+line = { body | Fm scale | Lm talea | Gm [1, 3/4, 3/4, 1, 1/2] | Repeat 45 }
+walk = { body | Fm 1/2 | Accum 16 [Fm steps] | Lm 2 }
+hats = { HiHat trap | Gm Rc(0, 0, 1/3, 1/2, 1) | Fm Rc(1, 9/8) | Repeat 32 }
+
+main = {
+  Seq [
+    Overlay [line, walk | FitLength line, hats | FitLength line | Gm 1/2],
+    x | Lm 2,
+  ]
+  | Seq [AsIs, Reverse]
+  | Delay { time: 3/8, feedback: 1/3, mix: 1/4 }
+  | Limit
+}

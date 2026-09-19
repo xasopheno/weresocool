@@ -47,13 +47,13 @@ pub mod tests {
                             m: weresocool_ast::ModParam::constant(Rational64::new(1, 2)),
                         }),
                         Op(Length {
-                            m: Rational64::new(2, 1),
+                            m: Rational64::new(2, 1).into(),
                         }),
                     ],
                 }),
                 Op(Sequence {
                     operations: vec![Op(Length {
-                        m: Rational64::new(5, 1),
+                        m: Rational64::new(5, 1).into(),
                     })],
                 }),
             ],

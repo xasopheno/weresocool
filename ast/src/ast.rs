@@ -135,7 +135,7 @@ pub enum Op {
     FInvert,
     //
     Silence {
-        m: Rational64,
+        m: crate::effects::Const,
     },
     TransposeM {
         m: crate::effects::ModParam,
@@ -144,7 +144,7 @@ pub enum Op {
         a: crate::effects::ModParam,
     },
     PanM {
-        m: Rational64,
+        m: crate::effects::Const,
     },
     PanA {
         a: crate::effects::ModParam,
@@ -153,7 +153,7 @@ pub enum Op {
         m: crate::effects::ModParam,
     },
     Length {
-        m: Rational64,
+        m: crate::effects::Const,
     },
     /// Bus reverb — see `crate::effects`. `Reverb 1` is sugar for
     /// `Reverb { mix: 1 }`.
@@ -201,9 +201,9 @@ pub enum Op {
     Xa { a: crate::effects::ModParam },
     Ya { a: crate::effects::ModParam },
     Za { a: crate::effects::ModParam },
-    Xm { m: Rational64 },
-    Ym { m: Rational64 },
-    Zm { m: Rational64 },
+    Xm { m: crate::effects::Const },
+    Ym { m: crate::effects::Const },
+    Zm { m: crate::effects::Const },
     /// A turn about the vertical, in turns, added. `Ry 1/4` takes dead ahead
     /// to the right. Rotation is about the listener; the point is evaluated
     /// as `R(ry) · (offset ⊙ scale) + basis`, so it commutes with `Xa` on
@@ -263,6 +263,14 @@ pub enum Op {
     Repeat {
         operations: Vec<Term>,
         count: i64,
+    },
+    /// `Accum [a, b, c]` is `Seq [a, a | b, a | b | c]`; `Accum n [ … ]`
+    /// takes n steps, cycling the list. Like `Seq` it distributes over what
+    /// is before it. Each step is a visit, so a cell or a draw inside picks
+    /// one value per step, and the steps compound.
+    Accum {
+        operations: Vec<Term>,
+        count: Option<usize>,
     },
     //
     //

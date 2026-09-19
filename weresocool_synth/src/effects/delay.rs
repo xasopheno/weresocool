@@ -53,7 +53,8 @@ impl Delay {
             cross: Slew::new(sample_rate),
             damp: Slew::new(sample_rate),
         };
-        d.ensure_capacity(Self::needed_capacity(&def.time, sample_rate));
+        let needed = Self::needed_capacity(&d.def.time, sample_rate);
+        d.ensure_capacity(needed);
         d
     }
 
@@ -117,7 +118,7 @@ impl Effect for Delay {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Delay(def) = kind {
             if *def != self.def {
-                self.def = *def;
+                self.def = def.clone();
                 self.ensure_capacity(Self::needed_capacity(&def.time, self.sample_rate));
             }
         }
@@ -127,7 +128,7 @@ impl Effect for Delay {
         let cap = self.capacity();
         let sr = self.sample_rate;
         let max_delay = (cap - 3) as f64;
-        let def = self.def;
+        let def = &self.def;
 
         for i in 0..l.len() {
             let s = start_sample + i as u64;
@@ -243,7 +244,7 @@ mod tests {
             .collect();
 
         let render = |block: usize| {
-            let mut d = Delay::new(modulated, 48_000.0);
+            let mut d = Delay::new(modulated.clone(), 48_000.0);
             let mut l = input.clone();
             let mut r = input.clone();
             let mut at = 0;

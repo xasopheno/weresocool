@@ -20,7 +20,7 @@ use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LimitDef {
     /// Input gain, applied before the wall. Push here to make it work.
     pub gain: Signal,
@@ -82,13 +82,13 @@ impl Effect for Limit {
         if let FxKind::Limit(def) = kind {
             // `lookahead` is the delay line's length; changing it would throw
             // away everything in flight. Everything else is live.
-            self.def = LimitDef { lookahead: self.def.lookahead, ..*def };
+            self.def = LimitDef { lookahead: self.def.lookahead.clone(), ..def.clone() };
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        let def = &self.def;
         let cap = self.buf[0].len();
 
         for i in 0..l.len() {

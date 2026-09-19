@@ -2,7 +2,7 @@ use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CombDef {
     /// Resonant frequency in Hz (the language writes a ratio of `f`).
     pub rate_hz: Signal,
@@ -65,13 +65,13 @@ impl Comb {
 impl Effect for Comb {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Comb(def) = kind {
-            self.def = *def;
+            self.def = def.clone();
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        let def = &self.def;
         let cap = self.buf[0].len();
         let max_delay = (cap - 3) as f64;
         for i in 0..l.len() {

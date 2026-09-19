@@ -139,9 +139,22 @@ where
                     }
                 }; // Lock is released here
 
-                // When paused, sleep long and don't send buffers - nothing needs them
+                // Paused: keep the queue fed with silence at the playhead, so
+                // the audio callback never finds it empty — an empty queue is
+                // an underrun, and an underrun is a click and a warning. The
+                // send blocks when the queue is full, which paces this loop
+                // to the device while nothing is rendered.
                 if is_paused {
-                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    let buffer_size = Settings::global().buffer_size;
+                    let silence = PrerenderedBuffer {
+                        waveform: StereoWaveform::new(buffer_size),
+                        ramp: vec![1.0; buffer_size * 2],
+                        ops: vec![],
+                        position,
+                    };
+                    if sender.send(silence).is_err() {
+                        break;
+                    }
                     continue;
                 }
 

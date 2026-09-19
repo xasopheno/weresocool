@@ -1,0 +1,447 @@
+//! `weresocool ui piece.socool`: the piece, a timeline, and its knobs.
+//!
+//! A thin host around `weresocool_ui`: it owns the `RenderManager`, the
+//! audio stream, the file watcher and the parse worker; every frame it
+//! polls the manager, draws the panels, and applies the actions they
+//! return. Knob values go straight to the process's `ParamTable` with no
+//! lock; only transport actions take the manager's mutex, and at the
+//! small blocks this command runs with, that wait is a millisecond.
+
+mod prefs;
+mod reload;
+
+use crate::Error;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use weresocool::manager::{prepare_live, RenderManager};
+use weresocool::portaudio::create_portaudio_stream;
+use weresocool::interpretable::InputType::Filename;
+use weresocool_ast::control::write_back;
+use weresocool_shared::{ParamTable, Settings};
+use eframe::egui;
+use weresocool_ui::{control_surface, hotkeys, rebind_values, ReloadNote, UiAction, UiState};
+
+use prefs::PrefsStore;
+use reload::{ParseJob, ReloadMsg};
+
+type Stream = weresocool_portaudio::Stream<weresocool_portaudio::NonBlocking, weresocool_portaudio::Output<f32>>;
+
+pub fn run(filename: &str, cwd: PathBuf, buffer_size: usize, lookahead: usize) -> Result<(), Error> {
+    Settings::init_low_latency(buffer_size.max(64), lookahead.max(1));
+    // A surface loops its piece: when the render ends the stream would
+    // deactivate and nothing could bring it back but a reload.
+    let mut looping = Settings::global().clone();
+    looping.loop_play = true;
+    looping.set();
+    let (mut app, options) = build_app(filename, cwd, true)?;
+    let title = app.state.title.clone();
+    app.apply_initial();
+    eframe::run_native(&title, options, Box::new(move |_cc| Ok(Box::new(app)))).map_err(|e| Error::Message(e.to_string()))
+}
+
+/// Everything but the window. `with_audio` opens the device; a test runs
+/// the same host without one.
+fn build_app(filename: &str, cwd: PathBuf, with_audio: bool) -> Result<(App, eframe::NativeOptions), Error> {
+    let rm = Arc::new(Mutex::new(RenderManager::init(None, None, false, None)));
+    let prepared = prepare_live(Filename(filename), Some(cwd.clone()))?;
+    let source_path = cwd.join(filename);
+    {
+        let mut m = rm.lock().unwrap();
+        m.adopt_surface(prepared.surface.clone());
+        m.push_render(prepared.voices, false);
+    }
+    let stream = if with_audio {
+        let mut stream = create_portaudio_stream(rm.clone())?;
+        stream.start()?;
+        Some(stream)
+    } else {
+        None
+    };
+
+    let file_rx = reload::watch_file(&source_path);
+    let (job_tx, done_rx) = reload::parse_worker(filename.to_string(), cwd.clone());
+    let prefs = PrefsStore::load(&source_path);
+
+    let settings = Settings::global();
+    let mut state = UiState::default();
+    state.title = source_path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    state.scrub.sample_rate = settings.sample_rate;
+    state.scrub.total_samples = Some(prepared.total_samples);
+    state.stats.sample_rate = settings.sample_rate;
+    state.stats.latency_ms = (settings.buffer_size * settings.lookahead_buffers) as f32 / settings.sample_rate as f32 * 1000.0;
+    state.stats.playing = true;
+    state.set_surface(prepared.surface, &ParamTable::global().snapshot(256));
+    state.collapsed = prefs.prefs.collapsed.iter().cloned().collect::<HashSet<_>>();
+    state.stats.volume = prefs.prefs.volume;
+    if let Some(region) = prefs.prefs.loop_region {
+        state.scrub.loop_region = Some(region);
+        state.scrub.loop_enabled = prefs.prefs.loop_enabled;
+    }
+
+    let window = prefs.prefs.window.unwrap_or([900.0, 640.0]);
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size(window).with_min_inner_size([480.0, 320.0]).with_title(format!("weresocool — {}", state.title)),
+        ..Default::default()
+    };
+    let app = App {
+        rm,
+        _stream: stream,
+        state,
+        actions: Vec::new(),
+        file_rx,
+        job_tx,
+        done_rx,
+        reload_gen: 0,
+        in_flight: None,
+        source_path,
+        prefs,
+        last_frame: Instant::now(),
+        gains_pending: 0,
+        expect_own_save: false,
+    };
+    Ok((app, options))
+}
+
+struct App {
+    rm: Arc<Mutex<RenderManager>>,
+    _stream: Option<Stream>,
+    state: UiState,
+    actions: Vec<UiAction>,
+    file_rx: Receiver<()>,
+    job_tx: Sender<ParseJob>,
+    done_rx: Receiver<ReloadMsg>,
+    reload_gen: u64,
+    in_flight: Option<u64>,
+    source_path: PathBuf,
+    prefs: PrefsStore,
+    last_frame: Instant,
+    /// Frames left to re-apply mutes: after a restart reload the new
+    /// voices become current a block later, at unity.
+    gains_pending: u8,
+    /// The next reload is the file we just wrote.
+    expect_own_save: bool,
+}
+
+impl App {
+    fn apply_initial(&mut self) {
+        let arc = self.rm.clone();
+        let mut rm = arc.lock().unwrap();
+        rm.update_volume(self.state.stats.volume);
+        if self.state.scrub.loop_enabled {
+            rm.set_loop_region(self.state.scrub.loop_region);
+        }
+        self.probe_taggable(&mut rm);
+    }
+
+    /// Which groups the engine can fade by `#tag`.
+    fn probe_taggable(&mut self, rm: &mut RenderManager) {
+        for g in &mut self.state.groups {
+            let gain = if g.muted { 0.0 } else { 1.0 };
+            g.taggable = rm.set_gain_for_tagged_voices(&g.name, gain) > 0;
+        }
+    }
+
+    fn reapply_gains(&mut self, rm: &mut RenderManager) {
+        let any_solo = self.state.groups.iter().any(|g| g.soloed);
+        let groups: Vec<(String, bool, bool, Option<usize>)> =
+            self.state.groups.iter().map(|g| (g.name.clone(), g.taggable, g.muted || (any_solo && !g.soloed), g.gm_control)).collect();
+        for (name, taggable, silenced, gm) in groups {
+            if taggable {
+                rm.set_gain_for_tagged_voices(&name, if silenced { 0.0 } else { 1.0 });
+            } else if let Some(i) = gm {
+                self.write_param(i);
+            }
+        }
+    }
+
+    /// A group with no `#tag` is muted through its `Gm` knob: the table
+    /// reads zero while the UI keeps the knob where it was.
+    fn silenced_via_gm(&self, index: usize) -> bool {
+        let any_solo = self.state.groups.iter().any(|g| g.soloed);
+        let Some(c) = self.state.surface.controls.get(index) else { return false };
+        self.state
+            .groups
+            .iter()
+            .find(|g| g.name == c.group)
+            .is_some_and(|g| !g.taggable && g.gm_control == Some(index) && (g.muted || (any_solo && !g.soloed)))
+    }
+
+    fn write_param(&self, index: usize) {
+        let Some(c) = self.state.surface.controls.get(index) else { return };
+        // A structural knob's number lives in the source, not the table.
+        if c.structural {
+            return;
+        }
+        let v = if self.silenced_via_gm(index) { 0.0 } else { self.state.values[index] };
+        ParamTable::global().set(c.slot, v);
+    }
+
+    fn queue_reload(&mut self) {
+        self.reload_gen += 1;
+        self.in_flight = Some(self.reload_gen);
+        let _ = self.job_tx.send(ParseJob { generation: self.reload_gen });
+    }
+
+    fn apply_reload(&mut self, msg: ReloadMsg) {
+        if Some(msg.generation) != self.in_flight {
+            return;
+        }
+        self.in_flight = None;
+        let own = std::mem::take(&mut self.expect_own_save);
+        let when = chrono_free_now();
+        match msg.result {
+            Err(e) => self.state.last_reload = Some(ReloadNote::Error(e)),
+            Ok(p) => {
+                // As `weresocool watch` does: the new render starts from the
+                // top. Swapping voices in place at the playhead kept the old
+                // bus tails ringing under new instances — an audible seam.
+                {
+                    let arc = self.rm.clone();
+                    let mut rm = arc.lock().unwrap();
+                    rm.adopt_surface(p.surface.clone());
+                    rm.push_render(p.voices, false);
+                    // With loop play on, the engine would only take the new
+                    // render when the current loop ends. Take it now, with a
+                    // crossfade from the old one: playhead to 0, no seam.
+                    rm.take_next_render();
+                    // The UI's values are the truth for what the composer
+                    // turned: carry them by id, then write them to the table.
+                    let values = rebind_values(&self.state.surface, &self.state.values, &p.surface);
+                    self.state.set_surface(p.surface, &[]);
+                    self.state.values = values;
+                    for i in 0..self.state.values.len() {
+                        self.write_param(i);
+                    }
+                    eprintln!("[ui] reloaded {}", self.source_path.display());
+                    self.state.scrub.total_samples = Some(p.total_samples);
+                    if let Some((a, b)) = self.state.scrub.loop_region {
+                        if a >= p.total_samples {
+                            self.state.scrub.loop_region = None;
+                            self.state.scrub.loop_enabled = false;
+                        } else {
+                            self.state.scrub.loop_region = Some((a, b.min(p.total_samples)));
+                        }
+                        rm.set_loop_region(if self.state.scrub.loop_enabled { self.state.scrub.loop_region } else { None });
+                    }
+                    self.state.clock.seek_to(0.0);
+                    self.state.scrub.current_samples = 0;
+                    self.probe_taggable(&mut rm);
+                    self.reapply_gains(&mut rm);
+                }
+                // The new voices become current a block later, at unity.
+                self.gains_pending = 30;
+                self.state.last_reload = Some(ReloadNote::Ok { when: if own { format!("{when} (saved)") } else { when } });
+            }
+        }
+    }
+
+    /// Write the turned knobs into the file: every one, or just `only`.
+    fn save(&mut self) {
+        self.save_controls(None);
+    }
+
+    fn save_controls(&mut self, only: Option<usize>) {
+        let Ok(source) = std::fs::read_to_string(&self.source_path) else {
+            self.state.last_reload = Some(ReloadNote::Error("cannot read the file to save into".into()));
+            return;
+        };
+        let n = self.state.surface.controls.iter().map(|c| c.slot as usize + 1).max().unwrap_or(0);
+        let mut by_slot = vec![0.0; n];
+        for (i, c) in self.state.surface.controls.iter().enumerate() {
+            by_slot[c.slot as usize] = match only {
+                Some(j) if j != i => c.init,
+                _ => self.state.values[i],
+            };
+        }
+        match write_back(&source, &self.state.surface, &by_slot) {
+            Ok(out) => {
+                let tmp = self.source_path.with_extension("socool.tmp");
+                let written = std::fs::write(&tmp, out).and_then(|_| std::fs::rename(&tmp, &self.source_path));
+                match written {
+                    Ok(()) => self.expect_own_save = true,
+                    Err(e) => self.state.last_reload = Some(ReloadNote::Error(format!("save failed: {e}"))),
+                }
+            }
+            Err(e) => self.state.last_reload = Some(ReloadNote::Error(e.msg)),
+        }
+    }
+
+    fn apply_actions(&mut self) {
+        let actions = std::mem::take(&mut self.actions);
+        if actions.is_empty() {
+            return;
+        }
+        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_)));
+        let arc = self.rm.clone();
+        let mut rm = if needs_manager { Some(arc.lock().unwrap()) } else { None };
+        for action in actions {
+            match action {
+                UiAction::ParamChanged { index, .. } | UiAction::Reset(index) => self.write_param(index),
+                UiAction::Released { index } => self.save_controls(Some(index)),
+                UiAction::Save => self.save(),
+                UiAction::ToggleCollapsed(_) => {
+                    let collapsed: Vec<String> = self.state.collapsed.iter().cloned().collect();
+                    self.prefs.update(|p| p.collapsed = collapsed);
+                }
+                UiAction::Seek(t) => {
+                    let rm = rm.as_mut().unwrap();
+                    rm.seek_to_sample(t);
+                    self.state.clock.seek_to(t as f64 / self.state.scrub.sample_rate);
+                    self.state.scrub.current_samples = t;
+                }
+                UiAction::StopToStart => {
+                    let rm = rm.as_mut().unwrap();
+                    rm.seek_to_sample(0);
+                    self.state.clock.seek_to(0.0);
+                    self.state.scrub.current_samples = 0;
+                }
+                UiAction::SetLoop(region) => {
+                    let rm = rm.as_mut().unwrap();
+                    match region {
+                        Some(r) => {
+                            self.state.scrub.loop_region = Some(r);
+                            self.state.scrub.loop_enabled = true;
+                        }
+                        None => self.state.scrub.loop_enabled = false,
+                    }
+                    rm.set_loop_region(region);
+                    let (lr, le) = (self.state.scrub.loop_region, self.state.scrub.loop_enabled);
+                    self.prefs.update(|p| {
+                        p.loop_region = lr;
+                        p.loop_enabled = le;
+                    });
+                }
+                UiAction::Play => {
+                    rm.as_mut().unwrap().play();
+                    self.state.stats.playing = true;
+                }
+                UiAction::Pause => {
+                    rm.as_mut().unwrap().pause();
+                    self.state.stats.playing = false;
+                }
+                UiAction::Volume(v) => {
+                    rm.as_mut().unwrap().update_volume(v);
+                    self.state.stats.volume = v;
+                    self.prefs.update(|p| p.volume = v);
+                }
+                UiAction::Mute { .. } | UiAction::Solo { .. } => {
+                    let rm = rm.as_mut().unwrap();
+                    self.reapply_gains(rm);
+                }
+            }
+        }
+    }
+}
+
+/// `hh:mm:ss` from the system clock, without a date crate.
+fn chrono_free_now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let local = secs % 86_400;
+    format!("{:02}:{:02}:{:02}", local / 3600, (local / 60) % 60, local % 60)
+}
+
+impl App {
+    /// One frame: poll, draw, apply. What `eframe::App::update` does.
+    fn frame(&mut self, ctx: &egui::Context) {
+        let dt = self.last_frame.elapsed().as_secs_f64();
+        self.last_frame = Instant::now();
+
+        // File changed → parse off-thread. Parse done → swap.
+        if self.file_rx.try_recv().is_ok() {
+            self.queue_reload();
+        }
+        while let Ok(msg) = self.done_rx.try_recv() {
+            self.apply_reload(msg);
+        }
+
+        // Poll the engine without waiting on it.
+        let mut audio_secs = None;
+        let arc = self.rm.clone();
+        if let Ok(mut rm) = arc.try_lock() {
+            let sp = rm.samples_processed();
+            let total = self.state.scrub.total_samples.unwrap_or(0);
+            self.state.scrub.current_samples = if total > 0 { sp % total } else { sp };
+            audio_secs = Some(self.state.scrub.current_samples as f64 / self.state.scrub.sample_rate);
+            self.state.stats.playing = !rm.is_paused();
+            if self.gains_pending > 0 {
+                self.gains_pending -= 1;
+                self.probe_taggable(&mut rm);
+                self.reapply_gains(&mut rm);
+            }
+        }
+        let underruns = weresocool::portaudio::portaudio_backend::UNDERRUNS.load(std::sync::atomic::Ordering::Relaxed);
+        self.state.stats.set_underruns(underruns);
+        self.state.clock.tick(dt, audio_secs, self.state.stats.playing);
+
+        control_surface(ctx, &mut self.state, &mut self.actions);
+        hotkeys(ctx, &self.state.stats, &self.state.scrub, &mut self.actions);
+        self.apply_actions();
+
+        let size = ctx.input(|i| i.viewport().inner_rect.map(|r| [r.width(), r.height()]));
+        if let Some(size) = size {
+            self.prefs.update(|p| p.window = Some(size));
+        }
+        self.prefs.flush_if_due();
+        ctx.request_repaint_after(Duration::from_millis(16));
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.frame(ctx);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.prefs.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The whole host, without a window or a device: load `knobs.socool`,
+    /// drag a bus-stage slider and a voice slider, and see that the values
+    /// hold and reach the table over the frames that follow.
+    #[test]
+    fn a_dragged_slider_holds_its_value_in_the_host() {
+        Settings::init_test();
+        let cwd = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let (mut app, _) = build_app("knobs.socool", cwd, false).expect("loads");
+        app.apply_initial();
+        let ctx = egui::Context::default();
+        // Tall enough that no group scrolls out of reach.
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 1600.0));
+        let mut frame = |app: &mut App, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| app.frame(ctx));
+        };
+        frame(&mut app, vec![]);
+        for id in ["pulse.Delay.mix", "bloom", "pad.Lowpass.q"] {
+            let index = app.state.surface.controls.iter().position(|c| c.id == id).expect(id);
+            let rect = app.state.widget_rects.iter().find(|(i, _)| *i == index).map(|(_, r)| *r).unwrap_or_else(|| panic!("{id} drawn"));
+            let before = app.state.values[index];
+            let from = egui::pos2(rect.left() + rect.width() * 0.2, rect.center().y);
+            let to = egui::pos2(rect.left() + rect.width() * 0.8, rect.center().y);
+            let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            frame(&mut app, vec![egui::Event::PointerMoved(from), press(from, true)]);
+            frame(&mut app, vec![egui::Event::PointerMoved(to)]);
+            frame(&mut app, vec![press(to, false)]);
+            let dragged = app.state.values[index];
+            let c = &app.state.surface.controls[index];
+            // Released at 80% of the track: the value lands near 80% of the range.
+            let want = c.min + 0.8 * (c.max - c.min);
+            assert!((dragged - want).abs() < 0.08 * (c.max - c.min) && dragged != before, "{id}: drag did not land ({before} → {dragged}, wanted ≈{want}); rect {rect:?}");
+            for _ in 0..30 {
+                frame(&mut app, vec![]);
+            }
+            let held = app.state.values[index];
+            assert_eq!(held, dragged, "{id}: snapped back");
+            let slot = app.state.surface.controls[index].slot;
+            assert_eq!(ParamTable::global().get(slot), dragged, "{id}: the table did not get it");
+        }
+    }
+}

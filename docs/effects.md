@@ -269,6 +269,12 @@ The LFO reads the piece clock (the absolute sample position), so a render
 prints the same modulation offline, live, and at any buffer size. An LFO on
 a delay `time` is a chorus/flanger.
 
+Any of these values — a bare literal, an Lfo's `base`, `rate`, `depth` or
+`phase`, a filter's or stage's argument — can also be a **knob** (`Gm ^2`),
+a **cell** that steps per visit (`Lm [1, 1/2]`), or a **draw** under the
+seed (`Gm Rc(1, 1/2, 0)`). A knob is a wave on the same polynomial, zero until
+turned, so it composes with everything here. See `control_surface.md`.
+
 ## Instances and sharing
 
 An effect instance is identified by its written parameters **together with the

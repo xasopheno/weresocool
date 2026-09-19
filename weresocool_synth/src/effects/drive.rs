@@ -9,7 +9,7 @@ pub enum DriveShape {
     Clip,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DriveDef {
     /// Input gain into the shaper. Modulate it and a static tone moves.
     pub gain: Signal,
@@ -56,13 +56,13 @@ fn fold(x: f64) -> f64 {
 impl Effect for Drive {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Drive(def) = kind {
-            self.def = *def;
+            self.def = def.clone();
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        let def = &self.def;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let gain = self.gain.next(def.gain.at(s, sr));

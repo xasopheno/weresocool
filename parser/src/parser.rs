@@ -5,7 +5,9 @@ use colored::*;
 use num_rational::Rational64;
 use path_clean::PathClean;
 use weresocool_ast::color::ColorValue;
-use weresocool_ast::{Defs, NormalForm, Normalize, Op, Term};
+use weresocool_ast::control::CtlOpts;
+use weresocool_ast::effects::Value;
+use weresocool_ast::{Defs, NormalForm, Normalize, Op, Span, Term};
 use std::fs::File;
 use std::io::prelude::*;
 use std::io::BufReader;
@@ -175,33 +177,6 @@ fn process_op_table(mut defs: &mut Defs) -> Result<Defs, Error> {
             Term::FunDef(fun) => {
                 result.ops.insert(&scope_name, &name, Term::FunDef(fun.to_owned()));
             }
-            // Lists and generators are STRUCTURAL, like FunDef — consumers
-            // need the term itself, not its flattened result: `*gen` must
-            // re-generate (seeded) per use, and named lists are indexed
-            // (`list @ [1, 2]`). Memoizing them to Nf broke both ("Using
-            // non-generator as generator" / list-index mocks). Pass through —
-            // EXCEPT the render roots (`main`, `expect`), which downstream
-            // code consumes as Nf.
-            Term::Lop(lop) => {
-                if name == "main" || name == "expect" {
-                    let mut nf = NormalForm::init();
-                    lop.apply_to_normal_form(&mut nf, &mut defs)?;
-                    defs.ops.insert(&scope_name, &name, Term::Nf(nf.clone()));
-                    result.ops.insert(&scope_name, &name, Term::Nf(nf));
-                } else {
-                    result.ops.insert(&scope_name, &name, Term::Lop(lop.to_owned()));
-                }
-            }
-            Term::Gen(generator) => {
-                if name == "main" || name == "expect" {
-                    let mut nf = NormalForm::init();
-                    generator.apply_to_normal_form(&mut nf, &mut defs)?;
-                    defs.ops.insert(&scope_name, &name, Term::Nf(nf.clone()));
-                    result.ops.insert(&scope_name, &name, Term::Nf(nf));
-                } else {
-                    result.ops.insert(&scope_name, &name, Term::Gen(generator.to_owned()));
-                }
-            }
         };
     }
 
@@ -217,6 +192,9 @@ fn process_op_table(mut defs: &mut Defs) -> Result<Defs, Error> {
     // (kintaro's DAW) can pre-arm tracks for them.
     result.recordings = defs.recordings.clone();
     result.pending_performs = defs.pending_performs.clone();
+    result.surface = defs.surface.clone();
+    result.values = defs.values.clone();
+    result.spans = defs.spans.clone();
 
     Ok(result)
 }
@@ -855,6 +833,16 @@ pub fn parse_file(
                 defs.ops.insert(scope_name, name, term.clone());
             }
         }
+
+        // The import's knobs: it parsed with our surface as its start, so
+        // its slots continue ours. They cannot be saved from here — the
+        // literal is in the other file.
+        let before = defs.surface.controls.len();
+        defs.surface = parsed_composition.defs.surface.clone();
+        for c in defs.surface.controls.iter_mut().skip(before) {
+            c.file = Some(filepath.clone());
+            c.group = format!("{}.{}", import_name, c.group);
+        }
     }
 
     let parse_start = timing_now!();
@@ -863,6 +851,19 @@ pub fn parse_file(
 
     match init {
         Ok(init) => {
+            if let Err(e) = weresocool_ast::control::label(&mut defs, &processed_composition) {
+                let (line, column) = line_col(&composition, &source_map, e.at);
+                weresocool_error::ErrorDisplay {
+                    source: &composition,
+                    line,
+                    column,
+                    label: &e.msg,
+                    use_cyan: false,
+                    file: source_name.clone(),
+                    ..Default::default()
+                }.display(false);
+                return Err(ParseError { message: e.msg, line, column }.into_error());
+            }
             let op_table_start = timing_now!();
             let mut result_defs = process_op_table(&mut defs)?;
             timing_print!("[parse_file] process_op_table: {:?}", op_table_start.elapsed());
@@ -990,12 +991,252 @@ fn handle_whitespace_and_imports(lines: Vec<String>) -> Result<(Vec<String>, Str
 /// type so the lalrpop action's `?` can convert the error directly. Unknown
 /// names get an error listing the available presets — much better UX than
 /// a silent fallback (typos should never quietly change the sound).
-/// One `key: value` inside `Lfo { … }` — a number, or a shape name.
+/// One `key: value` inside `Lfo { … }` — a value (with its span), a shape
+/// name, or a clock.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LfoArg {
-    Num(Rational64),
+    /// A value, with its span when it is a plain number.
+    Val(weresocool_ast::Value, Option<Span>),
     Shape(weresocool_ast::LfoShape),
     Clock(weresocool_ast::LfoClock),
+}
+
+/// A named value, defined before it is used.
+pub fn value_ref<T>(location: usize, defs: &Defs, name: &str) -> Result<weresocool_ast::Value, lalrpop_util::ParseError<usize, T, String>> {
+    match defs.values.get(name) {
+        Some(v) => Ok(v.clone()),
+        None => {
+            let known: Vec<&String> = defs.values.keys().collect();
+            let near = weresocool_error::nearest_names(name, known.into_iter());
+            let hint = if near.is_empty() { String::new() } else { format!(" — did you mean {}?", near.join(", ")) };
+            param_error(location, format!("`{name}` is not a value (a value is defined before it is used: `{name} = 2`){hint}"))
+        }
+    }
+}
+
+/// Names of values inside a `Fn` become live reads of their knobs: each
+/// name is replaced by its polynomial with `@slot` leaves, which the
+/// function evaluates from the table. `x`, `t`, `k`, the constants and the
+/// function names stay what they are.
+pub fn substitute_values<T>(location: usize, src: &str, values: &weresocool_ast::Values) -> Result<String, lalrpop_util::ParseError<usize, T, String>> {
+    const KEEP: &[&str] = &["x", "t", "k", "pi", "tau", "e"];
+    let mut out = String::with_capacity(src.len());
+    let bytes = src.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i] as char;
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < bytes.len() && ((bytes[i] as char).is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let name = &src[start..i];
+            let next = src[i..].trim_start().chars().next();
+            let is_call = next == Some('(');
+            match values.get(name) {
+                Some(v) if !KEEP.contains(&name) && !is_call => {
+                    if v.has_later() {
+                        return param_error(location, format!("`{name}` steps or draws, so it cannot live in a Fn yet"));
+                    }
+                    let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
+                    let mut text = format!("({}", f(v.constant));
+                    for k in &v.knobs {
+                        text.push_str(&format!(" + {}", f(k.coef)));
+                        for (slot, off) in &k.slots {
+                            text.push_str(&format!(" * (@{} - {})", slot, f(*off)));
+                        }
+                    }
+                    text.push(')');
+                    out.push_str(&text);
+                }
+                _ => out.push_str(name),
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// `a / b`: by a plain number only.
+pub fn value_div<T>(location: usize, a: weresocool_ast::Value, b: weresocool_ast::Value) -> Result<weresocool_ast::Value, lalrpop_util::ParseError<usize, T, String>> {
+    if !b.is_constant() {
+        return param_error(location, "a value divides by a number, not by a knob".to_string());
+    }
+    if *b.constant.numer() == 0 {
+        return param_error(location, "division by zero".to_string());
+    }
+    Ok(a.div(b.constant))
+}
+
+/// Where a parameter's numbers are, so a block-level `Ctl` can knob them:
+/// the bare value's span, or its Lfo's key spans.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ModSpans {
+    pub value: Option<Span>,
+    pub lfo: LfoSpans,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LfoSpans {
+    pub base: Option<Span>,
+    pub rate: Option<Span>,
+    pub depth: Option<Span>,
+    pub phase: Option<Span>,
+}
+
+/// One `key: value` inside a knob's `{ … }`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CtlArg {
+    Num(Rational64, Span),
+    Str(String),
+    Style(weresocool_ast::control::CtlStyle),
+}
+
+/// `^value { name, min, max, step, style }`.
+pub fn ctl_decl<T>(
+    location: usize,
+    value: Rational64,
+    value_span: Span,
+    kv: Vec<(String, CtlArg)>,
+) -> Result<CtlOpts, lalrpop_util::ParseError<usize, T, String>> {
+    use weresocool_ast::control::CTL_KEYS;
+    let mut o = CtlOpts { value, value_span: Some(value_span), ..Default::default() };
+    let mut seen: Vec<String> = Vec::new();
+    for (name, v) in kv {
+        if seen.contains(&name) {
+            return param_error(location, format!("knob key `{name}` given twice"));
+        }
+        seen.push(name.clone());
+        let want_num = |v: &CtlArg| -> Result<Rational64, lalrpop_util::ParseError<usize, T, String>> {
+            match v {
+                CtlArg::Num(r, _) => Ok(*r),
+                _ => param_error(location, format!("knob `{name}` wants a number")),
+            }
+        };
+        match name.as_str() {
+            "name" => match v {
+                CtlArg::Str(s) => o.name = Some(s),
+                _ => return param_error(location, "knob `name` wants a string: `name: \"pad\"`".to_string()),
+            },
+            "min" => o.min = Some(want_num(&v)?),
+            "max" => o.max = Some(want_num(&v)?),
+            "step" => o.step = Some(want_num(&v)?),
+            "style" => match v {
+                CtlArg::Style(st) => o.style = Some(st),
+                _ => return param_error(location, "knob `style` is Slider, Knob or Toggle".to_string()),
+            },
+            _ => return param_error(location, format!("unknown knob key `{name}` — keys: {}", CTL_KEYS.join(", "))),
+        }
+    }
+    if let (Some(lo), Some(hi)) = (o.min, o.max) {
+        if lo > hi {
+            return param_error(location, format!("knob min {lo} is above max {hi}"));
+        }
+    }
+    Ok(o)
+}
+
+/// Take a slot for a knob. Its def, path and defaults are filled by
+/// `control::label` once the def is known; until then the unwritten range
+/// is NaN.
+pub fn alloc_ctl<T>(
+    surface: &mut weresocool_shared::Surface,
+    location: usize,
+    decl: &CtlOpts,
+) -> Result<u32, lalrpop_util::ParseError<usize, T, String>> {
+    let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
+    let control = weresocool_shared::Control {
+        slot: 0,
+        id: decl.name.clone().unwrap_or_default(),
+        label: decl.name.clone().unwrap_or_default(),
+        group: String::new(),
+        path: Default::default(),
+        init: f(decl.value),
+        min: decl.min.map(f).unwrap_or(f64::NAN),
+        max: decl.max.map(f).unwrap_or(f64::NAN),
+        step: decl.step.map(f),
+        style: decl.style.unwrap_or_default(),
+        unit: String::new(),
+        span: decl.value_span.map(|s| (s.start, s.end)),
+        text: None,
+        def_offset: None,
+        file: None,
+        structural: false,
+    };
+    surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
+}
+
+/// The slots a value's knobs live in.
+pub fn knob_slots(v: &Value) -> Vec<u32> {
+    v.knobs.iter().flat_map(|k| k.slots.iter().map(|(s, _)| *s)).collect()
+}
+
+/// A number that cannot vary in time, with a knob in it: the knob is
+/// structural (turning it rewrites the source), named for `op`, and the
+/// value is what was written — a knob term is zero at its written number.
+/// A cell or a draw in it stays, to resolve at the visit.
+pub fn structural(defs: &mut Defs, op: &str, group: Option<&str>, mut v: Value) -> Value {
+    let slots = v.fold_knobs();
+    if !slots.is_empty() {
+        defs.surface.mark_structural(&slots, op, group);
+    }
+    v
+}
+
+/// A block's arguments, with a knob on every number in them when `all`
+/// (`Delay Ctl { … }`); otherwise just the arguments, spans dropped. On a
+/// bus stage (`bus`) an Lfo's rate, depth and phase take no knob yet, so
+/// only its base is knobbed there.
+pub fn knob_all<T>(
+    surface: &mut weresocool_shared::Surface,
+    location: usize,
+    all: bool,
+    bus: bool,
+    kv: Vec<(String, EffectVal, ModSpans)>,
+) -> Result<Vec<(String, EffectVal)>, lalrpop_util::ParseError<usize, T, String>> {
+    let mut out = Vec::with_capacity(kv.len());
+    for (name, value, spans) in kv {
+        let value = match value {
+            EffectVal::Mod(mut m) if all => {
+                let mut knob = |surface: &mut weresocool_shared::Surface, v: Rational64, sp: Option<Span>| -> Result<Option<u32>, lalrpop_util::ParseError<usize, T, String>> {
+                    match sp {
+                        Some(sp) => Ok(Some(alloc_ctl(surface, location, &CtlOpts { value: v, value_span: Some(sp), ..Default::default() })?)),
+                        None => Ok(None),
+                    }
+                };
+                let term = |slot: Option<u32>, v: Rational64| slot.map(|s| vec![weresocool_ast::KnobTerm::one(s, v)]).unwrap_or_default();
+                match &mut m.lfo {
+                    None => {
+                        if m.knobs.is_empty() {
+                            m.knobs = term(knob(surface, m.base, spans.value)?, m.base);
+                        }
+                    }
+                    Some(l) => {
+                        if m.knobs.is_empty() {
+                            m.knobs = term(knob(surface, m.base, spans.lfo.base)?, m.base);
+                        }
+                        if !bus {
+                            if l.ctl.rate.is_empty() {
+                                l.ctl.rate = term(knob(surface, l.rate, spans.lfo.rate)?, l.rate);
+                            }
+                            if l.ctl.depth.is_empty() {
+                                l.ctl.depth = term(knob(surface, l.depth, spans.lfo.depth)?, l.depth);
+                            }
+                            if l.ctl.phase.is_empty() {
+                                l.ctl.phase = term(knob(surface, l.phase, spans.lfo.phase)?, l.phase);
+                            }
+                        }
+                    }
+                }
+                EffectVal::Mod(m)
+            }
+            other => other,
+        };
+        out.push((name, value));
+    }
+    Ok(out)
 }
 
 fn param_error<T, V>(location: usize, msg: String) -> Result<V, lalrpop_util::ParseError<usize, T, String>> {
@@ -1054,6 +1295,12 @@ fn num<T>(
                 return param_error(
                     location,
                     format!("{} `{}`: a bus stage's Lfo is Sine, Tri, Saw, Square, Sh or Walk — Env, Table, Steps and Fn belong on the point's own slots (Fm, Gm, Pa, Xa, Ya, Za, Ry)", op, key),
+                );
+            }
+            if m.lfo.as_ref().is_some_and(|l| !l.ctl.is_empty()) {
+                return param_error(
+                    location,
+                    format!("{} `{}`: a knob or a cell on a bus stage's Lfo rate, depth or phase is not supported yet — put it on `{}` itself", op, key, key),
                 );
             }
             Ok(Some(m))
@@ -1274,14 +1521,15 @@ pub fn mod_params<T>(
         shape,
         phase: phase.map_or_else(|| Rational64::new(0, 1), |p| p.base),
         clock: LfoClock::Piece,
+        ctl: Default::default(),
     };
     let one = Rational64::new(1, 1);
     let zero = Rational64::new(0, 1);
     Ok(match on {
-        "Fa" => Op::TransposeA { a: ModParam { base: zero, lfo: Some(lfo) } },
-        "Gm" => Op::Gain { m: ModParam { base: one, lfo: Some(lfo) } },
-        "Pa" => Op::PanA { a: ModParam { base: zero, lfo: Some(lfo) } },
-        _ => Op::TransposeM { m: ModParam { base: one, lfo: Some(lfo) } },
+        "Fa" => Op::TransposeA { a: ModParam { base: zero, lfo: Some(lfo), knobs: vec![], later: vec![] } },
+        "Gm" => Op::Gain { m: ModParam { base: one, lfo: Some(lfo), knobs: vec![], later: vec![] } },
+        "Pa" => Op::PanA { a: ModParam { base: zero, lfo: Some(lfo), knobs: vec![], later: vec![] } },
+        _ => Op::TransposeM { m: ModParam { base: one, lfo: Some(lfo), knobs: vec![], later: vec![] } },
     })
 }
 
@@ -1295,8 +1543,11 @@ pub fn mod_params<T>(
 /// instead of needing an infix operator nothing else uses. Omitted, it is 0.
 pub fn lfo_def<T>(
     location: usize,
+    all: bool,
     kv: Vec<(String, LfoArg)>,
-) -> Result<(Rational64, weresocool_ast::Lfo), lalrpop_util::ParseError<usize, T, String>> {
+    surface: &mut weresocool_shared::Surface,
+    values: &weresocool_ast::Values,
+) -> Result<(Rational64, weresocool_ast::Lfo, Vec<weresocool_ast::KnobTerm>, LfoSpans, Vec<weresocool_ast::Later>), lalrpop_util::ParseError<usize, T, String>> {
     use weresocool_ast::effects::LFO_KEYS;
     let mut base = None;
     let mut rate = None;
@@ -1324,21 +1575,35 @@ pub fn lfo_def<T>(
         }
         *slot = Some(value);
     }
-    let num = |name: &str, v: Option<LfoArg>| match v {
-        Some(LfoArg::Num(r)) => Ok(Some(r)),
-        Some(LfoArg::Shape(_)) | Some(LfoArg::Clock(_)) => {
-            param_error(location, format!("Lfo `{}` wants a number", name))
+    // Each numeric key: its constant part, its knob part, and where its
+    // number is. Under `Lfo Ctl { }` a plain number becomes a knob.
+    let mut spans = LfoSpans::default();
+    let mut val = |name: &str, v: Option<LfoArg>, surface: &mut weresocool_shared::Surface, span_out: &mut Option<Span>| -> Result<Option<(Rational64, Vec<weresocool_ast::KnobTerm>, Vec<weresocool_ast::Later>)>, lalrpop_util::ParseError<usize, T, String>> {
+        match v {
+            Some(LfoArg::Val(v, sp)) => {
+                if let Some(sp) = sp {
+                    *span_out = Some(sp);
+                    if all {
+                        let slot = alloc_ctl(surface, location, &CtlOpts { value: v.constant, value_span: Some(sp), ..Default::default() })?;
+                        return Ok(Some((v.constant, vec![weresocool_ast::KnobTerm::one(slot, v.constant)], Vec::new())));
+                    }
+                }
+                Ok(Some((v.constant, v.knobs, v.later)))
+            }
+            Some(LfoArg::Shape(_)) | Some(LfoArg::Clock(_)) => param_error(location, format!("Lfo `{}` wants a number", name)),
+            None => Ok(None),
         }
-        None => Ok(None),
     };
-    let rate = num("rate", rate)?.ok_or_else(|| lalrpop_util::ParseError::User {
+    let (rate, rate_knobs, rate_later) = val("rate", rate, surface, &mut spans.rate)?.ok_or_else(|| lalrpop_util::ParseError::User {
         error: format!("{}:param:Lfo needs `rate` (cycles per l)", location),
     })?;
-    let depth = num("depth", depth)?.ok_or_else(|| lalrpop_util::ParseError::User {
+    let (depth, depth_knobs, depth_later) = val("depth", depth, surface, &mut spans.depth)?.ok_or_else(|| lalrpop_util::ParseError::User {
         error: format!("{}:param:Lfo needs `depth`", location),
     })?;
-    let phase = num("phase", phase)?.unwrap_or_else(|| Rational64::new(0, 1));
+    let (phase, phase_knobs, phase_later) = val("phase", phase, surface, &mut spans.phase)?.unwrap_or_else(|| (Rational64::new(0, 1), Vec::new(), Vec::new()));
     let shape = match shape {
+        // A value named inside a `Fn` is read live, as its knobs.
+        Some(LfoArg::Shape(weresocool_ast::LfoShape::Fn(src))) => weresocool_ast::LfoShape::Fn(substitute_values(location, &src, values)?),
         Some(LfoArg::Shape(s)) => s,
         Some(_) => {
             return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square, Sh, Walk, Env [ … ], Table [ … ], Steps [ … ] or Fn `…`".to_string())
@@ -1361,8 +1626,9 @@ pub fn lfo_def<T>(
         Some(_) => return param_error(location, "Lfo `clock` is Piece or Note".to_string()),
         None => weresocool_ast::LfoClock::Piece,
     };
-    let base = num("base", base)?.unwrap_or_else(|| Rational64::new(0, 1));
-    Ok((base, weresocool_ast::Lfo { rate, depth, shape, phase, clock }))
+    let (base, base_knobs, base_later) = val("base", base, surface, &mut spans.base)?.unwrap_or_else(|| (Rational64::new(0, 1), Vec::new(), Vec::new()));
+    let ctl = weresocool_ast::LfoCtl { rate: rate_knobs, depth: depth_knobs, phase: phase_knobs, rate_later, depth_later, phase_later };
+    Ok((base, weresocool_ast::Lfo { rate, depth, shape, phase, clock, ctl }, base_knobs, spans, base_later))
 }
 
 pub fn validate_drum_preset<T>(
@@ -1403,6 +1669,12 @@ fn extract_preset_error(
         .strip_prefix("preset:")
         .or_else(|| rest.strip_prefix("param:"))?;
     let loc = loc_str.parse::<usize>().ok()?;
+    let (line, column) = line_col(composition, source_map, loc);
+    Some((line, column, msg.to_string()))
+}
+
+/// Line and column of a processed-text offset, in the composition.
+fn line_col(composition: &str, source_map: &SourceMap, loc: usize) -> (usize, usize) {
     let start = source_map.to_original(loc);
     let mut line: usize = 0;
     let mut column: usize = 0;
@@ -1417,7 +1689,7 @@ fn extract_preset_error(
             column += 1;
         }
     }
-    Some((line, column, msg.to_string()))
+    (line, column)
 }
 
 pub fn handle_fit_length_recursively(terms: Vec<Term>) -> Vec<Term> {
@@ -1456,43 +1728,23 @@ pub fn handle_fit_length_recursively(terms: Vec<Term>) -> Vec<Term> {
     result
 }
 
-pub fn handle_repeat_recursively(terms: Vec<Term>) -> Vec<Term> {
-    let mut result = vec![];
-    let mut i = 0;
-
-    for term in terms.iter() {
+/// `Repeat n` binds everything to its left in the pipe: the grammar parses
+/// it with empty operations, and this pass moves the prefix inside —
+/// `a | b | Repeat 2 | c` is `[Repeat{[a, b]}, c]`. At the head of a pipe
+/// there is nothing to bind and the op keeps its empty list, which repeats
+/// the input itself. (`Accum` is not a binder: its steps are written inside
+/// its brackets, and it distributes over the prefix like `Seq`.)
+pub fn handle_prefix_binders(terms: Vec<Term>) -> Vec<Term> {
+    let mut result: Vec<Term> = vec![];
+    for term in terms {
         match term {
-            Term::Op(Op::Sequence { operations, .. }) => {
-                // Check if this Sequence is all AsIs operations (i.e., a Repeat)
-                let all_asis = operations.iter().all(|op| {
-                    matches!(op, Term::Op(Op::AsIs))
-                });
-
-                if all_asis && !operations.is_empty() && i > 0 {
-                    // This is a Repeat! Take all previous operations and wrap them
-                    let count = operations.len() as i64;
-                    let ops_to_repeat = result.drain(0..i).collect();
-
-                    result.push(Term::Op(Op::Repeat {
-                        operations: ops_to_repeat,
-                        count,
-                    }));
-
-                    // Reset index since we collapsed everything into a Repeat
-                    i = 1;
-                } else {
-                    // Normal Sequence, just add it
-                    result.push(term.to_owned());
-                    i += 1;
-                }
+            Term::Op(Op::Repeat { operations, count }) if operations.is_empty() && !result.is_empty() => {
+                let prefix = std::mem::take(&mut result);
+                result.push(Term::Op(Op::Repeat { operations: prefix, count }));
             }
-            _ => {
-                result.push(term.to_owned());
-                i += 1;
-            }
+            other => result.push(other),
         }
     }
-
     result
 }
 

@@ -1,0 +1,298 @@
+//! What a piece puts on its control surface, as data. No widgets here: this
+//! is the description a host renders, the way a Faust program's `-json` is
+//! what its front ends draw from. The parser builds it (`^` on a number
+//! declares a knob; `Ctl` before a block knobs every number in it), the render seeds the [`ParamTable`]
+//! from it, and a host reads it to lay out groups of controls.
+
+use crate::params::{ParamTable, MAX_CONTROLS};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum CtlStyle {
+    #[default]
+    Slider,
+    Knob,
+    Toggle,
+}
+
+/// Which literal of an `Lfo { … }` block a control moves. `Base` is the
+/// value being wobbled — the `ModParam`'s own constant — and is what a bare
+/// literal promotes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum CtlKey {
+    #[default]
+    Base,
+    Rate,
+    Depth,
+    Phase,
+}
+
+/// Where in the source a control's value sits: `pad.Gm`, `bell.Lowpass.cutoff`,
+/// `shimmer.Fm.rate`, `hall.Delay.time`. `index` is which occurrence of `op`
+/// in the def, in pipe order.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub struct CtlPath {
+    pub def: String,
+    pub op: String,
+    pub index: usize,
+    /// The named argument for a filter or bus stage (`cutoff`, `time`);
+    /// none for a point slot.
+    pub key: Option<String>,
+    pub lfo_key: Option<CtlKey>,
+}
+
+impl CtlPath {
+    pub fn to_id(&self) -> String {
+        let mut s = format!("{}.{}", self.def, self.op);
+        if self.index > 0 {
+            s.push_str(&format!("[{}]", self.index));
+        }
+        if let Some(k) = &self.key {
+            s.push('.');
+            s.push_str(k);
+        }
+        match self.lfo_key {
+            Some(CtlKey::Rate) => s.push_str(".rate"),
+            Some(CtlKey::Depth) => s.push_str(".depth"),
+            Some(CtlKey::Phase) => s.push_str(".phase"),
+            Some(CtlKey::Base) | None => {}
+        }
+        s
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Control {
+    pub slot: u32,
+    /// Stable across reloads: the path for a promoted literal, the written
+    /// `name` (or the path) for an explicit `Ctl`.
+    pub id: String,
+    pub label: String,
+    /// The def it lives in — one panel per group.
+    pub group: String,
+    pub path: CtlPath,
+    pub init: f64,
+    pub min: f64,
+    pub max: f64,
+    pub step: Option<f64>,
+    pub style: CtlStyle,
+    /// A hint for the readout: `×`, `× f`, `Hz`, `l`, `turns`, or empty.
+    pub unit: String,
+    /// Byte range of the literal "Save to source" overwrites, and the text
+    /// that was there when the surface was built. None for a control that
+    /// came from an imported file.
+    pub span: Option<(usize, usize)>,
+    pub text: Option<String>,
+    /// The literal's distance from the start of its def's `name = {`. The
+    /// text the grammar parsed is not the file (imports resolved, visual
+    /// blocks stripped), so `span` cannot be trusted against the file;
+    /// the def's header can be found there, and this counts from it.
+    pub def_offset: Option<usize>,
+    pub file: Option<String>,
+    /// The number cannot vary in time (`Lm`, `Pm`, `rand_seed`, …), so the
+    /// knob does not reach the table: turning it writes the number into the
+    /// source, and the reload is the change.
+    #[serde(default)]
+    pub structural: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Group {
+    pub name: String,
+    pub controls: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct Surface {
+    pub controls: Vec<Control>,
+    pub groups: Vec<Group>,
+}
+
+impl Surface {
+    pub fn is_empty(&self) -> bool {
+        self.controls.is_empty()
+    }
+
+    /// Take the next slot for `control` (its `slot` field is overwritten).
+    pub fn alloc(&mut self, mut control: Control) -> Result<u32, String> {
+        if self.controls.len() >= MAX_CONTROLS {
+            return Err(format!("a piece may have at most {MAX_CONTROLS} controls"));
+        }
+        if !control.id.is_empty() && self.controls.iter().any(|c| c.id == control.id) {
+            return Err(format!("two controls are named `{}`", control.id));
+        }
+        let slot = self.controls.len() as u32;
+        control.slot = slot;
+        self.controls.push(control);
+        Ok(slot)
+    }
+
+    pub fn find(&self, id: &str) -> Option<&Control> {
+        self.controls.iter().find(|c| c.id == id)
+    }
+
+    /// The knobs in a constant position: structural, and named for the op
+    /// that holds them (`Lm`, `rand_seed`). `group` is the header's for a
+    /// header knob; a def's knob is placed by the labeling pass.
+    pub fn mark_structural(&mut self, slots: &[u32], op: &str, group: Option<&str>) {
+        for &slot in slots {
+            let Some(c) = self.controls.get_mut(slot as usize) else { continue };
+            c.structural = true;
+            c.path.op = op.to_string();
+            if let Some(g) = group {
+                c.group = g.to_string();
+            }
+        }
+    }
+
+    /// Each slot's range, by slot — what a delay line is sized for.
+    pub fn slot_ranges(&self) -> Vec<(f64, f64)> {
+        self.controls.iter().map(|c| (c.min, c.max)).collect()
+    }
+
+    /// Rebuild `groups` from the controls' `group` fields, in first-seen order.
+    pub fn regroup(&mut self) {
+        self.groups.clear();
+        for c in &self.controls {
+            match self.groups.iter_mut().find(|g| g.name == c.group) {
+                Some(g) => g.controls.push(c.slot),
+                None => self.groups.push(Group { name: c.group.clone(), controls: vec![c.slot] }),
+            }
+        }
+    }
+
+    /// Every slot takes its written `init`. What an offline render does
+    /// before rendering, so a print is what the source says.
+    pub fn seed(&self, table: &ParamTable) {
+        for c in &self.controls {
+            table.set(c.slot, c.init);
+        }
+    }
+
+    /// A reload: a knob the composer has been turning keeps its live value
+    /// if the same `id` is still there with the same `init` (the source did
+    /// not move under it); everything else is seeded. Old values are all
+    /// read before any slot is written, because slot numbers shift when a
+    /// control is added above another.
+    pub fn adopt_values(&self, prev: Option<&Surface>, table: &ParamTable) {
+        let carried: Vec<Option<f64>> = self
+            .controls
+            .iter()
+            .map(|c| {
+                let old = prev?.find(&c.id)?;
+                (old.init == c.init).then(|| table.get(old.slot))
+            })
+            .collect();
+        for (c, v) in self.controls.iter().zip(carried) {
+            table.set(c.slot, v.unwrap_or(c.init));
+        }
+    }
+}
+
+/// A value as the language would write it: `3`, `5/2`, `-3/4`. A knob
+/// lands on a float; the source wants a ratio. The nearest fraction with a
+/// denominator up to 64 is taken when it is within a part in 10⁶, one up to
+/// 1024 when it is exact, otherwise a short decimal. With `step`, the value is snapped first.
+pub fn rational_text(v: f64, step: Option<f64>) -> String {
+    let v = match step {
+        Some(s) if s > 0.0 => (v / s).round() * s,
+        _ => v,
+    };
+    if !v.is_finite() {
+        return "0".to_string();
+    }
+    let sign = if v < 0.0 { "-" } else { "" };
+    let x = v.abs();
+    // Continued-fraction convergents until the denominator passes 1024.
+    let (mut p0, mut q0, mut p1, mut q1) = (0i64, 1i64, 1i64, 0i64);
+    let mut r = x;
+    for _ in 0..64 {
+        let a = r.floor();
+        let (p2, q2) = (a as i64 * p1 + p0, a as i64 * q1 + q0);
+        if q2 > 1024 {
+            break;
+        }
+        (p0, q0, p1, q1) = (p1, q1, p2, q2);
+        let approx = p1 as f64 / q1 as f64;
+        // A small denominator may be approximate (a knob near 2/3 is 2/3);
+        // a large one must be exact, or `1013/1024` replaces `0.9893`.
+        let tol = if q1 <= 64 { 1e-6 } else { 1e-10 };
+        if (approx - x).abs() <= tol * x.max(1.0) {
+            return if q1 == 1 { format!("{sign}{p1}") } else { format!("{sign}{p1}/{q1}") };
+        }
+        let frac = r - a;
+        if frac < 1e-12 {
+            break;
+        }
+        r = 1.0 / frac;
+    }
+    let s = format!("{x:.4}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    format!("{sign}{s}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::params::TEST_SLOT_BASE;
+
+    #[test]
+    fn rational_text_writes_what_the_language_reads() {
+        assert_eq!(rational_text(2.5, None), "5/2");
+        assert_eq!(rational_text(3.0, None), "3");
+        assert_eq!(rational_text(-0.75, None), "-3/4");
+        assert_eq!(rational_text(1.0 / 3.0, None), "1/3");
+        assert_eq!(rational_text(0.0, None), "0");
+        assert_eq!(rational_text(0.123456789, None), "0.1235");
+        assert_eq!(rational_text(2.49, Some(0.5)), "5/2");
+    }
+
+    fn control(id: &str, init: f64) -> Control {
+        Control {
+            slot: 0,
+            id: id.to_string(),
+            label: id.to_string(),
+            group: "g".into(),
+            path: CtlPath::default(),
+            init,
+            min: 0.0,
+            max: 4.0,
+            step: None,
+            style: CtlStyle::Slider,
+            unit: String::new(),
+            span: None,
+            text: None,
+            def_offset: None,
+            file: None,
+            structural: false,
+        }
+    }
+
+    #[test]
+    fn adopt_carries_a_live_value_across_a_slot_shift() {
+        let table = ParamTable::new();
+        let mut old = Surface::default();
+        let a = old.alloc(control("a", 1.0)).unwrap();
+        let b = old.alloc(control("b", 2.0)).unwrap();
+        old.seed(&table);
+        table.set(b, 3.5); // the composer turned b
+
+        // A control inserted above b: slots shift, b's init unchanged, a's init changed.
+        let mut new = Surface::default();
+        new.alloc(control("z", 9.0)).unwrap();
+        let a2 = new.alloc(control("a", 1.5)).unwrap();
+        let b2 = new.alloc(control("b", 2.0)).unwrap();
+        new.adopt_values(Some(&old), &table);
+        assert_eq!(table.get(0), 9.0);
+        assert_eq!(table.get(a2), 1.5, "init moved: reseed");
+        assert_eq!(table.get(b2), 3.5, "same id, same init: carried");
+        let _ = (a, TEST_SLOT_BASE);
+    }
+
+    #[test]
+    fn alloc_refuses_a_duplicate_id() {
+        let mut s = Surface::default();
+        s.alloc(control("a", 1.0)).unwrap();
+        assert!(s.alloc(control("a", 1.0)).is_err());
+    }
+}

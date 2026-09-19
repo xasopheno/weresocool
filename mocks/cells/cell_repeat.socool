@@ -1,0 +1,10 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- A cell steps once per visit: `Repeat 7` is seven from nine.
+main = {
+  Fm [1, 9/8, 5/4, 4/3, 3/2, 5/3, 15/8, 2, 9/4] | Repeat 7
+}
+
+expect = {
+  Seq [Fm 1, Fm 9/8, Fm 5/4, Fm 4/3, Fm 3/2, Fm 5/3, Fm 15/8]
+}

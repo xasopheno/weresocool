@@ -193,18 +193,6 @@ pub enum FormatNode {
         q: Box<FormatNode>,
     },
 
-    /// List operations
-    List {
-        span: Span,
-        children: Vec<FormatNode>,
-    },
-
-    /// Generator operations
-    Generator {
-        span: Span,
-        // TODO: capture generator-specific structure
-    },
-
     /// Color
     Color {
         span: Span,
@@ -239,8 +227,6 @@ impl FormatNode {
             FormatNode::CaretShorthand { span, .. } => *span,
             FormatNode::Repeat { span, .. } => *span,
             FormatNode::Filter { span, .. } => *span,
-            FormatNode::List { span, .. } => *span,
-            FormatNode::Generator { span, .. } => *span,
             FormatNode::Color { span } => *span,
             FormatNode::Fallback { span } => *span,
         }

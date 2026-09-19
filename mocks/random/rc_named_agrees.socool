@@ -1,0 +1,12 @@
+{ f: 220, l: 1, g: 1, p: 0, rand_seed: 3 }
+
+-- A named draw is one draw per visit: Fm and Gm agree within a step.
+k = Rc(1, 2)
+
+main = {
+  Fm k | Gm k | Repeat 6
+}
+
+expect = {
+  Fm k | Gm k | Repeat 6
+}

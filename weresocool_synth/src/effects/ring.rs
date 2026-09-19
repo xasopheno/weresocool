@@ -2,7 +2,7 @@ use super::{Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RingDef {
     /// Modulator frequency in Hz (the language writes a ratio of `f`).
     pub rate_hz: Signal,
@@ -31,13 +31,13 @@ impl Ring {
 impl Effect for Ring {
     fn set_kind(&mut self, kind: &FxKind) {
         if let FxKind::Ring(def) = kind {
-            self.def = *def;
+            self.def = def.clone();
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
         let sr = self.sample_rate;
-        let def = self.def;
+        let def = &self.def;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let rate = def.rate_hz.at(s, sr).max(0.0);

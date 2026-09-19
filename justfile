@@ -43,6 +43,7 @@ test-github-actions:
 # Cargo features or public modules.
 check-all:
 	cargo check --workspace --all-targets
+	cargo check -p weresocool --features ui
 	cargo check -p weresocool --no-default-features --features app
 	cargo check -p weresocool --no-default-features --features wasm
 	cargo check -p weresocool --no-default-features --features wasm --target aarch64-apple-ios
@@ -52,6 +53,7 @@ check-all:
 deps:
 	@echo "native default: $(cargo tree -e normal --prefix none | sort -u | wc -l | tr -d ' ')"
 	@echo "ios/wasm lib:   $(cargo tree -p weresocool -e normal --prefix none --no-default-features --features wasm --target aarch64-apple-ios | sort -u | wc -l | tr -d ' ')"
+	@echo "with ui:        $(cargo tree -p weresocool -e normal --prefix none --features ui | sort -u | wc -l | tr -d ' ')"
 
 # Direct dependencies of a workspace crate and how many crates each pulls in.
 dep-costs crate="weresocool":

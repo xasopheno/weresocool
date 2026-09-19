@@ -9,4 +9,6 @@ parser/ast
 # kintaro writes a run log next to the piece it plays
 *.socool.log
 *.socool.log.prev
+# `weresocool ui` remembers its window and loop next to the piece
+*.socool.ui.json
 .gstack/

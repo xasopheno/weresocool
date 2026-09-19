@@ -18,6 +18,45 @@ use std::sync::{Arc, Mutex};
 
 /// Blocks the audio thread had to play as silence because none was rendered in time.
 pub static UNDERRUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The audio thread's declicker. A seek, a pause, a loop wrap or an
+/// underrun puts a block on the wire that does not continue the last one;
+/// the ear hears the step as a click. This adds the step back and lets it
+/// decay over a few milliseconds — the one thing that can be done after
+/// the fact, since the old signal's continuation no longer exists. The
+/// engine's own fade-in on the new block handles the other edge.
+#[derive(Default)]
+struct Declick {
+    last: [f32; 2],
+    /// Where the next block should start, if the last one was real audio.
+    expected: Option<u64>,
+}
+
+/// Samples the step takes to settle: 256 is 5 ms at 48 kHz.
+const DECLICK_SAMPLES: usize = 256;
+
+impl Declick {
+    /// `out` is the interleaved block just written. `jump` says it does
+    /// not continue the previous one.
+    fn settle(&mut self, out: &mut [f32], jump: bool) {
+        let frames = out.len() / 2;
+        if frames == 0 {
+            return;
+        }
+        if jump {
+            let step = [self.last[0] - out[0], self.last[1] - out[1]];
+            if step[0] != 0.0 || step[1] != 0.0 {
+                let n = DECLICK_SAMPLES.min(frames);
+                for i in 0..n {
+                    let k = 1.0 - i as f32 / n as f32;
+                    out[i * 2] += step[0] * k;
+                    out[i * 2 + 1] += step[1] * k;
+                }
+            }
+        }
+        self.last = [out[(frames - 1) * 2], out[(frames - 1) * 2 + 1]];
+    }
+}
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 /// One block of captured microphone audio, tagged with the output playhead
@@ -95,19 +134,26 @@ impl PortAudioBackend {
             let _render_thread =
                 RenderManager::start_background_rendering(Arc::clone(&render_manager), Arc::clone(&stream_active));
 
+            let mut declick = Declick::default();
             let stream = self.pa.open_non_blocking_stream(output_settings, move |args| {
                 // Fast path: if stream inactive, just zero buffer - NO locks, NO processing
                 if !stream_active.load(Ordering::Relaxed) {
                     for sample in args.buffer.iter_mut() {
                         *sample = 0.0;
                     }
+                    declick.settle(args.buffer, true);
+                    declick.expected = None;
                     return pa::Continue;
                 }
 
                 let buffer = buffer_rx.as_ref().and_then(|rx| rx.try_recv().ok());
 
                 if let Some(prerendered) = buffer {
+                    let position = prerendered.position as u64;
+                    let jump = declick.expected != Some(position);
                     new_write_output_buffer(args.buffer, prerendered.waveform, prerendered.ramp);
+                    declick.settle(args.buffer, jump);
+                    declick.expected = Some(position + buffer_frames);
                     played_frames.fetch_add(buffer_frames, Ordering::Relaxed);
                     pa::Continue
                 } else {
@@ -127,6 +173,8 @@ impl PortAudioBackend {
                         args.buffer,
                         StereoWaveform::new(Settings::global().buffer_size),
                     );
+                    declick.settle(args.buffer, true);
+                    declick.expected = None;
                     pa::Continue
                 }
             })?;

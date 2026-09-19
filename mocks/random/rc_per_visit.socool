@@ -1,0 +1,19 @@
+{ f: 220, l: 1, g: 1, p: 0, rand_seed: 7 }
+
+-- A draw with one choice, or a range of nothing, is the number: the
+-- plumbing through Repeat, Seq and Lfo keys, with a fixed answer.
+main = {
+  Seq [
+    Fm Rc(9/8) | Repeat 3,
+    Fm Rr(2..2) | Lm Rc(1/2) | Repeat 2,
+    Fm 1 | Gm Lfo { rate: Rc(3), depth: Rr(1/4..1/4) },
+  ]
+}
+
+expect = {
+  Seq [
+    Fm 9/8 | Repeat 3,
+    Fm 2 | Lm 1/2 | Repeat 2,
+    Fm 1 | Gm Lfo { rate: 3, depth: 1/4 },
+  ]
+}

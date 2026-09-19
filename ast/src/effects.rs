@@ -12,6 +12,7 @@
 //! [`DelayParams::resolved`] / [`ReverbParams::resolved`] so the formatter
 //! can print exactly what was written.
 
+use crate::rand_ctx::RandCtx;
 use num_rational::Rational64;
 use serde::{Deserialize, Serialize};
 
@@ -39,13 +40,351 @@ pub enum LfoShape {
     Steps(Vec<Rational64>),
     /// `Fn \`…\``: a function of the phase — see [`crate::fn_expr`].
     Fn(String),
+    /// A knob: the value in the process's control table at `slot`, less
+    /// `offset`. Never written in source — the promote pass and `Ctl { }`
+    /// put it here (see [`crate::control`]). Rate, phase and clock are
+    /// ignored. LAST, so the variants before it keep their hash: the
+    /// snapshot suite hashes the AST.
+    Ctl { slot: u32, offset: Rational64 },
 }
 
 impl LfoShape {
     /// Only the six built-in shapes may drive a bus stage's parameter; the
     /// data-carrying ones belong to the point's own slots.
     pub fn is_builtin(&self) -> bool {
-        !matches!(self, LfoShape::Env(_) | LfoShape::Table(_) | LfoShape::Steps(_) | LfoShape::Fn(_))
+        !matches!(
+            self,
+            LfoShape::Env(_) | LfoShape::Table(_) | LfoShape::Steps(_) | LfoShape::Fn(_) | LfoShape::Ctl { .. }
+        )
+    }
+}
+
+/// One term of a value's knob part: `coef × Π (table[slot] − offset)`,
+/// where each offset is that knob's written number. So `1 + 8 * speed`
+/// with `speed = ^2` is the constant 17 and one term `8 × (table − 2)`:
+/// zero until the knob moves.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct KnobTerm {
+    pub coef: Rational64,
+    pub slots: Vec<(u32, Rational64)>,
+}
+
+impl KnobTerm {
+    pub fn one(slot: u32, offset: Rational64) -> Self {
+        KnobTerm { coef: Rational64::new(1, 1), slots: vec![(slot, offset)] }
+    }
+
+    pub fn scaled(&self, k: Rational64) -> Self {
+        KnobTerm { coef: rmul(self.coef, k), slots: self.slots.clone() }
+    }
+
+    pub fn times(&self, other: &KnobTerm) -> Self {
+        let mut slots = self.slots.clone();
+        slots.extend(other.slots.iter().cloned());
+        KnobTerm { coef: rmul(self.coef, other.coef), slots }
+    }
+
+    /// The knob waves of this term, for a modulation term.
+    pub fn waves(&self) -> Vec<Wave> {
+        self.slots.iter().map(|(s, o)| Wave::knob(*s, *o)).collect()
+    }
+}
+
+/// What a value cannot know until the piece is normalized: a cell steps
+/// through its list by the visit (the `Repeat` iteration, the `Seq` child,
+/// the `Accum` step), a draw rolls under the piece's seed, fresh per visit.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum LaterKind {
+    /// `[a, b, c]`: element `visit mod 3`.
+    Cycle(Vec<Value>),
+    /// `Rr(lo..hi)`: uniform in the range, to a millionth.
+    Range(Rational64, Rational64),
+    /// `Rc(a, b, c)`: one of them.
+    Choice(Vec<Rational64>),
+}
+
+/// One unknown times a coefficient. `at` is where it was written, which
+/// keys the draw so two `Rc` in one line roll apart.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct Later {
+    pub at: usize,
+    pub kind: LaterKind,
+    pub coef: Value,
+}
+
+/// A float as a ratio to a millionth: what a random draw becomes.
+pub fn approx_rational(x: f64) -> Rational64 {
+    let d = 1_000_000i64;
+    Rational64::new((x * d as f64).round() as i64, d)
+}
+
+/// A value as written: a constant, a polynomial in knobs, and what is not
+/// known until the visit (`later`). Every number position in the language
+/// is one of these; `2` is just a constant.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct Value {
+    pub constant: Rational64,
+    pub knobs: Vec<KnobTerm>,
+    #[serde(default)]
+    pub later: Vec<Later>,
+}
+
+impl Value {
+    pub fn constant(c: Rational64) -> Self {
+        Value { constant: c, knobs: Vec::new(), later: Vec::new() }
+    }
+
+    pub fn knob(slot: u32, value: Rational64) -> Self {
+        Value { constant: value, knobs: vec![KnobTerm::one(slot, value)], later: Vec::new() }
+    }
+
+    pub fn later(at: usize, kind: LaterKind) -> Self {
+        Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: vec![Later { at, kind, coef: Value::constant(Rational64::new(1, 1)) }] }
+    }
+
+    /// The part that is known now.
+    fn plain(&self) -> Value {
+        Value { constant: self.constant, knobs: self.knobs.clone(), later: Vec::new() }
+    }
+
+    pub fn add(&self, o: &Value) -> Value {
+        let mut knobs = self.knobs.clone();
+        knobs.extend(o.knobs.iter().cloned());
+        let mut later = self.later.clone();
+        later.extend(o.later.iter().cloned());
+        Value { constant: self.constant + o.constant, knobs, later }
+    }
+
+    pub fn neg(&self) -> Value {
+        let m1 = Rational64::new(-1, 1);
+        Value {
+            constant: -self.constant,
+            knobs: self.knobs.iter().map(|k| k.scaled(m1)).collect(),
+            later: self.later.iter().map(|l| Later { at: l.at, kind: l.kind.clone(), coef: l.coef.neg() }).collect(),
+        }
+    }
+
+    fn mul_plain(&self, o: &Value) -> Value {
+        let mut knobs: Vec<KnobTerm> = self.knobs.iter().map(|k| k.scaled(o.constant)).collect();
+        knobs.extend(o.knobs.iter().map(|k| k.scaled(self.constant)));
+        for a in &self.knobs {
+            for b in &o.knobs {
+                knobs.push(a.times(b));
+            }
+        }
+        knobs.retain(|k| *k.coef.numer() != 0);
+        Value { constant: rmul(self.constant, o.constant), knobs, later: Vec::new() }
+    }
+
+    pub fn mul(&self, o: &Value) -> Value {
+        let (a, b) = (self.plain(), o.plain());
+        let mut out = a.mul_plain(&b);
+        for la in &self.later {
+            out.later.push(Later { at: la.at, kind: la.kind.clone(), coef: la.coef.mul(&b) });
+        }
+        for lb in &o.later {
+            out.later.push(Later { at: lb.at, kind: lb.kind.clone(), coef: lb.coef.mul(&a) });
+        }
+        for la in &self.later {
+            for lb in &o.later {
+                let rhs = Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: vec![lb.clone()] };
+                out.later.push(Later { at: la.at, kind: la.kind.clone(), coef: la.coef.mul(&rhs) });
+            }
+        }
+        out
+    }
+
+    /// Division by a plain number only.
+    pub fn div(&self, d: Rational64) -> Value {
+        let inv = Rational64::new(*d.denom(), *d.numer());
+        self.mul(&Value::constant(inv))
+    }
+
+    pub fn is_constant(&self) -> bool {
+        self.knobs.is_empty() && self.later.is_empty()
+    }
+
+    pub fn has_later(&self) -> bool {
+        !self.later.is_empty()
+    }
+
+    /// The value at this visit under this seed: cells pick their element,
+    /// draws roll, knobs stay knobs.
+    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> Value {
+        if self.later.is_empty() {
+            return self.clone();
+        }
+        let mut out = self.plain();
+        for l in &self.later {
+            let k = match &l.kind {
+                LaterKind::Cycle(elems) => elems[visit as usize % elems.len()].resolve(ctx, visit),
+                LaterKind::Range(lo, hi) => {
+                    let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
+                    let (lo, hi) = (f(*lo), f(*hi));
+                    Value::constant(approx_rational(ctx.with_key("value").uniform_f64(lo.min(hi), lo.max(hi), l.at as u64)))
+                }
+                LaterKind::Choice(cs) => {
+                    let n = std::num::NonZeroUsize::new(cs.len()).expect("a choice has choices");
+                    Value::constant(cs[ctx.with_key("value").index(n, l.at as u64)])
+                }
+            };
+            out = out.add(&l.coef.resolve(ctx, visit).mul(&k));
+        }
+        out
+    }
+
+    /// Every knob slot in the value, however deep.
+    pub fn knob_slots(&self) -> Vec<u32> {
+        let mut out: Vec<u32> = self.knobs.iter().flat_map(|k| k.slots.iter().map(|(s, _)| *s)).collect();
+        for l in &self.later {
+            out.extend(l.coef.knob_slots());
+            if let LaterKind::Cycle(elems) = &l.kind {
+                for e in elems {
+                    out.extend(e.knob_slots());
+                }
+            }
+        }
+        out
+    }
+
+    /// Drop every knob term, however deep, returning their slots. A knob
+    /// term is zero at its written number, so the value is unchanged.
+    pub fn fold_knobs(&mut self) -> Vec<u32> {
+        let slots = self.knob_slots();
+        self.knobs.clear();
+        for l in &mut self.later {
+            l.coef.fold_knobs();
+            if let LaterKind::Cycle(elems) = &mut l.kind {
+                for e in elems {
+                    e.fold_knobs();
+                }
+            }
+        }
+        slots
+    }
+}
+
+/// A number that cannot vary in time — a length, a scale — but may not be
+/// known until the visit: `Lm [1, 1/2]`, `Silence Rc(1, 2)`.
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum Const {
+    Fixed(Rational64),
+    Later(Value),
+}
+
+// A fixed number hashes as the bare number did, so the snapshot corpus
+// keeps its hashes.
+impl std::hash::Hash for Const {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        match self {
+            Const::Fixed(r) => r.hash(state),
+            Const::Later(v) => v.hash(state),
+        }
+    }
+}
+
+impl From<Rational64> for Const {
+    fn from(r: Rational64) -> Self {
+        Const::Fixed(r)
+    }
+}
+
+impl Const {
+    pub fn from_value(v: Value) -> Self {
+        if v.later.is_empty() { Const::Fixed(v.constant) } else { Const::Later(v) }
+    }
+
+    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> Rational64 {
+        match self {
+            Const::Fixed(r) => *r,
+            Const::Later(v) => v.resolve(ctx, visit).constant,
+        }
+    }
+
+    pub fn as_fixed(&self) -> Option<Rational64> {
+        match self {
+            Const::Fixed(r) => Some(*r),
+            Const::Later(_) => None,
+        }
+    }
+}
+
+/// Parameters with a value in them that resolves at the visit.
+pub trait ResolveLater: Sized {
+    fn resolve_later(&self, ctx: &RandCtx, visit: u64) -> Self;
+}
+
+macro_rules! resolve_opt_fields {
+    ($t:ty, [$($f:ident),*]) => {
+        impl ResolveLater for $t {
+            fn resolve_later(&self, ctx: &RandCtx, visit: u64) -> Self {
+                let mut out = self.clone();
+                $( if let Some(p) = &self.$f { out.$f = Some(p.resolve(ctx, visit)); } )*
+                out
+            }
+        }
+    };
+}
+
+resolve_opt_fields!(DelayParams, [time, feedback, mix, damp, cross]);
+resolve_opt_fields!(ReverbParams, [size, damp, mix]);
+resolve_opt_fields!(RoomParams, [size, damp]);
+resolve_opt_fields!(FilterParams, [cutoff, res, drive]);
+resolve_opt_fields!(DriveParams, [gain, out]);
+resolve_opt_fields!(RingParams, [fm, depth]);
+resolve_opt_fields!(CombParams, [fm, feedback, damp, mix]);
+resolve_opt_fields!(CrushParams, [bits, rate, mix]);
+resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
+resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
+resolve_opt_fields!(Placement, [x, y, z]);
+
+impl ResolveLater for VoiceFilter {
+    fn resolve_later(&self, ctx: &RandCtx, visit: u64) -> Self {
+        VoiceFilter { mode: self.mode, cutoff: self.cutoff.resolve(ctx, visit), q: self.q.resolve(ctx, visit) }
+    }
+}
+
+/// Knobs on an `Lfo { }` block's own keys. Empty for an ordinary Lfo — and
+/// then not hashed, so a piece without knobs hashes as it always did.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct LfoCtl {
+    pub rate: Vec<KnobTerm>,
+    pub depth: Vec<KnobTerm>,
+    pub phase: Vec<KnobTerm>,
+    #[serde(default)]
+    pub rate_later: Vec<Later>,
+    #[serde(default)]
+    pub depth_later: Vec<Later>,
+    #[serde(default)]
+    pub phase_later: Vec<Later>,
+}
+
+impl LfoCtl {
+    pub fn is_empty(&self) -> bool {
+        self.rate.is_empty() && self.depth.is_empty() && self.phase.is_empty() && !self.has_later()
+    }
+
+    pub fn has_later(&self) -> bool {
+        !(self.rate_later.is_empty() && self.depth_later.is_empty() && self.phase_later.is_empty())
+    }
+
+    /// Knob slots on one key, the ones inside a cell included.
+    pub fn key_slots(knobs: &[KnobTerm], later: &[Later]) -> Vec<u32> {
+        let v = Value { constant: Rational64::new(0, 1), knobs: knobs.to_vec(), later: later.to_vec() };
+        v.knob_slots()
+    }
+}
+
+/// Knobs on one wave's rate and phase.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub struct WaveCtl {
+    pub rate: Vec<KnobTerm>,
+    pub phase: Vec<KnobTerm>,
+}
+
+impl WaveCtl {
+    pub fn is_empty(&self) -> bool {
+        self.rate.is_empty() && self.phase.is_empty()
     }
 }
 
@@ -84,7 +423,7 @@ pub enum LfoClock {
 /// here — it is accepted as a key so that a modulated parameter looks like
 /// every other block in the language rather than needing an operator of its
 /// own.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct Lfo {
     /// Cycles per `l` (the piece's base length), so a faster piece wobbles
     /// faster with it.
@@ -97,15 +436,85 @@ pub struct Lfo {
     /// Piece clock or note clock. Bus effects have no note, so only a point's
     /// own parameters may read the note clock.
     pub clock: LfoClock,
+    /// Knobs on `rate`, `depth`, `phase`. The numbers above are the
+    /// constant parts.
+    #[serde(default)]
+    pub ctl: LfoCtl,
+}
+
+impl std::hash::Hash for Lfo {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.rate.hash(state);
+        self.depth.hash(state);
+        self.shape.hash(state);
+        self.phase.hash(state);
+        self.clock.hash(state);
+        if !self.ctl.is_empty() {
+            self.ctl.hash(state);
+        }
+    }
+}
+
+impl Lfo {
+    /// The Lfo at this visit: a cell or draw on `rate`, `depth` or `phase`
+    /// becomes its number (and its knobs).
+    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> Lfo {
+        if !self.ctl.has_later() {
+            return self.clone();
+        }
+        let key = |c: Rational64, k: &[KnobTerm], l: &[Later]| {
+            let v = Value { constant: c, knobs: k.to_vec(), later: l.to_vec() }.resolve(ctx, visit);
+            (v.constant, v.knobs)
+        };
+        let (rate, rate_k) = key(self.rate, &self.ctl.rate, &self.ctl.rate_later);
+        let (depth, depth_k) = key(self.depth, &self.ctl.depth, &self.ctl.depth_later);
+        let (phase, phase_k) = key(self.phase, &self.ctl.phase, &self.ctl.phase_later);
+        Lfo {
+            rate,
+            depth,
+            phase,
+            shape: self.shape.clone(),
+            clock: self.clock,
+            ctl: LfoCtl { rate: rate_k, depth: depth_k, phase: phase_k, ..Default::default() },
+        }
+    }
 }
 
 /// One factor of a modulation term: a wave, without a depth.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct Wave {
     pub rate: Rational64,
     pub shape: LfoShape,
     pub phase: Rational64,
     pub clock: LfoClock,
+    #[serde(default)]
+    pub ctl: WaveCtl,
+}
+
+impl std::hash::Hash for Wave {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.rate.hash(state);
+        self.shape.hash(state);
+        self.phase.hash(state);
+        self.clock.hash(state);
+        if !self.ctl.is_empty() {
+            self.ctl.hash(state);
+        }
+    }
+}
+
+impl Wave {
+    /// A knob as a wave: `table[slot] − offset`. With `offset` the knob's
+    /// init, the wave is zero until someone turns it.
+    pub fn knob(slot: u32, offset: Rational64) -> Wave {
+        Wave {
+            rate: Rational64::new(0, 1),
+            shape: LfoShape::Ctl { slot, offset },
+            phase: Rational64::new(0, 1),
+            clock: LfoClock::Piece,
+            ctl: WaveCtl::default(),
+        }
+    }
 }
 
 /// One term of a modulated slot: a depth times a PRODUCT of waves.
@@ -124,12 +533,45 @@ pub struct Term {
 }
 
 impl Term {
-    pub fn from_lfo(target: ModTarget, lfo: &Lfo) -> Self {
-        Term {
-            target,
-            depth: lfo.depth,
-            waves: vec![Wave { rate: lfo.rate, shape: lfo.shape.clone(), phase: lfo.phase, clock: lfo.clock }],
+    /// The Lfo's own wave, with its rate and phase knobs on it.
+    fn lfo_wave(lfo: &Lfo) -> Wave {
+        Wave {
+            rate: lfo.rate,
+            shape: lfo.shape.clone(),
+            phase: lfo.phase,
+            clock: lfo.clock,
+            ctl: WaveCtl { rate: lfo.ctl.rate.clone(), phase: lfo.ctl.phase.clone() },
         }
+    }
+
+    pub fn from_lfo(target: ModTarget, lfo: &Lfo) -> Self {
+        Term { target, depth: lfo.depth, waves: vec![Term::lfo_wave(lfo)] }
+    }
+
+    /// Every term one written parameter contributes to its slot: the Lfo
+    /// term, if any, and the knob terms.
+    ///
+    /// A knob is a wave. `Gm ^2` keeps the constant 2 and adds a term worth
+    /// `table − 2`, so until the knob moves the term is zero and the sound
+    /// is what it was, and `Gm ^2 | Gm 1/2` is `1 + (t − 2)/2 = t/2` by the
+    /// ring's own laws. A value like `1 + 8 * speed` is the constant plus a
+    /// term `8 × (table − 2)`. An Lfo's depth knobs multiply the Lfo's wave.
+    pub fn terms_of(target: ModTarget, p: &ModParam) -> Vec<Term> {
+        let mut out = Vec::new();
+        if let Some(l) = &p.lfo {
+            if *l.depth.numer() != 0 {
+                out.push(Term::from_lfo(target, l));
+            }
+            for k in &l.ctl.depth {
+                let mut waves = vec![Term::lfo_wave(l)];
+                waves.extend(k.waves());
+                out.push(Term { target, depth: k.coef, waves });
+            }
+        }
+        for k in &p.knobs {
+            out.push(Term { target, depth: k.coef, waves: k.waves() });
+        }
+        out
     }
 
     pub fn scaled(&self, k: Rational64) -> Self {
@@ -186,10 +628,30 @@ pub fn mul_terms(a: &[Term], c_a: Rational64, b: &[Term], c_b: Rational64) -> Ve
 }
 
 /// A parameter as written: a value, optionally `~ Lfo { … }`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct ModParam {
+    /// The constant part of the value (every knob at its written number).
     pub base: Rational64,
     pub lfo: Option<Lfo>,
+    /// The knob part of the value: zero until a knob moves.
+    #[serde(default)]
+    pub knobs: Vec<KnobTerm>,
+    /// A cell or a draw in the value: resolved when the piece is normalized.
+    #[serde(default)]
+    pub later: Vec<Later>,
+}
+
+impl std::hash::Hash for ModParam {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.base.hash(state);
+        self.lfo.hash(state);
+        if !self.knobs.is_empty() {
+            self.knobs.hash(state);
+        }
+        if !self.later.is_empty() {
+            self.later.hash(state);
+        }
+    }
 }
 
 /// A filter inside the voice: `Lowpass { cutoff: 30, q: 1 }`. A processor in
@@ -207,7 +669,32 @@ pub const VOICE_FILTER_KEYS: &[&str] = &["cutoff", "q"];
 
 impl ModParam {
     pub fn constant(base: Rational64) -> Self {
-        Self { base, lfo: None }
+        Self { base, lfo: None, knobs: Vec::new(), later: Vec::new() }
+    }
+
+    pub fn from_value(v: &Value) -> Self {
+        Self { base: v.constant, lfo: None, knobs: v.knobs.clone(), later: v.later.clone() }
+    }
+
+    /// The parameter at this visit: cells and draws become numbers (and
+    /// knobs), on the value and on the Lfo's keys.
+    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> ModParam {
+        let lfo_later = self.lfo.as_ref().is_some_and(|l| l.ctl.has_later());
+        if self.later.is_empty() && !lfo_later {
+            return self.clone();
+        }
+        let v = Value { constant: self.base, knobs: self.knobs.clone(), later: self.later.clone() }.resolve(ctx, visit);
+        ModParam { base: v.constant, knobs: v.knobs, later: Vec::new(), lfo: self.lfo.as_ref().map(|l| l.resolve(ctx, visit)) }
+    }
+
+    /// Every knob slot on the value, a cell's elements included.
+    pub fn knob_slots(&self) -> Vec<u32> {
+        Value { constant: self.base, knobs: self.knobs.clone(), later: self.later.clone() }.knob_slots()
+    }
+
+    /// Any knob on this parameter or its Lfo.
+    pub fn has_ctl(&self) -> bool {
+        !self.knobs.is_empty() || self.lfo.as_ref().is_some_and(|l| !l.ctl.is_empty())
     }
 }
 
@@ -592,3 +1079,122 @@ impl RoomParams {
     }
 }
 
+
+#[cfg(test)]
+mod control_tests {
+    use super::*;
+    use std::hash::{Hash, Hasher};
+
+    fn r(n: i64, d: i64) -> Rational64 {
+        Rational64::new(n, d)
+    }
+
+    fn h<T: Hash>(t: &T) -> u64 {
+        let mut s = std::collections::hash_map::DefaultHasher::new();
+        t.hash(&mut s);
+        s.finish()
+    }
+
+    #[test]
+    fn a_knobless_parameter_hashes_as_it_did_before_knobs_existed() {
+        // The snapshot suite hashes the AST; a piece without knobs must hash
+        // exactly as before the `ctl` fields were added — i.e. as the tuple
+        // of its old fields, which is what `derive(Hash)` produced.
+        let lfo = Lfo { rate: r(1, 4), depth: r(1, 8), shape: LfoShape::Triangle, phase: r(1, 4), clock: LfoClock::Note, ctl: LfoCtl::default() };
+        assert_eq!(h(&lfo), h(&(lfo.rate, lfo.depth, lfo.shape.clone(), lfo.phase, lfo.clock)));
+        let p = ModParam { base: r(3, 2), lfo: Some(lfo.clone()), knobs: vec![], later: vec![] };
+        assert_eq!(h(&p), h(&(p.base, p.lfo.clone())));
+        let w = Wave { rate: r(1, 1), shape: LfoShape::Saw, phase: r(0, 1), clock: LfoClock::Piece, ctl: WaveCtl::default() };
+        assert_eq!(h(&w), h(&(w.rate, w.shape.clone(), w.phase, w.clock)));
+        // And a knob does change the hash.
+        assert_ne!(h(&p), h(&ModParam { knobs: vec![KnobTerm::one(0, r(3, 2))], ..p.clone() }));
+    }
+
+    #[test]
+    fn a_knob_is_a_unit_term_worth_table_minus_its_number() {
+        let p = ModParam::from_value(&Value::knob(7, r(2, 1)));
+        assert_eq!(p.base, r(2, 1));
+        let terms = Term::terms_of(ModTarget::Gm, &p);
+        assert_eq!(terms.len(), 1);
+        assert_eq!(terms[0].depth, r(1, 1));
+        assert_eq!(terms[0].waves, vec![Wave::knob(7, r(2, 1))]);
+        // A constant has no terms at all.
+        assert!(Term::terms_of(ModTarget::Gm, &ModParam::constant(r(2, 1))).is_empty());
+    }
+
+    #[test]
+    fn values_are_a_ring_over_knobs() {
+        // 1 + 8 * speed, speed = ^2: constant 17, one term 8 × (table − 2).
+        let speed = Value::knob(3, r(2, 1));
+        let v = Value::constant(r(1, 1)).add(&Value::constant(r(8, 1)).mul(&speed));
+        assert_eq!(v.constant, r(17, 1));
+        assert_eq!(v.knobs, vec![KnobTerm { coef: r(8, 1), slots: vec![(3, r(2, 1))] }]);
+        // speed * speed: a product term of two knob waves.
+        let sq = speed.mul(&speed);
+        assert_eq!(sq.constant, r(4, 1));
+        assert_eq!(sq.knobs.len(), 3, "2·(t−2) + 2·(t−2) + (t−2)²");
+        assert_eq!(sq.knobs[2].slots.len(), 2);
+        // speed / 4
+        assert_eq!(speed.div(r(4, 1)).knobs[0].coef, r(1, 4));
+        assert_eq!(speed.neg().knobs[0].coef, r(-1, 1));
+    }
+
+    #[test]
+    fn lfo_knobs_ride_the_lfo_term() {
+        let lfo = Lfo {
+            rate: r(1, 4),
+            depth: r(1, 8),
+            shape: LfoShape::Sine,
+            phase: r(0, 1),
+            clock: LfoClock::Piece,
+            ctl: LfoCtl { rate: vec![KnobTerm::one(1, r(1, 4))], depth: vec![KnobTerm::one(2, r(1, 8))], ..Default::default() },
+        };
+        let p = ModParam { base: r(3, 2), lfo: Some(lfo), knobs: vec![KnobTerm::one(0, r(3, 2))], later: vec![] };
+        let terms = Term::terms_of(ModTarget::Fm, &p);
+        assert_eq!(terms.len(), 3, "the lfo term, the depth knob's term, the base knob's term");
+        assert_eq!(terms[0].depth, r(1, 8));
+        assert_eq!(terms[0].waves[0].ctl.rate, vec![KnobTerm::one(1, r(1, 4))]);
+        assert_eq!(terms[1].depth, r(1, 1), "a depth knob's coefficient");
+        assert_eq!(terms[1].waves.len(), 2);
+        assert_eq!(terms[1].waves[1], Wave::knob(2, r(1, 8)));
+        assert_eq!(terms[2].waves, vec![Wave::knob(0, r(3, 2))]);
+    }
+
+    #[test]
+    fn a_cell_and_a_draw_resolve_at_the_visit_and_keep_their_knobs() {
+        use crate::rand_ctx::RandCtx;
+        let ctx = RandCtx::from_u128(5);
+        let c = Value::later(10, LaterKind::Cycle(vec![Value::constant(r(1, 1)), Value::knob(0, r(3, 2)), Value::constant(r(2, 1))]));
+        // 1 + 2 * c: constant 1, one cell scaled by 2.
+        let v = Value::constant(r(1, 1)).add(&Value::constant(r(2, 1)).mul(&c));
+        assert!(v.has_later() && !v.is_constant());
+        assert_eq!(v.resolve(&ctx, 0), Value::constant(r(3, 1)));
+        let at1 = v.resolve(&ctx, 1);
+        assert_eq!(at1.constant, r(4, 1), "1 + 2 * 3/2");
+        assert_eq!(at1.knobs, vec![KnobTerm::one(0, r(3, 2)).scaled(r(2, 1))], "the element's knob, scaled");
+        assert_eq!(v.resolve(&ctx, 3).constant, r(3, 1), "wraps");
+        // A draw is fixed by (seed, position): the same twice, another position differs somewhere.
+        let d = Value::later(20, LaterKind::Choice(vec![r(1, 1), r(2, 1), r(3, 1), r(4, 1)]));
+        assert_eq!(d.resolve(&ctx, 0), d.resolve(&ctx, 0));
+        let picks: Vec<_> = (0..16u64).map(|k| d.resolve(&ctx.child_ord(k), 0).constant).collect();
+        assert!(picks.iter().any(|p| *p != picks[0]), "{picks:?}");
+        let rng = Value::later(30, LaterKind::Range(r(-1, 1), r(1, 1))).resolve(&ctx, 0).constant;
+        assert!(rng >= r(-1, 1) && rng <= r(1, 1));
+        // Knobs fold out of a cell's elements; the constant is what was written.
+        let mut folded = v.clone();
+        assert_eq!(folded.fold_knobs(), vec![0]);
+        assert!(folded.knob_slots().is_empty());
+        assert_eq!(folded.resolve(&ctx, 1), Value::constant(r(4, 1)));
+        // Const hashes a fixed number as the bare number.
+        use std::hash::{Hash, Hasher};
+        let h = |x: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| { let mut s = std::collections::hash_map::DefaultHasher::new(); x(&mut s); s.finish() };
+        assert_eq!(h(&|s| Const::Fixed(r(3, 2)).hash(s)), h(&|s| r(3, 2).hash(s)));
+    }
+
+    #[test]
+    fn a_zero_depth_lfo_with_a_depth_knob_still_has_its_term() {
+        let lfo = Lfo { rate: r(1, 1), depth: r(0, 1), shape: LfoShape::Sine, phase: r(0, 1), clock: LfoClock::Piece, ctl: LfoCtl { depth: vec![KnobTerm::one(3, r(0, 1))], ..Default::default() } };
+        let p = ModParam { base: r(1, 1), lfo: Some(lfo), knobs: vec![], later: vec![] };
+        assert_eq!(Term::terms_of(ModTarget::Gm, &p).len(), 1);
+    }
+}

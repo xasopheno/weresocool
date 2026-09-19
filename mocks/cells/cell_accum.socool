@@ -1,0 +1,10 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- Each Accum step is a visit: the cell picks the step, the steps compound.
+main = {
+  Accum 3 [Fm [9/8, 10/9, 16/15]]
+}
+
+expect = {
+  Seq [Fm 9/8, Fm 5/4, Fm 4/3]
+}

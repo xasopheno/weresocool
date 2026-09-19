@@ -1,0 +1,127 @@
+//! The control surface, drawn.
+//!
+//! Everything here is a function of `&mut egui::Ui` and plain state: no
+//! audio, no files, no manager. A host polls its `RenderManager`, hands the
+//! numbers in, draws, and applies the [`UiAction`]s that come back. That
+//! shape is deliberate:
+//!
+//! * bevy_egui is multi-pass — a UI closure may run twice a frame — so a
+//!   panel that seeked inside its closure would seek twice. Actions are
+//!   collected and applied once.
+//! * The lock policy belongs to the host: the eframe app can block on the
+//!   manager for a commit; kintaro at a bigger block size must not.
+//! * No dependency on the engine, so the same panels compile into kintaro
+//!   and into a wasm host.
+//!
+//! Layout: [`timeline`] (a scrub track with loop handles), [`transport`],
+//! [`surface_panels`] (one collapsible group per def, a widget per knob),
+//! and [`control_surface`] which arranges them.
+
+pub mod clock;
+pub mod panels;
+pub mod prefs;
+pub mod theme;
+pub mod timeline;
+pub mod transport;
+pub mod widgets;
+
+pub use clock::PlayClock;
+pub use panels::{rebind_values, surface_panels, GroupMeta};
+pub use prefs::UiPrefs;
+pub use timeline::{timeline, Geometry, ScrubDrag, ScrubState};
+pub use transport::{hotkeys, transport, Stats};
+pub use weresocool_shared::{Control, CtlStyle, Surface};
+pub use widgets::{fmt_time, fmt_value, knob, slider};
+
+use std::collections::HashSet;
+
+/// What the panels asked the host to do this frame, in order.
+#[derive(Clone, Debug, PartialEq)]
+pub enum UiAction {
+    Seek(usize),
+    /// `None` turns the loop off.
+    SetLoop(Option<(usize, usize)>),
+    Play,
+    Pause,
+    StopToStart,
+    Volume(f32),
+    Mute { group: String, on: bool },
+    Solo { group: String, on: bool },
+    /// `index` into `Surface::controls`; the host writes the slot.
+    ParamChanged { index: usize, value: f64 },
+    /// The pointer let go of a structural control: the host writes its
+    /// number into the source, and the reload is the change.
+    Released { index: usize },
+    Reset(usize),
+    Save,
+    ToggleCollapsed(String),
+}
+
+/// A note about the last reload, for the status line.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ReloadNote {
+    Ok { when: String },
+    Error(String),
+}
+
+/// Everything the panels draw from. The host owns it and refreshes the
+/// live fields each frame.
+#[derive(Default)]
+pub struct UiState {
+    pub scrub: ScrubState,
+    pub clock: PlayClock,
+    pub surface: Surface,
+    /// One per `surface.controls[i]`: the value the UI shows and edits.
+    pub values: Vec<f64>,
+    pub groups: Vec<GroupMeta>,
+    pub stats: Stats,
+    pub last_reload: Option<ReloadNote>,
+    pub collapsed: HashSet<String>,
+    /// The piece's name, for the title row.
+    pub title: String,
+    /// Where each control's widget landed this frame, by control index —
+    /// for tests that drive the panel with a pointer.
+    pub widget_rects: Vec<(usize, egui::Rect)>,
+}
+
+impl UiState {
+    /// A control has been turned away from what the source says.
+    pub fn is_dirty(&self, index: usize) -> bool {
+        match (self.values.get(index), self.surface.controls.get(index)) {
+            (Some(v), Some(c)) => *v != c.init,
+            _ => false,
+        }
+    }
+
+    pub fn dirty_count(&self) -> usize {
+        (0..self.values.len()).filter(|i| self.is_dirty(*i)).count()
+    }
+
+    /// Adopt a (re)loaded surface: values come from `table_values`
+    /// (indexed by slot, what the host read from the knob table), and the
+    /// per-group metadata is rebuilt.
+    pub fn set_surface(&mut self, surface: Surface, table_values: &[f64]) {
+        self.values = surface.controls.iter().map(|c| table_values.get(c.slot as usize).copied().unwrap_or(c.init)).collect();
+        self.groups = GroupMeta::from_surface(&surface, &self.groups);
+        self.surface = surface;
+    }
+}
+
+/// The whole surface in one window: transport on top, timeline under it,
+/// the knobs filling the rest. A host that wants a different arrangement
+/// calls the parts.
+pub fn control_surface(ctx: &egui::Context, state: &mut UiState, actions: &mut Vec<UiAction>) {
+    let frame = theme::panel_frame(&ctx.style());
+    egui::TopBottomPanel::top("wsc_transport").frame(frame.clone()).show(ctx, |ui| {
+        theme::apply_text(ui);
+        transport(ui, &state.stats, &state.scrub, &state.title, state.last_reload.as_ref(), actions);
+    });
+    egui::TopBottomPanel::top("wsc_timeline").frame(frame.clone()).show(ctx, |ui| {
+        theme::apply_text(ui);
+        timeline(ui, &mut state.scrub, actions);
+    });
+    egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
+        theme::apply_text(ui);
+        surface_panels(ui, state, actions);
+    });
+}

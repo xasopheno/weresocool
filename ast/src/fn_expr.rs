@@ -49,6 +49,10 @@ pub enum Func {
     Clamp,
     Mix,
     Smoothstep,
+    /// `sh(a)`: a random level in [0, 1) held for each whole unit of `a` —
+    /// `sh(k)` is one draw per cycle. Deterministic: the level is a hash
+    /// of the integer part.
+    Sh,
 }
 
 impl Func {
@@ -71,6 +75,7 @@ impl Func {
             "clamp" => (Func::Clamp, 3),
             "mix" => (Func::Mix, 3),
             "smoothstep" => (Func::Smoothstep, 3),
+            "sh" => (Func::Sh, 1),
             _ => return None,
         })
     }
@@ -80,6 +85,10 @@ impl Func {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum FnExpr {
     Num(f64),
+    /// A knob, read live from the control table: `@3` is slot 3. Written
+    /// by the parser when a value name appears in the function, never by
+    /// hand.
+    Slot(u32),
     /// Phase within the cycle, 0..1.
     X,
     /// Seconds on the clock.
@@ -96,6 +105,7 @@ impl FnExpr {
     pub fn eval(&self, x: f64, t: f64, k: f64) -> f64 {
         match self {
             FnExpr::Num(v) => *v,
+            FnExpr::Slot(slot) => weresocool_shared::ParamTable::global().get(*slot),
             FnExpr::X => x,
             FnExpr::T => t,
             FnExpr::K => k,
@@ -151,6 +161,7 @@ impl FnExpr {
                         let (p, q, w) = (a(0), a(1), a(2));
                         p + (q - p) * w
                     }
+                    Func::Sh => sample_hold(a(0)),
                     Func::Smoothstep => {
                         let (e0, e1, v) = (a(0), a(1), a(2));
                         if e1 == e0 {
@@ -163,6 +174,17 @@ impl FnExpr {
             }
         }
     }
+}
+
+/// A level in [0, 1) held for each whole unit of `a`: a hash of the
+/// integer part, so it is the same offline, live and across a seek.
+fn sample_hold(a: f64) -> f64 {
+    let i = a.floor() as i64 as u64;
+    let mut z = i.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// Parse a function. Errors carry a byte offset into `src` and a message.
@@ -263,6 +285,15 @@ impl<'a> Parser<'a> {
             self.expect(")")?;
             return Ok(e);
         }
+        if let Some(after) = rest.strip_prefix('@') {
+            let len = after.chars().take_while(|c| c.is_ascii_digit()).count();
+            if len == 0 {
+                return Err((start, "`@` wants a slot number".to_string()));
+            }
+            let slot: u32 = after[..len].parse().map_err(|_| (start, "bad slot".to_string()))?;
+            self.pos += 1 + len;
+            return Ok(FnExpr::Slot(slot));
+        }
         if rest.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
             let len = rest
                 .char_indices()
@@ -348,6 +379,22 @@ mod tests {
         assert!(parse("foo(x)").unwrap_err().1.starts_with("unknown name `foo`"));
         assert!(parse("min(x)").unwrap_err().1.starts_with("`min` takes 2"));
         assert_eq!(parse("x y").unwrap_err().0, 2);
+    }
+
+    #[test]
+    fn a_slot_reads_the_table_and_sh_holds_a_level_per_unit() {
+        let slot = weresocool_shared::TEST_SLOT_BASE + 9;
+        weresocool_shared::ParamTable::global().set(slot, 0.25);
+        assert_eq!(ev(&format!("@{slot} * 4"), 0.0), 1.0);
+        let a = ev("sh(k)", 3.2);
+        let b = ev("sh(k)", 3.9);
+        let c = ev("sh(k)", 4.1);
+        assert_eq!(a, b, "held across the unit");
+        assert_ne!(a, c, "a new level each unit");
+        assert!((0.0..1.0).contains(&a));
+        // A probability gate: sounds when the draw clears 1 − density.
+        assert_eq!(ev("step(1 - 1, sh(k))", 7.0), 1.0, "density 1: always");
+        assert_eq!(ev("step(1 - 0, sh(k))", 7.0), 0.0, "density 0: never");
     }
 
     #[test]

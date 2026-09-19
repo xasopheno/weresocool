@@ -1,0 +1,344 @@
+//! Knobs, end to end through the parser: `^` finds its number, options
+//! land, block-level `Ctl` knobs everything, and "Save to source"
+//! round-trips.
+
+use crate::parser::{language_to_vec_string, parse_file};
+use num_rational::Rational64;
+use weresocool_ast::control::write_back;
+use weresocool_ast::{KnobTerm, LfoShape, NormalForm, PointOp, Term};
+use weresocool_shared::{CtlKey, CtlStyle, Surface};
+
+const HEADER: &str = "{ f: 220, l: 1, g: 1, p: 0 }\n";
+
+fn parse(body: &str) -> Result<weresocool_ast::Defs, String> {
+    let src = format!("{HEADER}{body}");
+    parse_file(language_to_vec_string(&src), None, None, None).map(|p| p.defs).map_err(|e| format!("{e:?}"))
+}
+
+fn parse_src(src: &str) -> Result<weresocool_ast::Defs, String> {
+    parse_file(language_to_vec_string(src), None, None, None).map(|p| p.defs).map_err(|e| format!("{e:?}"))
+}
+
+fn surface(body: &str) -> Surface {
+    parse(body).expect("parses").surface
+}
+
+fn nf<'a>(defs: &'a weresocool_ast::Defs, name: &str) -> &'a NormalForm {
+    match defs.ops.get(name) {
+        Some(Term::Nf(nf)) => nf,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+fn first_op<'a>(defs: &'a weresocool_ast::Defs, name: &str) -> &'a PointOp {
+    &nf(defs, name).operations[0][0]
+}
+
+fn r(n: i64, d: i64) -> Rational64 {
+    Rational64::new(n, d)
+}
+
+#[test]
+fn a_caret_makes_a_number_a_knob() {
+    let body = "pad = { Saw | Gm ^2 { max: 4 } }\nmain = { pad }\n";
+    let defs = parse(body).unwrap();
+    let s = &defs.surface;
+    assert_eq!(s.controls.len(), 1);
+    let c = &s.controls[0];
+    assert_eq!((c.id.as_str(), c.group.as_str(), c.init, c.min, c.max), ("pad.Gm", "pad", 2.0, 0.0, 4.0));
+    assert_eq!(c.text.as_deref(), Some("2"));
+    assert_eq!(c.label, "Gm");
+    // The def-relative offset lands on the number, after the caret.
+    let def_start = body.find("pad = {").unwrap();
+    assert_eq!(&body[def_start + c.def_offset.unwrap()..][..1], "2");
+    // The normalized point keeps g = 2 and gains one knob term worth table − 2.
+    let op = first_op(&defs, "pad");
+    assert_eq!(op.g, r(2, 1));
+    assert_eq!(op.modulations.len(), 1);
+    assert_eq!(op.modulations[0].depth, r(1, 1));
+    assert_eq!(op.modulations[0].waves[0].shape, LfoShape::Ctl { slot: 0, offset: r(2, 1) });
+    assert_eq!(s.groups[0].name, "pad");
+}
+
+#[test]
+fn a_knob_needs_no_options_and_takes_a_name() {
+    let s = surface("pad = { Saw | Gm ^1/2 | Fm ^3/2 { name: \"pitch\", style: Knob } }\nmain = { pad }\n");
+    assert_eq!(s.controls[0].id, "pad.Gm");
+    assert_eq!(s.controls[0].text.as_deref(), Some("1/2"));
+    assert_eq!((s.controls[0].min, s.controls[0].max), (0.0, 4.0), "defaults for a Gm");
+    assert_eq!((s.controls[1].id.as_str(), s.controls[1].label.as_str()), ("pitch", "pitch"));
+    assert_eq!(s.controls[1].style, CtlStyle::Knob);
+}
+
+#[test]
+fn lfo_keys_take_knobs() {
+    let body = "shimmer = { Sine | Fm Lfo { base: ^3/2, rate: ^4 { max: 16 }, depth: ^1/8 } }\nmain = { shimmer }\n";
+    let defs = parse(body).unwrap();
+    let s = &defs.surface;
+    let ids: Vec<&str> = s.controls.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["shimmer.Fm", "shimmer.Fm.rate", "shimmer.Fm.depth"]);
+    assert_eq!(s.controls[1].path.lfo_key, Some(CtlKey::Rate));
+    assert_eq!(s.controls[1].unit, "cyc/l");
+    assert_eq!(s.controls[1].text.as_deref(), Some("4"));
+    let op = first_op(&defs, "shimmer");
+    // The lfo term: unit depth, a wave with a rate knob, times the depth knob.
+    let lfo_term = &op.modulations[0];
+    assert_eq!(lfo_term.depth, r(1, 8), "the lfo's own term keeps its depth");
+    assert_eq!(lfo_term.waves[0].ctl.rate, vec![KnobTerm::one(1, r(4, 1))]);
+    // The depth knob's term: the wave times the knob, at the knob's coefficient.
+    assert_eq!(op.modulations[1].depth, r(1, 1));
+    assert_eq!(op.modulations[1].waves[1].shape, LfoShape::Ctl { slot: 2, offset: r(1, 8) });
+    // And the base knob's own term.
+    assert_eq!(op.modulations[2].waves[0].shape, LfoShape::Ctl { slot: 0, offset: r(3, 2) });
+}
+
+#[test]
+fn filter_and_bus_arguments_take_knobs() {
+    let defs = parse("bell = { Sine | Lowpass { q: ^1, cutoff: ^30 } | Delay { time: ^1/4 { max: 2 }, mix: 1/2 } }\nmain = { bell }\n").unwrap();
+    let s = &defs.surface;
+    let ids: Vec<&str> = s.controls.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["bell.Lowpass.q", "bell.Lowpass.cutoff", "bell.Delay.time"]);
+    assert_eq!(s.controls[1].unit, "× f");
+    assert_eq!(s.controls[2].max, 2.0);
+    let op = first_op(&defs, "bell");
+    assert_eq!(op.filters[0].cutoff.knobs, vec![KnobTerm::one(1, r(30, 1))]);
+    assert_eq!(op.filters[0].q.knobs, vec![KnobTerm::one(0, r(1, 1))]);
+}
+
+#[test]
+fn ctl_before_a_block_knobs_every_number_in_it() {
+    let defs = parse("hall = { Sine | Delay Ctl { time: 3/16, feedback: 1/2, mix: Lfo { base: 1/3, rate: 1, depth: 1/4 } } | Lowpass Ctl { cutoff: 30, q: 1 } }\nmain = { hall }\n").unwrap();
+    let s = &defs.surface;
+    let ids: Vec<&str> = s.controls.iter().map(|c| c.id.as_str()).collect();
+    // On a bus stage an Lfo's rate and depth take no knob yet: its base does.
+    assert_eq!(ids, ["hall.Delay.time", "hall.Delay.feedback", "hall.Delay.mix", "hall.Lowpass.cutoff", "hall.Lowpass.q"]);
+    assert_eq!(s.controls[0].text.as_deref(), Some("3/16"));
+    assert_eq!(s.controls[2].text.as_deref(), Some("1/3"));
+    assert_eq!(s.controls[4].text.as_deref(), Some("1"));
+    // On a filter every Lfo key does.
+    let s = surface("p = { Sine | Lowpass Ctl { cutoff: Lfo { base: 8, rate: 1/4, depth: 6 }, q: 2 } }\nmain = { p }\n");
+    let ids: Vec<&str> = s.controls.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["p.Lowpass.cutoff", "p.Lowpass.cutoff.rate", "p.Lowpass.cutoff.depth", "p.Lowpass.q"]);
+    // `Lfo Ctl { }` on a point slot.
+    let s = surface("p = { Sine | Fm Lfo Ctl { base: 3/2, rate: 4, depth: 1/8, phase: 1/4 } }\nmain = { p }\n");
+    assert_eq!(s.controls.len(), 4);
+}
+
+#[test]
+fn two_knobs_on_the_same_op_are_told_apart() {
+    let s = surface("pad = { Saw | Gm ^2 | Lowpass { cutoff: 30, q: 1 } | Gm ^1/2 }\nmain = { pad }\n");
+    let ids: Vec<&str> = s.controls.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["pad.Gm", "pad.Gm[1]"]);
+    assert_eq!(s.controls[1].label, "Gm [1]");
+}
+
+#[test]
+fn bad_knobs_are_refused() {
+    let base = "pad = { Saw | ";
+    for bad in [
+        "Gm ^2 { nope: 1 } }",             // unknown key
+        "Gm ^2 { min: 3, max: 1 } }",      // inverted range
+        "Gm ^2 { max: 1, max: 2 } }",      // twice
+        "Gm ^2 { value: 3 } }",            // the number is the value
+        "Reverb { mix: Lfo { base: 1/2, rate: ^1, depth: 1/4 } } }", // a knob on a bus Lfo key
+    ] {
+        assert!(parse(&format!("{base}{bad}\nmain = {{ pad }}\n")).is_err(), "{bad} should be refused");
+    }
+}
+
+#[test]
+fn save_to_source_round_trips() {
+    let body = "-- a piece\npad = { Saw | Gm ^2 | Lowpass { cutoff: ^30, q: 1 } }\n  bell = { Sine | Fm Lfo { base: 3/2, rate: ^4, depth: 1/8 } | Gm ^1/2 { name: \"bell\", max: 2 } | Delay Ctl { time: 1/4, mix: 1/3 } }\nmain = { Overlay [pad, bell] }\n";
+    let src = format!("{HEADER}{body}");
+    let defs = parse(body).unwrap();
+    let s = &defs.surface;
+    assert_eq!(s.controls.len(), 6);
+    let mut values: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    let mut set = |id: &str, v: f64| values[s.find(id).unwrap().slot as usize] = v;
+    set("pad.Gm", 3.5);
+    set("bell.Fm.rate", 6.0);
+    set("bell", 0.75);
+    set("bell.Delay.mix", 0.5);
+    let out = write_back(&src, s, &values).unwrap();
+    assert!(out.contains("Gm ^7/2 | Lowpass { cutoff: ^30, q: 1 }"), "{out}");
+    assert!(out.contains("rate: ^6, depth: 1/8"), "{out}");
+    assert!(out.contains("Gm ^3/4 { name: \"bell\", max: 2 }"), "{out}");
+    assert!(out.contains("Delay Ctl { time: 1/4, mix: 1/2 }"), "{out}");
+    assert!(out.contains("-- a piece"), "comments survive");
+    // Parse it again: the numbers are the saved values.
+    let again = parse_file(language_to_vec_string(&out), None, None, None).unwrap().defs.surface;
+    let init = |id: &str| again.find(id).unwrap().init;
+    assert_eq!((init("pad.Gm"), init("pad.Lowpass.cutoff"), init("bell.Fm.rate"), init("bell"), init("bell.Delay.mix")), (3.5, 30.0, 6.0, 0.75, 0.5));
+    // A file that moved under the knob is refused.
+    let moved = src.replace("Gm ^2", "Gm ^22");
+    assert!(write_back(&moved, s, &values).is_err());
+    // Nothing touched → the source comes back byte-identical.
+    let same: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    assert_eq!(write_back(&src, s, &same).unwrap(), src);
+}
+
+#[test]
+fn a_piece_without_knobs_has_no_surface() {
+    let defs = parse("pad = { Saw | Gm 2 | Fm Lfo { base: 1, rate: 1, depth: 1/8 } | Delay { time: 1/4 } }\nmain = { pad }\n").unwrap();
+    assert!(defs.surface.is_empty());
+    let op = first_op(&defs, "pad");
+    assert_eq!(op.modulations.len(), 1, "just the lfo");
+}
+
+#[test]
+fn a_named_value_is_one_knob_used_anywhere() {
+    let body = "speed = ^2 { max: 4 }\nthing = { Saw | Seq [Fm speed, Fm speed * 3/2] }\nmain = { thing }\n";
+    let defs = parse(body).unwrap();
+    let s = &defs.surface;
+    assert_eq!(s.controls.len(), 1, "one slider");
+    let c = &s.controls[0];
+    assert_eq!((c.id.as_str(), c.label.as_str(), c.group.as_str(), c.init, c.max), ("speed", "speed", "speed", 2.0, 4.0));
+    assert_eq!(c.text.as_deref(), Some("2"));
+    let def_start = body.find("speed = ").unwrap();
+    assert_eq!(&body[def_start + c.def_offset.unwrap()..][..1], "2");
+    // `Fm speed`: constant 2, term (table − 2); `Fm speed * 3/2`: constant 3, term 3/2 × (table − 2).
+    let op = first_op(&defs, "thing");
+    assert_eq!(op.fm, r(2, 1));
+    let ops = &nf(&defs, "thing").operations[0];
+    assert_eq!(ops[1].fm, r(3, 1));
+    let t = ops[1].modulations.iter().find(|t| t.target == weresocool_ast::ModTarget::Fm).unwrap();
+    assert_eq!(t.waves.len(), 1);
+    assert_eq!(t.waves[0].shape, LfoShape::Ctl { slot: 0, offset: r(2, 1) });
+}
+
+#[test]
+fn values_are_arithmetic_over_numbers_and_knobs() {
+    let body = "speed = ^2\nbright = 8 + 30 * speed\nhalf = bright / 2\nthing = { Saw | Lowpass { cutoff: bright, q: 1 + speed - 1/2 } | Fm (speed + 1) * 2 }\nmain = { thing }\n";
+    let defs = parse(body).unwrap();
+    assert_eq!(defs.surface.controls.len(), 1, "bright and half have no slider");
+    assert_eq!(defs.values["bright"].constant, r(68, 1));
+    assert_eq!(defs.values["bright"].knobs, vec![KnobTerm { coef: r(30, 1), slots: vec![(0, r(2, 1))] }]);
+    assert_eq!(defs.values["half"].knobs[0].coef, r(15, 1));
+    let op = first_op(&defs, "thing");
+    assert_eq!(op.filters[0].cutoff.base, r(68, 1));
+    assert_eq!(op.filters[0].q.base, r(5, 2));
+    assert_eq!(op.fm, r(6, 1));
+    let t = op.modulations.iter().find(|t| t.target == weresocool_ast::ModTarget::Fm).unwrap();
+    assert_eq!(t.depth, r(2, 1), "(speed + 1) * 2: coefficient 2 on the knob");
+}
+
+#[test]
+fn a_value_without_a_caret_has_no_slider_and_a_bad_value_is_an_error() {
+    let defs = parse("speed = 2\nthing = { Saw | Fm speed }\nmain = { thing }\n").unwrap();
+    assert!(defs.surface.is_empty());
+    assert_eq!(first_op(&defs, "thing").fm, r(2, 1));
+    for bad in [
+        "thing = { Saw | Fm sped }\nmain = { thing }\n",          // undefined
+        "speed = ^2\nthing = { Saw | Fm 1 / speed }\nmain = { thing }\n",   // divide by a knob
+        "speed = 2\nspeed = 3\nmain = { Saw }\n",                  // twice
+        "thing = { Saw | Fm 1 / 0 }\nmain = { thing }\n",
+    ] {
+        assert!(parse(bad).is_err(), "{bad} should be refused");
+    }
+    // Block-level Ctl leaves a named value alone: it is not a number to knob.
+    let s = surface("speed = 2\nh = { Sine | Delay Ctl { time: speed, mix: 1/3 } }\nmain = { h }\n");
+    assert_eq!(s.controls.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["h.Delay.mix"]);
+}
+
+#[test]
+fn saving_a_named_knob_rewrites_its_def() {
+    let body = "speed = ^2 { max: 4 }\nthing = { Saw | Fm speed | Gm ^1 }\nmain = { thing }\n";
+    let src = format!("{HEADER}{body}");
+    let defs = parse(body).unwrap();
+    let s = &defs.surface;
+    let mut values: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    values[s.find("speed").unwrap().slot as usize] = 3.0;
+    let out = write_back(&src, s, &values).unwrap();
+    assert!(out.contains("speed = ^3 { max: 4 }"), "{out}");
+    assert!(out.contains("Gm ^1 }"), "{out}");
+}
+
+#[test]
+fn a_draw_is_fresh_per_visit_and_fixed_by_the_seed() {
+    let body = "k = Rc(1, 2)\nline = { Saw | Fm Rc(1, 9/8, 5/4, 3/2) | Repeat 12 }\npair = { Saw | Fm k | Gm k | Repeat 6 }\nmain = { Seq [line, pair] }\n";
+    let src = |seed: u32| format!("{{ f: 220, l: 1, g: 1, p: 0, rand_seed: {seed} }}\n{body}");
+    let a = parse_src(&src(7)).unwrap();
+    let b = parse_src(&src(7)).unwrap();
+    assert_eq!(nf(&a, "main"), nf(&b, "main"), "the seed pins the draws");
+    assert!(a.values["k"].has_later() && a.surface.is_empty(), "a draw is not a knob");
+    let line: Vec<_> = nf(&a, "line").operations[0].iter().map(|op| op.fm).collect();
+    assert_eq!(line.len(), 12);
+    assert!(line.iter().any(|f| *f != line[0]), "twelve visits, more than one value: {line:?}");
+    assert!(line.iter().all(|f| [r(1, 1), r(9, 8), r(5, 4), r(3, 2)].contains(f)));
+    // A named draw is one draw per visit: Fm and Gm agree within each step.
+    for op in &nf(&a, "pair").operations[0] {
+        assert_eq!(op.fm, op.g, "{op:?}");
+    }
+    let c = parse_src(&src(8)).unwrap();
+    assert_ne!(nf(&a, "line"), nf(&c, "line"), "another seed, another line");
+    assert!(parse("thing = { Saw | Gm Rc() }\nmain = { thing }\n").is_err());
+    assert!(parse("thing = { Saw | Gm [] }\nmain = { thing }\n").is_err());
+    assert!(parse("q = Rc(1, 2)\nthing = { Saw | Gm Lfo { rate: 1, depth: 1, shape: Fn `q * x` } }\nmain = { thing }\n").is_err(), "a draw cannot live in a Fn yet");
+}
+
+#[test]
+fn a_named_value_inside_an_fn_reads_its_knobs_live() {
+    let body = "density = ^1/2 { max: 1 }\nthing = { Saw | Gm Lfo { rate: 4, depth: 1, shape: Fn `step(1 - density, sh(k)) - 1` } }\nmain = { thing }\n";
+    let defs = parse(body).unwrap();
+    assert_eq!(defs.surface.controls.len(), 1);
+    let op = first_op(&defs, "thing");
+    let t = &op.modulations[0];
+    match &t.waves[0].shape {
+        LfoShape::Fn(src) => {
+            assert!(src.contains("@0"), "the value is read from its slot: {src}");
+            assert!(src.contains("(0.5 + 1 * (@0 - 0.5))"), "{src}");
+            assert!(src.contains("sh(k)"), "functions untouched: {src}");
+            weresocool_ast::fn_expr::parse(src).expect("still parses");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A name that is not a value is still an error, as before.
+    assert!(parse("thing = { Saw | Gm Lfo { rate: 4, depth: 1, shape: Fn `nope * x` } }\nmain = { thing }\n").is_err());
+}
+
+#[test]
+fn constants_take_named_values() {
+    let body = "gap = 1/2\nspeed = 2\nthing = { Saw | Lm gap * 2 | Pm speed / 4 | Fm Lfo { rate: 1, depth: 1, shape: Steps [0, 0 - gap, 0] } | AD(gap, gap * 3, 1) }\nmain = { thing }\n";
+    let defs = parse(body).unwrap();
+    let op = first_op(&defs, "thing");
+    assert_eq!(op.l, r(1, 1));
+    assert_eq!(op.pm, r(1, 2));
+    assert!(defs.surface.is_empty());
+}
+
+#[test]
+fn a_knob_on_a_constant_is_structural() {
+    // The number is what was written; the knob is named for its op and
+    // placed in its def; turning it is a rewrite of the source.
+    let body = "thing = { Saw | Lm ^2 { max: 4 } | Silence ^1/2 | Lm ^3 }\nmain = { thing }\n";
+    let defs = parse(body).unwrap();
+    let ops = &nf(&defs, "thing").operations[0];
+    assert_eq!(ops[0].l, r(3, 1), "2 * 1/2 * 3");
+    let s = &defs.surface;
+    assert_eq!(s.controls.len(), 3);
+    assert!(s.controls.iter().all(|c| c.structural && c.group == "thing"));
+    let lm = s.find("thing.Lm").unwrap();
+    assert_eq!((lm.init, lm.max, lm.text.as_deref()), (2.0, 4.0, Some("2")));
+    assert_eq!(s.find("thing.Silence").unwrap().text.as_deref(), Some("1/2"));
+    assert_eq!(s.find("thing.Lm[1]").unwrap().text.as_deref(), Some("3"));
+    // A named value with a knob, used as a constant, is the same knob, structural.
+    let defs = parse("k = ^2\nthing = { Saw | Lm k | Gm k }\nmain = { thing }\n").unwrap();
+    assert_eq!(defs.surface.controls.len(), 1);
+    assert!(defs.surface.controls[0].structural);
+    assert_eq!(first_op(&defs, "thing").l, r(2, 1));
+}
+
+#[test]
+fn a_knob_on_the_seed_is_the_seed_and_saves_into_the_header() {
+    let body = "d = { Choose [Fm 1, Fm 9/8, Fm 5/4, Fm 4/3, Fm 3/2] | Repeat 12 }\nmain = { d }\n";
+    let plain = parse_src(&format!("{{ f: 220, l: 1, g: 1, p: 0, rand_seed: 19 }}\n{body}")).unwrap();
+    let src = format!("{{ f: 220, l: 1, g: 1, p: 0, rand_seed: ^19 {{ max: 99 }} }}\n{body}");
+    let knobbed = parse_src(&src).unwrap();
+    assert_eq!(nf(&plain, "main"), nf(&knobbed, "main"), "a knob on the seed changes nothing");
+    let c = &knobbed.surface.controls[0];
+    assert!(c.structural);
+    assert_eq!((c.id.as_str(), c.group.as_str(), c.init, c.max, c.step), ("rand_seed", "header", 19.0, 99.0, Some(1.0)));
+    let out = write_back(&src, &knobbed.surface, &[42.0]).unwrap();
+    assert!(out.starts_with("{ f: 220, l: 1, g: 1, p: 0, rand_seed: ^42 { max: 99 } }"), "{out}");
+    assert!(parse_src("{ f: 220, l: 1, g: 1, p: 0, rand_seed: ^1/2 }\nmain = { Fm 1 }\n").is_err());
+}

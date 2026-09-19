@@ -1,0 +1,63 @@
+{ f: 110, l: 1/6, g: 1, p: 0, rand_seed: ^42 { max: 999 } }
+
+-- Talea. Three things this file could not say a week ago.
+--
+-- 1. An isorhythm. A fourteen-note color in 5-limit ratios is read against
+--    a nine-length talea and a four-step accent pattern. Three cells,
+--    three lengths, one Repeat: the line closes every 252 notes and no bar
+--    repeats before then. Nobody typed 252 notes.
+-- 2. A mensuration canon. The same color cell, in two voices, at two
+--    speeds and a fifth apart. Each voice steps the cell at its own pace
+--    because each has its own Repeat.
+-- 3. A walk that compounds. The bass rolls a step from a bag of ratios,
+--    Accum stacks the rolls, and Seq [AsIs, Reverse] brings it back down:
+--    an arch. Repeat rolls a new arch each time. Where it lands is the
+--    seed's choice, and the seed is a knob: let go, the file rewrites, the
+--    piece re-rolls.
+--
+-- Play: weresocool ui talea.socool
+
+x = { Silence 1 }
+
+color  = [1, 9/8, 5/4, 3/2, 5/3, 3/2, 4/3, 9/8, 5/4, 4/3, 3/2, 15/8, 2, 5/3]
+talea  = [2, 1, 1, 3, 1, 2, 1, 1, 3/2]
+accent = [1, 1/2, 3/4, 1/2]
+step   = Rc(9/8, 10/9, 16/15, 9/8, 6/5)
+
+reed  = { Overlay [Saw | Gm 1/2, Sine | Fm 2 | Gm 1/4] | Lowpass { cutoff: ^10 { max: 40 }, q: 3/2 } }
+glass = { Overlay [Sine, Sine | Fm 3 | Gm 1/6, Sine | Fm 5 | Gm 1/10] }
+wood  = { Overlay [Tri, Saw | Fm 1/2 | Gm 1/3] | Lowpass { cutoff: 6, q: 1 } }
+
+-- 1. the isorhythm: 14 against 9 against 4
+line = { reed | Fm 2 | Fm color | Lm talea | Gm accent | Repeat 252 }
+
+-- 2. the canon: one cell, two clocks, a fifth apart
+canon = {
+  Overlay [
+    glass | Fm 4   | Fm color | Lm 3 | Gm [1, 3/4] | Repeat 84,
+    glass | Fm 6   | Fm color | Lm 2 | Gm [3/4, 1, 1/2] | Repeat 126,
+  ]
+  | Pa [1/3, -1/3]
+}
+
+-- 3. the arch: rolls that compound, then come back down; a new arch each time
+arch = { wood | Fm 1/2 | Accum 7 [Fm step] | Seq [AsIs, Reverse] | Lm 3 }
+bass = { arch | Repeat 6 }
+
+-- the hats roll a level per hit; the kick keeps time under everything
+hats = { HiHat trap | Gm Rc(0, 0, 1/3, 1/2, 1) | Fm Rc(1, 9/8, 5/4) | Repeat 8 | Repeat 48 }
+kick = { Kick 808 | Gm [1, 0, 0, 1/2, 0, 0] | Repeat 6 | Repeat 42 }
+
+main = {
+  Overlay [
+    line,
+    canon | FitLength line | Gm 1/2,
+    bass  | FitLength line,
+    hats  | FitLength line | Gm 1/3,
+    kick  | FitLength line | Gm 3/4,
+  ]
+  | Lm ^1 { min: 1/2, max: 2 }
+  | Delay { time: 3/4, feedback: 1/4, mix: 1/5 }
+  | Reverb { size: 3/5, mix: 1/5 }
+  | Limit
+}

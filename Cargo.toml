@@ -44,6 +44,10 @@ notify = { version = "6.1", optional = true }
 indoc = { version = "2.0", optional = true }
 colored = { version = "2.1", optional = true }
 rand = { version = "0.8", features = ["std"], optional = true }
+# `weresocool ui`: the control surface. glow, not wgpu — the panels are
+# plain egui and wgpu is sixty crates this binary has no other use for.
+weresocool_ui = { path = "ui", version = "^2.0.0", optional = true }
+eframe = { version = "0.33", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"], optional = true }
 
 [dev-dependencies]
 pretty_assertions = "1.4"
@@ -87,6 +91,9 @@ windows = [
     "dep:weresocool_portaudio",
     "wgsl",
 ]
+# The control surface window (`weresocool ui piece.socool`). Off by default:
+# it pulls in winit/glow, which nothing else here needs.
+ui = ["cli", "dep:weresocool_ui", "dep:eframe", "dep:weresocool_ast"]
 # naga-backed validation of `wgsl { }` blocks at parse time. Part of `app`;
 # wasm/iOS consumers can add it explicitly.
 wgsl = ["weresocool_ast/wgsl", "weresocool_parser/wgsl"]
@@ -115,6 +122,7 @@ members = [
     "ring_buffer",
     "weresocool_synth",
     "weresocool_events",
+    "ui",
 ]
 
 

@@ -1,0 +1,12 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- Accum's length is the sum of its steps: 1/2 + 1/4 + 1/8 = 7/8.
+walk = { Accum 3 [Lm 1/2] }
+
+main = {
+  Fm 1 | FitLength walk
+}
+
+expect = {
+  Lm 7/8
+}

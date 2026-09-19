@@ -5,6 +5,8 @@ mod new;
 mod play;
 mod print;
 mod test;
+#[cfg(feature = "ui")]
+mod ui;
 mod watch;
 
 use crate::play::Play::{Once, Watch};
@@ -91,6 +93,22 @@ fn run() -> Result<(), Error> {
                 Watch,
                 quiet,
             )?
+        }
+        Some(("ui", sub_matches)) => {
+            #[cfg(feature = "ui")]
+            ui::run(
+                sub_matches.get_one::<String>("filename").unwrap(),
+                cwd,
+                *sub_matches.get_one::<usize>("buffer").unwrap(),
+                *sub_matches.get_one::<usize>("lookahead").unwrap(),
+            )?;
+            #[cfg(not(feature = "ui"))]
+            {
+                let _ = sub_matches;
+                return Err(Error::Message(
+                    "this weresocool was built without the control surface; build with `--features ui`".to_string(),
+                ));
+            }
         }
         Some(("demo", _)) => demo::demo()?,
         Some(("fmt", sub_matches)) => fmt::fmt(sub_matches)?,

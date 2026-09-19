@@ -511,7 +511,9 @@ impl weresocool_synth::SynthOp for RenderOp {
     }
 
     fn term_base(&self) -> Option<(f64, f64)> {
-        if self.gain_scalar == 0.0 && self.modulations.iter().any(|m| m.target == ModTarget::Gain) {
+        if self.gain_scalar == 0.0
+            && self.modulations.iter().any(|m| m.target == ModTarget::Gain && !m.is_knob_delta())
+        {
             Some(self.unit_g)
         } else {
             None
@@ -590,6 +592,7 @@ fn pointop_to_renderop(
     next: Option<&PointOp>,
     color_map: &mut weresocool_ast::color::ColorMap,
     sample_rate: f64,
+    ctl_ranges: &[(f64, f64)],
 ) -> RenderOp {
     let mut next_l_gain = 0.0;
     let mut next_r_gain = 0.0;
@@ -651,7 +654,7 @@ fn pointop_to_renderop(
         effects: point_op
             .effects
             .iter()
-            .map(|e| effect_to_fx(e, basis, sample_rate))
+            .map(|e| effect_to_fx(e, basis, sample_rate, ctl_ranges))
             .collect(),
         modulations: point_op
             .modulations
@@ -713,8 +716,12 @@ fn distortion_to_def(d: &Distortion) -> DistortionDef {
 
 /// Project a written parameter into render units. `rate` is cycles per `l`, so
 /// it scales with the piece's tempo like every other length; `scale` converts
-/// the base and the depth into whatever unit the parameter is in.
-fn mod_to_signal(p: &ModParam, scale: f64, l_seconds: f64) -> Signal {
+/// the base and the depth into whatever unit the parameter is in. A knob on
+/// the knob part is scaled the same way; `ctl_ranges` is each slot's range,
+/// so a delay line is sized for where the knobs can go.
+fn mod_to_signal(p: &ModParam, scale: f64, l_seconds: f64, ctl_ranges: &[(f64, f64)]) -> Signal {
+    let knobs = knob_terms(&p.knobs, scale);
+    let knob_bound = knobs.iter().map(|k| k.bound(ctl_ranges)).sum();
     Signal {
         base: r_to_f64(p.base) * scale,
         lfo: p.lfo.as_ref().map(|l| LfoDef {
@@ -723,10 +730,24 @@ fn mod_to_signal(p: &ModParam, scale: f64, l_seconds: f64) -> Signal {
             phase: r_to_f64(l.phase),
             shape: lfo_shape_to_def(&l.shape),
         }),
+        knobs,
+        knob_bound,
     }
 }
 
-fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
+/// A value's knob part in render units: the coefficients scaled, the
+/// offsets as written.
+fn knob_terms(terms: &[weresocool_ast::KnobTerm], scale: f64) -> Vec<weresocool_synth::KnobTermDef> {
+    terms
+        .iter()
+        .map(|k| weresocool_synth::KnobTermDef {
+            coef: r_to_f64(k.coef) * scale,
+            slots: k.slots.iter().map(|(s, o)| (*s, r_to_f64(*o))).collect(),
+        })
+        .collect()
+}
+
+fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[(f64, f64)]) -> FxDef {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     def.hash(&mut hasher);
     basis.l.hash(&mut hasher);
@@ -735,7 +756,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 
     let l_seconds = r_to_f64(basis.l);
     let f_hz = r_to_f64(basis.f);
-    let signal = |p: &ModParam, scale: f64| mod_to_signal(p, scale, l_seconds);
+    let signal = |p: &ModParam, scale: f64| mod_to_signal(p, scale, l_seconds, ctl_ranges);
 
     let kind = match def {
         EffectDef::Delay(p) => {
@@ -850,17 +871,15 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64) -> FxDef {
 /// A written parameter — `30`, or `Lfo { base: 30, … }` — as a polynomial in
 /// time, scaled into render units.
 fn mod_param_to_poly(p: &ModParam, scale: f64, l_seconds: f64) -> Poly {
+    // The same terms a point slot gets: the Lfo term and the knob's delta
+    // term, so a knob on a filter cutoff retunes it on the control grid.
     Poly {
         base: r_to_f64(p.base) * scale,
-        terms: p
-            .lfo
+        terms: weresocool_ast::ModTerm::terms_of(weresocool_ast::ModTarget::Fa, p)
             .iter()
-            .map(|l| TermDef {
-                depth: r_to_f64(l.depth) * scale,
-                waves: vec![wave_to_def(
-                    &weresocool_ast::Wave { rate: l.rate, shape: l.shape.clone(), phase: l.phase, clock: l.clock },
-                    l_seconds,
-                )],
+            .map(|t| TermDef {
+                depth: r_to_f64(t.depth) * scale,
+                waves: t.waves.iter().map(|w| wave_to_def(w, l_seconds)).collect(),
             })
             .collect(),
     }
@@ -906,6 +925,7 @@ fn wave_shape_to_def(s: &weresocool_ast::LfoShape) -> weresocool_synth::WaveShap
         S::Steps(p) => W::Steps(p.iter().map(|r| r_to_f64(*r)).collect()),
         // The parser validated the text; a failure here would be a parser bug.
         S::Fn(src) => W::Fn(weresocool_ast::fn_expr::parse(src).expect("Fn was validated at parse time")),
+        S::Ctl { slot, offset } => W::Ctl { slot: *slot, offset: r_to_f64(*offset) },
         builtin => W::Builtin(lfo_shape_to_def(builtin)),
     }
 }
@@ -919,6 +939,11 @@ fn wave_to_def(w: &weresocool_ast::Wave, l_seconds: f64) -> ModWave {
             weresocool_ast::LfoClock::Piece => ModClock::Piece,
             weresocool_ast::LfoClock::Note => ModClock::Note,
         },
+        ctl: (!w.ctl.is_empty()).then(|| weresocool_synth::WaveCtl {
+            // The knobs are in cycles per `l`; the wave wants Hz.
+            rate: knob_terms(&w.ctl.rate, 1.0 / l_seconds),
+            phase: knob_terms(&w.ctl.phase, 1.0),
+        }),
     }
 }
 
@@ -951,8 +976,9 @@ fn lfo_shape_to_def(s: &weresocool_ast::LfoShape) -> LfoShape {
         weresocool_ast::LfoShape::Env(_)
         | weresocool_ast::LfoShape::Table(_)
         | weresocool_ast::LfoShape::Steps(_)
-        | weresocool_ast::LfoShape::Fn(_) => {
-            unreachable!("the parser keeps Env, Table, Steps and Fn off bus stages")
+        | weresocool_ast::LfoShape::Fn(_)
+        | weresocool_ast::LfoShape::Ctl { .. } => {
+            unreachable!("the parser keeps Env, Table, Steps, Fn and knobs off bus stages")
         }
     }
 }
@@ -1073,6 +1099,7 @@ pub fn nf_to_vec_renderable_with(
     // "much faster than the old approach", but the actual cheapest option is no clone
     // at all. Saves ~110ms on drum_sounds.socool (634 voices, 714k ops).
     let settings = Settings::global();
+    let ctl_ranges = defs.surface.slot_ranges();
 
     let render_start = timing_now!();
     let result: Vec<Vec<RenderOp>> = composition
@@ -1087,6 +1114,7 @@ pub fn nf_to_vec_renderable_with(
                 settings.sample_rate,
                 settings.pad_end,
                 &mut defs.colors,
+                &ctl_ranges,
             )
         })
         .collect();
@@ -1233,6 +1261,7 @@ fn create_render_ops(
     sample_rate: f64,
     pad_end: bool,
     color_map: &mut weresocool_ast::color::ColorMap,
+    ctl_ranges: &[(f64, f64)],
 ) -> Vec<RenderOp> {
     let mut time = Rational64::new(0, 1);
     // Pre-allocate to avoid reallocations
@@ -1260,6 +1289,7 @@ fn create_render_ops(
             next_op,
             color_map,
             sample_rate,
+            ctl_ranges,
         );
         // A REST IS THE RELEASE OF THE NOTE BEFORE IT. The voice renders that
         // note's tail under THIS op, so this op has to be the note's space:

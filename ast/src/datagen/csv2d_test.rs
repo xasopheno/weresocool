@@ -36,7 +36,7 @@ mod csv2d_tests {
                     a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                 }),
                 Term::Op(Op::Length {
-                    m: Rational64::new(2, 1),
+                    m: Rational64::new(2, 1).into(),
                 }),
             ],
         });
@@ -69,7 +69,7 @@ mod csv2d_tests {
                             a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
-                            m: Rational64::new(1, 1),
+                            m: Rational64::new(1, 1).into(),
                                 }),
                     ],
                 }),
@@ -79,7 +79,7 @@ mod csv2d_tests {
                             a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
-                            m: Rational64::new(1, 1),
+                            m: Rational64::new(1, 1).into(),
                                 }),
                     ],
                 }),
@@ -89,7 +89,7 @@ mod csv2d_tests {
                             a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
-                            m: Rational64::new(1, 1),
+                            m: Rational64::new(1, 1).into(),
                                 }),
                     ],
                 }),
@@ -122,7 +122,7 @@ mod csv2d_tests {
                             a: crate::effects::ModParam::constant(Rational64::new(5, 1)),
                                 }),
                         Term::Op(Op::Length {
-                            m: Rational64::new(1, 1),
+                            m: Rational64::new(1, 1).into(),
                                 }),
                     ],
                 }),
@@ -132,7 +132,7 @@ mod csv2d_tests {
                             a: crate::effects::ModParam::constant(Rational64::new(2, 1)),
                                 }),
                         Term::Op(Op::Length {
-                            m: Rational64::new(2, 1),
+                            m: Rational64::new(2, 1).into(),
                                 }),
                     ],
                 }),
@@ -142,7 +142,7 @@ mod csv2d_tests {
                             a: crate::effects::ModParam::constant(Rational64::new(3, 1)),
                                 }),
                         Term::Op(Op::Length {
-                            m: Rational64::new(2, 1),
+                            m: Rational64::new(2, 1).into(),
                                 }),
                     ],
                 }),

@@ -100,6 +100,7 @@ impl SpanMap {
     pub fn get_def(&self, name: &str) -> Option<Span> {
         self.defs.get(name).copied()
     }
+
 }
 
 /// Named, pre-transcribed recordings resolved by the `Perform("name")` op.
@@ -113,6 +114,11 @@ pub struct Defs {
     pub colors: ColorMap,
     pub wgsl: WgslMap,
     pub rand_ctx: RandCtx,
+    /// Which time around this is: the `Repeat` iteration, the `Seq`/`Overlay`
+    /// child ordinal, the `Accum` step — innermost wins. A cell `[a, b, c]`
+    /// in a slot steps through its list by it; a draw is fresh per visit.
+    /// Outside any of those it is 0.
+    pub visit: u64,
     /// Spans captured during parsing for formatting
     pub spans: SpanMap,
     /// Recordings available to `Perform("name")`. Seeded by the host before
@@ -121,7 +127,15 @@ pub struct Defs {
     /// Names from `Perform("name")` that had no matching recording. Collected
     /// during normalization and read back by the host to pre-arm a DAW track.
     pub pending_performs: HashSet<String>,
+    /// The piece's control surface: every knob. See [`crate::control`].
+    pub surface: weresocool_shared::Surface,
+    /// Value defs, `speed = ^2 { max: 4 }` or `bright = 8 + 30 * speed`, by
+    /// name in definition order. A value is defined before it is used.
+    pub values: Values,
 }
+
+/// Value defs by name, in definition order.
+pub type Values = indexmap::IndexMap<String, crate::effects::Value>;
 
 impl Default for Defs {
     fn default() -> Self {
@@ -153,9 +167,12 @@ impl Default for Defs {
             colors: ColorMap::new(),
             wgsl: WgslMap::new(),
             rand_ctx: RandCtx::from_u128(random_seed),
+            visit: 0,
             spans: SpanMap::new(),
             recordings: RecordingRegistry::new(),
             pending_performs: HashSet::new(),
+            surface: weresocool_shared::Surface::default(),
+            values: indexmap::IndexMap::new(),
         }
     }
 }
@@ -263,33 +280,24 @@ impl PointOp {
         self.modulations.iter().filter(|t| t.target == target).cloned().collect()
     }
 
-    /// Multiply a multiplicative slot's polynomial by `base + lfo`. `current`
-    /// is the slot's constant BEFORE this op; the caller updates it afterwards.
-    pub fn mul_slot(
-        &mut self,
-        target: crate::effects::ModTarget,
-        current: Rational64,
-        base: Rational64,
-        lfo: Option<&crate::effects::Lfo>,
-    ) {
+    /// Multiply a multiplicative slot's polynomial by the written parameter
+    /// (`base`, its Lfo, its knobs). `current` is the slot's constant BEFORE
+    /// this op; the caller updates it afterwards.
+    pub fn mul_slot(&mut self, target: crate::effects::ModTarget, current: Rational64, m: &crate::effects::ModParam) {
         let mine = self.terms_for(target);
-        let theirs: Vec<crate::effects::Term> =
-            lfo.map(|l| vec![crate::effects::Term::from_lfo(target, l)]).unwrap_or_default();
+        let theirs = crate::effects::Term::terms_of(target, m);
         if mine.is_empty() && theirs.is_empty() {
             return;
         }
-        let product = crate::effects::mul_terms(&mine, current, &theirs, base);
+        let product = crate::effects::mul_terms(&mine, current, &theirs, m.base);
         self.modulations.retain(|t| t.target != target);
         self.modulations.extend(product);
     }
 
-    /// Add a term to an additive slot.
-    pub fn add_slot(&mut self, target: crate::effects::ModTarget, lfo: Option<&crate::effects::Lfo>) {
-        if let Some(l) = lfo {
-            if *l.depth.numer() != 0 {
-                self.modulations.push(crate::effects::Term::from_lfo(target, l));
-            }
-        }
+    /// Add the written parameter's terms to an additive slot. The constant is
+    /// the caller's, added to the slot directly.
+    pub fn add_slot(&mut self, target: crate::effects::ModTarget, a: &crate::effects::ModParam) {
+        self.modulations.extend(crate::effects::Term::terms_of(target, a));
     }
 }
 

@@ -1,0 +1,12 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- A cell in a length is read the same way by FitLength.
+line = { Fm 1 | Lm [1, 1/2, 1/4] | Repeat 3 }
+
+main = {
+  Fm 3/2 | FitLength line
+}
+
+expect = {
+  Fm 3/2 | Lm 7/4
+}
