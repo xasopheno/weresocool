@@ -1368,6 +1368,7 @@ pub fn delay_params<T>(
         mix: num(location, "Delay", "mix", v[2].take())?,
         damp: num(location, "Delay", "damp", v[3].take())?,
         cross: num(location, "Delay", "cross", v[4].take())?,
+        drive: num(location, "Delay", "drive", v[5].take())?,
     })
 }
 
@@ -1558,6 +1559,35 @@ pub fn comb_params<T>(
         feedback: num(location, "Comb", "feedback", v[1].take())?,
         damp: num(location, "Comb", "damp", v[2].take())?,
         mix: num(location, "Comb", "mix", v[3].take())?,
+        drive: num(location, "Comb", "drive", v[4].take())?,
+    })
+}
+
+pub fn body_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::BodyParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Body", weresocool_ast::effects::BODY_KEYS, kv)?;
+    Ok(weresocool_ast::BodyParams {
+        fm: num(location, "Body", "fm", v[0].take())?,
+        modes: num(location, "Body", "modes", v[1].take())?,
+        decay: num(location, "Body", "decay", v[2].take())?,
+        bright: num(location, "Body", "bright", v[3].take())?,
+        spread: num(location, "Body", "spread", v[4].take())?,
+        mix: num(location, "Body", "mix", v[5].take())?,
+    })
+}
+
+pub fn feedback_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::FeedbackParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Feedback", weresocool_ast::effects::FEEDBACK_KEYS, kv)?;
+    Ok(weresocool_ast::FeedbackParams {
+        gain: num(location, "Feedback", "gain", v[0].take())?,
+        time: num(location, "Feedback", "time", v[1].take())?,
+        damp: num(location, "Feedback", "damp", v[2].take())?,
+        drive: num(location, "Feedback", "drive", v[3].take())?,
     })
 }
 

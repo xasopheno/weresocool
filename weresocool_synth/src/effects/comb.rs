@@ -12,6 +12,10 @@ pub struct CombDef {
     pub damp: Signal,
     /// Wet/dry.
     pub mix: Signal,
+    /// Drive into a `tanh` in the loop; 0 bypasses it. Driven, the
+    /// feedback may pass 1 and the string sustains.
+    #[serde(default = "super::zero_signal")]
+    pub drive: Signal,
 }
 
 /// A feedback comb tuned to a pitch: a delay one period long with high
@@ -29,11 +33,13 @@ pub struct Comb {
     feedback: Slew,
     damp: Slew,
     mix: Slew,
+    drive: Slew,
 }
 
 /// Lowest resonance: 20 Hz.
 const MIN_HZ: f64 = 20.0;
 const MAX_FEEDBACK: f64 = 0.995;
+const MAX_DRIVEN_FEEDBACK: f64 = 1.2;
 
 impl Comb {
     pub fn new(def: CombDef, sample_rate: f64) -> Self {
@@ -48,6 +54,7 @@ impl Comb {
             feedback: Slew::new(sample_rate),
             damp: Slew::new(sample_rate),
             mix: Slew::new(sample_rate),
+            drive: Slew::new(sample_rate),
         }
     }
 
@@ -78,7 +85,9 @@ impl Effect for Comb {
             let s = start_sample + i as u64;
             let hz = def.rate_hz.at(s, sr).max(MIN_HZ);
             let period = self.period.next((sr / hz).clamp(2.0, max_delay));
-            let fb = self.feedback.next(def.feedback.at(s, sr).clamp(0.0, MAX_FEEDBACK));
+            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let top = if drive > 0.0 { MAX_DRIVEN_FEEDBACK } else { MAX_FEEDBACK };
+            let fb = self.feedback.next(def.feedback.at(s, sr).clamp(0.0, top));
             let damp = self.damp.next(def.damp.at(s, sr).clamp(0.0, 1.0));
             let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
             // one-pole in the loop: damp 0 is bypass, 1 is ~600 Hz
@@ -88,7 +97,9 @@ impl Effect for Comb {
             for ch in 0..2 {
                 let d = Self::read(&self.buf[ch], self.write, period);
                 self.damp_state[ch] += coef * (d - self.damp_state[ch]);
-                let y = ins[ch] + self.damp_state[ch] * fb;
+                let back = self.damp_state[ch] * fb;
+                let back = if drive > 0.0 { (back * drive).tanh() / drive } else { back };
+                let y = ins[ch] + back;
                 self.buf[ch][self.write] = y;
                 outs[ch] = ins[ch] * (1.0 - mix) + y * mix;
             }
@@ -111,6 +122,7 @@ mod tests {
             feedback: Signal::constant(0.99),
             damp: Signal::constant(0.0),
             mix: Signal::constant(1.0),
+            drive: Signal::constant(0.0),
         };
         let mut c = Comb::new(def, sr);
         let mut l = vec![0.0; 4800];

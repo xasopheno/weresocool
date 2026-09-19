@@ -24,7 +24,7 @@ pub use crate::{
         RandColor, RandColorSet,
     },
     datagen::{Axis, Scale},
-    effects::{CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FilterMode, FilterParams, GrainParams, Const, KnobTerm, Later, LaterKind, Lfo, LfoClock, LfoCtl, LfoShape, LimitParams, ModParam, ModTarget, Placement, Term as ModTerm, Value, Wave, WaveCtl, ReverbParams, RoomParams, RingParams},
+    effects::{BodyParams, CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FeedbackParams, FilterMode, FilterParams, GrainParams, Const, KnobTerm, Later, LaterKind, Lfo, LfoClock, LfoCtl, LfoShape, LimitParams, ModParam, ModTarget, Placement, Term as ModTerm, Value, Wave, WaveCtl, ReverbParams, RoomParams, RingParams},
     nameset::NameSet,
     operations::{
         helpers::{handle_id_error, join_sequence},

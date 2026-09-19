@@ -452,3 +452,38 @@ fn a_knob_on_the_seed_is_the_seed_and_saves_into_the_header() {
     assert!(parse_src("{ f: 220, l: 1, g: 1, p: 0, rand_seed: ^1/2 }\nmain = { Fm 1 }\n").is_err());
 }
 
+
+/// `Body` and `Feedback` parse with their keys; `Delay` and `Comb` take a
+/// `drive`, and without one hash exactly as they did before it existed.
+#[test]
+fn body_feedback_and_loop_drives_parse_and_old_delays_hash_as_before() {
+    use std::hash::{Hash, Hasher};
+    let body = "a = { Saw | Body { fm: 2, modes: 9, decay: 3/2, bright: 4/5, spread: 3/2 } | Feedback { gain: 6/5, time: 1/2, damp: 1/3, drive: 2 } | Comb { feedback: 11/10, drive: 1 } | Delay { feedback: 11/10, drive: 2 } }\nmain = { a }\n";
+    let defs = parse(body).unwrap();
+    let fx = &first_op(&defs, "a").effects;
+    match &fx[0] {
+        weresocool_ast::EffectDef::Body(p) => assert_eq!(p.modes.as_ref().unwrap().base, r(9, 1)),
+        other => panic!("{other:?}"),
+    }
+    match &fx[1] {
+        weresocool_ast::EffectDef::Feedback(p) => assert_eq!(p.gain.as_ref().unwrap().base, r(6, 5)),
+        other => panic!("{other:?}"),
+    }
+    match &fx[2] {
+        weresocool_ast::EffectDef::Comb(p) => assert_eq!(p.drive.as_ref().unwrap().base, r(1, 1)),
+        other => panic!("{other:?}"),
+    }
+    let plain = weresocool_ast::DelayParams { time: Some(weresocool_ast::ModParam::constant(r(1, 4))), ..Default::default() };
+    let mut whole = std::collections::hash_map::DefaultHasher::new();
+    plain.hash(&mut whole);
+    let mut five = std::collections::hash_map::DefaultHasher::new();
+    plain.time.hash(&mut five);
+    plain.feedback.hash(&mut five);
+    plain.mix.hash(&mut five);
+    plain.damp.hash(&mut five);
+    plain.cross.hash(&mut five);
+    assert_eq!(whole.finish(), five.finish(), "an unwritten drive is not hashed");
+
+    let err = parse("main = { Saw | Body { modes: 4, size: 2 } }\n").unwrap_err();
+    assert!(err.contains("unknown Body key `size`") && err.contains("fm, modes, decay, bright, spread, mix"), "{err}");
+}

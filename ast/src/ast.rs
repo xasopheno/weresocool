@@ -209,6 +209,14 @@ pub enum Op {
     Limit {
         params: crate::effects::LimitParams,
     },
+    /// Bus modal resonator — see `crate::effects`.
+    Body {
+        params: crate::effects::BodyParams,
+    },
+    /// Closes a loop back to the start of the chain — see `crate::effects`.
+    Feedback {
+        params: crate::effects::FeedbackParams,
+    },
     /// LEGACY placement sugar — see `crate::effects::Placement`.
     At {
         placement: crate::effects::Placement,

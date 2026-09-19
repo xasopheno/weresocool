@@ -112,7 +112,7 @@ eye with no ears at all.
 ## 3. A stage on the bus
 
 `Delay`, `Reverb`, `Filter`, `Drive`, `Ring`, `Comb`, `Crush`, `Grain`, `Limit`,
-`Room`. These run **in pipe order** on the signal after the voice, and order is
+`Room`, `Body`, `Feedback`. These run **in pipe order** on the signal after the voice, and order is
 part of the meaning: a delay into a reverb puts each repeat in the room, a
 reverb into a delay repeats the room. Every parameter takes an `Lfo`. An instance
 is identified by its written parameters together with the header's `l` and `f`,

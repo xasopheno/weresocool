@@ -26,6 +26,7 @@ pub struct Delay {
     mix: Slew,
     cross: Slew,
     damp: Slew,
+    drive: Slew,
 }
 
 /// Hard ceiling on a delay line: 60 s at any sample rate.
@@ -33,6 +34,9 @@ const MAX_SECONDS: f64 = 60.0;
 /// Feedback is clamped here so a runaway `feedback: 1` decays instead of
 /// growing without bound.
 const MAX_FEEDBACK: f64 = 0.98;
+/// With a saturator in the loop the feedback may pass unity: the repeats
+/// grow into the `tanh` and hold there.
+const MAX_DRIVEN_FEEDBACK: f64 = 1.2;
 
 impl Delay {
     pub fn new(def: DelayDef, sample_rate: f64) -> Self {
@@ -52,6 +56,7 @@ impl Delay {
             mix: Slew::new(sample_rate),
             cross: Slew::new(sample_rate),
             damp: Slew::new(sample_rate),
+            drive: Slew::new(sample_rate),
         };
         let needed = Self::needed_capacity(&d.def.time, sample_rate);
         d.ensure_capacity(needed);
@@ -139,7 +144,9 @@ impl Effect for Delay {
             } else {
                 self.time += (target - self.time) * self.time_slew;
             }
-            let feedback = self.feedback.next(def.feedback.at(s, sr).clamp(0.0, MAX_FEEDBACK));
+            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let top = if drive > 0.0 { MAX_DRIVEN_FEEDBACK } else { MAX_FEEDBACK };
+            let feedback = self.feedback.next(def.feedback.at(s, sr).clamp(0.0, top));
             let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
             let damp = Self::damp_coef(self.damp.next(def.damp.at(s, sr)), sr);
             let cross = self.cross.next(def.cross.at(s, sr).clamp(0.0, 1.0));
@@ -152,8 +159,13 @@ impl Effect for Delay {
 
             let fb_l = self.damp_l * (1.0 - cross) + self.damp_r * cross;
             let fb_r = self.damp_r * (1.0 - cross) + self.damp_l * cross;
-            self.buf_l[self.write] = l[i] + fb_l * feedback;
-            self.buf_r[self.write] = r[i] + fb_r * feedback;
+            let (fb_l, fb_r) = if drive > 0.0 {
+                ((fb_l * feedback * drive).tanh() / drive, (fb_r * feedback * drive).tanh() / drive)
+            } else {
+                (fb_l * feedback, fb_r * feedback)
+            };
+            self.buf_l[self.write] = l[i] + fb_l;
+            self.buf_r[self.write] = r[i] + fb_r;
             self.write = (self.write + 1) % cap;
 
             l[i] = l[i] * (1.0 - mix) + wet_l * mix;
@@ -173,7 +185,24 @@ mod tests {
             mix: Signal::constant(mix),
             damp: Signal::constant(0.0),
             cross: Signal::constant(0.0),
+            drive: Signal::constant(0.0),
         }
+    }
+
+    #[test]
+    fn driven_past_unity_the_repeats_hold_instead_of_running_away() {
+        let mut d = def(100.0, 1.15, 1.0);
+        d.drive = Signal::constant(2.0);
+        let mut d = Delay::new(d, 48_000.0);
+        let n = 48_000;
+        let mut l = vec![0.0; n];
+        let mut r = vec![0.0; n];
+        l[0] = 0.5;
+        r[0] = 0.5;
+        d.process(&mut l, &mut r, 0);
+        let late = l[40_000..].iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        assert!(late > 0.2, "still going after 400 repeats: {late}");
+        assert!(late < 1.0, "and held: {late}");
     }
 
     #[test]

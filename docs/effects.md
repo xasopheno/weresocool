@@ -39,17 +39,19 @@ wavetable morph, no new op needed.
 
 | op | keys (all optional) | defaults |
 |---|---|---|
-| `Delay { … }` | `time` (in `l` units), `feedback`, `mix`, `damp`, `cross` | `1/4, 1/2, 1/3, 1/2, 0` |
+| `Delay { … }` | `time` (in `l` units), `feedback`, `mix`, `damp`, `cross`, `drive` (a `tanh` in the feedback path; 0 = none, and then `feedback` may pass 1) | `1/4, 1/2, 1/3, 1/2, 0, 0` |
 | `Reverb { … }` | `size` (the room 0..1), `damp`, `mix`, `decay` (tail feedback 0..1, 1 forever; unwritten it follows `size`), `predelay` (in `l`; unwritten it follows `size`), `low` (cut the lows out of the tail 0..1), `high` (dull the tail 0..1), `width` (0 mono .. 1), `freeze` (above 1/2 the tank holds), `shimmer` (octave-up feedback 0..1) | `1/2, 1/2, 1/4, –, –, 0, 0, 1, 0, 0` |
 | `Reverb m` | old spelling, same as `Reverb { mix: m }` | |
-| `Filter { … }` | `cutoff` (ratio of `f`), `res` (0..1, past 1 it rings on its own), `drive`, `mode: Lowpass\|Bandpass\|Highpass\|Notch\|Peak\|Lowshelf\|Highshelf`, `gain` (an amplitude ratio for `Peak` and the shelves: 2 is +6 dB) | `4, 1/2, 1, Lowpass, 1` |
+| `Filter { … }` | `cutoff` (ratio of `f`), `res` (0..1, past 1 it rings on its own, and driven, past that it is an oscillator), `drive` (into the `tanh` in front and the one on the state; 0 = clean), `mode: Lowpass\|Bandpass\|Highpass\|Notch\|Peak\|Lowshelf\|Highshelf`, `gain` (an amplitude ratio for `Peak` and the shelves: 2 is +6 dB) | `4, 1/2, 1, Lowpass, 1` |
 | `Drive { … }` | `gain`, `out`, `shape: Tanh\|Fold\|Clip` | `2, 1/2, Tanh` |
 | `Ring { … }` | `fm` (modulator as a ratio of `f`), `depth` (0..1) | `3/2, 1` |
-| `Comb { … }` | `fm` (resonance as a ratio of `f`), `feedback` (0..0.995), `damp`, `mix` | `1, 9/10, 1/2, 1/2` |
+| `Comb { … }` | `fm` (resonance as a ratio of `f`), `feedback` (0..0.995; driven, to 1.2), `damp`, `mix`, `drive` (a `tanh` in the loop; 0 = none) | `1, 9/10, 1/2, 1/2, 0` |
 | `Crush { … }` | `bits` (1..16), `rate` (sample-hold rate as a ratio of `f`; 0 = off), `mix` | `8, 0, 1` |
 | `Grain { … }` | `size` (in `l`), `density` (grains per `l`), `pitch` (−1 = backwards), `spray` (in `l`), `freeze` (0/1), `mix` | `1/8, 8, 1, 0, 0, 1/2` |
 | `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
 | `Room { … }` | `size`, `damp` — a `Reverb` fed with the distance law undone, fully wet; see *The room* | `3/4, 1/2` |
+| `Body { … }` | `fm` (the first mode as a ratio of `f`), `modes` (1..32), `decay` (60 dB time of the first mode, in `l`), `bright` (each mode's level against the one below, 0..1), `spread` (mode `k` sits at `k^spread`: 1 harmonic, 1.05 a stiff string, 2 a bar), `mix` | `1, 12, 1, 3/4, 1, 1/2` |
+| `Feedback { … }` | `gain` (loop gain; past 1 the loop takes off), `time` (in `l`; floors at one render block), `damp`, `drive` (into the `tanh` that bounds the loop; 0 = none, and then `gain` caps below 1) | `1/2, 1/4, 1/3, 1` |
 
 The per-voice filters are blocks like everything else:
 
@@ -101,7 +103,31 @@ above it.
 
 `cross: 1` makes the delay ping-pong; `damp` darkens each repeat / the tail.
 Every ratio is clamped to its range at render time; feedback tops out at
-0.98 so a runaway line decays instead of growing.
+0.98 so a runaway line decays instead of growing — unless there is a
+`drive` in the loop. Then the `tanh` is what bounds it, feedback may pass
+1, and the repeats grow into saturation and hold there: a `Comb` that
+sustains, a `Delay` that never fades, a `Filter` whose resonance is an
+oscillator.
+
+`Body` is a modal resonator: a bank of two-pole resonators at the modes
+of a string, a bar or a bell, each with its own decay, the higher ones
+dying sooner. A click in and it rings like something struck; noise in and
+it is bowed. Any voice, drum or effect is the exciter — `Kick doom | Body
+{ fm: 2, modes: 9, spread: 3/2, decay: 2 }` is a struck bar, `Noise | Gm
+1/8 | Body { modes: 24, bright: 9/10, decay: 4 }` a string under a bow.
+The wet sum passes through a `tanh`, so a sustained tone on a mode swells
+and saturates instead of running away.
+
+`Feedback` closes a loop. Wherever it stands on a chain, what reaches it is
+sent back, `time` later, into the start of every chain that ends there:
+`x | Filter { .. } | Reverb { .. } | Feedback { gain: 6/5, damp: 1/2 }`
+feeds the reverb's tail back into the filter, and past unity gain the
+loop takes off and the `tanh` holds it — no-input mixing, on a bus. The
+signal itself passes through untouched; the loop is a second path. The
+bus runs a block at a time, so the return is read from what earlier
+blocks wrote: a `time` shorter than the block floors at it (a quarter
+second in a print at the default settings, the audio buffer in the ui),
+so a loop is a long loop; the short ones are `Comb` and `Delay`.
 
 An unknown key is a parse error that names the valid keys, and so is a
 word where a number belongs (`cutoff: Bandpass`) or the reverse.

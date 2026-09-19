@@ -992,6 +992,25 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.feedback { v.push(("feedback", FxPrint::Mod(p))); }
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            v
+        }),
+        Op::Body { params } => format_effect_op(arena, &ctx.defs.surface, "Body", {
+            let mut v = vec![];
+            if let Some(ref p) = params.fm { v.push(("fm", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.modes { v.push(("modes", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.decay { v.push(("decay", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.bright { v.push(("bright", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.spread { v.push(("spread", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            v
+        }),
+        Op::Feedback { params } => format_effect_op(arena, &ctx.defs.surface, "Feedback", {
+            let mut v = vec![];
+            if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.time { v.push(("time", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
             v
         }),
         Op::Crush { params } => format_effect_op(arena, &ctx.defs.surface, "Crush", {

@@ -251,6 +251,16 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Limit(params.clone())))
             }
 
+            Op::Body { params } => {
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Body(params.clone())))
+            }
+
+            Op::Feedback { params } => {
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Feedback(params.clone())))
+            }
+
             // Position is three offset slots and a turn. `At` is the legacy
             // spelling and lands in the same slots; `z` was absolute there, so
             // it becomes an offset from the reference distance of 1.

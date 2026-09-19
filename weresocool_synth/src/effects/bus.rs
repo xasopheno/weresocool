@@ -1,4 +1,4 @@
-use super::{Comb, Crush, Delay, Drive, Effect, FxDef, FxKind, Granular, Limit, ReverbFx, Ring, Svf};
+use super::{Body, Comb, Crush, Delay, Drive, Effect, Feedback, FxDef, FxKind, Granular, Limit, ReverbFx, Ring, Svf};
 use crate::StereoWaveform;
 use std::collections::HashMap;
 
@@ -23,6 +23,9 @@ struct Node {
     fx: FxState,
     input: StereoWaveform,
     fed_this_block: bool,
+    /// A voice enters the bus here: this node's chain is the whole chain
+    /// some op wrote, so a `Feedback` at its end returns to it.
+    is_head: bool,
     /// Consecutive samples of (near-)silent output while unfed.
     quiet_samples: usize,
 }
@@ -38,6 +41,8 @@ enum FxState {
     Crush(Crush),
     Grain(Box<Granular>),
     Limit(Limit),
+    Body(Body),
+    Feedback(Feedback),
 }
 
 impl FxState {
@@ -52,6 +57,8 @@ impl FxState {
             FxKind::Crush(c) => FxState::Crush(Crush::new(c.clone(), sample_rate)),
             FxKind::Grain(g) => FxState::Grain(Box::new(Granular::new(g.clone(), sample_rate))),
             FxKind::Limit(x) => FxState::Limit(Limit::new(x.clone(), sample_rate)),
+            FxKind::Body(b) => FxState::Body(Body::new(b.clone(), sample_rate)),
+            FxKind::Feedback(f) => FxState::Feedback(Feedback::new(f.clone(), sample_rate)),
             FxKind::Room(r) => FxState::Reverb(ReverbFx::new(wet(r), sample_rate)),
         }
     }
@@ -67,6 +74,8 @@ impl FxState {
             FxState::Crush(c) => c,
             FxState::Grain(g) => g.as_mut(),
             FxState::Limit(x) => x,
+            FxState::Body(b) => b,
+            FxState::Feedback(f) => f,
         }
     }
 }
@@ -150,11 +159,13 @@ impl BusTree {
                 fx: FxState::new(&chain[i].kind, sr),
                 input: StereoWaveform::new(len),
                 fed_this_block: false,
+                is_head: false,
                 quiet_samples: 0,
             });
             if i == 0 {
                 node.fx.effect().set_kind(&live_kind(&chain[0].kind));
                 node.fed_this_block = true;
+                node.is_head = true;
                 sum_into(&mut node.input, offset, wave);
             }
         }
@@ -173,6 +184,18 @@ impl BusTree {
         for key in keys {
             let mut node = self.nodes.remove(&key).expect("key came from the map");
             let mut out = std::mem::replace(&mut node.input, StereoWaveform::new_empty());
+            // A loop closes here: the `Feedback` at the end of this chain
+            // returns what reached it, `time` ago, to the chain's start.
+            if node.is_head {
+                let last = &key[key.len() - 1..];
+                if key.len() == 1 {
+                    if let FxState::Feedback(fb) = &mut node.fx {
+                        fb.read_into(&mut out.l_buffer, &mut out.r_buffer, start_sample);
+                    }
+                } else if let Some(Node { fx: FxState::Feedback(fb), .. }) = self.nodes.get_mut(last) {
+                    fb.read_into(&mut out.l_buffer, &mut out.r_buffer, start_sample);
+                }
+            }
             let fed = node.fed_this_block || !is_silent(&out);
             node.fx
                 .effect()
@@ -237,6 +260,19 @@ mod tests {
                 mix: Signal::constant(1.0),
                 damp: Signal::constant(0.0),
                 cross: Signal::constant(0.0),
+                drive: Signal::constant(0.0),
+            }),
+        }
+    }
+
+    fn feedback(id: u64, gain: f64, time: f64) -> FxDef {
+        FxDef {
+            id,
+            kind: FxKind::Feedback(super::super::FeedbackDef {
+                gain: Signal::constant(gain),
+                time: Signal::constant(time),
+                damp: Signal::constant(0.0),
+                drive: Signal::constant(0.0),
             }),
         }
     }
@@ -374,5 +410,27 @@ mod tests {
             t.finish_block(4 + (b * block) as u64);
         }
         assert!(!t.is_ringing());
+    }
+
+    /// `x | Delay | Feedback`: the delay's output returns to the delay's
+    /// input after the loop time, so the second echo is the sum of the two
+    /// paths, and a voice that enters at the `Feedback` alone gets a bare
+    /// loop.
+    #[test]
+    fn a_feedback_at_the_end_of_a_chain_returns_to_its_head() {
+        let mut t = BusTree::new(48_000.0);
+        let block = 16;
+        let mut out = Vec::new();
+        for b in 0..8u64 {
+            t.begin_block(block);
+            if b == 0 {
+                t.add(&[delay(1, 4.0), feedback(2, 0.5, 20.0)], 0, &impulse(block));
+            }
+            out.extend_from_slice(&t.finish_block(b * block as u64).l_buffer);
+        }
+        assert!((out[4] - 1.0).abs() < 1e-9, "the echo: {:?}", &out[..8]);
+        assert!((out[28] - 0.5).abs() < 1e-9, "returned at 20 + 4 through the delay again, gain 1/2: {:?}", &out[24..32]);
+        assert!((out[52] - 0.25).abs() < 1e-9, "and again: {:?}", &out[48..56]);
+        assert!(out[20].abs() < 1e-12, "the return enters the delay, not the master");
     }
 }

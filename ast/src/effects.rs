@@ -406,13 +406,15 @@ macro_rules! resolve_opt_fields {
     };
 }
 
-resolve_opt_fields!(DelayParams, [time, feedback, mix, damp, cross]);
+resolve_opt_fields!(DelayParams, [time, feedback, mix, damp, cross, drive]);
 resolve_opt_fields!(ReverbParams, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]);
 resolve_opt_fields!(RoomParams, [size, damp]);
 resolve_opt_fields!(FilterParams, [cutoff, res, drive, gain]);
 resolve_opt_fields!(DriveParams, [gain, out]);
 resolve_opt_fields!(RingParams, [fm, depth]);
-resolve_opt_fields!(CombParams, [fm, feedback, damp, mix]);
+resolve_opt_fields!(CombParams, [fm, feedback, damp, mix, drive]);
+resolve_opt_fields!(BodyParams, [fm, modes, decay, bright, spread, mix]);
+resolve_opt_fields!(FeedbackParams, [gain, time, damp, drive]);
 resolve_opt_fields!(CrushParams, [bits, rate, mix]);
 resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
 resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
@@ -936,7 +938,7 @@ impl ModParam {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub struct DelayParams {
     /// Delay time in `l` units.
     pub time: Option<ModParam>,
@@ -948,6 +950,23 @@ pub struct DelayParams {
     pub damp: Option<ModParam>,
     /// Stereo cross-feed 0 (straight) .. 1 (ping-pong).
     pub cross: Option<ModParam>,
+    /// A `tanh` in the feedback path; 0 (unwritten) bypasses it. Driven,
+    /// `feedback` may pass 1.
+    #[serde(default)]
+    pub drive: Option<ModParam>,
+}
+
+impl std::hash::Hash for DelayParams {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.time.hash(state);
+        self.feedback.hash(state);
+        self.mix.hash(state);
+        self.damp.hash(state);
+        self.cross.hash(state);
+        if self.drive.is_some() {
+            self.drive.hash(state);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Default)]
@@ -1037,13 +1056,29 @@ pub struct RingParams {
     pub depth: Option<ModParam>,
 }
 
-/// `Comb { fm: 1, feedback: 19/20, damp: 1/2, mix: 1/2 }` — a resonator tuned to `fm × f`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+/// `Comb { fm: 1, feedback: 19/20, damp: 1/2, mix: 1/2, drive: 1 }` — a
+/// resonator tuned to `fm × f`. Driven, `feedback` may pass 1 and the
+/// string sustains.
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub struct CombParams {
     pub fm: Option<ModParam>,
     pub feedback: Option<ModParam>,
     pub damp: Option<ModParam>,
     pub mix: Option<ModParam>,
+    #[serde(default)]
+    pub drive: Option<ModParam>,
+}
+
+impl std::hash::Hash for CombParams {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.fm.hash(state);
+        self.feedback.hash(state);
+        self.damp.hash(state);
+        self.mix.hash(state);
+        if self.drive.is_some() {
+            self.drive.hash(state);
+        }
+    }
 }
 
 /// `Crush { bits: 6, rate: 8, mix: 1 }` — `rate` is a sample-hold rate as a ratio of `f`; 0 is off.
@@ -1064,6 +1099,31 @@ pub struct GrainParams {
     pub spray: Option<ModParam>,
     pub freeze: Option<ModParam>,
     pub mix: Option<ModParam>,
+}
+
+/// `Body { fm: 1, modes: 12, decay: 1, bright: 3/4, spread: 1, mix: 1/2 }`
+/// — a modal resonator: `modes` two-pole resonators at `fm × f × k^spread`,
+/// the first falling 60 dB in `decay` (in `l` units), each `bright` as loud
+/// as the one below it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct BodyParams {
+    pub fm: Option<ModParam>,
+    pub modes: Option<ModParam>,
+    pub decay: Option<ModParam>,
+    pub bright: Option<ModParam>,
+    pub spread: Option<ModParam>,
+    pub mix: Option<ModParam>,
+}
+
+/// `Feedback { gain: 1/2, time: 1/4, damp: 1/3, drive: 1 }` — what reaches
+/// it goes back, `time` later, to the start of every chain that ends here.
+/// `time` is in `l` units and floors at one render block.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct FeedbackParams {
+    pub gain: Option<ModParam>,
+    pub time: Option<ModParam>,
+    pub damp: Option<ModParam>,
+    pub drive: Option<ModParam>,
 }
 
 /// `Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }` — a
@@ -1107,10 +1167,12 @@ impl ModTarget {
 
 pub const MOD_KEYS: &[&str] = &["on", "rate", "depth", "shape", "phase"];
 pub const LIMIT_KEYS: &[&str] = &["gain", "ceiling", "release", "lookahead"];
-pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix"];
+pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix", "drive"];
 pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
-pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross"];
+pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross", "drive"];
+pub const BODY_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix"];
+pub const FEEDBACK_KEYS: &[&str] = &["gain", "time", "damp", "drive"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix", "decay", "predelay", "low", "high", "width", "freeze", "shimmer"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
@@ -1134,6 +1196,7 @@ impl DelayParams {
             mix: or_default(&self.mix, 1, 3),
             damp: or_default(&self.damp, 1, 2),
             cross: or_default(&self.cross, 0, 1),
+            drive: or_default(&self.drive, 0, 1),
         }
     }
 
@@ -1206,6 +1269,33 @@ impl CombParams {
             feedback: or_default(&self.feedback, 9, 10),
             damp: or_default(&self.damp, 1, 2),
             mix: or_default(&self.mix, 1, 2),
+            drive: or_default(&self.drive, 0, 1),
+        }
+    }
+}
+
+impl BodyParams {
+    /// `fm 1, modes 12, decay 1, bright 3/4, spread 1, mix 1/2`.
+    pub fn resolved(&self) -> ResolvedBody {
+        ResolvedBody {
+            fm: or_default(&self.fm, 1, 1),
+            modes: or_default(&self.modes, 12, 1),
+            decay: or_default(&self.decay, 1, 1),
+            bright: or_default(&self.bright, 3, 4),
+            spread: or_default(&self.spread, 1, 1),
+            mix: or_default(&self.mix, 1, 2),
+        }
+    }
+}
+
+impl FeedbackParams {
+    /// `gain 1/2, time 1/4, damp 1/3, drive 1`.
+    pub fn resolved(&self) -> ResolvedFeedback {
+        ResolvedFeedback {
+            gain: or_default(&self.gain, 1, 2),
+            time: or_default(&self.time, 1, 4),
+            damp: or_default(&self.damp, 1, 3),
+            drive: or_default(&self.drive, 1, 1),
         }
     }
 }
@@ -1261,6 +1351,25 @@ pub struct ResolvedComb {
     pub feedback: ModParam,
     pub damp: ModParam,
     pub mix: ModParam,
+    pub drive: ModParam,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedBody {
+    pub fm: ModParam,
+    pub modes: ModParam,
+    pub decay: ModParam,
+    pub bright: ModParam,
+    pub spread: ModParam,
+    pub mix: ModParam,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedFeedback {
+    pub gain: ModParam,
+    pub time: ModParam,
+    pub damp: ModParam,
+    pub drive: ModParam,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1309,6 +1418,7 @@ pub struct ResolvedDelay {
     pub mix: ModParam,
     pub damp: ModParam,
     pub cross: ModParam,
+    pub drive: ModParam,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1339,6 +1449,8 @@ pub enum EffectDef {
     Limit(LimitParams),
     /// The room the listener is in. See [`RoomParams`].
     Room(RoomParams),
+    Body(BodyParams),
+    Feedback(FeedbackParams),
 }
 
 /// LEGACY. `At { x: 1/2, y: 0, z: 2 }` is `Xa 1/2 | Ya 0 | Za 1 | Binaural`:

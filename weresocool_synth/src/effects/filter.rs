@@ -21,7 +21,9 @@ pub struct FilterDef {
     pub cutoff_hz: Signal,
     /// Resonance 0..1; 1 is on the edge of ringing.
     pub res: Signal,
-    /// Input drive into a tanh before the filter. 1 is gentle, 8 is a wall.
+    /// Drive into a tanh before the filter and into the one that bounds
+    /// its state. 1 is gentle, 8 is a wall; 0 bypasses both, and then the
+    /// resonance stops at lossless.
     pub drive: Signal,
     pub mode: FilterMode,
     /// Amplitude ratio for `Peak` and the shelves; 1 elsewhere.
@@ -66,7 +68,7 @@ impl Svf {
     #[inline(always)]
     /// `amp` is the amplitude ratio for the bell and the shelves (Cytomic's
     /// forms, with A² = amp).
-    fn tick(&mut self, ch: usize, x: f64, g: f64, k: f64, amp: f64) -> f64 {
+    fn tick(&mut self, ch: usize, x: f64, g: f64, k: f64, amp: f64, drive: f64) -> f64 {
         let a1 = 1.0 / (1.0 + g * (g + k));
         let a2 = g * a1;
         let a3 = g * a2;
@@ -75,8 +77,16 @@ impl Svf {
         let v3 = x - ic2;
         let v1 = a1 * ic1 + a2 * v3;
         let v2 = ic2 + a2 * ic1 + a3 * v3;
-        self.ic1[ch] = 2.0 * v1 - ic1;
-        self.ic2[ch] = 2.0 * v2 - ic2;
+        // The integrators saturate, as a ladder's do: with the damping
+        // gone negative the filter oscillates on its own and the `tanh`
+        // sets how loud.
+        if drive > 0.0 {
+            self.ic1[ch] = ((2.0 * v1 - ic1) * drive).tanh() / drive;
+            self.ic2[ch] = ((2.0 * v2 - ic2) * drive).tanh() / drive;
+        } else {
+            self.ic1[ch] = 2.0 * v1 - ic1;
+            self.ic2[ch] = 2.0 * v2 - ic2;
+        }
         let a = amp.sqrt();
         match self.def.mode {
             FilterMode::Lowpass => v2,
@@ -107,21 +117,25 @@ impl Effect for Svf {
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let fc = self.fc.next(def.cutoff_hz.at(s, sr).clamp(20.0, max_fc));
+            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
             // Past 1 the damping goes to nothing and the filter sings: at
             // `res` = 2/1.9 the loop is lossless and an impulse rings forever.
-            let res = self.res.next(def.res.at(s, sr).clamp(0.0, 2.0 / 1.9));
-            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            // Driven, the state is bounded, so past that the damping may go
+            // negative and the filter is an oscillator.
+            let top = if drive > 0.0 { 1.25 } else { 2.0 / 1.9 };
+            let res = self.res.next(def.res.at(s, sr).clamp(0.0, top));
             let amp = self.gain.next(def.gain.at(s, sr).max(1e-4));
             let g = (PI * fc / sr).tan();
             // k = 2 is no resonance; 0.1 is a scream; 0 rings on its own.
-            let k = (2.0 - 1.9 * res).max(0.0);
+            let k = 2.0 - 1.9 * res;
+            let k = if drive > 0.0 { k } else { k.max(0.0) };
             let (xl, xr) = if drive > 0.0 {
                 ((l[i] * drive).tanh(), (r[i] * drive).tanh())
             } else {
                 (l[i], r[i])
             };
-            l[i] = self.tick(0, xl, g, k, amp);
-            r[i] = self.tick(1, xr, g, k, amp);
+            l[i] = self.tick(0, xl, g, k, amp, drive);
+            r[i] = self.tick(1, xr, g, k, amp, drive);
         }
         self.def = def;
     }
@@ -172,6 +186,22 @@ mod tests {
         high.gain = Signal::constant(1.0 / 2.0);
         assert!((rms_through(high.clone(), 12_000.0) / unit - 0.5).abs() < 0.15, "a high shelf of 1/2 halves the highs");
         assert!((rms_through(high, 60.0) / unit - 1.0).abs() < 0.15, "and leaves the lows");
+    }
+
+    #[test]
+    fn driven_past_lossless_the_filter_is_an_oscillator_and_the_tanh_sets_its_level() {
+        let sr = 48_000.0;
+        let n = 96_000;
+        let mut l = vec![0.0; n];
+        let mut r = vec![0.0; n];
+        l[0] = 0.01;
+        r[0] = 0.01;
+        let mut d = def(FilterMode::Bandpass, 440.0, 1.2);
+        d.drive = Signal::constant(1.0);
+        Svf::new(d, sr).process(&mut l, &mut r, 0);
+        let late = l[n - 4800..].iter().fold(0.0f64, |a, x| a.max(x.abs()));
+        assert!(late > 0.1, "grew from a whisper into a tone: {late}");
+        assert!(late < 2.0, "and held: {late}");
     }
 
     #[test]

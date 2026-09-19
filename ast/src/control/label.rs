@@ -50,16 +50,18 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
             f(Site { op, index, key: Some("q") }, q);
             f(Site { op, index, key: Some("gain") }, gain);
         }
-        Op::Delay { params } => opt_keys!("Delay", params, [time, feedback, mix, damp, cross]),
+        Op::Delay { params } => opt_keys!("Delay", params, [time, feedback, mix, damp, cross, drive]),
         Op::Reverb { params } => opt_keys!("Reverb", params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
         Op::Room { params } => opt_keys!("Room", params, [size, damp]),
         Op::Filter { params } => opt_keys!("Filter", params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!("Drive", params, [gain, out]),
         Op::Ring { params } => opt_keys!("Ring", params, [fm, depth]),
-        Op::Comb { params } => opt_keys!("Comb", params, [fm, feedback, damp, mix]),
+        Op::Comb { params } => opt_keys!("Comb", params, [fm, feedback, damp, mix, drive]),
         Op::Crush { params } => opt_keys!("Crush", params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!("Grain", params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!("Limit", params, [gain, ceiling, release, lookahead]),
+        Op::Body { params } => opt_keys!("Body", params, [fm, modes, decay, bright, spread, mix]),
+        Op::Feedback { params } => opt_keys!("Feedback", params, [gain, time, damp, drive]),
         Op::At { placement } => opt_keys!("At", placement, [x, y, z]),
         Op::Sequence { operations }
         | Op::Overlay { operations }
@@ -134,16 +136,18 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
             f(ValueSite::Param(q));
             f(ValueSite::Param(gain));
         }
-        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
+        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross, drive]),
         Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
         Op::Room { params } => opt_keys!(params, [size, damp]),
         Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!(params, [gain, out]),
         Op::Ring { params } => opt_keys!(params, [fm, depth]),
-        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix]),
+        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix, drive]),
         Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::Body { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix]),
+        Op::Feedback { params } => opt_keys!(params, [gain, time, damp, drive]),
         Op::At { placement } => opt_keys!(placement, [x, y, z]),
         Op::Sequence { operations }
         | Op::Overlay { operations }
@@ -207,16 +211,18 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
             q.rekey_draws(next);
             gain.rekey_draws(next);
         }
-        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
+        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross, drive]),
         Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
         Op::Room { params } => opt_keys!(params, [size, damp]),
         Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!(params, [gain, out]),
         Op::Ring { params } => opt_keys!(params, [fm, depth]),
-        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix]),
+        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix, drive]),
         Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::Body { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix]),
+        Op::Feedback { params } => opt_keys!(params, [gain, time, damp, drive]),
         Op::At { placement } => opt_keys!(placement, [x, y, z]),
         Op::Sequence { operations }
         | Op::Overlay { operations }

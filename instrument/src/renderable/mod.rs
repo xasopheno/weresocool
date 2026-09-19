@@ -14,7 +14,7 @@ use weresocool_error::Error;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
-use weresocool_synth::{VoiceFilterDef, CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_synth::{VoiceFilterDef, BodyDef, CombDef, FeedbackDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 /// A room send folded onto a voice: the gain the send arm was written with,
 /// and the arm's whole chain, `Room` first.
@@ -767,6 +767,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 mix: signal(&p.mix, 1.0),
                 damp: signal(&p.damp, 1.0),
                 cross: signal(&p.cross, 1.0),
+                drive: signal(&p.drive, 1.0),
             })
         }
         EffectDef::Reverb(p) => {
@@ -826,6 +827,27 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 feedback: signal(&p.feedback, 1.0),
                 damp: signal(&p.damp, 1.0),
                 mix: signal(&p.mix, 1.0),
+                drive: signal(&p.drive, 1.0),
+            })
+        }
+        EffectDef::Body(p) => {
+            let p = p.resolved();
+            FxKind::Body(BodyDef {
+                rate_hz: signal(&p.fm, f_hz),
+                modes: signal(&p.modes, 1.0),
+                decay: signal(&p.decay, l_seconds),
+                bright: signal(&p.bright, 1.0),
+                spread: signal(&p.spread, 1.0),
+                mix: signal(&p.mix, 1.0),
+            })
+        }
+        EffectDef::Feedback(p) => {
+            let p = p.resolved();
+            FxKind::Feedback(FeedbackDef {
+                gain: signal(&p.gain, 1.0),
+                time: signal(&p.time, l_seconds * sample_rate),
+                damp: signal(&p.damp, 1.0),
+                drive: signal(&p.drive, 1.0),
             })
         }
         EffectDef::Crush(p) => {
