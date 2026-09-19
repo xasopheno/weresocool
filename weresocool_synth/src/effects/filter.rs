@@ -8,6 +8,10 @@ pub enum FilterMode {
     Lowpass,
     Bandpass,
     Highpass,
+    Notch,
+    Peak,
+    Lowshelf,
+    Highshelf,
 }
 
 /// State-variable filter parameters, in render units.
@@ -20,6 +24,13 @@ pub struct FilterDef {
     /// Input drive into a tanh before the filter. 1 is gentle, 8 is a wall.
     pub drive: Signal,
     pub mode: FilterMode,
+    /// Amplitude ratio for `Peak` and the shelves; 1 elsewhere.
+    #[serde(default = "unit_signal")]
+    pub gain: Signal,
+}
+
+fn unit_signal() -> Signal {
+    Signal::constant(1.0)
 }
 
 /// A 12 dB/oct state-variable filter (topology-preserving transform, so
@@ -35,6 +46,7 @@ pub struct Svf {
     fc: Slew,
     res: Slew,
     drive: Slew,
+    gain: Slew,
 }
 
 impl Svf {
@@ -47,11 +59,14 @@ impl Svf {
             fc: Slew::new(sample_rate),
             res: Slew::new(sample_rate),
             drive: Slew::new(sample_rate),
+            gain: Slew::new(sample_rate),
         }
     }
 
     #[inline(always)]
-    fn tick(&mut self, ch: usize, x: f64, g: f64, k: f64) -> f64 {
+    /// `amp` is the amplitude ratio for the bell and the shelves (Cytomic's
+    /// forms, with A² = amp).
+    fn tick(&mut self, ch: usize, x: f64, g: f64, k: f64, amp: f64) -> f64 {
         let a1 = 1.0 / (1.0 + g * (g + k));
         let a2 = g * a1;
         let a3 = g * a2;
@@ -62,10 +77,15 @@ impl Svf {
         let v2 = ic2 + a2 * ic1 + a3 * v3;
         self.ic1[ch] = 2.0 * v1 - ic1;
         self.ic2[ch] = 2.0 * v2 - ic2;
+        let a = amp.sqrt();
         match self.def.mode {
             FilterMode::Lowpass => v2,
             FilterMode::Bandpass => v1,
             FilterMode::Highpass => x - k * v1 - v2,
+            FilterMode::Notch => x - k * v1,
+            FilterMode::Peak => x + k * (amp - 1.0) * v1,
+            FilterMode::Lowshelf => x + k * (a - 1.0) * v1 + (amp - 1.0) * v2,
+            FilterMode::Highshelf => amp * x + k * (1.0 - a) * a * v1 + (1.0 - amp) * v2,
         }
     }
 }
@@ -87,18 +107,21 @@ impl Effect for Svf {
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let fc = self.fc.next(def.cutoff_hz.at(s, sr).clamp(20.0, max_fc));
-            let res = self.res.next(def.res.at(s, sr).clamp(0.0, 1.0));
+            // Past 1 the damping goes to nothing and the filter sings: at
+            // `res` = 2/1.9 the loop is lossless and an impulse rings forever.
+            let res = self.res.next(def.res.at(s, sr).clamp(0.0, 2.0 / 1.9));
             let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let amp = self.gain.next(def.gain.at(s, sr).max(1e-4));
             let g = (PI * fc / sr).tan();
-            // k = 2 is no resonance; 0.1 is a scream that does not run away.
-            let k = 2.0 - 1.9 * res;
+            // k = 2 is no resonance; 0.1 is a scream; 0 rings on its own.
+            let k = (2.0 - 1.9 * res).max(0.0);
             let (xl, xr) = if drive > 0.0 {
                 ((l[i] * drive).tanh(), (r[i] * drive).tanh())
             } else {
                 (l[i], r[i])
             };
-            l[i] = self.tick(0, xl, g, k);
-            r[i] = self.tick(1, xr, g, k);
+            l[i] = self.tick(0, xl, g, k, amp);
+            r[i] = self.tick(1, xr, g, k, amp);
         }
         self.def = def;
     }
@@ -114,7 +137,55 @@ mod tests {
             res: Signal::constant(res),
             drive: Signal::constant(0.0),
             mode,
+            gain: Signal::constant(1.0),
         }
+    }
+
+    fn rms_through(mut d: FilterDef, hz: f64) -> f64 {
+        let sr = 48_000.0;
+        let n = 48_000;
+        d.drive = Signal::constant(0.0);
+        let mut l: Vec<f64> = (0..n).map(|i| (std::f64::consts::TAU * hz * i as f64 / sr).sin()).collect();
+        let mut r = l.clone();
+        Svf::new(d, sr).process(&mut l, &mut r, 0);
+        let tail = &l[n / 2..];
+        (tail.iter().map(|x| x * x).sum::<f64>() / tail.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn notch_peak_and_shelves_do_what_they_say() {
+        let unit = 1.0 / 2f64.sqrt();
+        let mut notch = def(FilterMode::Notch, 1000.0, 0.5);
+        notch.gain = Signal::constant(1.0);
+        assert!(rms_through(notch.clone(), 1000.0) < 0.05, "a notch kills its frequency");
+        assert!(rms_through(notch, 100.0) > 0.6, "and leaves the rest");
+        let mut peak = def(FilterMode::Peak, 1000.0, 0.5);
+        peak.gain = Signal::constant(2.0);
+        let at = rms_through(peak.clone(), 1000.0);
+        assert!((at / unit - 2.0).abs() < 0.2, "a bell of 2 doubles its frequency: {at}");
+        assert!((rms_through(peak, 60.0) / unit - 1.0).abs() < 0.1, "and leaves the rest");
+        let mut low = def(FilterMode::Lowshelf, 1000.0, 0.5);
+        low.gain = Signal::constant(2.0);
+        assert!((rms_through(low.clone(), 60.0) / unit - 2.0).abs() < 0.15, "a low shelf of 2 doubles the lows");
+        assert!((rms_through(low, 12_000.0) / unit - 1.0).abs() < 0.15, "and leaves the highs");
+        let mut high = def(FilterMode::Highshelf, 1000.0, 0.5);
+        high.gain = Signal::constant(1.0 / 2.0);
+        assert!((rms_through(high.clone(), 12_000.0) / unit - 0.5).abs() < 0.15, "a high shelf of 1/2 halves the highs");
+        assert!((rms_through(high, 60.0) / unit - 1.0).abs() < 0.15, "and leaves the lows");
+    }
+
+    #[test]
+    fn past_full_resonance_the_filter_sings() {
+        let sr = 48_000.0;
+        let n = 96_000;
+        let mut l = vec![0.0; n];
+        let mut r = vec![0.0; n];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        Svf::new(def(FilterMode::Bandpass, 440.0, 1.1), sr).process(&mut l, &mut r, 0);
+        let late = l[n - 4800..].iter().fold(0.0f64, |a, x| a.max(x.abs()));
+        assert!(late > 0.05, "still ringing after two seconds from one impulse: {late}");
+        assert!(late < 10.0, "and bounded");
     }
 
     fn rms_of_sine(mode: FilterMode, fc: f64, hz: f64) -> f64 {

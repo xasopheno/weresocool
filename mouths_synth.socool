@@ -6,16 +6,19 @@
 -- Play: weresocool ui mouths_synth.socool
 
 x   = { Silence 1 }
-bar = { Lm ^21 { min: 6, max: 24, step: 1, name: "bar" } }
+bar = { Lm ^20 { min: 6, max: 24, step: 1, name: "bar" } }
 
-drop  = ^0.1608 { max: 1, name: "drop out", style: Knob }
-tune  = ^0.6215 { min: 1/2, max: 2, name: "tune", style: Knob }
-space = ^321/1000 { max: 4/5, name: "space" }
+drop  = ^0.2017 { max: 1, name: "drop out", style: Knob }
+tune  = ^0.6401 { min: 1/2, max: 2, name: "tune", style: Knob }
+space = ^623/1000 { max: 4/5, name: "space" }
 roll  = Rr(0..1)
 
 -- the line: some notes carry more than a pitch — an accent, a roll between
 -- two notes, an octave that sometimes happens
-line = { Fm [2, 9/8, 5/4, 3/2 | Gm 4/3, 5/3, Rc(3/2, 5/4) | Gm 1/2, 1/4, 5/4, 2 | Fm Rc(1, 1/2), 5/3, 3/2 | Gm 4/3, 9/8, 4/3 | Fm Rc(1, 2) | Gm 3/4] }
+line = { 
+    Fm [2, 9/8, 5/4, 3/2 | Pm -1/2, 5/3, Rc(3, 1/2) | Gm 1/2, 1/4, 5/4, 2 | Fm Rc(1, 1/2), 5/3, 3/2 | Gm 4/3, 9/8, 4/3 | Fm Rc(1, 2) | Gm 3/4] 
+    | Lm [5/3, 2/3, 1, 1, 3/2, 1/2]
+}
 low  = [1, 0, 0, 1, 0]
 mid  = [0, 1, 0, 0, 1]
 high = [0, 0, 1, 0, 0]
@@ -47,8 +50,8 @@ main = {
       Gm 1,
       Gm space | Grain Ctl { size: 721/1000, density: 413/10, pitch: 2, spray: 101/200, mix: 229/500 } | Reverb Ctl { size: 133/250, damp: 91/125, mix: 91/125 },
     ]
-  | Delay Ctl { time: 921/500, feedback: 373/500, mix: 103/1000 }
-  | Comb Ctl { fm: 92/25, feedback: 61/250, mix: 441/1000 }
-  | Filter Ctl { cutoff: 304/5, res: 77/200 }
+  | Delay Ctl { time: 921/500, feedback: 373/500, mix: 227/1000 }
+  | Comb Ctl { fm: 353/100, feedback: 64/125, mix: 49/125 }
+  | Filter Ctl { cutoff: 217/5, res: 487/1000 }
   | Limit
 }

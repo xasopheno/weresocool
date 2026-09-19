@@ -42,7 +42,7 @@ wavetable morph, no new op needed.
 | `Delay { … }` | `time` (in `l` units), `feedback`, `mix`, `damp`, `cross` | `1/4, 1/2, 1/3, 1/2, 0` |
 | `Reverb { … }` | `size`, `damp`, `mix` | `1/2, 1/2, 1/4` |
 | `Reverb m` | old spelling, same as `Reverb { mix: m }` | |
-| `Filter { … }` | `cutoff` (ratio of `f`), `res` (0..1), `drive`, `mode: Lowpass\|Bandpass\|Highpass` | `4, 1/2, 1, Lowpass` |
+| `Filter { … }` | `cutoff` (ratio of `f`), `res` (0..1, past 1 it rings on its own), `drive`, `mode: Lowpass\|Bandpass\|Highpass\|Notch\|Peak\|Lowshelf\|Highshelf`, `gain` (an amplitude ratio for `Peak` and the shelves: 2 is +6 dB) | `4, 1/2, 1, Lowpass, 1` |
 | `Drive { … }` | `gain`, `out`, `shape: Tanh\|Fold\|Clip` | `2, 1/2, Tanh` |
 | `Ring { … }` | `fm` (modulator as a ratio of `f`), `depth` (0..1) | `3/2, 1` |
 | `Comb { … }` | `fm` (resonance as a ratio of `f`), `feedback` (0..0.995), `damp`, `mix` | `1, 9/10, 1/2, 1/2` |
@@ -55,6 +55,7 @@ The per-voice filters are blocks like everything else:
 
 ```
 Saw | Lowpass { cutoff: 8, q: 1 }
+Saw | Notch { cutoff: 4, q: 3 } | Peak { cutoff: 8, q: 2, gain: 2 } | Lowshelf { cutoff: 2, gain: 1/2 } | Highshelf { cutoff: 20, gain: 3/2 }
 Saw | Lowpass { cutoff: Lfo { base: 4, depth: 20, shape: Env [-1, 1], rate: 1/4, clock: Note }, q: 2 }
 ```
 

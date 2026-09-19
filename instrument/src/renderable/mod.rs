@@ -793,11 +793,8 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 cutoff_hz: signal(&p.cutoff, f_hz),
                 res: signal(&p.res, 1.0),
                 drive: signal(&p.drive, 1.0),
-                mode: match p.mode {
-                    weresocool_ast::FilterMode::Lowpass => FilterMode::Lowpass,
-                    weresocool_ast::FilterMode::Bandpass => FilterMode::Bandpass,
-                    weresocool_ast::FilterMode::Highpass => FilterMode::Highpass,
-                },
+                mode: filter_mode(p.mode),
+                gain: signal(&p.gain, 1.0),
             })
         }
         EffectDef::Drive(p) => {
@@ -890,13 +887,22 @@ fn mod_param_to_poly(p: &ModParam, scale: f64, l_seconds: f64) -> Poly {
 fn voice_filter_to_def(f: &weresocool_ast::effects::VoiceFilter, basis: &Basis) -> VoiceFilterDef {
     let l_seconds = r_to_f64(basis.l);
     VoiceFilterDef {
-        mode: match f.mode {
-            weresocool_ast::FilterMode::Lowpass => FilterMode::Lowpass,
-            weresocool_ast::FilterMode::Highpass => FilterMode::Highpass,
-            weresocool_ast::FilterMode::Bandpass => FilterMode::Bandpass,
-        },
+        mode: filter_mode(f.mode),
         cutoff: mod_param_to_poly(&f.cutoff, r_to_f64(basis.f), l_seconds),
         q: mod_param_to_poly(&f.q, 1.0, l_seconds),
+        gain: mod_param_to_poly(&f.gain, 1.0, l_seconds),
+    }
+}
+
+fn filter_mode(m: weresocool_ast::FilterMode) -> FilterMode {
+    match m {
+        weresocool_ast::FilterMode::Lowpass => FilterMode::Lowpass,
+        weresocool_ast::FilterMode::Bandpass => FilterMode::Bandpass,
+        weresocool_ast::FilterMode::Highpass => FilterMode::Highpass,
+        weresocool_ast::FilterMode::Notch => FilterMode::Notch,
+        weresocool_ast::FilterMode::Peak => FilterMode::Peak,
+        weresocool_ast::FilterMode::Lowshelf => FilterMode::Lowshelf,
+        weresocool_ast::FilterMode::Highshelf => FilterMode::Highshelf,
     }
 }
 

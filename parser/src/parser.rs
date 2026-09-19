@@ -1480,16 +1480,13 @@ pub fn filter_params<T>(
 ) -> Result<weresocool_ast::FilterParams, lalrpop_util::ParseError<usize, T, String>> {
     use weresocool_ast::FilterMode;
     let mut v = take_params(location, "Filter", weresocool_ast::effects::FILTER_KEYS, kv)?;
-    let mode = word(location, "Filter", "mode", v[3].take(), &["Lowpass", "Bandpass", "Highpass"])?.map(|w| match w {
-        "Bandpass" => FilterMode::Bandpass,
-        "Highpass" => FilterMode::Highpass,
-        _ => FilterMode::Lowpass,
-    });
+    let mode = word(location, "Filter", "mode", v[3].take(), FilterMode::NAMES)?.and_then(FilterMode::from_name);
     Ok(weresocool_ast::FilterParams {
         cutoff: num(location, "Filter", "cutoff", v[0].take())?,
         res: num(location, "Filter", "res", v[1].take())?,
         drive: num(location, "Filter", "drive", v[2].take())?,
         mode,
+        gain: num(location, "Filter", "gain", v[4].take())?,
     })
 }
 
@@ -1500,11 +1497,7 @@ pub fn voice_filter_params<T>(
     mode: weresocool_ast::FilterMode,
     kv: Vec<(String, EffectVal)>,
 ) -> Result<weresocool_ast::effects::VoiceFilter, lalrpop_util::ParseError<usize, T, String>> {
-    let name = match mode {
-        weresocool_ast::FilterMode::Lowpass => "Lowpass",
-        weresocool_ast::FilterMode::Highpass => "Highpass",
-        weresocool_ast::FilterMode::Bandpass => "Bandpass",
-    };
+    let name = mode.name();
     let mut v = take_params(location, name, weresocool_ast::effects::VOICE_FILTER_KEYS, kv)?;
     let point_num = |key: &str, v: Option<EffectVal>| match v {
         Some(EffectVal::Mod(m)) => Ok(Some(m)),
@@ -1515,7 +1508,8 @@ pub fn voice_filter_params<T>(
         error: format!("{}:param:{} needs `cutoff` (a ratio of f)", location, name),
     })?;
     let q = point_num("q", v[1].take())?.unwrap_or_else(|| weresocool_ast::ModParam::constant(Rational64::new(1, 1)));
-    Ok(weresocool_ast::effects::VoiceFilter { mode, cutoff, q })
+    let gain = point_num("gain", v[2].take())?.unwrap_or_else(|| weresocool_ast::ModParam::constant(Rational64::new(1, 1)));
+    Ok(weresocool_ast::effects::VoiceFilter { mode, cutoff, q, gain })
 }
 
 pub fn drive_params<T>(

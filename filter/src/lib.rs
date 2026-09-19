@@ -307,3 +307,62 @@ mod nyquist_tests {
         }
     }
 }
+
+/// Notch at `center_frequency`, width from `quality_factor`.
+pub fn notch_coefs(center_frequency: f64, quality_factor: f64) -> ([f64; 3], [f64; 3]) {
+    let w = normalized_angular(center_frequency, Settings::global().sample_rate);
+    let alpha = w.sin() / (2.0 * quality_factor.max(0.05));
+    let cos = w.cos();
+    let a0 = 1.0 + alpha;
+    ([1.0 / a0, -2.0 * cos / a0, 1.0 / a0], [1.0, -2.0 * cos / a0, (1.0 - alpha) / a0])
+}
+
+/// A bell at `center_frequency`: `gain` is an amplitude ratio (2 is +6 dB,
+/// 1/2 is −6 dB), `quality_factor` its width.
+pub fn peak_coefs(center_frequency: f64, quality_factor: f64, gain: f64) -> ([f64; 3], [f64; 3]) {
+    let w = normalized_angular(center_frequency, Settings::global().sample_rate);
+    let a = gain.max(1e-4).sqrt();
+    let alpha = w.sin() / (2.0 * quality_factor.max(0.05));
+    let cos = w.cos();
+    let a0 = 1.0 + alpha / a;
+    (
+        [(1.0 + alpha * a) / a0, -2.0 * cos / a0, (1.0 - alpha * a) / a0],
+        [1.0, -2.0 * cos / a0, (1.0 - alpha / a) / a0],
+    )
+}
+
+/// A low shelf: everything below `corner_frequency` by `gain` (amplitude ratio).
+pub fn lowshelf_coefs(corner_frequency: f64, quality_factor: f64, gain: f64) -> ([f64; 3], [f64; 3]) {
+    let w = normalized_angular(corner_frequency, Settings::global().sample_rate);
+    let a = gain.max(1e-4).sqrt();
+    let alpha = w.sin() / (2.0 * quality_factor.max(0.05));
+    let cos = w.cos();
+    let s2 = 2.0 * a.sqrt() * alpha;
+    let a0 = (a + 1.0) + (a - 1.0) * cos + s2;
+    (
+        [
+            a * ((a + 1.0) - (a - 1.0) * cos + s2) / a0,
+            2.0 * a * ((a - 1.0) - (a + 1.0) * cos) / a0,
+            a * ((a + 1.0) - (a - 1.0) * cos - s2) / a0,
+        ],
+        [1.0, -2.0 * ((a - 1.0) + (a + 1.0) * cos) / a0, ((a + 1.0) + (a - 1.0) * cos - s2) / a0],
+    )
+}
+
+/// A high shelf: everything above `corner_frequency` by `gain` (amplitude ratio).
+pub fn highshelf_coefs(corner_frequency: f64, quality_factor: f64, gain: f64) -> ([f64; 3], [f64; 3]) {
+    let w = normalized_angular(corner_frequency, Settings::global().sample_rate);
+    let a = gain.max(1e-4).sqrt();
+    let alpha = w.sin() / (2.0 * quality_factor.max(0.05));
+    let cos = w.cos();
+    let s2 = 2.0 * a.sqrt() * alpha;
+    let a0 = (a + 1.0) - (a - 1.0) * cos + s2;
+    (
+        [
+            a * ((a + 1.0) + (a - 1.0) * cos + s2) / a0,
+            -2.0 * a * ((a - 1.0) + (a + 1.0) * cos) / a0,
+            a * ((a + 1.0) + (a - 1.0) * cos - s2) / a0,
+        ],
+        [1.0, 2.0 * ((a - 1.0) - (a + 1.0) * cos) / a0, ((a + 1.0) - (a - 1.0) * cos - s2) / a0],
+    )
+}

@@ -385,7 +385,7 @@ BaseOperation: Term = {
     },
     // Legacy: `Lowpass 30 1` is `Lowpass { cutoff: 30, q: 1 }`. Still parses; nothing prints it.
     <mode: VoiceFilterKw> <c:Rational> <q:Rational> => Term::Op(weresocool_ast::Op::VoiceFilter {
-        filter: weresocool_ast::effects::VoiceFilter { mode, cutoff: ModParam::constant(c), q: ModParam::constant(q) }
+        filter: weresocool_ast::effects::VoiceFilter { mode, cutoff: ModParam::constant(c), q: ModParam::constant(q), gain: ModParam::constant(Rational64::new(1, 1)) }
     }),
     "AsIs" => Term::Op(AsIs {}),
     // Source keyword `None` → AST variant `Mute` (renamed to avoid
@@ -1130,12 +1130,20 @@ VoiceFilterKw: weresocool_ast::FilterMode = {
     r"Lowpass|LowPass" => weresocool_ast::FilterMode::Lowpass,
     r"Highpass|HighPass" => weresocool_ast::FilterMode::Highpass,
     r"Bandpass|BandPass" => weresocool_ast::FilterMode::Bandpass,
+    "Notch" => weresocool_ast::FilterMode::Notch,
+    "Peak" => weresocool_ast::FilterMode::Peak,
+    "Lowshelf" => weresocool_ast::FilterMode::Lowshelf,
+    "Highshelf" => weresocool_ast::FilterMode::Highshelf,
 };
 
 EffectWord: &'static str = {
     r"Lowpass|LowPass" => "Lowpass",
     r"Highpass|HighPass" => "Highpass",
     r"Bandpass|BandPass" => "Bandpass",
+    "Notch" => "Notch",
+    "Peak" => "Peak",
+    "Lowshelf" => "Lowshelf",
+    "Highshelf" => "Highshelf",
     "Tanh" => "Tanh",
     "Fold" => "Fold",
     "Wavefolder" => "Fold",

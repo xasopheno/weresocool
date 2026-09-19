@@ -954,12 +954,9 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.cutoff { v.push(("cutoff", FxPrint::Mod(p))); }
             if let Some(ref p) = params.res { v.push(("res", FxPrint::Mod(p))); }
             if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
             if let Some(m) = params.mode {
-                v.push(("mode", FxPrint::Word(match m {
-                    weresocool_ast::FilterMode::Lowpass => "Lowpass",
-                    weresocool_ast::FilterMode::Bandpass => "Bandpass",
-                    weresocool_ast::FilterMode::Highpass => "Highpass",
-                })));
+                v.push(("mode", FxPrint::Word(m.name())));
             }
             v
         }),
@@ -1619,18 +1616,15 @@ fn format_voice_filter<'a>(
     surface: &weresocool_ast::control::Surface,
     f: &weresocool_ast::effects::VoiceFilter,
 ) -> DocBuilder<'a, Arena<'a>> {
-    let name = match f.mode {
-        weresocool_ast::FilterMode::Lowpass => "Lowpass",
-        weresocool_ast::FilterMode::Highpass => "Highpass",
-        weresocool_ast::FilterMode::Bandpass => "Bandpass",
-    };
-    arena
-        .text(name)
+    let unit = weresocool_ast::ModParam::constant(Rational64::new(1, 1));
+    let doc = arena
+        .text(f.mode.name())
         .append(arena.text(" { cutoff: "))
         .append(format_mod_param(arena, surface, &f.cutoff))
         .append(arena.text(", q: "))
-        .append(format_mod_param(arena, surface, &f.q))
-        .append(arena.text(" }"))
+        .append(format_mod_param(arena, surface, &f.q));
+    let doc = if f.gain == unit { doc } else { doc.append(arena.text(", gain: ")).append(format_mod_param(arena, surface, &f.gain)) };
+    doc.append(arena.text(" }"))
 }
 
 fn format_collection<'a>(

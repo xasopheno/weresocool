@@ -43,20 +43,17 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
         Op::Za { a } => f(Site { op: "Za", index: site("Za", counts), key: None }, a),
         Op::Ry { a } => f(Site { op: "Ry", index: site("Ry", counts), key: None }, a),
         Op::FmOsc2 { index, .. } => f(Site { op: "FmOsc", index: site("FmOsc", counts), key: Some("index") }, index),
-        Op::VoiceFilter { filter: VoiceFilter { mode, cutoff, q } } => {
-            let op: &'static str = match mode {
-                crate::FilterMode::Lowpass => "Lowpass",
-                crate::FilterMode::Highpass => "Highpass",
-                crate::FilterMode::Bandpass => "Bandpass",
-            };
+        Op::VoiceFilter { filter: VoiceFilter { mode, cutoff, q, gain } } => {
+            let op: &'static str = mode.name();
             let index = site(op, counts);
             f(Site { op, index, key: Some("cutoff") }, cutoff);
             f(Site { op, index, key: Some("q") }, q);
+            f(Site { op, index, key: Some("gain") }, gain);
         }
         Op::Delay { params } => opt_keys!("Delay", params, [time, feedback, mix, damp, cross]),
         Op::Reverb { params } => opt_keys!("Reverb", params, [size, damp, mix]),
         Op::Room { params } => opt_keys!("Room", params, [size, damp]),
-        Op::Filter { params } => opt_keys!("Filter", params, [cutoff, res, drive]),
+        Op::Filter { params } => opt_keys!("Filter", params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!("Drive", params, [gain, out]),
         Op::Ring { params } => opt_keys!("Ring", params, [fm, depth]),
         Op::Comb { params } => opt_keys!("Comb", params, [fm, feedback, damp, mix]),
@@ -132,14 +129,15 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
         Op::Length { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, f),
         Op::ValueArg(v) => f(ValueSite::Value(v)),
         Op::FmOsc2 { index, .. } => f(ValueSite::Param(index)),
-        Op::VoiceFilter { filter: VoiceFilter { cutoff, q, .. } } => {
+        Op::VoiceFilter { filter: VoiceFilter { cutoff, q, gain, .. } } => {
             f(ValueSite::Param(cutoff));
             f(ValueSite::Param(q));
+            f(ValueSite::Param(gain));
         }
         Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
         Op::Reverb { params } => opt_keys!(params, [size, damp, mix]),
         Op::Room { params } => opt_keys!(params, [size, damp]),
-        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive]),
+        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!(params, [gain, out]),
         Op::Ring { params } => opt_keys!(params, [fm, depth]),
         Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix]),
@@ -204,14 +202,15 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
         Op::Length { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, next),
         Op::ValueArg(v) => v.rekey_draws(next),
         Op::FmOsc2 { index, .. } => index.rekey_draws(next),
-        Op::VoiceFilter { filter: VoiceFilter { cutoff, q, .. } } => {
+        Op::VoiceFilter { filter: VoiceFilter { cutoff, q, gain, .. } } => {
             cutoff.rekey_draws(next);
             q.rekey_draws(next);
+            gain.rekey_draws(next);
         }
         Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
         Op::Reverb { params } => opt_keys!(params, [size, damp, mix]),
         Op::Room { params } => opt_keys!(params, [size, damp]),
-        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive]),
+        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!(params, [gain, out]),
         Op::Ring { params } => opt_keys!(params, [fm, depth]),
         Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix]),

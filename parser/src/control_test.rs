@@ -366,6 +366,30 @@ fn a_cell_element_carries_ops_and_cycle_is_choose_by_the_visit() {
 }
 
 #[test]
+fn filters_have_notch_peak_and_shelves_with_a_gain() {
+    use weresocool_ast::FilterMode;
+    let body = "a = { Saw | Notch { cutoff: 4, q: 3 } | Peak { cutoff: 8, q: 2, gain: 2 } | Lowshelf { cutoff: 2, gain: 1/2 } | Highshelf { cutoff: 20, q: 1, gain: 3/2 } }\nb = { Saw | Filter Ctl { cutoff: 6, res: 21/20, mode: Peak, gain: 2 } }\nmain = { Seq [a, b] }\n";
+    let defs = parse(body).unwrap();
+    let a = first_op(&defs, "a");
+    let modes: Vec<_> = a.filters.iter().map(|f| f.mode).collect();
+    assert_eq!(modes, vec![FilterMode::Notch, FilterMode::Peak, FilterMode::Lowshelf, FilterMode::Highshelf]);
+    assert_eq!(a.filters[1].gain.base, r(2, 1));
+    assert_eq!(a.filters[0].gain.base, r(1, 1), "unwritten gain is 1");
+    assert_eq!(a.filters[2].q.base, r(1, 1), "unwritten q is 1");
+    let b = first_op(&defs, "b");
+    match &b.effects[0] {
+        weresocool_ast::EffectDef::Filter(p) => {
+            assert_eq!(p.mode, Some(FilterMode::Peak));
+            assert_eq!(p.gain.as_ref().unwrap().base, r(2, 1));
+            assert_eq!(p.res.as_ref().unwrap().base, r(21, 20));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(defs.surface.find("b.Filter.gain").is_some(), "Ctl knobs the gain too");
+    assert!(parse("a = { Saw | Filter { mode: Tanh } }\nmain = { a }\n").unwrap_err().contains("Lowshelf"), "the modes are listed");
+}
+
+#[test]
 fn a_knob_on_a_constant_is_structural() {
     // The number is what was written; the knob is named for its op and
     // placed in its def; turning it is a rewrite of the source.

@@ -409,7 +409,7 @@ macro_rules! resolve_opt_fields {
 resolve_opt_fields!(DelayParams, [time, feedback, mix, damp, cross]);
 resolve_opt_fields!(ReverbParams, [size, damp, mix]);
 resolve_opt_fields!(RoomParams, [size, damp]);
-resolve_opt_fields!(FilterParams, [cutoff, res, drive]);
+resolve_opt_fields!(FilterParams, [cutoff, res, drive, gain]);
 resolve_opt_fields!(DriveParams, [gain, out]);
 resolve_opt_fields!(RingParams, [fm, depth]);
 resolve_opt_fields!(CombParams, [fm, feedback, damp, mix]);
@@ -420,7 +420,7 @@ resolve_opt_fields!(Placement, [x, y, z]);
 
 impl ResolveLater for VoiceFilter {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
-        Ok(VoiceFilter { mode: self.mode, cutoff: self.cutoff.resolve(env, ctx, visit)?, q: self.q.resolve(env, ctx, visit)? })
+        Ok(VoiceFilter { mode: self.mode, cutoff: self.cutoff.resolve(env, ctx, visit)?, q: self.q.resolve(env, ctx, visit)?, gain: self.gain.resolve(env, ctx, visit)? })
     }
 }
 
@@ -541,6 +541,43 @@ pub enum FilterMode {
     Lowpass,
     Bandpass,
     Highpass,
+    /// A notch at the cutoff, `q` its width.
+    Notch,
+    /// A bell at the cutoff: `gain` up or down, `q` its width.
+    Peak,
+    /// Everything below the cutoff by `gain`.
+    Lowshelf,
+    /// Everything above the cutoff by `gain`.
+    Highshelf,
+}
+
+impl FilterMode {
+    pub fn name(&self) -> &'static str {
+        match self {
+            FilterMode::Lowpass => "Lowpass",
+            FilterMode::Bandpass => "Bandpass",
+            FilterMode::Highpass => "Highpass",
+            FilterMode::Notch => "Notch",
+            FilterMode::Peak => "Peak",
+            FilterMode::Lowshelf => "Lowshelf",
+            FilterMode::Highshelf => "Highshelf",
+        }
+    }
+
+    pub fn from_name(w: &str) -> Option<Self> {
+        Some(match w {
+            "Lowpass" => FilterMode::Lowpass,
+            "Bandpass" => FilterMode::Bandpass,
+            "Highpass" => FilterMode::Highpass,
+            "Notch" => FilterMode::Notch,
+            "Peak" => FilterMode::Peak,
+            "Lowshelf" => FilterMode::Lowshelf,
+            "Highshelf" => FilterMode::Highshelf,
+            _ => return None,
+        })
+    }
+
+    pub const NAMES: &'static [&'static str] = &["Lowpass", "Bandpass", "Highpass", "Notch", "Peak", "Lowshelf", "Highshelf"];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
@@ -812,14 +849,33 @@ impl std::hash::Hash for ModParam {
 /// the fixed order oscillator → distortion → filters → placement. `cutoff` is
 /// a ratio of the point's `f`, `q` is the resonance; both take an `Lfo`, and
 /// as the point's own parameters they take every shape and either clock.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct VoiceFilter {
     pub mode: FilterMode,
     pub cutoff: ModParam,
     pub q: ModParam,
+    /// `Peak` and the shelves: an amplitude ratio, 2 is +6 dB. 1 elsewhere.
+    #[serde(default = "unit_gain")]
+    pub gain: ModParam,
 }
 
-pub const VOICE_FILTER_KEYS: &[&str] = &["cutoff", "q"];
+fn unit_gain() -> ModParam {
+    ModParam::constant(Rational64::new(1, 1))
+}
+
+// A filter without a written gain hashes as it did before `gain` existed.
+impl std::hash::Hash for VoiceFilter {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.mode.hash(state);
+        self.cutoff.hash(state);
+        self.q.hash(state);
+        if self.gain != unit_gain() {
+            self.gain.hash(state);
+        }
+    }
+}
+
+pub const VOICE_FILTER_KEYS: &[&str] = &["cutoff", "q", "gain"];
 
 impl ModParam {
     pub fn constant(base: Rational64) -> Self {
@@ -905,15 +961,30 @@ pub struct ReverbParams {
 }
 
 /// `Filter { cutoff: 4 ~ Lfo { … }, res: 3/4, drive: 2, mode: Lowpass }`
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub struct FilterParams {
     /// Cutoff as a ratio of `f`, like `Lowpass`.
     pub cutoff: Option<ModParam>,
-    /// Resonance 0..1.
+    /// Resonance 0..1; past 1 it rings on its own.
     pub res: Option<ModParam>,
     /// Input drive; 0 bypasses the saturator.
     pub drive: Option<ModParam>,
     pub mode: Option<FilterMode>,
+    /// `Peak` and the shelves: an amplitude ratio.
+    #[serde(default)]
+    pub gain: Option<ModParam>,
+}
+
+impl std::hash::Hash for FilterParams {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.cutoff.hash(state);
+        self.res.hash(state);
+        self.drive.hash(state);
+        self.mode.hash(state);
+        if self.gain.is_some() {
+            self.gain.hash(state);
+        }
+    }
 }
 
 /// `Drive { gain: 4, out: 1/2, shape: Fold }`
@@ -1006,7 +1077,7 @@ pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
 pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix"];
-pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode"];
+pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
 pub const RING_KEYS: &[&str] = &["fm", "depth"];
 pub const LFO_KEYS: &[&str] = &["base", "rate", "depth", "shape", "phase", "clock"];
@@ -1059,6 +1130,7 @@ impl FilterParams {
             res: or_default(&self.res, 1, 2),
             drive: or_default(&self.drive, 1, 1),
             mode: self.mode.unwrap_or_default(),
+            gain: or_default(&self.gain, 1, 1),
         }
     }
 }
@@ -1172,6 +1244,7 @@ pub struct ResolvedFilter {
     pub res: ModParam,
     pub drive: ModParam,
     pub mode: FilterMode,
+    pub gain: ModParam,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
