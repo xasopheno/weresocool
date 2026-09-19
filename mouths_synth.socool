@@ -48,10 +48,11 @@ main = {
   | Repeat 8
   | Overlay [
       Gm 1,
-      Gm space | Grain Ctl { size: 721/1000, density: 413/10, pitch: 2, spray: 101/200, mix: 229/500 } | Reverb Ctl { size: 133/250, damp: 91/125, mix: 91/125 },
+      Gm space | Grain Ctl { size: 721/1000, density: 413/10, pitch: 2, spray: 101/200, mix: 229/500 } | Reverb Ctl { size: 133/250, damp: 91/125, mix: 91/125, decay: 9/10, predelay: 1/20, low: 3/10, high: 7/10, width: 1, freeze: 0, shimmer: 1/4 },
     ]
   | Delay Ctl { time: 921/500, feedback: 373/500, mix: 227/1000 }
   | Comb Ctl { fm: 353/100, feedback: 64/125, mix: 49/125 }
   | Filter Ctl { cutoff: 217/5, res: 487/1000 }
+  | Filter Ctl { mode: Peak, cutoff: 12, res: 3/5, gain: 1 }
   | Limit
 }
