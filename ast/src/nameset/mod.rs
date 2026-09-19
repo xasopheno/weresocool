@@ -57,6 +57,45 @@ impl std::hash::Hash for NameSet {
     }
 }
 
+/// The defs a point came through: `a = { … }` and `main = { a | Fm 2 }`
+/// put `a` on every point. Bookkeeping for the mixer — a mute or a solo
+/// by def — and never part of a point's identity: two points that differ
+/// only here are equal, hash alike and sort alike, so an `expect` written
+/// out by hand still matches the def it describes.
+#[derive(Debug, Clone, Default)]
+pub struct Groups(pub NameSet);
+
+impl Groups {
+    pub fn union(mut self, other: &Groups) -> Groups {
+        for name in other.0.to_vec() {
+            if !self.0.contains(&name) {
+                self.0.insert(name);
+            }
+        }
+        self
+    }
+}
+
+impl PartialEq for Groups {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for Groups {}
+impl std::hash::Hash for Groups {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+impl PartialOrd for Groups {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Groups {
+    fn cmp(&self, _: &Self) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::*;

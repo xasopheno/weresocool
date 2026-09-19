@@ -118,6 +118,7 @@ pub fn eeg_datum_to_point_op(
         osc_type: OscType::None,
         filters: vec![],
         bodies: vec![],
+        groups: Default::default(),
         distortions: vec![],
         effects: vec![],
         modulations: vec![],

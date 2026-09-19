@@ -1,8 +1,5 @@
 { f: 165, l: 1/8, g: 3, p: 0, rand_seed: ^29 { max: 99 } }
 
--- The mouths idea with the lights on: three voices, three timbres, every
--- knob out, all in from the first bar, looping. No journey. Turn things.
---
 -- Play: weresocool ui mouths_synth.socool
 
 x   = { Silence 1 }
@@ -16,7 +13,7 @@ roll  = Rr(0..1)
 -- the line: some notes carry more than a pitch — an accent, a roll between
 -- two notes, an octave that sometimes happens
 line = { 
-    Fm [2, 9/8, 5/4, 3/2 | Pm -1/2, 5/3, Rc(3, 1/2) | Gm 1/2, 1/4, 5/4, 2 | Fm Rc(1, 1/2), 5/3, 3/2 | Gm 4/3, 9/8, 4/3 | Fm Rc(1, 2) | Gm 3/4] 
+    Fm [2, 9/8, 5/4 | Pa 1/2, 3/2 | Pm -1/2, 9/4 | Overlay [Fm 1, Fm 5/8 | Pa -1/2], Rc(3, 1/2) | Gm 1/2, 1/4, 5/4, 2 | Fm Rc(1, 1/2), 5/3, 3/2 | Gm 4/3, 9/8, 4/3 | Fm Rc(1, 2) | Gm 3/4] 
     | Lm [5/3, 2/3, 1, 1, 3/2, 1/2]
 }
 low  = [1, 0, 0, 1, 0]
@@ -29,7 +26,7 @@ gate = { Gm Lfo { base: 0, rate: 1, depth: 1, shape: Fn `step(drop, roll)`, cloc
 -- a table, a function, and FM: the index knob is the brass
 reed  = { Table [0, 1, 1/2, 1, 0, -1, -1/2, -1] | Lowpass Ctl { cutoff: 226/5, q: 113/20 } | Fm Lfo { base: 1, rate: 1/2, depth: 1/200, shape: Walk } | AD(1/60, 1/4, 1) }
 glass = { Fn `sin(tau * x) + sin(2 * tau * x) / 2 + sin(5 * tau * x) / 8` | Fm Lfo { base: 1, rate: 1, depth: 1/30, shape: Env [1, 0, 0, 0], clock: Note } | AD(1/40, 1/5, 1) | Ring Ctl { fm: 577/100, depth: 467/1000 } }
-horn  = { FmOsc Ctl { ratio: 107/200, index: Lfo { base: 113/20, rate: 429/50, depth: 283/100, shape: Env [1, 0, 0], clock: Note }, feedback: 1/5 } | Bandpass Ctl { cutoff: 47, q: 107/10 } | AD(1/30, 1/3, 1) }
+horn  = { FmOsc Ctl { ratio: 543/1000, index: Lfo { base: 113/20, rate: 429/50, depth: 283/100, shape: Env [1, 0, 0], clock: Note }, feedback: 1/5 } | Bandpass Ctl { cutoff: 47, q: 107/10 } | AD(1/30, 1/3, 1) }
 
 mouth(body, c, pitch, side) = { body | gate | line | Fm pitch | Gm c | Fm tune | Xa side | Za 3/2 | Binaural | Repeat 12 | FitLength bar }
 

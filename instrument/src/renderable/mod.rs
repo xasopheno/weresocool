@@ -50,6 +50,9 @@ pub struct RenderOp {
     /// Modal bodies the note strikes, in series — see `weresocool_synth::voice_body`.
     #[serde(default)]
     pub bodies: Vec<VoiceBodyDef>,
+    /// The defs this op came through; the mixer mutes and solos by them.
+    #[serde(default)]
+    pub groups: Vec<String>,
     pub distortions: Vec<DistortionDef>,
     /// Bus effect chain in signal order — NOT rendered by the voice. The
     /// mixer routes this op's audio through shared instances keyed by the
@@ -229,6 +232,7 @@ impl RenderOp {
             names: Vec::new(),
             filters: Vec::new(),
             bodies: Vec::new(),
+            groups: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -268,6 +272,7 @@ impl RenderOp {
             names: Vec::new(),
             filters: Vec::new(),
             bodies: Vec::new(),
+            groups: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -306,6 +311,7 @@ impl RenderOp {
             names: Vec::new(),
             filters: Vec::new(),
             bodies: Vec::new(),
+            groups: Vec::new(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -351,6 +357,7 @@ impl RenderOp {
             names: vec![],
             filters,
             bodies: Vec::new(),
+            groups: Vec::new(),
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -663,6 +670,7 @@ fn pointop_to_renderop(
         names: point_op.names.to_vec(),
         filters: point_op.filters.iter().map(|f| voice_filter_to_def(f, basis)).collect(),
         bodies: point_op.bodies.iter().map(|b| voice_body_to_def(b, basis)).collect(),
+        groups: point_op.groups.0.to_vec(),
         distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op
             .effects

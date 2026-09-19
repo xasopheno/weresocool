@@ -508,3 +508,19 @@ fn a_body_rides_the_point_and_takes_knobs() {
     let err = parse("main = { Noise | Body { shape: Sine } }\n").unwrap_err();
     assert!(err.contains("Tanh, Fold, Clip"), "{err}");
 }
+
+/// A point remembers the defs it came through, and that memory is not
+/// identity: the mixer mutes by it, an `expect` written by hand still
+/// matches.
+#[test]
+fn a_point_carries_the_defs_it_came_through_and_they_are_not_identity() {
+    let body = "a = { Fm 3/2 }\nb = { a | Gm 1/2 }\nmain = { Overlay [b, Fm 2] }\n";
+    let defs = parse(body).unwrap();
+    let main = nf(&defs, "main");
+    let through_b = main.operations.iter().flatten().find(|op| op.groups.0.contains("b")).expect("a point came through b");
+    assert!(through_b.groups.0.contains("a"), "and through a inside it");
+    let plain = main.operations.iter().flatten().find(|op| op.fm == r(2, 1)).unwrap();
+    assert!(plain.groups.0.to_vec().is_empty(), "a bare op belongs to no def");
+    let by_hand = parse("main = { Overlay [Fm 3/2 | Gm 1/2, Fm 2] }\n").unwrap();
+    assert_eq!(*nf(&by_hand, "main"), *main, "groups do not take part in equality");
+}

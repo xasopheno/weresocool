@@ -183,3 +183,14 @@ the table (call it before `push_render` / `swap_current_render`);
 `UiState` and returns `UiAction`s to apply — no engine dependency, and
 multi-pass safe. Unit tests that touch the table use slots at or above
 `TEST_SLOT_BASE` (200).
+
+## Mute and solo
+
+Every def that `main` reaches is a group in the panel, and its header has
+an M and an S. A mute silences every voice that carries a point from
+that def; a solo silences every voice that carries none of the soloed
+ones. Nothing has to be written for it — the points remember the defs
+they came through — though a `#tag` is matched the same way, and a
+group whose def has a `Gm` knob is muted through that knob instead. A
+voice is muted whole: if one voice plays `Seq [a, b]`, muting `a` takes
+`b` with it.

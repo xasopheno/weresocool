@@ -90,6 +90,7 @@ impl TimedOp {
             names: NameSet::new(),
             filters: Vec::new(),
             bodies: Vec::new(),
+            groups: Default::default(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),

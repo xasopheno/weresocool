@@ -78,6 +78,13 @@ impl Normalize for Op {
 
             Op::Id(id) => {
                 handle_id_error(id, defs)?.apply_to_normal_form(input, defs)?;
+                // Every point that came through this def belongs to its
+                // group: the mixer mutes and solos by it.
+                input.fmap_mut(|op| {
+                    if !op.groups.0.contains(id) {
+                        op.groups.0.insert(id.clone());
+                    }
+                });
             }
 
             Op::FMOsc { defs } => input.fmap_mut(|op| {

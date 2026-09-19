@@ -25,7 +25,7 @@ pub use crate::{
     },
     datagen::{Axis, Scale},
     effects::{ResonatorParams, CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FeedbackParams, FilterMode, FilterParams, GrainParams, Const, KnobTerm, Later, LaterKind, Lfo, LfoClock, LfoCtl, LfoShape, LimitParams, ModParam, ModTarget, Placement, Term as ModTerm, Value, VoiceBody, Wave, WaveCtl, ReverbParams, RoomParams, RingParams},
-    nameset::NameSet,
+    nameset::{Groups, NameSet},
     operations::{
         helpers::{handle_id_error, join_sequence},
         substitute::substitute_operations,

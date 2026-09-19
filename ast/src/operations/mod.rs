@@ -1,4 +1,4 @@
-use crate::{color::ColorMap, NameSet, OscType, Term, ASR, Distortion, wgsl::WgslMap, rand_ctx::RandCtx};
+use crate::{color::ColorMap, Groups, NameSet, OscType, Term, ASR, Distortion, wgsl::WgslMap, rand_ctx::RandCtx};
 use num_rational::{Ratio, Rational64};
 use scop::Defs as ScopDefs;
 use std::{
@@ -246,6 +246,8 @@ pub struct PointOp {
     pub filters: Vec<crate::effects::VoiceFilter>,
     /// Bodies the note strikes, in series. See `crate::effects::VoiceBody`.
     pub bodies: Vec<crate::effects::VoiceBody>,
+    /// The defs this point came through — see [`Groups`]. Not identity.
+    pub groups: Groups,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
     /// Bus effects (delay, reverb) in signal order. Unlike everything else on
@@ -358,6 +360,7 @@ impl Default for PointOp {
             names: NameSet::new(),
             filters: vec![],
             bodies: vec![],
+            groups: Groups::default(),
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -569,6 +572,7 @@ impl Mul<PointOp> for PointOp {
                 .chain(&other.bodies)
                 .cloned()
                 .collect(),
+            groups: self.groups.clone().union(&other.groups),
             distortions: self
                 .distortions
                 .iter()
@@ -646,6 +650,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .chain(&other.bodies)
                 .cloned()
                 .collect(),
+            groups: self.groups.clone().union(&other.groups),
             distortions: self
                 .distortions
                 .iter()
@@ -721,6 +726,7 @@ impl MulAssign for PointOp {
                 .chain(&other.bodies)
                 .cloned()
                 .collect(),
+            groups: self.groups.clone().union(&other.groups),
             distortions: self
                 .distortions
                 .iter()
@@ -819,6 +825,7 @@ impl PointOp {
                 .chain(&other.bodies)
                 .cloned()
                 .collect(),
+            groups: self.groups.clone().union(&other.groups),
             distortions: self
                 .distortions
                 .iter()

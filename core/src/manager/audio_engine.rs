@@ -527,7 +527,7 @@ impl AudioEngine {
         let mut matched = 0;
         if let Some(voices) = self.current_render().as_mut() {
             for voice in voices.iter_mut() {
-                if voice.ops.iter().any(|op| op.names.iter().any(|n| n == tag)) {
+                if voice.ops.iter().any(|op| op.names.iter().any(|n| n == tag) || op.groups.iter().any(|g| g == tag)) {
                     voice.gain_mul = gain;
                     matched += 1;
                 }
