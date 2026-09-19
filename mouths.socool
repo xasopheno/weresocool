@@ -1,4 +1,4 @@
-{ f: 165, l: 1/8, g: 3/2, p: 0, rand_seed: ^27 { max: 99 } }
+{ f: 165, l: 1/8, g: 3/2, p: 0, rand_seed: ^66 { max: 99 } }
 
 -- Mouths. One thing: a twelve-note line sung by three voices that each
 -- own some of its notes and none of the same ones, the way Aka women

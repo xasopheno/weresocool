@@ -32,9 +32,12 @@ type Stream = weresocool_portaudio::Stream<weresocool_portaudio::NonBlocking, we
 pub fn run(filename: &str, cwd: PathBuf, buffer_size: usize, lookahead: usize) -> Result<(), Error> {
     Settings::init_low_latency(buffer_size.max(64), lookahead.max(1));
     // A surface loops its piece: when the render ends the stream would
-    // deactivate and nothing could bring it back but a reload.
+    // deactivate and nothing could bring it back but a reload. A loop has
+    // no end to pad: the beat of silence an offline render appends for the
+    // last note's tail would play as an extra beat every time around.
     let mut looping = Settings::global().clone();
     looping.loop_play = true;
+    looping.pad_end = false;
     looping.set();
     let (mut app, options) = build_app(filename, cwd, true)?;
     let title = app.state.title.clone();
@@ -406,6 +409,38 @@ mod tests {
     /// The whole host, without a window or a device: load `knobs.socool`,
     /// drag a bus-stage slider and a voice slider, and see that the values
     /// hold and reach the table over the frames that follow.
+    /// The surface loops, so the piece ends where the music ends: no pad
+    /// (offline, a second of silence is appended for the last tail).
+    #[test]
+    fn a_looping_surface_has_no_extra_beat() {
+        use weresocool_parser::parser::{language_to_vec_string, parse_file};
+        Settings::init_test();
+        let cwd = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let src = std::fs::read_to_string(cwd.join("mouths_synth.socool")).unwrap();
+        let parsed = parse_file(language_to_vec_string(&src), None, None, None).unwrap();
+        let lr = match parsed.defs.ops.get("main").unwrap() {
+            weresocool_ast::Term::Nf(nf) => nf.length_ratio,
+            _ => unreachable!(),
+        };
+        let l = *parsed.init.l.numer() as f64 / *parsed.init.l.denom() as f64;
+        let sr = Settings::global().sample_rate;
+        let music = (*lr.numer() as f64 / *lr.denom() as f64) * l * sr;
+        let pad = sr; // the offline pad is one second, not one beat
+        let total = |pad: bool| {
+            let mut s = Settings::global().clone();
+            s.loop_play = true;
+            s.pad_end = pad;
+            s.set();
+            let (app, _) = build_app("mouths_synth.socool", cwd.clone(), false).expect("loads");
+            app.state.scrub.total_samples.unwrap() as f64
+        };
+        let with_pad = total(true);
+        let without = total(false);
+        assert!((without - music).abs() < 64.0, "no pad: {without} vs the music's {music}");
+        assert!((with_pad - music - pad).abs() < 64.0, "the offline pad is one second: {with_pad} vs {music} + {pad}");
+        Settings::init_test();
+    }
+
     #[test]
     fn a_dragged_slider_holds_its_value_in_the_host() {
         Settings::init_test();

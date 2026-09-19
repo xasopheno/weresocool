@@ -386,3 +386,4 @@ fn a_knob_on_the_seed_is_the_seed_and_saves_into_the_header() {
     assert!(out.starts_with("{ f: 220, l: 1, g: 1, p: 0, rand_seed: ^42 { max: 99 } }"), "{out}");
     assert!(parse_src("{ f: 220, l: 1, g: 1, p: 0, rand_seed: ^1/2 }\nmain = { Fm 1 }\n").is_err());
 }
+
