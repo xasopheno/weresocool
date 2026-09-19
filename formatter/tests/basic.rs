@@ -166,7 +166,7 @@ main = {
     assert!(!result.contains("\n\n\n"), "Should not have triple newlines. Got:\n{}", result);
 
     // Comments should be consecutive without blank lines between them
-    assert!(result.contains("-- comment 1\n    -- comment 2"),
+    assert!(result.contains("-- comment 1\n        -- comment 2"),
         "Consecutive comments should not have blank lines between them. Got:\n{}", result);
 }
 

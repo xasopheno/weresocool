@@ -81,6 +81,11 @@ fn format_composition_doc<'a>(
         span_source: if span_source.is_empty() { None } else { Some(span_source) },
     };
     let init_doc = format_init(arena, &parsed.init, Some(&parsed.defs.surface));
+    // Comments above the header ride along with it.
+    let init_doc = match ctx.original_source.and_then(|src| leading_comments(src, src.find('{')?)) {
+        Some(c) => arena.text(c).append(arena.hardline()).append(init_doc),
+        None => init_doc,
+    };
 
     // Get definitions from global scope
     // (source position, doc): op defs and value defs, emitted in source order.
@@ -101,6 +106,11 @@ fn format_composition_doc<'a>(
                             if let Some(orig_span) = find_def_in_source(orig_src, name) {
                                 let def_text = &orig_src[orig_span.0..orig_span.1];
                                 let normalized = normalize_def_whitespace(def_text);
+                                // The comment block just above a def belongs to it.
+                                let normalized = match leading_comments(orig_src, orig_span.0) {
+                                    Some(c) => format!("{c}\n{normalized}"),
+                                    None => normalized,
+                                };
                                 let base_doc = arena.text(normalized);
                                 // Append stems from parsed data (not from source string)
                                 let def_doc = append_stems_if_main(arena, base_doc, name, &parsed.defs.ops.stems);
@@ -132,7 +142,13 @@ fn format_composition_doc<'a>(
     // and arithmetic are not reconstructed from the polynomial.
     for name in parsed.defs.values.keys() {
         let doc = match (ctx.span_source, parsed.defs.spans.get_def(name)) {
-            (Some(src), Some(span)) if span.end <= src.len() => arena.text(normalize_def_whitespace(&src[span.start..span.end])),
+            (Some(src), Some(span)) if span.end <= src.len() => {
+                let text = normalize_def_whitespace(&src[span.start..span.end]);
+                arena.text(match leading_comments(src, span.start) {
+                    Some(c) => format!("{c}\n{text}"),
+                    None => text,
+                })
+            }
             _ => {
                 let v = &parsed.defs.values[name];
                 arena.text(format!("{} = ", name)).append(format_rational(arena, &v.constant))
@@ -151,6 +167,30 @@ fn format_composition_doc<'a>(
             .append(def);
     }
     result.append(arena.hardline())
+}
+
+/// The comment lines directly above the line `start` is on, with no blank
+/// line between them and it: what a composer wrote about the thing below.
+fn leading_comments(src: &str, start: usize) -> Option<String> {
+    let start = start.min(src.len());
+    let line_start = src[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let mut lines: Vec<&str> = Vec::new();
+    let mut end = line_start;
+    while end > 0 {
+        let prev_start = src[..end - 1].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let line = src[prev_start..end - 1].trim();
+        if line.starts_with("--") || line.starts_with("//") {
+            lines.push(line);
+            end = prev_start;
+        } else {
+            break;
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    lines.reverse();
+    Some(lines.join("\n"))
 }
 
 /// Normalize whitespace in a definition while preserving tokens
@@ -1071,6 +1111,8 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             }
         }
 
+        Op::ValueArg(v) => format_full_value(arena, &ctx.defs.surface, v),
+
         Op::Accum { operations, count } => {
             let word = match count {
                 Some(n) => format!("Accum {n} "),
@@ -1298,6 +1340,7 @@ fn format_full_value<'a>(
     let one = Rational64::new(1, 1);
     let later = |l: &weresocool_ast::Later| -> DocBuilder<'a, Arena<'a>> {
         match &l.kind {
+            LaterKind::Name(n) => arena.text(n.clone()),
             LaterKind::Cycle(items) => {
                 let docs: Vec<_> = items.iter().map(|i| format_full_value(arena, surface, i)).collect();
                 arena.text("[").append(arena.intersperse(docs, arena.text(", "))).append(arena.text("]"))

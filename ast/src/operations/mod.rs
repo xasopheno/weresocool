@@ -119,6 +119,9 @@ pub struct Defs {
     /// in a slot steps through its list by it; a draw is fresh per visit.
     /// Outside any of those it is 0.
     pub visit: u64,
+    /// A function's value arguments, one frame per call in progress. A
+    /// name resolves innermost frame first, then `values`.
+    pub value_frames: Vec<std::collections::HashMap<String, crate::effects::Value>>,
     /// Spans captured during parsing for formatting
     pub spans: SpanMap,
     /// Recordings available to `Perform("name")`. Seeded by the host before
@@ -136,6 +139,12 @@ pub struct Defs {
 
 /// Value defs by name, in definition order.
 pub type Values = indexmap::IndexMap<String, crate::effects::Value>;
+
+impl Defs {
+    pub fn value_env(&self) -> crate::effects::ValueEnv<'_> {
+        crate::effects::ValueEnv { globals: &self.values, frames: &self.value_frames }
+    }
+}
 
 impl Default for Defs {
     fn default() -> Self {
@@ -168,6 +177,7 @@ impl Default for Defs {
             wgsl: WgslMap::new(),
             rand_ctx: RandCtx::from_u128(random_seed),
             visit: 0,
+            value_frames: Vec::new(),
             spans: SpanMap::new(),
             recordings: RecordingRegistry::new(),
             pending_performs: HashSet::new(),

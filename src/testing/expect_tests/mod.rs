@@ -143,6 +143,11 @@ mod generated_tests {
     }
 
     #[test]
+    fn values_generated() {
+        run_mock_dir("mocks/values");
+    }
+
+    #[test]
     fn function_generated() {
         run_mock_dir("mocks/function");
     }

@@ -2,7 +2,11 @@ use crate::operations::{helpers::handle_id_error, NormalForm, Normalize, Substit
 use crate::{FunDef, Op, Term};
 use weresocool_error::Error;
 
-pub fn insert_function_args(f: &Term, args: &[Term], defs: &mut Defs) -> Result<(), Error> {
+/// Bind a call's arguments: an op argument goes into a fresh op scope, a
+/// value argument (`phrase([1, 3/2])`, or a name that is a value and not
+/// an op) into a fresh value frame. Returns the op scope; the caller pops
+/// both when the body is done.
+pub fn insert_function_args(f: &Term, args: &[Term], defs: &mut Defs) -> Result<String, Error> {
     match f {
         Term::FunDef(fun) => {
             let FunDef { name, vars, .. } = fun;
@@ -18,20 +22,36 @@ pub fn insert_function_args(f: &Term, args: &[Term], defs: &mut Defs) -> Result<
                 )));
             }
 
-            let new_scope = defs.ops.create_uuid_scope();
+            let mut frame = std::collections::HashMap::new();
+            let mut op_args: Vec<(String, Term)> = Vec::new();
             for (var, arg) in vars.iter().zip(args.iter()) {
-                defs.ops.insert(&new_scope, var.to_string(), arg.clone());
+                match arg {
+                    Term::Op(Op::ValueArg(v)) => {
+                        frame.insert(var.to_string(), v.clone());
+                    }
+                    Term::Op(Op::Id(n)) if defs.ops.get(n).is_none() => match defs.value_env().lookup(n) {
+                        Some(v) => {
+                            frame.insert(var.to_string(), v.clone());
+                        }
+                        None => op_args.push((var.to_string(), arg.clone())),
+                    },
+                    _ => op_args.push((var.to_string(), arg.clone())),
+                }
             }
+            let new_scope = defs.ops.create_uuid_scope();
+            for (var, arg) in op_args {
+                defs.ops.insert(&new_scope, var, arg);
+            }
+            defs.value_frames.push(frame);
+            Ok(new_scope)
         }
         _ => {
             println!("FunctionCall does not point to FunctionDef");
-            return Err(Error::with_msg(
+            Err(Error::with_msg(
                 "FunctionCall does not point to FunctionDef",
-            ));
+            ))
         }
     }
-
-    Ok(())
 }
 
 impl Substitute for Op {

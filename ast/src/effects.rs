@@ -95,6 +95,9 @@ impl KnobTerm {
 /// the `Accum` step), a draw rolls under the piece's seed, fresh per visit.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub enum LaterKind {
+    /// `speed`: a named value, looked up when the piece is normalized, so
+    /// a value may be defined below its use and a function may take one.
+    Name(String),
     /// `[a, b, c]`: element `visit mod 3`.
     Cycle(Vec<Value>),
     /// `Rr(lo..hi)`: uniform in the range, to a millionth.
@@ -103,13 +106,36 @@ pub enum LaterKind {
     Choice(Vec<Rational64>),
 }
 
-/// One unknown times a coefficient. `at` is where it was written, which
-/// keys the draw so two `Rc` in one line roll apart.
+/// One unknown times a coefficient. `at` keys a draw: the grammar writes
+/// the byte offset, and the labeling pass replaces it with the def's name
+/// and the draw's place in the def, so a reformat or an edit elsewhere
+/// does not re-roll it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct Later {
     pub at: usize,
     pub kind: LaterKind,
     pub coef: Value,
+}
+
+/// Where names resolve: a function's value arguments, innermost first,
+/// then the piece's value defs.
+#[derive(Clone, Copy)]
+pub struct ValueEnv<'a> {
+    pub globals: &'a crate::operations::Values,
+    pub frames: &'a [std::collections::HashMap<String, Value>],
+}
+
+impl<'a> ValueEnv<'a> {
+    pub fn lookup(&self, name: &str) -> Option<&'a Value> {
+        self.frames.iter().rev().find_map(|f| f.get(name)).or_else(|| self.globals.get(name))
+    }
+
+    /// Every name a lookup could find, for a did-you-mean.
+    pub fn names(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.frames.iter().flat_map(|f| f.keys().cloned()).collect();
+        out.extend(self.globals.keys().cloned());
+        out
+    }
 }
 
 /// A float as a ratio to a millionth: what a random draw becomes.
@@ -208,16 +234,31 @@ impl Value {
         !self.later.is_empty()
     }
 
-    /// The value at this visit under this seed: cells pick their element,
-    /// draws roll, knobs stay knobs.
-    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> Value {
+    /// The value at this visit under this seed: names are looked up, cells
+    /// pick their element, draws roll, knobs stay knobs.
+    pub fn resolve(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Value, String> {
+        self.resolve_depth(env, ctx, visit, 0)
+    }
+
+    fn resolve_depth(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64, depth: u32) -> Result<Value, String> {
         if self.later.is_empty() {
-            return self.clone();
+            return Ok(self.clone());
+        }
+        if depth > 64 {
+            return Err("a value refers to itself".to_string());
         }
         let mut out = self.plain();
         for l in &self.later {
             let k = match &l.kind {
-                LaterKind::Cycle(elems) => elems[visit as usize % elems.len()].resolve(ctx, visit),
+                LaterKind::Name(name) => match env.lookup(name) {
+                    Some(v) => v.resolve_depth(env, ctx, visit, depth + 1)?,
+                    None => {
+                        let near = weresocool_error::nearest_names(name, env.names().iter());
+                        let hint = if near.is_empty() { String::new() } else { format!(" — did you mean {}?", near.join(", ")) };
+                        return Err(format!("`{name}` is not a value{hint}"));
+                    }
+                },
+                LaterKind::Cycle(elems) => elems[visit as usize % elems.len()].resolve_depth(env, ctx, visit, depth + 1)?,
                 LaterKind::Range(lo, hi) => {
                     let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
                     let (lo, hi) = (f(*lo), f(*hi));
@@ -228,7 +269,25 @@ impl Value {
                     Value::constant(cs[ctx.with_key("value").index(n, l.at as u64)])
                 }
             };
-            out = out.add(&l.coef.resolve(ctx, visit).mul(&k));
+            out = out.add(&l.coef.resolve_depth(env, ctx, visit, depth + 1)?.mul(&k));
+        }
+        Ok(out)
+    }
+
+    /// The names this value refers to, however deep, with where each is written.
+    pub fn names(&self) -> Vec<(String, usize)> {
+        let mut out = Vec::new();
+        for l in &self.later {
+            match &l.kind {
+                LaterKind::Name(n) => out.push((n.clone(), l.at)),
+                LaterKind::Cycle(elems) => {
+                    for e in elems {
+                        out.extend(e.names());
+                    }
+                }
+                _ => {}
+            }
+            out.extend(l.coef.names());
         }
         out
     }
@@ -245,6 +304,22 @@ impl Value {
             }
         }
         out
+    }
+
+    /// Give every draw in the value its key, in source order.
+    pub fn rekey_draws(&mut self, next: &mut dyn FnMut() -> usize) {
+        for l in &mut self.later {
+            match &mut l.kind {
+                LaterKind::Range(..) | LaterKind::Choice(_) => l.at = next(),
+                LaterKind::Cycle(elems) => {
+                    for e in elems {
+                        e.rekey_draws(next);
+                    }
+                }
+                LaterKind::Name(_) => {}
+            }
+            l.coef.rekey_draws(next);
+        }
     }
 
     /// Drop every knob term, however deep, returning their slots. A knob
@@ -294,10 +369,15 @@ impl Const {
         if v.later.is_empty() { Const::Fixed(v.constant) } else { Const::Later(v) }
     }
 
-    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> Rational64 {
+    /// The number, and the slots of any knobs that were folded to reach it
+    /// (a named value's knob used as a constant: structural).
+    pub fn resolve(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<(Rational64, Vec<u32>), String> {
         match self {
-            Const::Fixed(r) => *r,
-            Const::Later(v) => v.resolve(ctx, visit).constant,
+            Const::Fixed(r) => Ok((*r, Vec::new())),
+            Const::Later(v) => {
+                let r = v.resolve(env, ctx, visit)?;
+                Ok((r.constant, r.knob_slots()))
+            }
         }
     }
 
@@ -311,16 +391,16 @@ impl Const {
 
 /// Parameters with a value in them that resolves at the visit.
 pub trait ResolveLater: Sized {
-    fn resolve_later(&self, ctx: &RandCtx, visit: u64) -> Self;
+    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String>;
 }
 
 macro_rules! resolve_opt_fields {
     ($t:ty, [$($f:ident),*]) => {
         impl ResolveLater for $t {
-            fn resolve_later(&self, ctx: &RandCtx, visit: u64) -> Self {
+            fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
                 let mut out = self.clone();
-                $( if let Some(p) = &self.$f { out.$f = Some(p.resolve(ctx, visit)); } )*
-                out
+                $( if let Some(p) = &self.$f { out.$f = Some(p.resolve(env, ctx, visit)?); } )*
+                Ok(out)
             }
         }
     };
@@ -339,9 +419,76 @@ resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
 resolve_opt_fields!(Placement, [x, y, z]);
 
 impl ResolveLater for VoiceFilter {
-    fn resolve_later(&self, ctx: &RandCtx, visit: u64) -> Self {
-        VoiceFilter { mode: self.mode, cutoff: self.cutoff.resolve(ctx, visit), q: self.q.resolve(ctx, visit) }
+    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
+        Ok(VoiceFilter { mode: self.mode, cutoff: self.cutoff.resolve(env, ctx, visit)?, q: self.q.resolve(env, ctx, visit)? })
     }
+}
+
+/// The names a `Fn` source reads that are not its own variables or a
+/// function call: each is a value the piece must define.
+pub fn fn_value_names(src: &str) -> Vec<String> {
+    const KEEP: &[&str] = &["x", "t", "k", "pi", "tau", "e"];
+    let bytes = src.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i] as char;
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < bytes.len() && ((bytes[i] as char).is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let name = &src[start..i];
+            let is_call = src[i..].trim_start().starts_with('(');
+            if !KEEP.contains(&name) && !is_call {
+                out.push(name.to_string());
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Names of values inside a `Fn` become what they are at this visit: a
+/// number, a cell's element, a draw, and a knob as `(@slot - offset)`
+/// leaves the function reads live from the table.
+pub fn substitute_fn_names(src: &str, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<String, String> {
+    const KEEP: &[&str] = &["x", "t", "k", "pi", "tau", "e"];
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i] as char;
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < bytes.len() && ((bytes[i] as char).is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let name = &src[start..i];
+            let is_call = src[i..].trim_start().starts_with('(');
+            match env.lookup(name) {
+                Some(v) if !KEEP.contains(&name) && !is_call => {
+                    let v = v.resolve(env, ctx, visit)?;
+                    let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
+                    let mut text = format!("({}", f(v.constant));
+                    for k in &v.knobs {
+                        text.push_str(&format!(" + {}", f(k.coef)));
+                        for (slot, off) in &k.slots {
+                            text.push_str(&format!(" * (@{} - {})", slot, f(*off)));
+                        }
+                    }
+                    text.push(')');
+                    out.push_str(&text);
+                }
+                _ => out.push_str(name),
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    Ok(out)
 }
 
 /// Knobs on an `Lfo { }` block's own keys. Empty for an ordinary Lfo — and
@@ -458,25 +605,32 @@ impl std::hash::Hash for Lfo {
 impl Lfo {
     /// The Lfo at this visit: a cell or draw on `rate`, `depth` or `phase`
     /// becomes its number (and its knobs).
-    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> Lfo {
-        if !self.ctl.has_later() {
-            return self.clone();
+    pub fn resolve(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Lfo, String> {
+        let fn_shape = matches!(self.shape, LfoShape::Fn(_));
+        if !self.ctl.has_later() && !fn_shape {
+            return Ok(self.clone());
         }
-        let key = |c: Rational64, k: &[KnobTerm], l: &[Later]| {
-            let v = Value { constant: c, knobs: k.to_vec(), later: l.to_vec() }.resolve(ctx, visit);
-            (v.constant, v.knobs)
+        let key = |c: Rational64, k: &[KnobTerm], l: &[Later]| -> Result<(Rational64, Vec<KnobTerm>), String> {
+            let v = Value { constant: c, knobs: k.to_vec(), later: l.to_vec() }.resolve(env, ctx, visit)?;
+            Ok((v.constant, v.knobs))
         };
-        let (rate, rate_k) = key(self.rate, &self.ctl.rate, &self.ctl.rate_later);
-        let (depth, depth_k) = key(self.depth, &self.ctl.depth, &self.ctl.depth_later);
-        let (phase, phase_k) = key(self.phase, &self.ctl.phase, &self.ctl.phase_later);
-        Lfo {
+        let (rate, rate_k) = key(self.rate, &self.ctl.rate, &self.ctl.rate_later)?;
+        let (depth, depth_k) = key(self.depth, &self.ctl.depth, &self.ctl.depth_later)?;
+        let (phase, phase_k) = key(self.phase, &self.ctl.phase, &self.ctl.phase_later)?;
+        // A `Fn` reads its values now: a cell's element at this visit, a
+        // draw's roll, a knob as a live read.
+        let shape = match &self.shape {
+            LfoShape::Fn(src) => LfoShape::Fn(substitute_fn_names(src, env, ctx, visit)?),
+            s => s.clone(),
+        };
+        Ok(Lfo {
             rate,
             depth,
             phase,
-            shape: self.shape.clone(),
+            shape,
             clock: self.clock,
             ctl: LfoCtl { rate: rate_k, depth: depth_k, phase: phase_k, ..Default::default() },
-        }
+        })
     }
 }
 
@@ -678,13 +832,41 @@ impl ModParam {
 
     /// The parameter at this visit: cells and draws become numbers (and
     /// knobs), on the value and on the Lfo's keys.
-    pub fn resolve(&self, ctx: &RandCtx, visit: u64) -> ModParam {
-        let lfo_later = self.lfo.as_ref().is_some_and(|l| l.ctl.has_later());
+    pub fn resolve(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<ModParam, String> {
+        let lfo_later = self.lfo.as_ref().is_some_and(|l| l.ctl.has_later() || matches!(l.shape, LfoShape::Fn(_)));
         if self.later.is_empty() && !lfo_later {
-            return self.clone();
+            return Ok(self.clone());
         }
-        let v = Value { constant: self.base, knobs: self.knobs.clone(), later: self.later.clone() }.resolve(ctx, visit);
-        ModParam { base: v.constant, knobs: v.knobs, later: Vec::new(), lfo: self.lfo.as_ref().map(|l| l.resolve(ctx, visit)) }
+        let v = Value { constant: self.base, knobs: self.knobs.clone(), later: self.later.clone() }.resolve(env, ctx, visit)?;
+        let lfo = match &self.lfo {
+            Some(l) => Some(l.resolve(env, ctx, visit)?),
+            None => None,
+        };
+        Ok(ModParam { base: v.constant, knobs: v.knobs, later: Vec::new(), lfo })
+    }
+
+    pub fn rekey_draws(&mut self, next: &mut dyn FnMut() -> usize) {
+        let mut v = Value { constant: self.base, knobs: Vec::new(), later: std::mem::take(&mut self.later) };
+        v.rekey_draws(next);
+        self.later = v.later;
+        if let Some(l) = &mut self.lfo {
+            for ls in [&mut l.ctl.rate_later, &mut l.ctl.depth_later, &mut l.ctl.phase_later] {
+                let mut v = Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: std::mem::take(ls) };
+                v.rekey_draws(next);
+                *ls = v.later;
+            }
+        }
+    }
+
+    /// The names this parameter reads, with where each is written.
+    pub fn names(&self) -> Vec<(String, usize)> {
+        let mut out = Value { constant: self.base, knobs: Vec::new(), later: self.later.clone() }.names();
+        if let Some(l) = &self.lfo {
+            for ls in [&l.ctl.rate_later, &l.ctl.depth_later, &l.ctl.phase_later] {
+                out.extend(Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: ls.clone() }.names());
+            }
+        }
+        out
     }
 
     /// Every knob slot on the value, a cell's elements included.
@@ -1164,27 +1346,29 @@ mod control_tests {
     fn a_cell_and_a_draw_resolve_at_the_visit_and_keep_their_knobs() {
         use crate::rand_ctx::RandCtx;
         let ctx = RandCtx::from_u128(5);
+        let globals = crate::operations::Values::new();
+        let env = ValueEnv { globals: &globals, frames: &[] };
         let c = Value::later(10, LaterKind::Cycle(vec![Value::constant(r(1, 1)), Value::knob(0, r(3, 2)), Value::constant(r(2, 1))]));
         // 1 + 2 * c: constant 1, one cell scaled by 2.
         let v = Value::constant(r(1, 1)).add(&Value::constant(r(2, 1)).mul(&c));
         assert!(v.has_later() && !v.is_constant());
-        assert_eq!(v.resolve(&ctx, 0), Value::constant(r(3, 1)));
-        let at1 = v.resolve(&ctx, 1);
+        assert_eq!(v.resolve(&env, &ctx, 0).unwrap(), Value::constant(r(3, 1)));
+        let at1 = v.resolve(&env, &ctx, 1).unwrap();
         assert_eq!(at1.constant, r(4, 1), "1 + 2 * 3/2");
         assert_eq!(at1.knobs, vec![KnobTerm::one(0, r(3, 2)).scaled(r(2, 1))], "the element's knob, scaled");
-        assert_eq!(v.resolve(&ctx, 3).constant, r(3, 1), "wraps");
+        assert_eq!(v.resolve(&env, &ctx, 3).unwrap().constant, r(3, 1), "wraps");
         // A draw is fixed by (seed, position): the same twice, another position differs somewhere.
         let d = Value::later(20, LaterKind::Choice(vec![r(1, 1), r(2, 1), r(3, 1), r(4, 1)]));
-        assert_eq!(d.resolve(&ctx, 0), d.resolve(&ctx, 0));
-        let picks: Vec<_> = (0..16u64).map(|k| d.resolve(&ctx.child_ord(k), 0).constant).collect();
+        assert_eq!(d.resolve(&env, &ctx, 0).unwrap(), d.resolve(&env, &ctx, 0).unwrap());
+        let picks: Vec<_> = (0..16u64).map(|k| d.resolve(&env, &ctx.child_ord(k), 0).unwrap().constant).collect();
         assert!(picks.iter().any(|p| *p != picks[0]), "{picks:?}");
-        let rng = Value::later(30, LaterKind::Range(r(-1, 1), r(1, 1))).resolve(&ctx, 0).constant;
+        let rng = Value::later(30, LaterKind::Range(r(-1, 1), r(1, 1))).resolve(&env, &ctx, 0).unwrap().constant;
         assert!(rng >= r(-1, 1) && rng <= r(1, 1));
         // Knobs fold out of a cell's elements; the constant is what was written.
         let mut folded = v.clone();
         assert_eq!(folded.fold_knobs(), vec![0]);
         assert!(folded.knob_slots().is_empty());
-        assert_eq!(folded.resolve(&ctx, 1), Value::constant(r(4, 1)));
+        assert_eq!(folded.resolve(&env, &ctx, 1).unwrap(), Value::constant(r(4, 1)));
         // Const hashes a fixed number as the bare number.
         use std::hash::{Hash, Hasher};
         let h = |x: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| { let mut s = std::collections::hash_map::DefaultHasher::new(); x(&mut s); s.finish() };

@@ -1,0 +1,15 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- A Fn names a cell: each visit sees that visit's element.
+gate = [1, 0]
+
+main = {
+  Fm 1 | Gm Lfo { rate: 1, depth: 1, shape: Fn `gate * x` } | Repeat 2
+}
+
+expect = {
+  Seq [
+    Fm 1 | Gm Lfo { rate: 1, depth: 1, shape: Fn `(1) * x` },
+    Fm 1 | Gm Lfo { rate: 1, depth: 1, shape: Fn `(0) * x` },
+  ]
+}

@@ -272,6 +272,9 @@ pub enum Op {
         operations: Vec<Term>,
         count: Option<usize>,
     },
+    /// A value passed to a function: `phrase([1, 3/2, 2])`, `corner(1/24)`.
+    /// Only ever an argument; it binds the parameter as a value.
+    ValueArg(crate::effects::Value),
     //
     //
     WithLengthRatioOf {

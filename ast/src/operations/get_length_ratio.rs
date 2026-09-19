@@ -133,7 +133,8 @@ impl GetLengthRatio for Op {
                 op.get_length_ratio(normal_form, defs)
             }
 
-            Op::Length { m, .. } | Op::Silence { m } => Ok(m.resolve(&defs.rand_ctx, defs.visit)),
+            Op::Length { m, .. } | Op::Silence { m } => Ok(m.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?.0),
+            Op::ValueArg(_) => Ok(Ratio::from_integer(1)),
 
             // The children are visited exactly as normalization visits
             // them, so a cell or a draw in a length reads the same visit.
@@ -224,10 +225,18 @@ impl GetLengthRatio for Op {
                         // Substitute to resolve name references, then get length
                         let mut nf_clone = normal_form.clone();
                         let mut total = Ratio::from_integer(0);
+                        let mut outcome = Ok(());
                         for op in output_ops {
-                            let substituted = op.substitute(&mut nf_clone, defs)?;
-                            total += substituted.get_length_ratio(normal_form, defs)?;
+                            match op.substitute(&mut nf_clone, defs).and_then(|s| s.get_length_ratio(normal_form, defs)) {
+                                Ok(l) => total += l,
+                                Err(e) => {
+                                    outcome = Err(e);
+                                    break;
+                                }
+                            }
                         }
+                        defs.ops.pop_scope(&scope);
+                        outcome?;
                         Ok(total)
                     } else {
                         // Slice behavior - return sum of keeper lengths

@@ -1,0 +1,15 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- Op and value parameters side by side; the value one steps inside the body.
+stack(v, c) = { v | Fm c | Repeat 2 }
+
+main = {
+  stack(Seq [Fm 1, Fm 2], [3/2, 4/3])
+}
+
+expect = {
+  Seq [
+    Seq [Fm 1, Fm 2] | Fm 3/2,
+    Seq [Fm 1, Fm 2] | Fm 4/3,
+  ]
+}

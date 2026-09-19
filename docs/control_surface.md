@@ -75,8 +75,12 @@ piece is normalized: fresh per visit, like `Choose`, pinned by `rand_seed`
 and by where they are written. `Gm Rc(1, 1/2, 0) | Repeat 16` rolls sixteen
 times; `k = Rc(1, 2)` then `Fm k | Gm k` agree within a visit. Live
 randomness is the `Sh`/`Walk` shapes and `sh()` in a `Fn`, whose knobs scale
-it; a reload re-rolls the rest. A cell or a draw cannot be named inside a
-`Fn` yet.
+it; a reload re-rolls the rest. A `Fn` that names a cell or a draw reads
+that visit's element or roll.
+
+**Names.** A value may be defined below its use, and a function may take
+one: `phrase(c) = { Fm c | Repeat 7 }` called as `phrase([1, 9/8, 5/4])`
+or `phrase(motif)`. A parameter is bound for the body and gone after.
 
 **`Accum`.** `Accum [a, b, c]` is `Seq [a, a | b, a | b | c]`; `Accum n
 [ … ]` takes n steps, cycling the list. Like `Seq` it distributes over what

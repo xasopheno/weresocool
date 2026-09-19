@@ -851,7 +851,11 @@ pub fn parse_file(
 
     match init {
         Ok(init) => {
-            if let Err(e) = weresocool_ast::control::label(&mut defs, &processed_composition) {
+            let labeled = weresocool_ast::control::label(&mut defs, &processed_composition)
+                .map_err(|e| (e.at, e.msg))
+                .and_then(|()| check_value_names(&defs));
+            if let Err((at, msg)) = labeled {
+                let e = weresocool_ast::control::CtlError::new(at, msg);
                 let (line, column) = line_col(&composition, &source_map, e.at);
                 weresocool_error::ErrorDisplay {
                     source: &composition,
@@ -1001,28 +1005,14 @@ pub enum LfoArg {
     Clock(weresocool_ast::LfoClock),
 }
 
-/// A named value, defined before it is used.
-pub fn value_ref<T>(location: usize, defs: &Defs, name: &str) -> Result<weresocool_ast::Value, lalrpop_util::ParseError<usize, T, String>> {
-    match defs.values.get(name) {
-        Some(v) => Ok(v.clone()),
-        None => {
-            let known: Vec<&String> = defs.values.keys().collect();
-            let near = weresocool_error::nearest_names(name, known.into_iter());
-            let hint = if near.is_empty() { String::new() } else { format!(" — did you mean {}?", near.join(", ")) };
-            param_error(location, format!("`{name}` is not a value (a value is defined before it is used: `{name} = 2`){hint}"))
-        }
-    }
-}
-
-/// Names of values inside a `Fn` become live reads of their knobs: each
-/// name is replaced by its polynomial with `@slot` leaves, which the
-/// function evaluates from the table. `x`, `t`, `k`, the constants and the
-/// function names stay what they are.
-pub fn substitute_values<T>(location: usize, src: &str, values: &weresocool_ast::Values) -> Result<String, lalrpop_util::ParseError<usize, T, String>> {
-    const KEEP: &[&str] = &["x", "t", "k", "pi", "tau", "e"];
-    let mut out = String::with_capacity(src.len());
+/// A `Fn` is checked for syntax at parse with every value name stood in
+/// by `0`; the names themselves are looked up when the piece is
+/// normalized (see `check_value_names` for whether they exist).
+pub fn validate_fn<T>(location: usize, src: &str) -> Result<(), lalrpop_util::ParseError<usize, T, String>> {
+    let mut stand_in = String::with_capacity(src.len());
     let bytes = src.as_bytes();
     let mut i = 0;
+    const KEEP: &[&str] = &["x", "t", "k", "pi", "tau", "e"];
     while i < bytes.len() {
         let c = bytes[i] as char;
         if c.is_ascii_alphabetic() || c == '_' {
@@ -1031,32 +1021,70 @@ pub fn substitute_values<T>(location: usize, src: &str, values: &weresocool_ast:
                 i += 1;
             }
             let name = &src[start..i];
-            let next = src[i..].trim_start().chars().next();
-            let is_call = next == Some('(');
-            match values.get(name) {
-                Some(v) if !KEEP.contains(&name) && !is_call => {
-                    if v.has_later() {
-                        return param_error(location, format!("`{name}` steps or draws, so it cannot live in a Fn yet"));
-                    }
-                    let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
-                    let mut text = format!("({}", f(v.constant));
-                    for k in &v.knobs {
-                        text.push_str(&format!(" + {}", f(k.coef)));
-                        for (slot, off) in &k.slots {
-                            text.push_str(&format!(" * (@{} - {})", slot, f(*off)));
-                        }
-                    }
-                    text.push(')');
-                    out.push_str(&text);
-                }
-                _ => out.push_str(name),
+            let is_call = src[i..].trim_start().starts_with('(');
+            if KEEP.contains(&name) || is_call {
+                stand_in.push_str(name);
+            } else {
+                stand_in.push_str("(0)");
             }
         } else {
-            out.push(c);
+            stand_in.push(c);
             i += 1;
         }
     }
-    Ok(out)
+    if let Err((at, msg)) = weresocool_ast::fn_expr::parse(&stand_in) {
+        return param_error(location, format!("Fn `{}`: {} (at offset {})", src, msg, at));
+    }
+    Ok(())
+}
+
+/// Every name a value position reads must be a value the piece defines,
+/// or a parameter of the function it is written in. Checked after the
+/// whole file is parsed, so order does not matter; reported at the name.
+pub fn check_value_names(defs: &Defs) -> Result<(), (usize, String)> {
+    use weresocool_ast::control::visit_values;
+    let globals: Vec<String> = defs.values.keys().cloned().collect();
+    let check = |name: &str, at: usize, allowed: &[String]| -> Result<(), (usize, String)> {
+        if allowed.iter().any(|a| a == name) {
+            return Ok(());
+        }
+        let near = weresocool_error::nearest_names(name, allowed.iter());
+        let hint = if near.is_empty() { String::new() } else { format!(" — did you mean {}?", near.join(", ")) };
+        Err((at, format!("`{name}` is not a value{hint}")))
+    };
+    for v in defs.values.values() {
+        for (n, at) in v.names() {
+            check(&n, at, &globals)?;
+        }
+    }
+    let names: Vec<String> = defs
+        .ops
+        .iter()
+        .filter(|(scope, _)| scope.as_str() == "global")
+        .flat_map(|(_, scope)| scope.keys().cloned())
+        .collect();
+    for name in names {
+        let Some(term) = defs.ops.get(&name) else { continue };
+        let (body, allowed): (&Term, Vec<String>) = match term {
+            Term::FunDef(fun) => (&fun.term, globals.iter().cloned().chain(fun.vars.iter().cloned()).collect()),
+            t => (t, globals.clone()),
+        };
+        let def_at = defs.spans.get_def(&name).map(|s| s.start).unwrap_or(0);
+        let mut found: Vec<(String, usize)> = Vec::new();
+        visit_values(body, &mut |site| match site {
+            weresocool_ast::control::ValueSite::Value(v) => found.extend(v.names()),
+            weresocool_ast::control::ValueSite::Param(p) => {
+                found.extend(p.names());
+                if let Some(weresocool_ast::LfoShape::Fn(src)) = p.lfo.as_ref().map(|l| &l.shape) {
+                    found.extend(weresocool_ast::effects::fn_value_names(src).into_iter().map(|n| (n, def_at)));
+                }
+            }
+        });
+        for (n, at) in found {
+            check(&n, at, &allowed)?;
+        }
+    }
+    Ok(())
 }
 
 /// `a / b`: by a plain number only.
@@ -1546,7 +1574,7 @@ pub fn lfo_def<T>(
     all: bool,
     kv: Vec<(String, LfoArg)>,
     surface: &mut weresocool_shared::Surface,
-    values: &weresocool_ast::Values,
+    _values: &weresocool_ast::Values,
 ) -> Result<(Rational64, weresocool_ast::Lfo, Vec<weresocool_ast::KnobTerm>, LfoSpans, Vec<weresocool_ast::Later>), lalrpop_util::ParseError<usize, T, String>> {
     use weresocool_ast::effects::LFO_KEYS;
     let mut base = None;
@@ -1603,7 +1631,10 @@ pub fn lfo_def<T>(
     let (phase, phase_knobs, phase_later) = val("phase", phase, surface, &mut spans.phase)?.unwrap_or_else(|| (Rational64::new(0, 1), Vec::new(), Vec::new()));
     let shape = match shape {
         // A value named inside a `Fn` is read live, as its knobs.
-        Some(LfoArg::Shape(weresocool_ast::LfoShape::Fn(src))) => weresocool_ast::LfoShape::Fn(substitute_values(location, &src, values)?),
+        Some(LfoArg::Shape(weresocool_ast::LfoShape::Fn(src))) => {
+            validate_fn(location, &src)?;
+            weresocool_ast::LfoShape::Fn(src)
+        }
         Some(LfoArg::Shape(s)) => s,
         Some(_) => {
             return param_error(location, "Lfo `shape` is Sine, Tri, Saw, Square, Sh, Walk, Env [ … ], Table [ … ], Steps [ … ] or Fn `…`".to_string())
@@ -1613,11 +1644,6 @@ pub fn lfo_def<T>(
     match &shape {
         weresocool_ast::LfoShape::Env(p) | weresocool_ast::LfoShape::Table(p) | weresocool_ast::LfoShape::Steps(p) if p.is_empty() => {
             return param_error(location, "Lfo shape needs at least one point".to_string())
-        }
-        weresocool_ast::LfoShape::Fn(src) => {
-            if let Err((at, msg)) = weresocool_ast::fn_expr::parse(src) {
-                return param_error(location, format!("Fn `{}`: {} (at offset {})", src, msg, at));
-            }
         }
         _ => {}
     }

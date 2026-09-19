@@ -1,0 +1,14 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- A parameter is bound for the body only: `v` in the second call is the
+-- second argument, and a global `v` is not shadowed after a call.
+two(v) = { Seq [v, v] }
+v = 3/2
+
+main = {
+  Seq [two(Fm 1), two(Fm 2), Fm v]
+}
+
+expect = {
+  Seq [Seq [Fm 1, Fm 1], Seq [Fm 2, Fm 2], Fm 3/2]
+}

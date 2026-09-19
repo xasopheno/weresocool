@@ -12,7 +12,7 @@ The language now has two kinds of thing, and a def is one or the other.
 | written | `Fm 2`, `Seq [ … ]`, `pad`, `two(x)` | `2`, `3/2`, `^2`, `speed`, `1 + 8 * speed`, `Rr(-1..1)` |
 | composes by | `\|` (the point ring: `Fm 2 \| Fm 3` is 6) | `+ - * /` (a ring too) |
 | defined as | `pad = { … }` | `speed = ^2` |
-| function | `two(v) = { Seq [v, v] }`: op → op | none yet |
+| function | `two(v) = { Seq [v, v] }`: op → op | `spread(k) = { Fm 1 + k }`: a parameter is whatever the call passes |
 
 They meet at the slot: `Fm <value>`. Nothing else crosses. Before this, the
 value sort existed but was invisible: a number could only be a literal, so
@@ -57,20 +57,21 @@ into number positions, made it a sort.
    constant (`Lm ^2`, `rand_seed: ^19`) is structural and rewrites the
    file on release. The surface marks the difference; the language does
    not, and probably should not.
-2. **Values are defined before use; ops are not.** Ops resolve by name at
-   normalization; values resolve at parse. A resolve pass after parse
-   would make them order-free too, at the cost of `ModParam` holding an
-   unresolved expression until then.
-3. **Functions take ops only.** `two(v)` binds an op. A value parameter,
-   `spread(k) = { Fm 1 + k / 50 | Overlay [Fm 1, Fm 1 - k / 50] }`, is the
-   natural next step and is the same machinery as a value def plus a
-   binding. Named values already cover the macro case, which is why this
-   is not urgent.
-4. **`Fn` substitution is textual.** A name in a `Fn` becomes its
-   polynomial spelled with `@slot` leaves. It works and it is honest about
-   what it is, but `@3` in a printed `Fn` is an implementation showing.
-   `Fn` could carry a resolved expression instead of a string. A cell or a
-   draw cannot be named in a `Fn` at all yet.
+2. **Names are late-bound, except where a number is read at parse.** A
+   name in a slot, a length, an Lfo key, a `Fn` or an argument is looked
+   up when the piece is normalized, so a value may be defined below its
+   use and a function may take one (`spread(k)`, `phrase([1, 3/2])`,
+   `phrase(motif)`). A number a drum, a shape, `AD` or the header reads is
+   fixed at parse, so a name there is defined above it, with a message
+   that says so.
+3. **`Fn` substitution is textual.** A name in a `Fn` becomes, at the
+   visit, its number, its cell's element, its roll, or its knob spelled
+   with `@slot` leaves. It works and it is honest about what it is, but
+   `@3` in a printed `Fn` is an implementation showing. `Fn` could carry a
+   resolved expression instead of a string.
+4. **A function's argument that is arithmetic needs a name.** `phrase(c)`,
+   `phrase([1, 3/2])`, `corner(1/24)` are arguments; `phrase(2 * c)` is not
+   yet, because `(` opens an op there. `k = 2 * c` first.
 5. **No unary minus in values.** `-1` is a token; `- speed` is not. `0 -
    speed` or `-1 * speed` works. Small.
 6. **Bus-stage Lfo keys take no knob.** The bus `LfoDef` is the old fixed

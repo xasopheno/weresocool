@@ -103,6 +103,164 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
     }
 }
 
+/// One place a value is written: a parameter (with its Lfo), or a bare
+/// value — a constant position (`Lm`), a function's value argument.
+pub enum ValueSite<'a> {
+    Param(&'a ModParam),
+    Value(&'a crate::effects::Value),
+}
+
+/// Visit every value written in `term`, in source order.
+pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
+    use crate::effects::Const;
+    let Term::Op(op) = term else { return };
+    let konst = |m: &'a Const, f: &mut dyn FnMut(ValueSite<'a>)| {
+        if let Const::Later(v) = m {
+            f(ValueSite::Value(v));
+        }
+    };
+    macro_rules! opt_keys {
+        ($params:expr, [$($key:ident),*]) => {{
+            $( if let Some(p) = &$params.$key { f(ValueSite::Param(p)); } )*
+        }};
+    }
+    match op {
+        Op::TransposeM { m } | Op::Gain { m } => f(ValueSite::Param(m)),
+        Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } => f(ValueSite::Param(a)),
+        Op::Length { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, f),
+        Op::ValueArg(v) => f(ValueSite::Value(v)),
+        Op::VoiceFilter { filter: VoiceFilter { cutoff, q, .. } } => {
+            f(ValueSite::Param(cutoff));
+            f(ValueSite::Param(q));
+        }
+        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
+        Op::Reverb { params } => opt_keys!(params, [size, damp, mix]),
+        Op::Room { params } => opt_keys!(params, [size, damp]),
+        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive]),
+        Op::Drive { params } => opt_keys!(params, [gain, out]),
+        Op::Ring { params } => opt_keys!(params, [fm, depth]),
+        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix]),
+        Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
+        Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
+        Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::At { placement } => opt_keys!(placement, [x, y, z]),
+        Op::Sequence { operations }
+        | Op::Overlay { operations }
+        | Op::Compose { operations }
+        | Op::Choose { operations }
+        | Op::Repeat { operations, .. }
+        | Op::Accum { operations, .. }
+        | Op::FunctionCall { args: operations, .. } => {
+            for t in operations {
+                visit_values(t, f);
+            }
+        }
+        Op::ModulateBy { operations, output } => {
+            for t in operations {
+                visit_values(t, f);
+            }
+            if let Some(out) = output {
+                for t in out {
+                    visit_values(t, f);
+                }
+            }
+        }
+        Op::WithLengthRatioOf { main, with_length_of } => {
+            if let Some(m) = main {
+                visit_values(m, f);
+            }
+            visit_values(with_length_of, f);
+        }
+        Op::Focus { main, op_to_apply, .. } => {
+            visit_values(main, f);
+            visit_values(op_to_apply, f);
+        }
+        Op::Lambda { term, .. } => visit_values(term, f),
+        _ => {}
+    }
+}
+
+/// Every draw in `term` gets its key from `next`, in source order.
+pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
+    use crate::effects::Const;
+    let Term::Op(op) = term else { return };
+    let konst = |m: &mut Const, next: &mut dyn FnMut() -> usize| {
+        if let Const::Later(v) = m {
+            v.rekey_draws(next);
+        }
+    };
+    macro_rules! opt_keys {
+        ($params:expr, [$($key:ident),*]) => {{
+            $( if let Some(p) = &mut $params.$key { p.rekey_draws(next); } )*
+        }};
+    }
+    match op {
+        Op::TransposeM { m } | Op::Gain { m } => m.rekey_draws(next),
+        Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } => a.rekey_draws(next),
+        Op::Length { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, next),
+        Op::ValueArg(v) => v.rekey_draws(next),
+        Op::VoiceFilter { filter: VoiceFilter { cutoff, q, .. } } => {
+            cutoff.rekey_draws(next);
+            q.rekey_draws(next);
+        }
+        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
+        Op::Reverb { params } => opt_keys!(params, [size, damp, mix]),
+        Op::Room { params } => opt_keys!(params, [size, damp]),
+        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive]),
+        Op::Drive { params } => opt_keys!(params, [gain, out]),
+        Op::Ring { params } => opt_keys!(params, [fm, depth]),
+        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix]),
+        Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
+        Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
+        Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::At { placement } => opt_keys!(placement, [x, y, z]),
+        Op::Sequence { operations }
+        | Op::Overlay { operations }
+        | Op::Compose { operations }
+        | Op::Choose { operations }
+        | Op::Repeat { operations, .. }
+        | Op::Accum { operations, .. }
+        | Op::FunctionCall { args: operations, .. } => {
+            for t in operations {
+                rekey_draws(t, next);
+            }
+        }
+        Op::ModulateBy { operations, output } => {
+            for t in operations {
+                rekey_draws(t, next);
+            }
+            if let Some(out) = output {
+                for t in out {
+                    rekey_draws(t, next);
+                }
+            }
+        }
+        Op::WithLengthRatioOf { main, with_length_of } => {
+            if let Some(m) = main {
+                rekey_draws(m, next);
+            }
+            rekey_draws(with_length_of, next);
+        }
+        Op::Focus { main, op_to_apply, .. } => {
+            rekey_draws(main, next);
+            rekey_draws(op_to_apply, next);
+        }
+        Op::Lambda { term, .. } => rekey_draws(term, next),
+        _ => {}
+    }
+}
+
+/// A draw's key: the def it is in and its place there, so it survives a
+/// reformat and an edit elsewhere in the file.
+fn draw_key(def: &str, ordinal: usize) -> usize {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in def.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    (h.wrapping_add(ordinal as u64 * 0x9e3779b97f4a7c15)) as usize
+}
+
 /// Fill a control's range and label from its path, keeping what was written
 /// (NaN = unwritten).
 fn finish(c: &mut Control) {
@@ -203,6 +361,32 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
             }
         });
     }
+    // Draws are keyed by def and place, not byte offset.
+    let value_names: Vec<String> = defs.values.keys().cloned().collect();
+    for name in &value_names {
+        let mut ordinal = 0;
+        let mut next = || {
+            ordinal += 1;
+            draw_key(name, ordinal)
+        };
+        if let Some(v) = defs.values.get_mut(name) {
+            v.rekey_draws(&mut next);
+        }
+    }
+    for name in global_names(defs) {
+        let Some(mut term) = defs.ops.get(&name).cloned() else { continue };
+        let mut ordinal = 0;
+        let mut next = || {
+            ordinal += 1;
+            draw_key(&name, ordinal)
+        };
+        match &mut term {
+            Term::FunDef(fun) => rekey_draws(&mut fun.term, &mut next),
+            other => rekey_draws(other, &mut next),
+        }
+        defs.ops.insert("global", &name, term);
+    }
+
     // A structural knob folded to its number at parse, so no walk finds it:
     // it belongs to the def whose span holds it. The header's anchor is the
     // opening brace of the file.

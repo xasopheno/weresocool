@@ -211,9 +211,14 @@ fn values_are_arithmetic_over_numbers_and_knobs() {
     let body = "speed = ^2\nbright = 8 + 30 * speed\nhalf = bright / 2\nthing = { Saw | Lowpass { cutoff: bright, q: 1 + speed - 1/2 } | Fm (speed + 1) * 2 }\nmain = { thing }\n";
     let defs = parse(body).unwrap();
     assert_eq!(defs.surface.controls.len(), 1, "bright and half have no slider");
-    assert_eq!(defs.values["bright"].constant, r(68, 1));
-    assert_eq!(defs.values["bright"].knobs, vec![KnobTerm { coef: r(30, 1), slots: vec![(0, r(2, 1))] }]);
-    assert_eq!(defs.values["half"].knobs[0].coef, r(15, 1));
+    // A name is late-bound: the def holds `8 + 30 * speed`, and resolving
+    // it gives the constant and the knob term.
+    let env = defs.value_env();
+    let ctx = weresocool_ast::rand_ctx::RandCtx::from_u128(0);
+    let bright = defs.values["bright"].resolve(&env, &ctx, 0).unwrap();
+    assert_eq!(bright.constant, r(68, 1));
+    assert_eq!(bright.knobs, vec![KnobTerm { coef: r(30, 1), slots: vec![(0, r(2, 1))] }]);
+    assert_eq!(defs.values["half"].resolve(&env, &ctx, 0).unwrap().knobs[0].coef, r(15, 1));
     let op = first_op(&defs, "thing");
     assert_eq!(op.filters[0].cutoff.base, r(68, 1));
     assert_eq!(op.filters[0].q.base, r(5, 2));
@@ -273,7 +278,11 @@ fn a_draw_is_fresh_per_visit_and_fixed_by_the_seed() {
     assert_ne!(nf(&a, "line"), nf(&c, "line"), "another seed, another line");
     assert!(parse("thing = { Saw | Gm Rc() }\nmain = { thing }\n").is_err());
     assert!(parse("thing = { Saw | Gm [] }\nmain = { thing }\n").is_err());
-    assert!(parse("q = Rc(1, 2)\nthing = { Saw | Gm Lfo { rate: 1, depth: 1, shape: Fn `q * x` } }\nmain = { thing }\n").is_err(), "a draw cannot live in a Fn yet");
+    // A draw named in a Fn is that visit's roll, written into the function.
+    let d = parse_src("{ f: 220, l: 1, g: 1, p: 0, rand_seed: 4 }\nq = Rc(1, 2)\nthing = { Saw | Gm Lfo { rate: 1, depth: 1, shape: Fn `q * x` } | Repeat 8 }\nmain = { thing }\n").unwrap();
+    let srcs: Vec<String> = nf(&d, "thing").operations[0].iter().map(|op| match &op.modulations[0].waves[0].shape { LfoShape::Fn(s) => s.clone(), _ => unreachable!() }).collect();
+    assert!(srcs.iter().all(|s| s == "(1) * x" || s == "(2) * x"), "{srcs:?}");
+    assert!(srcs.iter().any(|s| s != &srcs[0]), "eight visits, more than one roll: {srcs:?}");
 }
 
 #[test]
@@ -304,6 +313,21 @@ fn constants_take_named_values() {
     assert_eq!(op.l, r(1, 1));
     assert_eq!(op.pm, r(1, 2));
     assert!(defs.surface.is_empty());
+}
+
+#[test]
+fn values_are_order_free_and_functions_take_them() {
+    let defs = parse("line = { Saw | Fm root | Lm gap }\nroot = 3/2\ngap = ^1/2 { max: 2 }\nmain = { line }\n").unwrap();
+    let op = first_op(&defs, "line");
+    assert_eq!((op.fm, op.l), (r(3, 2), r(1, 2)));
+    assert!(defs.surface.controls[0].structural, "a named knob used as a length is structural");
+    let defs = parse("spread(k) = { Overlay [Fm 1 + k, Fm 1 - k] }\nmain = { spread(1/50) }\n").unwrap();
+    let ops = &nf(&defs, "main").operations;
+    assert_eq!((ops[0][0].fm, ops[1][0].fm), (r(51, 50), r(49, 50)));
+    let err = parse("thing = { Saw | Fm speeed }\nspeed = 2\nmain = { thing }\n").unwrap_err();
+    assert!(err.contains("not a value") && err.contains("speed"), "{err}");
+    let err = parse("two(v) = { Seq [v, v] }\nmain = { Seq [two(Fm 1), v] }\n").unwrap_err();
+    assert!(err.contains("v"), "a parameter does not outlive its call: {err}");
 }
 
 #[test]

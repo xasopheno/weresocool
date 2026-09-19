@@ -42,8 +42,9 @@ use weresocool_ast::follow::types::{
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_ref, value_div, structural};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural};
 use weresocool_ast::effects::{Value, LaterKind, Const};
+use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::CtlStyle;
 use crate::float_to_rational::helpers::*;
 use weresocool_ast::wgsl::validate_wgsl;
@@ -151,7 +152,8 @@ HeaderTerm: HeaderTerm = {
     // A knob on the seed is structural: turning it rewrites the file, and
     // the reload is the re-roll.
     <start:@L> "rand_seed:" <v: Const> =>? {
-        let n = structural(defs, "rand_seed", Some("header"), v).resolve(&defs.rand_ctx, 0).constant;
+        let n = structural(defs, "rand_seed", Some("header"), v).resolve(&defs.value_env(), &defs.rand_ctx, 0)
+            .map_err(|m| lalrpop_util::ParseError::User { error: format!("{}:param:{}", start, m) })?.constant;
         if *n.denom() != 1 || *n.numer() < 0 {
             return Err(lalrpop_util::ParseError::User { error: format!("{}:param:rand_seed is a whole number", start) });
         }
@@ -212,13 +214,28 @@ ValueTerm: (Value, Option<Span>) = {
 };
 
 ValueAtom: (Value, Option<Span>) = {
+    <v: ValueLit> => v,
+    // A name is looked up when the piece is normalized, so a value may be
+    // defined below its use, and a function's parameter may be one.
+    <start:@L> <name: Name> => (Value::later(start, LaterKind::Name(name)), None),
+    "(" <v: ValueExpr> ")" => (v.0, None),
+};
+
+// A function's argument: an op, or a value that could not be an op (a
+// number, a cell, a draw, a knob). A bare name is parsed as an op and
+// bound as a value if that is what it names.
+FunArg: Term = {
+    <op: Operation> => op,
+    <v: ValueLit> => Term::Op(ValueArg(v.0)),
+};
+
+ValueLit: (Value, Option<Span>) = {
     <l:@L> <n: Number> <r:@R> => (Value::constant(n), Some(Span::new(l, r))),
     <start:@L> "^" <l:@L> <n: Number> <r:@R> <opts: CtlOptsBlock?> =>? {
         let decl = ctl_decl(start, n, Span::new(l, r), opts.unwrap_or_default())?;
         let slot = alloc_ctl(&mut defs.surface, start, &decl)?;
         Ok((Value::knob(slot, n), None))
     },
-    <start:@L> <name: Name> =>? Ok((value_ref(start, defs, &name)?, None)),
     // What is not known until the visit. A cell `[a, b, c]` steps through
     // its list, one element per time around (`Repeat`, a `Seq` child, an
     // `Accum` step). `Rr(lo..hi)` and `Rc(a, b, c)` draw, fresh per visit,
@@ -236,7 +253,6 @@ ValueAtom: (Value, Option<Span>) = {
         }
         Ok((Value::later(start, LaterKind::Choice(choices)), None))
     },
-    "(" <v: ValueExpr> ")" => (v.0, None),
 };
 
 // A number in a value: `3/2` is one token, the ratio; `a / b` with a space
@@ -503,7 +519,7 @@ BaseOperation: Term = {
           let asr = if decay_type == 2 {ASR::Long} else {ASR::Short};
           Term::Op(AD {attack, decay, asr})
         },
-    "Portamento" <m:Const> => Term::Op(Portamento {m: structural(defs, "Portamento", None, m).resolve(&defs.rand_ctx, 0).constant}),
+    "Portamento" <m:Rational> => Term::Op(Portamento {m}),
     "Fade" <m:Rational> => Term::Op(Ext(Fade {m})),
     "Layer" "(" <name: StringLit> ")" => Term::Op(Ext(Layer { name })),
     "Attach" "(" <name: StringLit> ")" => Term::Op(Ext(Attach { name })),
@@ -623,7 +639,7 @@ BaseOperation: Term = {
     "#"<name: Name> => Term::Op(Tag(name)),
     "$"<name: Name> => Term::Op(Keeper(name)),
 
-    <name: Name> "(" <args: Comma<Operation>>  ")" => {
+    <name: Name> "(" <args: Comma<FunArg>>  ")" => {
         Term::Op(
             FunctionCall {
                 name,
@@ -1178,8 +1194,13 @@ Const: Value = {
     <v: ValueExpr> => v.0,
 };
 
+// This position is read at parse, so a name here is defined above it.
 Rational: Rational64 = {
-    <v: Const> => structural(defs, "const", None, v).resolve(&defs.rand_ctx, 0).constant,
+    <start:@L> <v: Const> =>? {
+        let v = structural(defs, "const", None, v);
+        v.resolve(&defs.value_env(), &defs.rand_ctx, 0).map(|r| r.constant)
+            .map_err(|m| lalrpop_util::ParseError::User { error: format!("{}:param:{} (this number is read at parse: define it above)", start, m) })
+    },
 };
 
 Stems: Vec<String> = {

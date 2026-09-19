@@ -87,6 +87,16 @@ where
         new_scope
     }
 
+    /// Leave a scope: its names are gone and lookups no longer see it. A
+    /// function's arguments and a `ModBy -> [ ]`'s keepers live exactly as
+    /// long as the body they were bound for.
+    pub fn pop_scope(&mut self, scope: &str) {
+        self.defs.shift_remove(scope);
+        if let Some(pos) = self.scopes.iter().rposition(|s| s == scope) {
+            self.scopes.remove(pos);
+        }
+    }
+
     #[allow(dead_code)]
     /// Creates a named scope with the name passed in.
     pub fn create_named_scope<S: Into<String> + Clone>(&mut self, new_scope: S) {

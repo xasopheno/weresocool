@@ -1,0 +1,13 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- A value may be defined below its use.
+line = { Fm root | Lm gap | Repeat 3 }
+
+root = [1, 9/8, 5/4]
+gap = 1/2
+
+main = { line }
+
+expect = {
+  Seq [Fm 1 | Lm 1/2, Fm 9/8 | Lm 1/2, Fm 5/4 | Lm 1/2]
+}

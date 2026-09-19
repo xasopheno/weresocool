@@ -86,7 +86,7 @@ impl Normalize for Op {
                 }
             }),
             Op::VoiceFilter { filter } => {
-                let filter = filter.resolve_later(&defs.rand_ctx, defs.visit);
+                let filter = filter.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.filters.push(filter.clone()));
             }
 
@@ -138,15 +138,21 @@ impl Normalize for Op {
 
             Op::FunctionCall { name, args } => {
                 let f = handle_id_error(name.to_string(), defs)?;
-                insert_function_args(&f, args, defs)?;
+                let scope = insert_function_args(&f, args, defs)?;
+                // The arguments live as long as the body.
+                let popped = |defs: &mut Defs, scope: &str| {
+                    defs.ops.pop_scope(scope);
+                    defs.value_frames.pop();
+                };
 
                 match f {
                     Term::FunDef(fun) => {
                         let FunDef { term, .. } = fun;
                         match *term {
                             Term::Op(op) => {
-                                let result_op = op.substitute(input, defs)?;
-                                result_op.apply_to_normal_form(input, defs)?
+                                let result = op.substitute(input, defs).and_then(|result_op| result_op.apply_to_normal_form(input, defs));
+                                popped(defs, &scope);
+                                result?
                             }
                             Term::Nf(_) => {
                                 println!("Function Op stored in NormalForm");
@@ -191,47 +197,47 @@ impl Normalize for Op {
             }
 
             Op::Reverb { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Reverb(params.clone())))
             }
 
             Op::Delay { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Delay(params.clone())))
             }
 
             Op::Filter { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Filter(params.clone())))
             }
 
             Op::Drive { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Drive(params.clone())))
             }
 
             Op::Ring { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Ring(params.clone())))
             }
 
             Op::Comb { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Comb(params.clone())))
             }
 
             Op::Crush { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Crush(params.clone())))
             }
 
             Op::Grain { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Grain(params.clone())))
             }
 
             Op::Limit { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Limit(params.clone())))
             }
 
@@ -239,36 +245,36 @@ impl Normalize for Op {
             // spelling and lands in the same slots; `z` was absolute there, so
             // it becomes an offset from the reference distance of 1.
             Op::Xa { a } => {
-                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| { op.placed = true; op.xa += a.base; op.add_slot(crate::effects::ModTarget::Xa, a); })
             }
             Op::Ya { a } => {
-                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| { op.placed = true; op.ya += a.base; op.add_slot(crate::effects::ModTarget::Ya, a); })
             }
             Op::Za { a } => {
-                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| { op.placed = true; op.za += a.base; op.add_slot(crate::effects::ModTarget::Za, a); })
             }
             Op::Ry { a } => {
-                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| { op.placed = true; op.ry += a.base; op.add_slot(crate::effects::ModTarget::Ry, a); })
             }
             Op::Xm { m } => {
-                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                let m = resolve_const(m, "Xm", defs)?;
                 input.fmap_mut(|op| { op.placed = true; op.xm *= m })
             }
             Op::Ym { m } => {
-                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                let m = resolve_const(m, "Ym", defs)?;
                 input.fmap_mut(|op| { op.placed = true; op.ym *= m })
             }
             Op::Zm { m } => {
-                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                let m = resolve_const(m, "Zm", defs)?;
                 input.fmap_mut(|op| { op.placed = true; op.zm *= m })
             }
             Op::Binaural => input.fmap_mut(|op| { op.binaural = true; op.placed = true; }),
             Op::At { placement } => {
-                let placement = &placement.resolve_later(&defs.rand_ctx, defs.visit);
+                let placement = &placement.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| {
                 use crate::effects::ModTarget;
                 if let Some(x) = &placement.x { op.xa += x.base; op.add_slot(ModTarget::Xa, x); }
@@ -285,7 +291,7 @@ impl Normalize for Op {
             // A stage like `Reverb`; what makes it a room is what the mixer
             // feeds it, not where it sits.
             Op::Room { params } => {
-                let params = params.resolve_later(&defs.rand_ctx, defs.visit);
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Room(params.clone())))
             }
 
@@ -393,7 +399,7 @@ impl Normalize for Op {
             // handled BEFORE the constant is updated because the product needs
             // the constant as it was.
             Op::TransposeM { m } => {
-                let m = &m.resolve(&defs.rand_ctx, defs.visit);
+                let m = &m.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| {
                     let current = op.fm;
                     op.mul_slot(crate::effects::ModTarget::Fm, current, m);
@@ -404,7 +410,7 @@ impl Normalize for Op {
             }
 
             Op::TransposeA { a } => {
-                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| {
                     op.fa += a.base;
                     op.add_slot(crate::effects::ModTarget::Fa, a);
@@ -412,7 +418,7 @@ impl Normalize for Op {
             }
 
             Op::PanA { a } => {
-                let a = &a.resolve(&defs.rand_ctx, defs.visit);
+                let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| {
                     op.pa += a.base;
                     op.add_slot(crate::effects::ModTarget::Pa, a);
@@ -420,7 +426,7 @@ impl Normalize for Op {
             }
 
             Op::PanM { m, .. } => {
-                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                let m = resolve_const(m, "Pm", defs)?;
                 input.fmap_mut(|op| {
                     op.pm = op
                         .pm
@@ -430,7 +436,7 @@ impl Normalize for Op {
             }
 
             Op::Gain { m } => {
-                let m = &m.resolve(&defs.rand_ctx, defs.visit);
+                let m = &m.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| {
                     let current = op.g;
                     op.mul_slot(crate::effects::ModTarget::Gm, current, m);
@@ -441,7 +447,7 @@ impl Normalize for Op {
             }
 
             Op::Length { m, .. } => {
-                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                let m = resolve_const(m, "Lm", defs)?;
                 input.fmap_mut(|op| {
                     op.l =
                         op.l.checked_mul(&m)
@@ -453,7 +459,7 @@ impl Normalize for Op {
 
 
             Op::Silence { m } => {
-                let m = m.resolve(&defs.rand_ctx, defs.visit);
+                let m = resolve_const(m, "Silence", defs)?;
                 input.fmap_mut(|op| {
                     op.fm = Ratio::new(0, 1);
                     op.fa = Ratio::new(0, 1);
@@ -678,9 +684,13 @@ impl Normalize for Op {
                         let mut result = NormalForm::init_empty();
                         for output_op in output_ops {
                             let mut nf = NormalForm::init();
-                            output_op.apply_to_normal_form(&mut nf, defs)?;
+                            if let Err(e) = output_op.apply_to_normal_form(&mut nf, defs) {
+                                defs.ops.pop_scope(&scope);
+                                return Err(e);
+                            }
                             result = join_sequence(result, nf);
                         }
+                        defs.ops.pop_scope(&scope);
 
                         *input = result
                     } else {
@@ -756,6 +766,10 @@ impl Normalize for Op {
                 defs.rand_ctx = saved_rand_ctx;
                 defs.visit = saved_visit;
                 *input = result
+            }
+
+            Op::ValueArg(_) => {
+                return Err(Error::with_msg("a value where an op goes: a value is an argument to a function, or sits in a slot like `Fm`"));
             }
 
             Op::Accum { operations, count } => {
@@ -842,4 +856,15 @@ pub fn accum_steps(operations: &[Term], count: Option<usize>) -> Result<Vec<Term
     }
     let n = count.unwrap_or(operations.len());
     Ok((0..n).map(|j| operations[j % operations.len()].clone()).collect())
+}
+
+/// A constant position's number at this visit. A knob folded on the way
+/// (a named value's knob used as a length) is structural: it cannot reach
+/// the sound from the table, so the surface is told.
+pub fn resolve_const(m: &crate::effects::Const, op: &str, defs: &mut Defs) -> Result<Rational64, Error> {
+    let (r, slots) = m.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+    if !slots.is_empty() {
+        defs.surface.mark_structural(&slots, op, None);
+    }
+    Ok(r)
 }

@@ -1,0 +1,24 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- A function takes a value: a number, a cell, a name that is a value.
+spread(k) = { Overlay [Fm 1 + k, Fm 1 - k] }
+phrase(c) = { Fm c | Repeat 3 }
+motif = [1, 5/4, 3/2]
+
+main = {
+  Seq [
+    spread(1/50),
+    phrase([1, 9/8, 5/4]),
+    phrase(motif),
+    phrase(motif) | Fm 2,
+  ]
+}
+
+expect = {
+  Seq [
+    Overlay [Fm 51/50, Fm 49/50],
+    Seq [Fm 1, Fm 9/8, Fm 5/4],
+    Seq [Fm 1, Fm 5/4, Fm 3/2],
+    Seq [Fm 1, Fm 5/4, Fm 3/2] | Fm 2,
+  ]
+}
