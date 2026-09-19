@@ -51,7 +51,7 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
             f(Site { op, index, key: Some("gain") }, gain);
         }
         Op::Delay { params } => opt_keys!("Delay", params, [time, feedback, mix, damp, cross]),
-        Op::Reverb { params } => opt_keys!("Reverb", params, [size, damp, mix]),
+        Op::Reverb { params } => opt_keys!("Reverb", params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
         Op::Room { params } => opt_keys!("Room", params, [size, damp]),
         Op::Filter { params } => opt_keys!("Filter", params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!("Drive", params, [gain, out]),
@@ -135,7 +135,7 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
             f(ValueSite::Param(gain));
         }
         Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
-        Op::Reverb { params } => opt_keys!(params, [size, damp, mix]),
+        Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
         Op::Room { params } => opt_keys!(params, [size, damp]),
         Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!(params, [gain, out]),
@@ -208,7 +208,7 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
             gain.rekey_draws(next);
         }
         Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross]),
-        Op::Reverb { params } => opt_keys!(params, [size, damp, mix]),
+        Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
         Op::Room { params } => opt_keys!(params, [size, damp]),
         Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
         Op::Drive { params } => opt_keys!(params, [gain, out]),

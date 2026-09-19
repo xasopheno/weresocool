@@ -40,7 +40,7 @@ wavetable morph, no new op needed.
 | op | keys (all optional) | defaults |
 |---|---|---|
 | `Delay { … }` | `time` (in `l` units), `feedback`, `mix`, `damp`, `cross` | `1/4, 1/2, 1/3, 1/2, 0` |
-| `Reverb { … }` | `size`, `damp`, `mix` | `1/2, 1/2, 1/4` |
+| `Reverb { … }` | `size` (the room 0..1), `damp`, `mix`, `decay` (tail feedback 0..1, 1 forever; unwritten it follows `size`), `predelay` (in `l`; unwritten it follows `size`), `low` (cut the lows out of the tail 0..1), `high` (dull the tail 0..1), `width` (0 mono .. 1), `freeze` (above 1/2 the tank holds), `shimmer` (octave-up feedback 0..1) | `1/2, 1/2, 1/4, –, –, 0, 0, 1, 0, 0` |
 | `Reverb m` | old spelling, same as `Reverb { mix: m }` | |
 | `Filter { … }` | `cutoff` (ratio of `f`), `res` (0..1, past 1 it rings on its own), `drive`, `mode: Lowpass\|Bandpass\|Highpass\|Notch\|Peak\|Lowshelf\|Highshelf`, `gain` (an amplitude ratio for `Peak` and the shelves: 2 is +6 dB) | `4, 1/2, 1, Lowpass, 1` |
 | `Drive { … }` | `gain`, `out`, `shape: Tanh\|Fold\|Clip` | `2, 1/2, Tanh` |

@@ -71,8 +71,47 @@ enum Line {
 /// the tank is twice the paper's plate; at 0 it is a bright little box.
 const SIZE_MIN: f64 = 0.25;
 const SIZE_MAX: f64 = 2.0;
-/// Predelay at `size` 1. Dattorro leaves it to taste; ten samples was not it.
+/// Predelay at `size` 1 when none is written. Dattorro leaves it to taste;
+/// ten samples was not it.
 const PREDELAY_MAX: f64 = 0.080;
+/// Longest predelay a written `predelay` may ask for.
+const PREDELAY_CAP: f64 = 0.5;
+/// The shimmer's grain, in seconds.
+const SHIMMER_GRAIN: f64 = 0.06;
+
+/// An octave up by two crossfading heads reading a short line at twice the
+/// write speed. Grainy, and that is the sound.
+#[derive(Debug, Clone, PartialEq)]
+struct Shimmer {
+    line: Line_,
+    grain: f64,
+    phase: f64,
+}
+
+impl Shimmer {
+    fn new(sample_rate: f64) -> Self {
+        let grain = SHIMMER_GRAIN * sample_rate;
+        Self { line: Line_::new(grain + 8.0), grain, phase: 0.0 }
+    }
+
+    /// Write this sample of the tail; read the octave-up of what came before.
+    fn tick(&mut self, x: f64) -> f64 {
+        self.line.write(x);
+        let g = self.grain;
+        let head = |p: f64, line: &Line_| {
+            // Delay falls from the grain to nothing over the phase: the read
+            // head moves at twice the write speed.
+            let d = 1.0 + g * (1.0 - p);
+            let w = (std::f64::consts::PI * p).sin().powi(2);
+            line.read(d) * w
+        };
+        let a = self.phase;
+        let b = (self.phase + 0.5).rem_euclid(1.0);
+        let out = head(a, &self.line) + head(b, &self.line);
+        self.phase = (self.phase + 1.0 / g).rem_euclid(1.0);
+        out
+    }
+}
 /// The tank delays wander by this much to keep the plate from ringing metallic.
 const WANDER_SECONDS: f64 = 0.0004;
 const WANDER_HZ: f64 = 0.7;
@@ -141,6 +180,18 @@ pub struct ReverbFx {
     size: Slew,
     damping: Slew,
     mix: Slew,
+    decay: Slew,
+    predelay_s: Slew,
+    low: Slew,
+    high: Slew,
+    width: Slew,
+    shimmer: Slew,
+    /// Tone on the wet: a one-pole each side for the low cut and the dulling.
+    wet_low: [OnePole; 2],
+    wet_high: [OnePole; 2],
+    shim: Shimmer,
+    /// The last wet sample, mono, for the shimmer to chew on.
+    last_wet: f64,
 }
 
 impl ReverbFx {
@@ -149,7 +200,7 @@ impl ReverbFx {
         Self {
             def,
             sample_rate,
-            predelay: Line_::new(PREDELAY_MAX * sample_rate),
+            predelay: Line_::new(PREDELAY_CAP * sample_rate),
             bandwidth: OnePole::default(),
             ap_in: [
                 Line_::new(AP_IN[0] * sample_rate),
@@ -165,6 +216,16 @@ impl ReverbFx {
             size: Slew::new(sample_rate),
             damping: Slew::new(sample_rate),
             mix: Slew::new(sample_rate),
+            decay: Slew::new(sample_rate),
+            predelay_s: Slew::new(sample_rate),
+            low: Slew::new(sample_rate),
+            high: Slew::new(sample_rate),
+            width: Slew::new(sample_rate),
+            shimmer: Slew::new(sample_rate),
+            wet_low: [OnePole::default(), OnePole::default()],
+            wet_high: [OnePole::default(), OnePole::default()],
+            shim: Shimmer::new(sample_rate),
+            last_wet: 0.0,
         }
     }
 
@@ -207,14 +268,33 @@ impl Effect for ReverbFx {
             let size_p = self.size.next(def.size.at(s, sr).clamp(0.0, 1.0));
             let damp_p = self.damping.next(def.damp.at(s, sr).clamp(0.0, 1.0));
             let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
+            let freeze = def.freeze.at(s, sr) >= 0.5;
+            let low_p = self.low.next(def.low.at(s, sr).clamp(0.0, 1.0));
+            let high_p = self.high.next(def.high.at(s, sr).clamp(0.0, 1.0));
+            let width = self.width.next(def.width.at(s, sr).clamp(0.0, 2.0));
+            let shimmer = self.shimmer.next(def.shimmer.at(s, sr).clamp(0.0, 1.0));
 
             // The room. Everything in the tank is this many samples per second
             // of the paper's geometry.
             let room = sr * (SIZE_MIN + (SIZE_MAX - SIZE_MIN) * size_p);
-            // A bigger room rings longer, or `size` would only change colour.
-            let decay = 0.5 + 0.45 * size_p;
-            // Damping: 0 leaves the tank open, 1 closes it to a dull thud.
-            let damp_a = 1.0 - (-TAU * (400.0 + 15_000.0 * (1.0 - damp_p).powi(2)) / sr).exp();
+            // A bigger room rings longer, or `size` would only change colour —
+            // unless the decay was written, or the tank is frozen.
+            let decay = if freeze {
+                1.0
+            } else {
+                match &def.decay {
+                    Some(d) => self.decay.next(d.at(s, sr).clamp(0.0, 1.0)),
+                    None => 0.5 + 0.45 * size_p,
+                }
+            };
+            // Damping: 0 leaves the tank open, 1 closes it to a dull thud. A
+            // frozen tank is not damped, or it would fade anyway: the
+            // one-pole passes everything at a coefficient of 1.
+            let damp_a = if freeze { 1.0 } else { 1.0 - (-TAU * (400.0 + 15_000.0 * (1.0 - damp_p).powi(2)) / sr).exp() };
+            let predelay = match &def.predelay {
+                Some(p) => self.predelay_s.next(p.at(s, sr).clamp(0.0, PREDELAY_CAP)) * sr + 1.0,
+                None => PREDELAY_MAX * sr * size_p + 1.0,
+            };
             // Input bandwidth, gently open.
             let bw_a = 1.0 - (-TAU * 9_000.0 / sr).exp();
 
@@ -234,10 +314,16 @@ impl Effect for ReverbFx {
             let dry_l = l[i];
             let dry_r = r[i];
 
-            // Mono into the plate, as the design assumes.
-            let input = (dry_l + dry_r) * 0.5;
+            // Mono into the plate, as the design assumes. A frozen tank takes
+            // nothing new; the shimmer feeds the tail back an octave up.
+            let input = if freeze { 0.0 } else { (dry_l + dry_r) * 0.5 };
             self.predelay.write(input);
-            let mut value = self.predelay.read(PREDELAY_MAX * sr * size_p + 1.0);
+            let mut value = self.predelay.read(predelay);
+            if shimmer > 0.0 {
+                value += shimmer * 0.5 * self.shim.tick(self.last_wet).tanh();
+            } else {
+                self.shim.tick(self.last_wet);
+            }
             value = self.bandwidth.process(value, bw_a);
 
             // Input diffusion — fixed geometry, the plate's own texture.
@@ -275,6 +361,26 @@ impl Effect for ReverbFx {
             // Seven taps summed; bring it back to unity-ish.
             wet_l *= 0.35;
             wet_r *= 0.35;
+            self.last_wet = (wet_l + wet_r) * 0.5;
+
+            // Tone on the wet: cut the lows, dull the highs.
+            if low_p > 0.0 {
+                let a = 1.0 - (-TAU * (20.0 + 780.0 * low_p * low_p) / sr).exp();
+                wet_l -= self.wet_low[0].process(wet_l, a);
+                wet_r -= self.wet_low[1].process(wet_r, a);
+            }
+            if high_p > 0.0 {
+                let a = 1.0 - (-TAU * (800.0 + 19_200.0 * (1.0 - high_p).powi(2)) / sr).exp();
+                wet_l = self.wet_high[0].process(wet_l, a);
+                wet_r = self.wet_high[1].process(wet_r, a);
+            }
+            // Width: the side of the wet, scaled.
+            if width != 1.0 {
+                let mid = (wet_l + wet_r) * 0.5;
+                let side = (wet_l - wet_r) * 0.5 * width;
+                wet_l = mid + side;
+                wet_r = mid - side;
+            }
 
             l[i] = dry_l * (1.0 - mix) + wet_l * mix;
             r[i] = dry_r * (1.0 - mix) + wet_r * mix;
@@ -288,11 +394,93 @@ mod tests {
     use super::*;
 
     fn def(size: f64, damp: f64, mix: f64) -> ReverbDef {
-        ReverbDef {
-            size: Signal::constant(size),
-            damp: Signal::constant(damp),
-            mix: Signal::constant(mix),
-        }
+        ReverbDef::plain(Signal::constant(size), Signal::constant(damp), Signal::constant(mix))
+    }
+
+    fn tail_of(def: ReverbDef, seconds: usize) -> (Vec<f64>, Vec<f64>) {
+        let sr = 48_000.0;
+        let n = seconds * 48_000;
+        let mut fx = ReverbFx::new(def, sr);
+        let mut l = vec![0.0; n];
+        let mut r = vec![0.0; n];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        fx.process(&mut l, &mut r, 0);
+        (l, r)
+    }
+
+    fn energy(x: &[f64]) -> f64 {
+        x.iter().map(|v| v * v).sum()
+    }
+
+    #[test]
+    fn a_written_decay_outlives_the_size_and_a_frozen_tank_holds() {
+        let sr = 48_000;
+        let mut short = def(0.3, 0.3, 1.0);
+        short.decay = Some(Signal::constant(0.5));
+        let mut long = def(0.3, 0.3, 1.0);
+        long.decay = Some(Signal::constant(0.98));
+        let (s, _) = tail_of(short, 3);
+        let (l, _) = tail_of(long, 3);
+        assert!(energy(&l[2 * sr..]) > energy(&s[2 * sr..]) * 10.0, "decay 0.98 rings, 0.5 does not");
+        // Let the impulse in, then freeze: the tank holds what it has.
+        let mut fx = ReverbFx::new(def(0.5, 0.5, 1.0), sr as f64);
+        let mut l = vec![0.0; 4 * sr];
+        let mut r = vec![0.0; 4 * sr];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        fx.process(&mut l[..sr], &mut r[..sr], 0);
+        let mut frozen = def(0.5, 0.5, 1.0);
+        frozen.freeze = Signal::constant(1.0);
+        fx.set_kind(&FxKind::Reverb(frozen));
+        fx.process(&mut l[sr..], &mut r[sr..], sr as u64);
+        let (early, late) = (energy(&l[sr..2 * sr]), energy(&l[3 * sr..]));
+        assert!(early > 0.0 && late > early * 0.5 && late < early * 2.0, "frozen: {early} then {late}");
+    }
+
+    #[test]
+    fn predelay_moves_the_first_reflection_and_width_zero_is_mono() {
+        let sr = 48_000.0;
+        let mut pre = def(0.5, 0.5, 1.0);
+        pre.predelay = Some(Signal::constant(0.25));
+        let (l, _) = tail_of(pre, 1);
+        let first = l.iter().position(|x| x.abs() > 1e-6).unwrap();
+        assert!(first as f64 >= 0.25 * sr, "first reflection at {first}, not before the predelay");
+        let mut mono = def(0.5, 0.5, 1.0);
+        mono.width = Signal::constant(0.0);
+        let (l, r) = tail_of(mono, 1);
+        assert!(l.iter().zip(&r).all(|(a, b)| (a - b).abs() < 1e-9), "width 0 is mono");
+        let (l, r) = tail_of(def(0.5, 0.5, 1.0), 1);
+        assert!(l.iter().zip(&r).any(|(a, b)| (a - b).abs() > 1e-3), "and the plate is not");
+    }
+
+    #[test]
+    fn shimmer_puts_the_octave_into_the_tail() {
+        let sr = 48_000.0;
+        let n = 4 * 48_000;
+        let goertzel = |x: &[f64], hz: f64| {
+            let w = std::f64::consts::TAU * hz / sr;
+            let c = 2.0 * w.cos();
+            let (mut s1, mut s2) = (0.0, 0.0);
+            for v in x {
+                let s0 = v + c * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+            (s1 * s1 + s2 * s2 - c * s1 * s2).max(0.0)
+        };
+        let ratio = |shimmer: f64| {
+            let mut d = def(0.7, 0.2, 1.0);
+            d.shimmer = Signal::constant(shimmer);
+            let mut fx = ReverbFx::new(d, sr);
+            let burst: Vec<f64> = (0..n).map(|i| if i < 24_000 { (std::f64::consts::TAU * 440.0 * i as f64 / sr).sin() } else { 0.0 }).collect();
+            let mut l = burst.clone();
+            let mut r = burst;
+            fx.process(&mut l, &mut r, 0);
+            let tail = &l[2 * 48_000..];
+            goertzel(tail, 880.0) / goertzel(tail, 440.0).max(1e-12)
+        };
+        assert!(ratio(1.0) > ratio(0.0) * 3.0, "with shimmer the tail carries the octave: {} vs {}", ratio(1.0), ratio(0.0));
     }
 
     /// Render an impulse and return the per-100ms energy of the left tail.

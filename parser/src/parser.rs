@@ -1471,6 +1471,13 @@ pub fn reverb_params<T>(
         size: num(location, "Reverb", "size", v[0].take())?,
         damp: num(location, "Reverb", "damp", v[1].take())?,
         mix: num(location, "Reverb", "mix", v[2].take())?,
+        decay: num(location, "Reverb", "decay", v[3].take())?,
+        predelay: num(location, "Reverb", "predelay", v[4].take())?,
+        low: num(location, "Reverb", "low", v[5].take())?,
+        high: num(location, "Reverb", "high", v[6].take())?,
+        width: num(location, "Reverb", "width", v[7].take())?,
+        freeze: num(location, "Reverb", "freeze", v[8].take())?,
+        shimmer: num(location, "Reverb", "shimmer", v[9].take())?,
     })
 }
 

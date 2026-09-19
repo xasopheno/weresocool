@@ -938,6 +938,13 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.decay { v.push(("decay", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.predelay { v.push(("predelay", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.low { v.push(("low", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.high { v.push(("high", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.width { v.push(("width", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.freeze { v.push(("freeze", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.shimmer { v.push(("shimmer", FxPrint::Mod(p))); }
             v
         }),
         Op::Delay { params } => format_effect_op(arena, &ctx.defs.surface, "Delay", {

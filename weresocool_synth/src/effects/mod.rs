@@ -148,12 +148,47 @@ pub struct DelayDef {
 /// Plate reverb parameters, all 0..1 ratios.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReverbDef {
-    /// Tank decay: 0 = a small room, 1 = a very long tail.
+    /// The room: 0 a bright little box, 1 twice the paper's plate.
     pub size: Signal,
     /// High-frequency damping of the tail.
     pub damp: Signal,
     /// Wet/dry mix.
     pub mix: Signal,
+    /// Tank feedback 0..1; `None` follows `size` as the plate always did.
+    #[serde(default)]
+    pub decay: Option<Signal>,
+    /// Predelay in seconds; `None` follows `size` as the plate always did.
+    #[serde(default)]
+    pub predelay: Option<Signal>,
+    /// Cut the lows out of the wet, 0..1.
+    #[serde(default = "zero_signal")]
+    pub low: Signal,
+    /// Dull the wet, 0..1.
+    #[serde(default = "zero_signal")]
+    pub high: Signal,
+    /// Stereo width of the wet, 0 mono .. 1.
+    #[serde(default = "one_signal")]
+    pub width: Signal,
+    /// Above 1/2 the tank holds.
+    #[serde(default = "zero_signal")]
+    pub freeze: Signal,
+    /// Octave-up feedback into the tank, 0..1.
+    #[serde(default = "zero_signal")]
+    pub shimmer: Signal,
+}
+
+fn zero_signal() -> Signal {
+    Signal::constant(0.0)
+}
+fn one_signal() -> Signal {
+    Signal::constant(1.0)
+}
+
+impl ReverbDef {
+    /// The three-knob plate: everything else at its default.
+    pub fn plain(size: Signal, damp: Signal, mix: Signal) -> Self {
+        ReverbDef { size, damp, mix, decay: None, predelay: None, low: zero_signal(), high: zero_signal(), width: one_signal(), freeze: zero_signal(), shimmer: zero_signal() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

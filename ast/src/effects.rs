@@ -407,7 +407,7 @@ macro_rules! resolve_opt_fields {
 }
 
 resolve_opt_fields!(DelayParams, [time, feedback, mix, damp, cross]);
-resolve_opt_fields!(ReverbParams, [size, damp, mix]);
+resolve_opt_fields!(ReverbParams, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]);
 resolve_opt_fields!(RoomParams, [size, damp]);
 resolve_opt_fields!(FilterParams, [cutoff, res, drive, gain]);
 resolve_opt_fields!(DriveParams, [gain, out]);
@@ -950,14 +950,49 @@ pub struct DelayParams {
     pub cross: Option<ModParam>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub struct ReverbParams {
-    /// Tail length 0..1.
+    /// The room 0..1: where the walls are.
     pub size: Option<ModParam>,
     /// Tail darkening 0..1.
     pub damp: Option<ModParam>,
     /// Wet/dry 0..1.
     pub mix: Option<ModParam>,
+    /// Tail feedback 0..1, 1 forever. Unwritten, it follows `size`.
+    #[serde(default)]
+    pub decay: Option<ModParam>,
+    /// Predelay in `l`. Unwritten, it follows `size`.
+    #[serde(default)]
+    pub predelay: Option<ModParam>,
+    /// Cut the lows out of the tail, 0..1.
+    #[serde(default)]
+    pub low: Option<ModParam>,
+    /// Dull the tail, 0..1, beyond `damp`.
+    #[serde(default)]
+    pub high: Option<ModParam>,
+    /// Stereo width of the tail, 0 mono .. 1 as the plate makes it.
+    #[serde(default)]
+    pub width: Option<ModParam>,
+    /// Above 1/2 the tank holds what it has.
+    #[serde(default)]
+    pub freeze: Option<ModParam>,
+    /// Octave-up feedback into the tank, 0..1.
+    #[serde(default)]
+    pub shimmer: Option<ModParam>,
+}
+
+// The three original keys hash as they always did; the rest only when written.
+impl std::hash::Hash for ReverbParams {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.size.hash(state);
+        self.damp.hash(state);
+        self.mix.hash(state);
+        for k in [&self.decay, &self.predelay, &self.low, &self.high, &self.width, &self.freeze, &self.shimmer] {
+            if k.is_some() {
+                k.hash(state);
+            }
+        }
+    }
 }
 
 /// `Filter { cutoff: 4 ~ Lfo { … }, res: 3/4, drive: 2, mode: Lowpass }`
@@ -1076,7 +1111,7 @@ pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix"];
 pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
 pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross"];
-pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix"];
+pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix", "decay", "predelay", "low", "high", "width", "freeze", "shimmer"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
 pub const RING_KEYS: &[&str] = &["fm", "depth"];
@@ -1114,6 +1149,13 @@ impl ReverbParams {
             size: or_default(&self.size, 1, 2),
             damp: or_default(&self.damp, 1, 2),
             mix: or_default(&self.mix, 1, 4),
+            decay: self.decay.clone(),
+            predelay: self.predelay.clone(),
+            low: or_default(&self.low, 0, 1),
+            high: or_default(&self.high, 0, 1),
+            width: or_default(&self.width, 1, 1),
+            freeze: or_default(&self.freeze, 0, 1),
+            shimmer: or_default(&self.shimmer, 0, 1),
         }
     }
 
@@ -1274,6 +1316,13 @@ pub struct ResolvedReverb {
     pub size: ModParam,
     pub damp: ModParam,
     pub mix: ModParam,
+    pub decay: Option<ModParam>,
+    pub predelay: Option<ModParam>,
+    pub low: ModParam,
+    pub high: ModParam,
+    pub width: ModParam,
+    pub freeze: ModParam,
+    pub shimmer: ModParam,
 }
 
 /// One effect on a point's chain, as written.

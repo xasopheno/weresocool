@@ -546,6 +546,7 @@ pub mod test {
                     res: constant(4, 5),
                     drive: None,
                     mode: Some(weresocool_ast::FilterMode::Bandpass),
+                    gain: None,
                 },
             },
         );

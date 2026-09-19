@@ -44,6 +44,7 @@ fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
         ("Filter", "res") => (0.0, 1.0, ""),
         ("Filter", "drive") => (0.0, 8.0, ""),
         ("Delay", "time") => (0.0, 2.0, "l"),
+        ("Reverb", "predelay") => (0.0, 1.0, "l"),
         ("Delay" | "Comb", "feedback") => (0.0, 0.98, ""),
         ("Drive", "gain") => (0.0, 16.0, ""),
         ("Drive", "out") => (0.0, 2.0, ""),

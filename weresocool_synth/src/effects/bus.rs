@@ -251,11 +251,7 @@ mod tests {
     fn room(id: u64) -> FxDef {
         FxDef {
             id,
-            kind: FxKind::Room(crate::effects::ReverbDef {
-                size: Signal::constant(0.5),
-                damp: Signal::constant(0.5),
-                mix: Signal::constant(0.0),
-            }),
+            kind: FxKind::Room(crate::effects::ReverbDef::plain(Signal::constant(0.5), Signal::constant(0.5), Signal::constant(0.0))),
         }
     }
 

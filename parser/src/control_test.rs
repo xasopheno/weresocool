@@ -390,6 +390,32 @@ fn filters_have_notch_peak_and_shelves_with_a_gain() {
 }
 
 #[test]
+fn the_reverb_has_its_new_keys_and_the_old_three_hash_as_before() {
+    let body = "a = { Saw | Reverb Ctl { size: 3/5, decay: 9/10, predelay: 1/8, low: 1/4, high: 1/3, width: 1/2, freeze: 0, shimmer: 1/2 } }\nmain = { a }\n";
+    let defs = parse(body).unwrap();
+    match &first_op(&defs, "a").effects[0] {
+        weresocool_ast::EffectDef::Reverb(p) => {
+            assert_eq!(p.decay.as_ref().unwrap().base, r(9, 10));
+            assert_eq!(p.predelay.as_ref().unwrap().base, r(1, 8));
+            assert_eq!(p.shimmer.as_ref().unwrap().base, r(1, 2));
+            assert!(p.mix.is_none());
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(defs.surface.find("a.Reverb.shimmer").is_some(), "Ctl knobs the new keys");
+    // A three-key reverb hashes exactly as it did before the keys existed.
+    use std::hash::{Hash, Hasher};
+    let h = |p: &weresocool_ast::ReverbParams| { let mut s = std::collections::hash_map::DefaultHasher::new(); p.hash(&mut s); s.finish() };
+    let three = weresocool_ast::ReverbParams { size: Some(weresocool_ast::ModParam::constant(r(1, 2))), damp: None, mix: Some(weresocool_ast::ModParam::constant(r(1, 4))), ..Default::default() };
+    let mut s = std::collections::hash_map::DefaultHasher::new();
+    three.size.hash(&mut s);
+    three.damp.hash(&mut s);
+    three.mix.hash(&mut s);
+    assert_eq!(h(&three), s.finish());
+    assert!(parse("a = { Saw | Reverb { shine: 1 } }\nmain = { a }\n").unwrap_err().contains("shimmer"), "keys are listed");
+}
+
+#[test]
 fn a_knob_on_a_constant_is_structural() {
     // The number is what was written; the knob is named for its op and
     // placed in its def; turning it is a rewrite of the source.

@@ -775,17 +775,20 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 size: signal(&p.size, 1.0),
                 damp: signal(&p.damp, 1.0),
                 mix: signal(&p.mix, 1.0),
+                decay: p.decay.as_ref().map(|d| signal(d, 1.0)),
+                predelay: p.predelay.as_ref().map(|d| signal(d, l_seconds)),
+                low: signal(&p.low, 1.0),
+                high: signal(&p.high, 1.0),
+                width: signal(&p.width, 1.0),
+                freeze: signal(&p.freeze, 1.0),
+                shimmer: signal(&p.shimmer, 1.0),
             })
         }
         // Same tank as `Reverb`; the mixer feeds it differently and runs it
         // wet. `mix` here is a placeholder the bus overrides.
         EffectDef::Room(p) => {
             let (size, damp) = p.resolved();
-            FxKind::Room(ReverbDef {
-                size: signal(&size, 1.0),
-                damp: signal(&damp, 1.0),
-                mix: Signal::constant(1.0),
-            })
+            FxKind::Room(ReverbDef::plain(signal(&size, 1.0), signal(&damp, 1.0), Signal::constant(1.0)))
         }
         EffectDef::Filter(p) => {
             let p = p.resolved();
