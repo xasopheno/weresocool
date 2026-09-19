@@ -13,7 +13,9 @@ tune  = ^0.6215 { min: 1/2, max: 2, name: "tune", style: Knob }
 space = ^321/1000 { max: 4/5, name: "space" }
 roll  = Rr(0..1)
 
-line = [2, 9/8, 5/4, 3/2, 5/3, 3/2, 1/4, 5/4, 2, 5/3, 3/2, 9/8, 4/3]
+-- the line: some notes carry more than a pitch — an accent, a roll between
+-- two notes, an octave that sometimes happens
+line = { Fm [2, 9/8, 5/4, 3/2 | Gm 4/3, 5/3, Rc(3/2, 5/4) | Gm 1/2, 1/4, 5/4, 2 | Fm Rc(1, 1/2), 5/3, 3/2 | Gm 4/3, 9/8, 4/3 | Fm Rc(1, 2) | Gm 3/4] }
 low  = [1, 0, 0, 1, 0]
 mid  = [0, 1, 0, 0, 1]
 high = [0, 0, 1, 0, 0]
@@ -26,10 +28,11 @@ reed  = { Table [0, 1, 1/2, 1, 0, -1, -1/2, -1] | Lowpass Ctl { cutoff: 226/5, q
 glass = { Fn `sin(tau * x) + sin(2 * tau * x) / 2 + sin(5 * tau * x) / 8` | Fm Lfo { base: 1, rate: 1, depth: 1/30, shape: Env [1, 0, 0, 0], clock: Note } | AD(1/40, 1/5, 1) | Ring Ctl { fm: 577/100, depth: 467/1000 } }
 horn  = { FmOsc Ctl { ratio: 107/200, index: Lfo { base: 113/20, rate: 429/50, depth: 283/100, shape: Env [1, 0, 0], clock: Note }, feedback: 1/5 } | Bandpass Ctl { cutoff: 47, q: 107/10 } | AD(1/30, 1/3, 1) }
 
-mouth(body, c, pitch, side) = { body | gate | Fm line | Fm pitch | Gm c | Fm tune | Xa side | Za 3/2 | Binaural | Repeat 12 | FitLength bar }
+mouth(body, c, pitch, side) = { body | gate | line | Fm pitch | Gm c | Fm tune | Xa side | Za 3/2 | Binaural | Repeat 12 | FitLength bar }
 
-bell  = { Rimshot acoustic | Fm 3/2 | Gm 2/5 | Gm [1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1] | Xa -3/4 | Za 1 | Binaural | Repeat 12 | FitLength bar }
-heart = { Kick doom | Fm 1/2 | Gm [1, 0, 0, 3/5, 0, 0] | Gm 4/5 | Repeat 12 | FitLength bar }
+-- the bell rings two pitches; the heart sometimes doubles
+bell  = { Rimshot acoustic | Fm 3/2 | Gm 2/5 | Gm [1, 0, 1 | Fm 5/4, 0, 1, 1 | Fm 3/2, 0, 1, 0, 1 | Fm 5/4, 0, 1] | Xa -3/4 | Za 1 | Binaural | Repeat 12 | FitLength bar }
+heart = { Kick doom | Fm 1/2 | Gm [1, 0, 0, 3/5 | Fm 3/4, 0, Rc(0, 0, 1/2)] | Gm 4/5 | Repeat 12 | FitLength bar }
 
 main = {
   Overlay [
