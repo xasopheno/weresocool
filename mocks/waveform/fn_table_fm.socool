@@ -1,0 +1,20 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- Waveforms: a function of the phase, a table, and FM with a moving index.
+main = {
+  Seq [
+    Fn `sin(tau * x) + sin(3 * tau * x) / 3`,
+    Table [0, 1, 0, -1],
+    FmOsc { ratio: 2, index: Lfo { base: 4, rate: 1, depth: 4, shape: Env [1, 0], clock: Note }, feedback: 1/4 },
+    FmOsc { index: [1, 4] } | Repeat 2,
+  ]
+}
+
+expect = {
+  Seq [
+    Fn `sin(tau * x) + sin(3 * tau * x) / 3`,
+    Table [0, 1, 0, -1],
+    FmOsc { ratio: 2, index: Lfo { base: 4, rate: 1, depth: 4, shape: Env [1, 0], clock: Note }, feedback: 1/4 },
+    Seq [FmOsc { index: 1 }, FmOsc { index: 4 }],
+  ]
+}

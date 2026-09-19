@@ -985,6 +985,9 @@ pub enum ModTarget {
     Ya,
     Za,
     Ry,
+    /// `FmOsc { index: … }`: the modulation index, additive, read by the
+    /// oscillator per sample.
+    Index,
 }
 
 impl ModTarget {

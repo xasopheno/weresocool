@@ -21,6 +21,20 @@ main = {
 }
 ```
 
+## Waveforms
+
+Beside `Sine`, `Saw`, `Tri`, `Square`, `Noise`:
+
+| op | what |
+|---|---|
+| `Fn \`sin(tau * x) + sin(3 * tau * x) / 3\`` | a waveform as a function of the phase `x` (0..1); `t` is seconds into the note, `k` is cycles, so a wave can evolve. No value names here; they are for the `Fn` on an `Lfo`. |
+| `Table [0, 1, 0, -1]` | one cycle of points, interpolated, the last gliding back to the first |
+| `FmOsc { ratio: 2, index: 4, feedback: 1/4 }` | two operators and feedback. `ratio` is the modulator's frequency as a multiple of the carrier's; `index` is a slot and takes an `Lfo`, a knob, a cell (`index: Lfo { base: 4, rate: 1, depth: 4, shape: Env [1, 0], clock: Note }` is the brass); `feedback` feeds the carrier its own last sample. |
+
+Naive waveforms alias past a few kHz of harmonics; a `Lowpass` is there.
+`Overlay [Table [..] | Gm 1 - m, Table [..] | Gm m]` with a knob `m` is a
+wavetable morph, no new op needed.
+
 ## Ops
 
 | op | keys (all optional) | defaults |

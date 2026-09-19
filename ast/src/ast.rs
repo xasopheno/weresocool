@@ -74,6 +74,23 @@ pub enum Op {
     FMOsc {
         defs: Vec<FmOscDef>,
     },
+    /// `FmOsc { ratio: 2, index: Lfo { … }, feedback: 1/4 }`: two operators
+    /// and feedback. The index is a slot (`ModTarget::Index`), so it takes
+    /// an envelope, a knob, a cell.
+    FmOsc2 {
+        ratio: Rational64,
+        index: crate::effects::ModParam,
+        feedback: Rational64,
+    },
+    /// `Fn \`sin(tau * x) + sin(3 * tau * x) / 3\``: a waveform as a function
+    /// of the phase `x` (0..1), with `t` seconds and `k` cycles.
+    FnWave {
+        src: String,
+    },
+    /// `Table [0, 1, 0, -1]`: one cycle of a waveform, interpolated.
+    TableWave {
+        points: Vec<Rational64>,
+    },
     /// `Lowpass { cutoff: 30, q: 1 }`, `Highpass { … }`, `Bandpass { … }`.
     VoiceFilter {
         filter: crate::effects::VoiceFilter,
@@ -773,6 +790,13 @@ pub enum OscType {
     Noise,
     Saw,
     Fm { defs: Vec<FmOscDef> },
+    /// Two operators and feedback; `index` is the written constant, the
+    /// moving part rides the voice's modulations as `ModTarget::Index`.
+    Fm2 { ratio: Rational64, index: Rational64, feedback: Rational64 },
+    /// A waveform as a function of the phase.
+    Fn { src: String },
+    /// One cycle of points, interpolated.
+    Table { points: Vec<Rational64> },
     /// Kick drum - low sine with pitch envelope
     Kick { params: Option<KickParams> },
     /// Snare drum - pitched sine + noise burst

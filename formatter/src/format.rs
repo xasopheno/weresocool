@@ -1238,6 +1238,18 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         }
 
         // FM Oscillator
+        Op::FmOsc2 { ratio, index, feedback } => {
+            let mut parts = vec![arena.text("ratio: ").append(format_rational(arena, ratio)), arena.text("index: ").append(format_mod_param(arena, &ctx.defs.surface, index))];
+            if *feedback.numer() != 0 {
+                parts.push(arena.text("feedback: ").append(format_rational(arena, feedback)));
+            }
+            arena.text("FmOsc { ").append(arena.intersperse(parts, arena.text(", "))).append(arena.text(" }"))
+        }
+        Op::FnWave { src } => arena.text(format!("Fn `{src}`")),
+        Op::TableWave { points } => {
+            let items: Vec<_> = points.iter().map(|r| format_rational(arena, r)).collect();
+            arena.text("Table [").append(arena.intersperse(items, arena.text(", "))).append(arena.text("]"))
+        }
         Op::FMOsc { defs } => {
             let defs_str = defs
                 .iter()

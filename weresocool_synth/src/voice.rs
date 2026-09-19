@@ -18,8 +18,15 @@ pub struct Voice {
     pub offset_current: VoiceState,
     pub phase: f64,
     pub old_phase: f64,
+    /// Unwrapped cycles, alongside `phase`, reset with it.
+    pub cycles: f64,
+    pub old_cycles: f64,
     pub osc_type: OscType,
     pub old_osc_type: Option<OscType>,
+    /// A parsed `Fn` or a table of floats for the current oscillator, built
+    /// when the oscillator changes.
+    pub wave_cache: Option<(OscType, WaveKind)>,
+    pub old_wave_cache: Option<(OscType, WaveKind)>,
     pub attack: usize,
     pub decay: usize,
     pub asr: ASR,
@@ -60,6 +67,12 @@ pub struct Voice {
 pub struct SampleInfo {
     pub frequency: f64,
     pub gain: f64,
+    /// `FmOsc { }`'s modulation index at this sample: the written constant
+    /// plus its terms.
+    pub fm_index: f64,
+    /// Unwrapped cycles since the note began, for waveforms that need more
+    /// than a wrapped phase (`Fn`, `Table`, `FmOsc { }`).
+    pub cycles: f64,
     /// Current sample index within the note (0 to total_samples-1)
     pub sample_index: usize,
     /// Total number of samples in this note
@@ -101,6 +114,10 @@ impl Voice {
             offset_current: VoiceState::init(),
             phase: 0.0,
             old_phase: 0.0,
+            cycles: 0.0,
+            old_cycles: 0.0,
+            wave_cache: None,
+            old_wave_cache: None,
             osc_type: OscType::None,
             old_osc_type: None,
             attack: Settings::global().sample_rate as usize,
@@ -166,6 +183,10 @@ impl Voice {
         // carry-over, so a kick ringing into a silence op still counts.
         let op_is_drum = op.oscillator_type().is_drum();
         let is_drum = self.osc_type.is_drum();
+        let base_fm_index = match &self.osc_type {
+            OscType::Fm2 { index, .. } => weresocool_shared::helpers::r_to_f64(*index),
+            _ => 0.0,
+        };
         let silence_now = self.silence_now();
 
         // Drum oscillators handle their own perceived loudness — the sine
@@ -348,10 +369,10 @@ impl Voice {
 
             // Per-voice modulation, read off the piece clock so two voices
             // carrying the same `Mod` agree and `phase` is what separates them.
-            let (frequency, gain) = if mods.is_empty() {
-                (frequency, ramp_gain)
+            let (frequency, gain, fm_index) = if mods.is_empty() {
+                (frequency, ramp_gain, base_fm_index)
             } else {
-                let (mut f, mut g) = (frequency, ramp_gain);
+                let (mut f, mut g, mut i) = (frequency, ramp_gain, base_fm_index);
                 crate::modulation::apply_cached(
                     mods,
                     &mut self.mod_cache,
@@ -362,13 +383,20 @@ impl Voice {
                     if term_only { 0.0 } else { 1.0 },
                     &mut f,
                     &mut g,
+                    &mut i,
                 );
-                (f, g)
+                (f, g, i)
             };
 
+            // Cycles advance with the frequency and reset with the phase.
+            if !is_drum {
+                self.cycles = if gain == 0.0 { 0.0 } else { self.cycles + frequency / sample_rate };
+            }
             let info = SampleInfo {
                 frequency,
                 gain,
+                fm_index,
+                cycles: self.cycles,
                 sample_index: sample_index_base + index,
                 total_samples: total_samples_for_info,
                 sample_rate,
@@ -387,7 +415,7 @@ impl Voice {
                 };
             }
 
-            let mut new_sample = self.osc_type.generate_sample(info, self.phase, &mut self.drum_state);
+            let mut new_sample = wave_sample(&self.osc_type, &mut self.wave_cache, info, self.phase, &mut self.drum_state);
 
             if has_old_osc {
                 if let Some(old_osc_type) = &self.old_osc_type {
@@ -406,8 +434,10 @@ impl Voice {
                         // above it, so nothing caught it.
                         self.old_phase =
                             Voice::calculate_current_phase(&info, old_osc_type, self.old_phase);
+                        self.old_cycles = if info.gain == 0.0 { 0.0 } else { self.old_cycles + info.frequency / sample_rate };
                     }
-                    let old_sample = old_osc_type.generate_sample(info, self.old_phase, &mut self.drum_state);
+                    let old_info = SampleInfo { cycles: self.old_cycles, ..info };
+                    let old_sample = wave_sample(old_osc_type, &mut self.old_wave_cache, old_info, self.old_phase, &mut self.drum_state);
                     new_sample = if sound_to_silence {
                         old_sample
                     } else {
@@ -688,5 +718,113 @@ impl Voice {
             Some(filters) => filters.iter_mut().fold(sample, |acc, filter| filter.process(acc)),
             None => sample, // Return unfiltered sample if no filters configured
         }
+    }
+}
+
+/// A `Fn` waveform parsed, or a `Table` as floats: what the voice reads a
+/// sample from without re-parsing.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WaveKind {
+    Fn(weresocool_ast::fn_expr::FnExpr),
+    Table(Vec<f64>),
+}
+
+/// One sample of `osc`. `Fn` and `Table` are read here from the cache, on
+/// the unwrapped cycle count; everything else is the oscillator's own
+/// `generate_sample`.
+fn wave_sample(osc: &OscType, cache: &mut Option<(OscType, WaveKind)>, info: SampleInfo, phase: f64, state: &mut crate::sample::DrumState) -> f64 {
+    use crate::sample::Waveform;
+    match osc {
+        OscType::Fn { .. } | OscType::Table { .. } => {
+            if cache.as_ref().map(|(k, _)| k != osc).unwrap_or(true) {
+                let kind = match osc {
+                    OscType::Fn { src } => WaveKind::Fn(weresocool_ast::fn_expr::parse(src).map(|e| e).unwrap_or(weresocool_ast::fn_expr::FnExpr::Num(0.0))),
+                    OscType::Table { points } => WaveKind::Table(points.iter().map(|p| weresocool_shared::helpers::r_to_f64(*p)).collect()),
+                    _ => unreachable!(),
+                };
+                *cache = Some((osc.clone(), kind));
+            }
+            let x = info.cycles.rem_euclid(1.0);
+            let v = match &cache.as_ref().unwrap().1 {
+                WaveKind::Fn(f) => f.eval(x, info.sample_index as f64 / info.sample_rate, info.cycles),
+                WaveKind::Table(p) => {
+                    let n = p.len();
+                    if n == 0 {
+                        0.0
+                    } else {
+                        let pos = x * n as f64;
+                        let i = (pos.floor() as usize).min(n - 1);
+                        let frac = pos - i as f64;
+                        let (a, b) = (p[i], p[(i + 1) % n]);
+                        a + (b - a) * frac
+                    }
+                }
+            };
+            v * info.gain
+        }
+        _ => osc.generate_sample(info, phase, state),
+    }
+}
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+    use num_rational::Rational64;
+
+    fn info(cycles: f64, fm_index: f64) -> SampleInfo {
+        SampleInfo { frequency: 100.0, gain: 1.0, fm_index, cycles, sample_index: 0, total_samples: 1, sample_rate: 48_000.0 }
+    }
+
+    #[test]
+    fn a_fn_sine_is_the_sine() {
+        let osc = OscType::Fn { src: "sin(tau * x)".into() };
+        let mut cache = None;
+        let mut state = crate::sample::DrumState::default();
+        for k in 0..200 {
+            let c = k as f64 / 37.0;
+            let got = wave_sample(&osc, &mut cache, info(c, 0.0), 0.0, &mut state);
+            let want = (std::f64::consts::TAU * c.rem_euclid(1.0)).sin();
+            assert!((got - want).abs() < 1e-9, "{c}: {got} vs {want}");
+        }
+        assert!(cache.is_some(), "parsed once and kept");
+    }
+
+    #[test]
+    fn a_table_interpolates_and_wraps() {
+        let r = |n: i64| Rational64::new(n, 1);
+        let osc = OscType::Table { points: vec![r(0), r(1), r(0), r(-1)] };
+        let mut cache = None;
+        let mut state = crate::sample::DrumState::default();
+        let at = |c: f64, cache: &mut _, state: &mut _| wave_sample(&osc, cache, info(c, 0.0), 0.0, state);
+        assert_eq!(at(0.0, &mut cache, &mut state), 0.0);
+        assert_eq!(at(0.25, &mut cache, &mut state), 1.0);
+        assert!((at(0.125, &mut cache, &mut state) - 0.5).abs() < 1e-12, "halfway up");
+        assert!((at(0.875, &mut cache, &mut state) - -0.5).abs() < 1e-12, "the last point glides back to the first");
+        assert_eq!(at(3.25, &mut cache, &mut state), 1.0, "wraps");
+    }
+
+    #[test]
+    fn fm_with_no_index_is_a_sine_and_feedback_stays_bounded() {
+        use crate::sample::Waveform;
+        let osc = OscType::Fm2 { ratio: Rational64::new(2, 1), index: Rational64::new(0, 1), feedback: Rational64::new(0, 1) };
+        let mut state = crate::sample::DrumState::default();
+        for k in 0..100 {
+            let c = k as f64 / 13.0;
+            let got = osc.generate_sample(info(c, 0.0), 0.0, &mut state);
+            assert!((got - (std::f64::consts::TAU * c).sin()).abs() < 1e-9);
+        }
+        let hot = OscType::Fm2 { ratio: Rational64::new(3, 2), index: Rational64::new(0, 1), feedback: Rational64::new(1, 1) };
+        let mut peak: f64 = 0.0;
+        let mut differs = false;
+        for k in 0..4800 {
+            let c = k as f64 / 48.0;
+            let y = hot.generate_sample(info(c, 6.0), 0.0, &mut state);
+            peak = peak.max(y.abs());
+            if (y - (std::f64::consts::TAU * c).sin()).abs() > 0.1 {
+                differs = true;
+            }
+        }
+        assert!(peak <= 1.0 + 1e-12, "a sine stays a sine: {peak}");
+        assert!(differs, "index and feedback change the wave");
     }
 }

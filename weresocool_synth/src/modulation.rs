@@ -30,6 +30,8 @@ pub enum ModTarget {
     /// A tilt between the channels, on top of whatever pan the point already
     /// carries. Positive leans the way `Pa` leans.
     Pan,
+    /// Added to an `FmOsc { }`'s modulation index.
+    Index,
 }
 
 /// Which clock a wave reads.
@@ -316,6 +318,7 @@ pub fn apply_cached(
     base_mult: f64,
     frequency: &mut f64,
     gain: &mut f64,
+    index: &mut f64,
 ) {
     let k = piece_at / CONTROL_GRID;
     let off = piece_at - k * CONTROL_GRID;
@@ -343,6 +346,7 @@ pub fn apply_cached(
             ModTarget::Frequency => *frequency += v,
             ModTarget::Gain => dg += v,
             ModTarget::Pan => dp += v,
+            ModTarget::Index => *index += v,
         }
     }
     if dg != 0.0 || base_mult != 1.0 {
@@ -382,7 +386,8 @@ pub fn apply(
             ModTarget::Frequency => *frequency += v,
             ModTarget::Gain => dg += v,
             ModTarget::Pan => dp += v,
-        }
+        
+            ModTarget::Index => {}}
     }
     if dg != 0.0 {
         *gain *= (1.0 + dg).max(0.0);
@@ -414,7 +419,7 @@ mod tests {
     for at in 1000u64..1000 + 48_000 {
         let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
         apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
-        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb, &mut 0.0);
         worst = worst.max((fa - fb).abs());
     }
     assert!(worst < 3.0 * 1e-4, "worst error {worst}");
@@ -432,7 +437,7 @@ mod tests {
     for at in 0u64..4_800 {
         let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
         apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
-        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb, &mut 0.0);
         assert_eq!(fa, fb);
     }
 }
@@ -561,7 +566,7 @@ mod tests {
         let mut cache = [ModCache::EMPTY];
         let gain_at = |at: u64, cache: &mut [ModCache]| {
             let (mut f, mut g) = (1.0, 1.0);
-            apply_cached(&mods, cache, 0, at, at, 48_000.0, 1.0, &mut f, &mut g);
+            apply_cached(&mods, cache, 0, at, at, 48_000.0, 1.0, &mut f, &mut g, &mut 0.0);
             g
         };
         // At init the term is zero: gain untouched.

@@ -331,6 +331,26 @@ fn values_are_order_free_and_functions_take_them() {
 }
 
 #[test]
+fn waveforms_and_fm_parse_and_the_index_is_a_slot() {
+    use weresocool_ast::{ModTarget, OscType};
+    let body = "a = { Fn `sin(tau * x) + sin(3 * tau * x) / 3` }\nb = { Table [0, 1, 0, -1] | Fm 2 }\nc = { FmOsc { ratio: 2, index: Lfo { base: 4, rate: 1, depth: 4, shape: Env [1, 0], clock: Note }, feedback: 1/4 } }\nd = { FmOsc Ctl { ratio: 3/2, index: 3 } }\nmain = { Seq [a, b, c, d] }\n";
+    let defs = parse(body).unwrap();
+    assert!(matches!(&first_op(&defs, "a").osc_type, OscType::Fn { src } if src.starts_with("sin(tau")));
+    assert!(matches!(&first_op(&defs, "b").osc_type, OscType::Table { points } if points.len() == 4));
+    let c = first_op(&defs, "c");
+    assert!(matches!(&c.osc_type, OscType::Fm2 { ratio, index, feedback } if *ratio == r(2, 1) && *index == r(4, 1) && *feedback == r(1, 4)));
+    let idx: Vec<_> = c.modulations.iter().filter(|t| t.target == ModTarget::Index).collect();
+    assert_eq!(idx.len(), 1, "the index's Lfo is a term on the Index slot");
+    assert_eq!(idx[0].depth, r(4, 1));
+    let d = first_op(&defs, "d");
+    assert!(matches!(&d.osc_type, OscType::Fm2 { index, .. } if *index == r(3, 1)));
+    let k = defs.surface.find("d.FmOsc.index").expect("a knob on the index");
+    assert_eq!((k.init, k.max), (3.0, 16.0));
+    assert!(parse("a = { Fn `nope * x` }\nmain = { a }\n").is_err(), "an oscillator Fn has no names");
+    assert!(parse("a = { FmOsc { ratio: Lfo { rate: 1, depth: 1 } } }\nmain = { a }\n").is_err(), "ratio is a number");
+}
+
+#[test]
 fn a_knob_on_a_constant_is_structural() {
     // The number is what was written; the knob is named for its op and
     // placed in its def; turning it is a rewrite of the source.

@@ -1,6 +1,6 @@
 { f: 220, l: 1, g: 1, p: 0 }
 
-bloom = ^0 { max: 1 }
+bloom = ^53/250 { max: 1 }
 
 b2 = bloom * bloom
 
@@ -9,17 +9,29 @@ pad = {
     | Gm ^39/50 { min: 0, max: 3, name: "pad" }
     | Lowpass { cutoff: Lfo { base: ^8 { max: 40 }, rate: ^1/4 { max: 8 }, depth: ^23/5 { max: 20 }, shape: Tri }, q: ^317/100 { max: 10 } }
     | Overlay [Fm 1, Fm 3/2, Fm 2 | Gm 1/2]
-    | Seq [Fm 1 | Lm 2, Fm 9/8 | Lm 2, Fm 5/4 | Lm 2, Fm 3/4 | Lm 2, Fm 3/2 | Lm 1/2, Fm 1/2 | Lm 1/2]
+    | Seq [
+        Fm 1 | Lm 2, Fm 9/8 | Lm 2, Fm 5/4 | Lm 2, Fm 3/4 | Lm 2,
+        Seq [
+            Fm 1/2, Fm 5/8, Fm 2/3, Fm 5/6, Fm 7/8, Fm 1,
+        ] | Lm 1/5,
+        Fm 3/2 | Lm 1/2, Fm 2 | Lm 1/2,
+        Fm 2/3, Fm 5/6, Fm 7/8, Fm 1,
+        Seq [
+            Fm 1/2, Fm 5/8, Fm 2/3, Fm 5/6, Fm 7/8, Fm 1,
+        ] | Lm 1/5,
+    ]
+    | Repeat 3
 }
 
 pulse = {
     Square
     | Gm ^81/100
     | Fm 1/2
-    | Gm Lfo { base: 1, rate: ^10.1879 { max: 16, style: Knob }, depth: 1, shape: Square }
-    | Lowpass { cutoff: Lfo { base: ^124/5 { max: 40 }, rate: ^173/100 { max: 8 }, depth: ^11/4 { max: 20 }, shape: Tri }, q: ^62/25 { max: 10 } }
+    | Gm Lfo { base: 1, rate: ^12.0529 { max: 16, style: Knob }, depth: 1, shape: Square }
+    | Lowpass { cutoff: Lfo { base: ^277/10 { max: 40 }, rate: ^173/100 { max: 8 }, depth: ^11/4 { max: 20 }, shape: Tri }, q: ^62/25 { max: 10 } }
     | Seq [Fm 1 | Lm 4, Fm 3/4 | Lm 4]
-    | Delay Ctl { time: 233/250, feedback: 17/25, mix: 21/25 }
+    | Delay Ctl { time: 233/250, feedback: 19/25, mix: 39/50 }
+    | FitLength pad
 }
 
 main = {

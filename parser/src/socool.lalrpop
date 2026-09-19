@@ -42,7 +42,7 @@ use weresocool_ast::follow::types::{
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params};
 use weresocool_ast::effects::{Value, LaterKind, Const};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::CtlStyle;
@@ -398,6 +398,22 @@ BaseOperation: Term = {
           depth: d.1
         }).collect()
       }),
+    // `FmOsc { ratio: 2, index: Lfo { … }, feedback: 1/4 }`: the index moves.
+    <start:@L> "FmOsc" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), false, kv)?; fm_osc_params(start, kv, &mut defs.surface) },
+    // A waveform as a function of the phase, or as one cycle of points.
+    <start:@L> "Fn" <src: Expr> =>? {
+        let src = src.trim_matches('`').to_string();
+        if let Err((at, msg)) = weresocool_ast::fn_expr::parse(&src) {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Fn `{}`: {} (at offset {})", start, src, msg, at) });
+        }
+        Ok(Term::Op(FnWave { src }))
+    },
+    <start:@L> "Table" "[" <points: Comma<Rational>> "]" =>? {
+        if points.is_empty() {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Table needs at least one point", start) });
+        }
+        Ok(Term::Op(TableWave { points }))
+    },
     r"Triangle|Tri" <pow: Rational?> => {
       Term::Op(Triangle { pow })
     },

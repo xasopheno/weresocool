@@ -326,7 +326,7 @@ pub fn compose_terms(a: &PointOp, b: &PointOp) -> Vec<crate::effects::Term> {
     out.extend(b.terms_for(ModTarget::Fa));
     out.extend(a.terms_for(ModTarget::Pa));
     out.extend(b.terms_for(ModTarget::Pa));
-    for t in [ModTarget::Xa, ModTarget::Ya, ModTarget::Za, ModTarget::Ry] {
+    for t in [ModTarget::Xa, ModTarget::Ya, ModTarget::Za, ModTarget::Ry, ModTarget::Index] {
         out.extend(a.terms_for(t));
         out.extend(b.terms_for(t));
     }

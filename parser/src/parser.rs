@@ -1367,6 +1367,40 @@ pub fn delay_params<T>(
     })
 }
 
+/// `FmOsc { ratio, index, feedback }`: `ratio` and `feedback` are constants,
+/// `index` is a slot and takes anything a slot takes.
+pub fn fm_osc_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+    surface: &mut weresocool_shared::Surface,
+) -> Result<Term, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "FmOsc", &["ratio", "index", "feedback"], kv)?;
+    // `ratio` and `feedback` are numbers; a knob on one (`FmOsc Ctl { … }`)
+    // is structural, like a knob on a length.
+    let mut constant = |key: &str, v: Option<EffectVal>, default: Rational64| -> Result<Rational64, lalrpop_util::ParseError<usize, T, String>> {
+        match v {
+            None => Ok(default),
+            Some(EffectVal::Mod(m)) if m.lfo.is_none() && m.later.is_empty() => {
+                let slots: Vec<u32> = m.knobs.iter().flat_map(|k| k.slots.iter().map(|(s, _)| *s)).collect();
+                if !slots.is_empty() {
+                    surface.mark_structural(&slots, "FmOsc", None);
+                }
+                Ok(m.base)
+            }
+            Some(EffectVal::Mod(_)) => param_error(location, format!("FmOsc `{key}` is a number; `index` is the one that moves")),
+            Some(EffectVal::Word(w)) => param_error(location, format!("FmOsc `{key}` wants a number, not `{w}`")),
+        }
+    };
+    let ratio = constant("ratio", v[0].take(), Rational64::new(1, 1))?;
+    let index = match v[1].take() {
+        Some(EffectVal::Mod(m)) => m,
+        Some(EffectVal::Word(w)) => return param_error(location, format!("FmOsc `index` wants a number, not `{w}`")),
+        None => weresocool_ast::ModParam::constant(Rational64::new(1, 1)),
+    };
+    let feedback = constant("feedback", v[2].take(), Rational64::new(0, 1))?;
+    Ok(Term::Op(Op::FmOsc2 { ratio, index, feedback }))
+}
+
 pub fn reverb_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,

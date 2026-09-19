@@ -85,6 +85,16 @@ impl Normalize for Op {
                     defs: defs.to_owned(),
                 }
             }),
+            Op::FmOsc2 { ratio, index, feedback } => {
+                let index = &index.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Fm2 { ratio: *ratio, index: index.base, feedback: *feedback };
+                    op.modulations.retain(|t| t.target != crate::effects::ModTarget::Index);
+                    op.add_slot(crate::effects::ModTarget::Index, index);
+                })
+            }
+            Op::FnWave { src } => input.fmap_mut(|op| op.osc_type = OscType::Fn { src: src.clone() }),
+            Op::TableWave { points } => input.fmap_mut(|op| op.osc_type = OscType::Table { points: points.clone() }),
             Op::VoiceFilter { filter } => {
                 let filter = filter.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.filters.push(filter.clone()));

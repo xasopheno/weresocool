@@ -1,4 +1,4 @@
-{ f: 110, l: 1/7, g: 2, p: 0, rand_seed: ^7 { max: 999 } }
+{ f: 110, l: 1/7, g: 2, p: 0, rand_seed: ^243 { max: 999 } }
 
 -- Twelve. Everything hangs on the Ewe bell: twelve pulses, the standard
 -- pattern, and every other part is heard against it.
@@ -24,7 +24,7 @@ two  = { bar | Repeat 2 }
 four = { bar | Repeat 4 }
 
 -- ── knobs ───────────────────────────────────────────────────────────
-swing = ^11/10 { min: 1, max: 6/5, name: "swing" }
+swing = ^533/500 { min: 1, max: 6/5, name: "swing" }
 heat  = ^1/5 { max: 1, name: "heat" }
 width = ^1/40 { max: 1/8, name: "yodel" }
 drop  = ^1/6 { max: 1, name: "drop out", style: Knob }

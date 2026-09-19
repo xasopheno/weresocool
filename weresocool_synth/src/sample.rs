@@ -491,6 +491,8 @@ fn tape_sat(x: f64) -> f64 {
 /// start of each drum note in `Voice::generate_waveform`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrumState {
+    /// The last output of an `FmOsc { feedback }` carrier.
+    pub fm_prev: f64,
     // Kick — TPT SVF so we can modulate the lowpass cutoff with the pitch
     // envelope. As the kick body decays, the lowpass drops in cutoff.
     pub kick_body: TptSvf,
@@ -697,6 +699,7 @@ const MODE_SILENCE: f64 = 1e-9;
 
 impl DrumState {
     pub fn reset(&mut self) {
+        self.fm_prev = 0.0;
         self.kick_body.reset_state();
         self.kick_ks.reset_state();
         self.kick_click_bp.reset_state();
@@ -987,6 +990,18 @@ impl Waveform for OscType {
             // boundary.)
             OscType::Saw => (2.0 * (phase / TAU) - 1.0) * info.gain,
             OscType::Noise => phase.sin() * info.gain,
+            // Two operators and feedback, on the unwrapped cycle count so a
+            // non-integer ratio never jumps at the carrier's wrap.
+            OscType::Fm2 { ratio, feedback, .. } => {
+                let k = info.cycles;
+                let m = (TAU * k * r_to_f64(*ratio)).sin();
+                let y = (TAU * k + info.fm_index * m + r_to_f64(*feedback) * state.fm_prev).sin();
+                state.fm_prev = y;
+                y * info.gain
+            }
+            // Rendered by the voice from a parsed, cached shape; this is the
+            // fallback if one ever reaches here.
+            OscType::Fn { .. } | OscType::Table { .. } => phase.sin() * info.gain,
 
             // ═════════════════════════════════════════════════════════════════════
             // KICK — 808-flavoured drum synthesis
@@ -2312,7 +2327,7 @@ mod saw_tests {
 
     #[test]
     fn saw_is_centred_and_spans_minus_one_to_one() {
-        let info = SampleInfo { frequency: 100.0, gain: 1.0, sample_index: 0, total_samples: 1, sample_rate: 48_000.0 };
+        let info = SampleInfo { frequency: 100.0, gain: 1.0, sample_index: 0, total_samples: 1, sample_rate: 48_000.0, fm_index: 0.0, cycles: 0.0 };
         let mut state = DrumState::default();
         let n = 4800; // ten cycles
         let mut sum = 0.0;
