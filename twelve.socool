@@ -1,0 +1,98 @@
+{ f: 110, l: 1/7, g: 2, p: 0, rand_seed: ^7 { max: 999 } }
+
+-- Twelve. Everything hangs on the Ewe bell: twelve pulses, the standard
+-- pattern, and every other part is heard against it.
+--
+--   bell     the gankogui timeline, x.x.xx.x.x.x, ringing through a Ring
+--   kagan    threes against the twelve
+--   sogo     the master drum, a bag of calls, one per bar
+--   kit      a sixteen-step hip-hop grid with swing, fitted into the bar
+--            (four against three at the level of the bar)
+--   hocket   one line split across three voices by masks, Aka-style,
+--            each voice a knob away from dropping out
+--   bass     a walk that compounds, up and back down, a new arch each pass
+--   tihai    the Carnatic ending: a phrase three times with gaps, reversed
+--            so it lands on the bar line, on sam
+--
+-- The bar is `Lm 12`. Nothing else knows the number.
+-- The swing and the seed are structural knobs: let go, the file rewrites.
+-- Play: weresocool ui twelve.socool
+
+x    = { Silence 1 }
+bar  = { Lm 12 }
+two  = { bar | Repeat 2 }
+four = { bar | Repeat 4 }
+
+-- ── knobs ───────────────────────────────────────────────────────────
+swing = ^11/10 { min: 1, max: 6/5, name: "swing" }
+heat  = ^1/5 { max: 1, name: "heat" }
+width = ^1/40 { max: 1/8, name: "yodel" }
+drop  = ^1/6 { max: 1, name: "drop out", style: Knob }
+
+-- ── material ────────────────────────────────────────────────────────
+timeline = [1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1]
+line     = [1, 9/8, 5/4, 3/2, 5/3, 3/2, 5/4, 9/8, 2, 5/3, 3/2, 4/3]
+mask_a   = [1, 0, 0, 1, 0]
+mask_b   = [0, 1, 0, 0, 1]
+mask_c   = [0, 0, 1, 0, 0]
+
+-- ── voices ──────────────────────────────────────────────────────────
+gank  = { Cowbell 808 | Gm 3/5 | Xa -1/3 | Za 1/2 | Binaural }
+kag   = { Tom conga | Fm 5/4 | Gm 1/2 | Xa 1/2 | Binaural }
+dm    = { Tom conga | Gm 3/4 }
+tk    = { Tom conga | Fm 15/8 | Gm 1/2 | Xa 1/4 }
+bo    = { Kick doom | Fm 2/3 | Gm 1 }
+hh    = { HiHat trap | Gm 1/5 | Xa -1/4 }
+sn    = { Snare 808 | Gm 3/5 }
+bd    = { Kick 808 | Gm 4/5 }
+yodel = { Overlay [Sine, Tri | Fm 2 | Gm 1/4] | Fm Lfo { base: 1, rate: 3, depth: 1/2, shape: Fn `sin(tau * x) * width * 8`, clock: Note } | AD(1/60, 1/6, 1) }
+reed  = { Saw | Lowpass Ctl { cutoff: 6, q: 2 } | Gm 1/2 }
+
+-- ── the bell and the drums ──────────────────────────────────────────
+bell  = { gank | Gm timeline | Repeat 12 | FitLength bar }
+kagan = { kag | Gm [0, 1, 1] | Repeat 12 | FitLength bar }
+
+call(a, b) = { Seq [a, x, b, b, x, a, b, x, x, a, x, x] | FitLength bar }
+sogo = { Choose [call(dm, tk), call(tk, dm), call(dm, dm) | Fm 9/8, x | bar] | Repeat 4 }
+
+-- sixteen in the bar, swung: 55% at the written swing
+hats  = { hh | Lm [swing, 2 - swing] | Gm [1, 1/3] | Repeat 16 | FitLength bar }
+back  = { sn | Gm [0, 0, 0, 0, 1, 0, 1/5, 0] | Repeat 16 | FitLength bar }
+kick  = { bd | Gm [1, 0, 0, 0, 0, 0, 0, 1/2, 0, 0, 1, 0, 0, 0, 0, 0] | Gm 1 + Rr(-1/12..1/12) | Repeat 16 | FitLength bar }
+kit   = { Overlay [hats, back, kick] | Crush { bits: 8, rate: 12, mix: heat } | Ry Lfo { rate: 1/8, depth: 1/8 } }
+
+-- ── the hocket: one line, three mouths ──────────────────────────────
+mouth(c, side) = { yodel | Fm line | Gm c | Gm 1 - drop * Rc(0, 0, 0, 1) | Xa side | Za 1 | Binaural | Repeat 24 | FitLength two }
+hocket = {
+  Overlay [
+    mouth(mask_a, -1/2),
+    mouth(mask_b, 1/2) | Fm 2,
+    mouth(mask_c, 0) | Fm 3/2,
+  ]
+  | Overlay [Gm 1, Gm 1/3 | Room { size: 3/4, damp: 1/3 }]
+}
+
+-- ── the bass: rolls that compound, up and back, a new arch each pass ─
+arch = { reed | Fm 1/2 | Accum 6 [Fm Rc(9/8, 10/9, 4/3, 3/4)] | Seq [AsIs, Reverse] | Lm 4 }
+bass = { arch | Repeat 4 | FitLength four | Drive { gain: 1 + 4 * heat, shape: Fold } }
+
+-- ── the ending: a tihai that lands on sam ───────────────────────────
+phrase = { Seq [bo, x, bo, x, bo] }
+tihai  = { Seq [phrase, x | Lm 2] | Repeat 3 }
+land   = { Overlay [tihai, x | four] | Reverse | Comb { fm: 3/2, feedback: 1/2, mix: 1/4 } }
+
+-- ── form ────────────────────────────────────────────────────────────
+a = { Overlay [bell, kagan] | Repeat 4 }
+b = { Overlay [bell, kagan, kit] | Repeat 4 }
+c = { Overlay [bell | Repeat 8, kagan | Repeat 8, kit | Repeat 8, sogo | Repeat 2, hocket | Repeat 4, bass | Repeat 2] }
+d = { Overlay [bell | Repeat 4, kit | Repeat 4, land] }
+
+form = { Seq [a, b, c, d] }
+
+main = {
+  Seq [form, form | Fm 6/5 | Lm 15/16, x | bar]
+  | Delay Ctl { time: 3/4, feedback: 1/3, mix: 1/6 }
+  | Reverb Ctl { size: 7/10, damp: 1/2, mix: 1/5 }
+  | Filter { cutoff: Lfo { base: 40, rate: 1/64, depth: 30, shape: Tri }, res: 1/5, mode: Lowpass }
+  | Limit
+}
