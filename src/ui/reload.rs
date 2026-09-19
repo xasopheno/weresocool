@@ -32,12 +32,28 @@ pub fn watch_file(path: &Path) -> Receiver<()> {
                     eprintln!("[watch] {event:?}");
                 }
                 let Ok(event) = event else { continue };
-                let is_piece = event.paths.iter().any(|p| p == &path || p == &canonical || p.canonicalize().ok().as_ref() == Some(&canonical));
-                if !is_piece {
+                let is_piece = |event: &notify::Event| event.paths.iter().any(|p| p == &path || p == &canonical || p.canonicalize().ok().as_ref() == Some(&canonical));
+                if !is_piece(&event) {
                     continue;
                 }
-                // Editors write in more than one step; let the file settle.
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                // Editors write in more than one step — a temp file, a
+                // rename, a chmod — and each step is an event. Sleeping after
+                // each one sent each one on as its own reload, six for a
+                // save. Wait instead for the file to go quiet.
+                let quiet = std::time::Duration::from_millis(150);
+                let mut deadline = std::time::Instant::now() + quiet;
+                loop {
+                    let now = std::time::Instant::now();
+                    if now >= deadline {
+                        break;
+                    }
+                    match nrx.recv_timeout(deadline - now) {
+                        Ok(Ok(ev)) if is_piece(&ev) => deadline = std::time::Instant::now() + quiet,
+                        Ok(_) => {}
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                    }
+                }
                 let _ = tx.try_send(());
             }
         })
@@ -101,6 +117,29 @@ mod tests {
         assert!(rx.recv_timeout(Duration::from_millis(1500)).is_err(), "the sidecar woke the watcher");
         std::fs::write(&piece, "{ f: 1, l: 1, g: 1, p: 0 }\nmain = { Saw }\n").unwrap();
         assert!(rx.recv_timeout(Duration::from_millis(4000)).is_ok(), "the piece itself must");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A save is several events; one reload comes of it.
+    #[test]
+    fn a_burst_of_writes_is_one_reload() {
+        let dir = std::env::temp_dir().join(format!("wsc-burst-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let piece = dir.join("piece.socool");
+        std::fs::write(&piece, "{ f: 1, l: 1, g: 1, p: 0 }\nmain = { Sine }\n").unwrap();
+        std::thread::sleep(Duration::from_millis(1000));
+        let rx = watch_file(&piece);
+        while rx.recv_timeout(Duration::from_millis(1000)).is_ok() {}
+        // The way an editor saves: a temp file, a rename over the piece, a
+        // touch — and a few writes for good measure, a few ms apart.
+        let tmp = dir.join("piece.socool.tmp");
+        for k in 0..4 {
+            std::fs::write(&tmp, format!("{{ f: 1, l: 1, g: 1, p: 0 }}\nmain = {{ Fm {} }}\n", k + 1)).unwrap();
+            std::fs::rename(&tmp, &piece).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(rx.recv_timeout(Duration::from_millis(4000)).is_ok(), "one reload");
+        assert!(rx.recv_timeout(Duration::from_millis(700)).is_err(), "and not a second one");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

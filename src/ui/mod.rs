@@ -89,7 +89,7 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool) -> Result<(App, efr
         viewport: egui::ViewportBuilder::default().with_inner_size(window).with_min_inner_size([480.0, 320.0]).with_title(format!("weresocool — {}", state.title)),
         ..Default::default()
     };
-    let app = App {
+    let mut app = App {
         rm,
         _stream: stream,
         state,
@@ -104,7 +104,9 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool) -> Result<(App, efr
         last_frame: Instant::now(),
         gains_pending: 0,
         expect_own_save: false,
+        last_source: None,
     };
+    app.last_source = std::fs::read(&app.source_path).ok();
     Ok((app, options))
 }
 
@@ -126,6 +128,9 @@ struct App {
     gains_pending: u8,
     /// The next reload is the file we just wrote.
     expect_own_save: bool,
+    /// The bytes of the piece as last queued for a parse: a save that
+    /// changed nothing is not a reload.
+    last_source: Option<Vec<u8>>,
 }
 
 impl App {
@@ -352,9 +357,16 @@ impl App {
         let dt = self.last_frame.elapsed().as_secs_f64();
         self.last_frame = Instant::now();
 
-        // File changed → parse off-thread. Parse done → swap.
+        // File changed → parse off-thread. Parse done → swap. A save that
+        // left the bytes as they were is not a change.
         if self.file_rx.try_recv().is_ok() {
-            self.queue_reload();
+            let now = std::fs::read(&self.source_path).ok();
+            if now.is_some() && now == self.last_source {
+                self.expect_own_save = false;
+            } else {
+                self.last_source = now;
+                self.queue_reload();
+            }
         }
         while let Ok(msg) = self.done_rx.try_recv() {
             self.apply_reload(msg);
