@@ -1369,6 +1369,7 @@ pub fn delay_params<T>(
         damp: num(location, "Delay", "damp", v[3].take())?,
         cross: num(location, "Delay", "cross", v[4].take())?,
         drive: num(location, "Delay", "drive", v[5].take())?,
+        shape: shape_word(location, "Delay", v[6].take())?,
     })
 }
 
@@ -1495,6 +1496,7 @@ pub fn filter_params<T>(
         drive: num(location, "Filter", "drive", v[2].take())?,
         mode,
         gain: num(location, "Filter", "gain", v[4].take())?,
+        shape: shape_word(location, "Filter", v[5].take())?,
     })
 }
 
@@ -1520,17 +1522,26 @@ pub fn voice_filter_params<T>(
     Ok(weresocool_ast::effects::VoiceFilter { mode, cutoff, q, gain })
 }
 
+/// `shape: Tanh | Fold | Clip` on anything with a drive.
+fn shape_word<T>(
+    location: usize,
+    op: &str,
+    v: Option<EffectVal>,
+) -> Result<Option<weresocool_ast::DriveShape>, lalrpop_util::ParseError<usize, T, String>> {
+    use weresocool_ast::DriveShape;
+    Ok(word(location, op, "shape", v, &["Tanh", "Fold", "Clip"])?.map(|w| match w {
+        "Fold" => DriveShape::Fold,
+        "Clip" => DriveShape::Clip,
+        _ => DriveShape::Tanh,
+    }))
+}
+
 pub fn drive_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,
 ) -> Result<weresocool_ast::DriveParams, lalrpop_util::ParseError<usize, T, String>> {
-    use weresocool_ast::DriveShape;
     let mut v = take_params(location, "Drive", weresocool_ast::effects::DRIVE_KEYS, kv)?;
-    let shape = word(location, "Drive", "shape", v[2].take(), &["Tanh", "Fold", "Clip"])?.map(|w| match w {
-        "Fold" => DriveShape::Fold,
-        "Clip" => DriveShape::Clip,
-        _ => DriveShape::Tanh,
-    });
+    let shape = shape_word(location, "Drive", v[2].take())?;
     Ok(weresocool_ast::DriveParams {
         gain: num(location, "Drive", "gain", v[0].take())?,
         out: num(location, "Drive", "out", v[1].take())?,
@@ -1560,21 +1571,24 @@ pub fn comb_params<T>(
         damp: num(location, "Comb", "damp", v[2].take())?,
         mix: num(location, "Comb", "mix", v[3].take())?,
         drive: num(location, "Comb", "drive", v[4].take())?,
+        shape: shape_word(location, "Comb", v[5].take())?,
     })
 }
 
-pub fn body_params<T>(
+pub fn resonator_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::BodyParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Body", weresocool_ast::effects::BODY_KEYS, kv)?;
-    Ok(weresocool_ast::BodyParams {
-        fm: num(location, "Body", "fm", v[0].take())?,
-        modes: num(location, "Body", "modes", v[1].take())?,
-        decay: num(location, "Body", "decay", v[2].take())?,
-        bright: num(location, "Body", "bright", v[3].take())?,
-        spread: num(location, "Body", "spread", v[4].take())?,
-        mix: num(location, "Body", "mix", v[5].take())?,
+) -> Result<weresocool_ast::ResonatorParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Resonator", weresocool_ast::effects::RESONATOR_KEYS, kv)?;
+    Ok(weresocool_ast::ResonatorParams {
+        fm: num(location, "Resonator", "fm", v[0].take())?,
+        modes: num(location, "Resonator", "modes", v[1].take())?,
+        decay: num(location, "Resonator", "decay", v[2].take())?,
+        bright: num(location, "Resonator", "bright", v[3].take())?,
+        spread: num(location, "Resonator", "spread", v[4].take())?,
+        mix: num(location, "Resonator", "mix", v[5].take())?,
+        drive: num(location, "Resonator", "drive", v[6].take())?,
+        shape: shape_word(location, "Resonator", v[7].take())?,
     })
 }
 
@@ -1588,6 +1602,7 @@ pub fn feedback_params<T>(
         time: num(location, "Feedback", "time", v[1].take())?,
         damp: num(location, "Feedback", "damp", v[2].take())?,
         drive: num(location, "Feedback", "drive", v[3].take())?,
+        shape: shape_word(location, "Feedback", v[4].take())?,
     })
 }
 

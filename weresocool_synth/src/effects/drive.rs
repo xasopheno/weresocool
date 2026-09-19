@@ -29,13 +29,24 @@ pub struct Drive {
     out: Slew,
 }
 
+/// A saturator inside a loop: `shape(x × drive) / drive`, so a small signal
+/// passes as it is and a hot one is bounded. `drive` 0 is a wire.
+#[inline(always)]
+pub fn saturate(shape: DriveShape, drive: f64, x: f64) -> f64 {
+    if drive > 0.0 {
+        Drive::shape(shape, x * drive) / drive
+    } else {
+        x
+    }
+}
+
 impl Drive {
     pub fn new(def: DriveDef, sample_rate: f64) -> Self {
         Self { def, sample_rate, gain: Slew::new(sample_rate), out: Slew::new(sample_rate) }
     }
 
     #[inline(always)]
-    fn shape(shape: DriveShape, x: f64) -> f64 {
+    pub fn shape(shape: DriveShape, x: f64) -> f64 {
         match shape {
             DriveShape::Tanh => x.tanh(),
             DriveShape::Fold => fold(x),

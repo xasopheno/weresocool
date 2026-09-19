@@ -5,21 +5,21 @@
 
 bar = { Lm ^16 { min: 8, max: 32, step: 1, name: "bar" } }
 
--- A bar of metal: the kicks are the mallet, the Body is the bar.
+-- A bar of metal: the kicks are the mallet, the Resonator is the bar.
 mallet = {
   Kick doom | Fm 1/2
   | Gm [1, 0, 3/5, 0, 0, 4/5, 0, Rc(0, 0, 1)]
   | Lm 1/2 | Repeat 16 | FitLength bar
-  | Body Ctl { fm: 3, modes: 11, decay: 3/2, bright: 4/5, spread: 3/2, mix: 9/10 }
+  | Resonator Ctl { fm: 3, modes: 11, decay: 3/2, bright: 4/5, spread: 3/2, mix: 9/10 }
 }
 
--- A string under a bow: noise swelling into a Body whose modes are
+-- A string under a bow: noise swelling into a Resonator whose modes are
 -- harmonic, retuned by the visit: four bodies, one per bar.
 bow = {
   Noise | Gm 1/6
   | Gm Lfo { base: 1/2, rate: 1, depth: 1/2, shape: Env [0, 1, 1, 0], clock: Note }
   | Lm 4
-  | Body Ctl { fm: [1, 3/2, 5/4, 2], modes: 24, decay: 3, bright: 9/10, spread: 1 }
+  | Resonator Ctl { fm: [1, 3/2, 5/4, 2], modes: 24, decay: 3, bright: 9/10, spread: 1 }
   | Repeat 4 | FitLength bar
   | Reverb Ctl { size: 3/5, mix: 1/3, decay: 4/5, low: 1/2 }
 }

@@ -548,6 +548,7 @@ pub mod test {
                     drive: None,
                     mode: Some(weresocool_ast::FilterMode::Bandpass),
                     gain: None,
+                    shape: None,
                 },
             },
         );
@@ -615,7 +616,7 @@ pub mod test {
         );
         let mut s = mock_init();
         s.push_str("Comb { fm: 3/2, feedback: 19/20 }");
-        test_parsed_operation(s, Comb { params: weresocool_ast::CombParams { fm: constant(3, 2), feedback: constant(19, 20), damp: None, mix: None, drive: None } });
+        test_parsed_operation(s, Comb { params: weresocool_ast::CombParams { fm: constant(3, 2), feedback: constant(19, 20), damp: None, mix: None, drive: None, shape: None } });
         let mut s = mock_init();
         s.push_str("Crush { bits: 6, rate: 8 }");
         test_parsed_operation(s, Crush { params: weresocool_ast::CrushParams { bits: constant(6, 1), rate: constant(8, 1), mix: None } });

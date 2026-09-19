@@ -40,6 +40,8 @@ impl VoiceFilterDef {
             FilterMode::Peak => peak_coefs(fc, q, gain),
             FilterMode::Lowshelf => lowshelf_coefs(fc, q, gain),
             FilterMode::Highshelf => highshelf_coefs(fc, q, gain),
+            // Bus only; the grammar never puts it on a voice.
+            FilterMode::Ladder => lowpass_coefs(fc, q),
         }
     }
 

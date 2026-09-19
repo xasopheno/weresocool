@@ -1,4 +1,4 @@
-use super::{Effect, FxKind, Signal, Slew};
+use super::{saturate, DriveShape, Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
@@ -16,6 +16,8 @@ pub struct CombDef {
     /// feedback may pass 1 and the string sustains.
     #[serde(default = "super::zero_signal")]
     pub drive: Signal,
+    #[serde(default)]
+    pub shape: DriveShape,
 }
 
 /// A feedback comb tuned to a pitch: a delay one period long with high
@@ -98,7 +100,7 @@ impl Effect for Comb {
                 let d = Self::read(&self.buf[ch], self.write, period);
                 self.damp_state[ch] += coef * (d - self.damp_state[ch]);
                 let back = self.damp_state[ch] * fb;
-                let back = if drive > 0.0 { (back * drive).tanh() / drive } else { back };
+                let back = saturate(def.shape, drive, back);
                 let y = ins[ch] + back;
                 self.buf[ch][self.write] = y;
                 outs[ch] = ins[ch] * (1.0 - mix) + y * mix;
@@ -123,6 +125,7 @@ mod tests {
             damp: Signal::constant(0.0),
             mix: Signal::constant(1.0),
             drive: Signal::constant(0.0),
+            shape: Default::default(),
         };
         let mut c = Comb::new(def, sr);
         let mut l = vec![0.0; 4800];

@@ -14,7 +14,7 @@ use weresocool_error::Error;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
-use weresocool_synth::{VoiceFilterDef, BodyDef, CombDef, FeedbackDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_synth::{VoiceFilterDef, ResonatorDef, CombDef, FeedbackDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 /// A room send folded onto a voice: the gain the send arm was written with,
 /// and the arm's whole chain, `Room` first.
@@ -768,6 +768,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 damp: signal(&p.damp, 1.0),
                 cross: signal(&p.cross, 1.0),
                 drive: signal(&p.drive, 1.0),
+                shape: drive_shape(p.shape),
             })
         }
         EffectDef::Reverb(p) => {
@@ -799,6 +800,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 drive: signal(&p.drive, 1.0),
                 mode: filter_mode(p.mode),
                 gain: signal(&p.gain, 1.0),
+                shape: drive_shape(p.shape),
             })
         }
         EffectDef::Drive(p) => {
@@ -806,11 +808,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
             FxKind::Drive(DriveDef {
                 gain: signal(&p.gain, 1.0),
                 out: signal(&p.out, 1.0),
-                shape: match p.shape {
-                    weresocool_ast::DriveShape::Tanh => DriveShape::Tanh,
-                    weresocool_ast::DriveShape::Fold => DriveShape::Fold,
-                    weresocool_ast::DriveShape::Clip => DriveShape::Clip,
-                },
+                shape: drive_shape(p.shape),
             })
         }
         EffectDef::Ring(p) => {
@@ -828,17 +826,20 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 damp: signal(&p.damp, 1.0),
                 mix: signal(&p.mix, 1.0),
                 drive: signal(&p.drive, 1.0),
+                shape: drive_shape(p.shape),
             })
         }
-        EffectDef::Body(p) => {
+        EffectDef::Resonator(p) => {
             let p = p.resolved();
-            FxKind::Body(BodyDef {
+            FxKind::Resonator(ResonatorDef {
                 rate_hz: signal(&p.fm, f_hz),
                 modes: signal(&p.modes, 1.0),
                 decay: signal(&p.decay, l_seconds),
                 bright: signal(&p.bright, 1.0),
                 spread: signal(&p.spread, 1.0),
                 mix: signal(&p.mix, 1.0),
+                drive: signal(&p.drive, 1.0),
+                shape: drive_shape(p.shape),
             })
         }
         EffectDef::Feedback(p) => {
@@ -848,6 +849,7 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 time: signal(&p.time, l_seconds * sample_rate),
                 damp: signal(&p.damp, 1.0),
                 drive: signal(&p.drive, 1.0),
+                shape: drive_shape(p.shape),
             })
         }
         EffectDef::Crush(p) => {
@@ -928,6 +930,15 @@ fn filter_mode(m: weresocool_ast::FilterMode) -> FilterMode {
         weresocool_ast::FilterMode::Peak => FilterMode::Peak,
         weresocool_ast::FilterMode::Lowshelf => FilterMode::Lowshelf,
         weresocool_ast::FilterMode::Highshelf => FilterMode::Highshelf,
+        weresocool_ast::FilterMode::Ladder => FilterMode::Ladder,
+    }
+}
+
+fn drive_shape(s: weresocool_ast::DriveShape) -> DriveShape {
+    match s {
+        weresocool_ast::DriveShape::Tanh => DriveShape::Tanh,
+        weresocool_ast::DriveShape::Fold => DriveShape::Fold,
+        weresocool_ast::DriveShape::Clip => DriveShape::Clip,
     }
 }
 

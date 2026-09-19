@@ -60,7 +60,7 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
         Op::Crush { params } => opt_keys!("Crush", params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!("Grain", params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!("Limit", params, [gain, ceiling, release, lookahead]),
-        Op::Body { params } => opt_keys!("Body", params, [fm, modes, decay, bright, spread, mix]),
+        Op::Resonator { params } => opt_keys!("Resonator", params, [fm, modes, decay, bright, spread, mix, drive]),
         Op::Feedback { params } => opt_keys!("Feedback", params, [gain, time, damp, drive]),
         Op::At { placement } => opt_keys!("At", placement, [x, y, z]),
         Op::Sequence { operations }
@@ -146,7 +146,7 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
         Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
-        Op::Body { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix]),
+        Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive]),
         Op::Feedback { params } => opt_keys!(params, [gain, time, damp, drive]),
         Op::At { placement } => opt_keys!(placement, [x, y, z]),
         Op::Sequence { operations }
@@ -221,7 +221,7 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
         Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
-        Op::Body { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix]),
+        Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive]),
         Op::Feedback { params } => opt_keys!(params, [gain, time, damp, drive]),
         Op::At { placement } => opt_keys!(placement, [x, y, z]),
         Op::Sequence { operations }

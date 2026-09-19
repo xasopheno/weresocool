@@ -1,9 +1,9 @@
-use super::{Effect, FxKind, Signal, Slew};
+use super::{DriveShape, Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BodyDef {
+pub struct ResonatorDef {
     /// The first mode, in Hz (the language writes a ratio of `f`).
     pub rate_hz: Signal,
     /// How many modes ring, 1..=MAX_MODES.
@@ -17,6 +17,12 @@ pub struct BodyDef {
     pub spread: Signal,
     /// Wet/dry.
     pub mix: Signal,
+    /// Drive into the saturator on the wet sum. 1 is the plain bound; more
+    /// and a hard hit distorts like a gong.
+    #[serde(default = "super::one_signal")]
+    pub drive: Signal,
+    #[serde(default)]
+    pub shape: DriveShape,
 }
 
 pub const MAX_MODES: usize = 32;
@@ -42,8 +48,8 @@ struct Mode {
 /// passes through a `tanh`, so a sustained tone at a mode swells and
 /// saturates instead of running away.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Body {
-    def: BodyDef,
+pub struct Resonator {
+    def: ResonatorDef,
     sample_rate: f64,
     modes: [Mode; MAX_MODES],
     active: usize,
@@ -54,10 +60,11 @@ pub struct Body {
     bright: Slew,
     spread: Slew,
     mix: Slew,
+    drive: Slew,
 }
 
-impl Body {
-    pub fn new(def: BodyDef, sample_rate: f64) -> Self {
+impl Resonator {
+    pub fn new(def: ResonatorDef, sample_rate: f64) -> Self {
         Self {
             def,
             sample_rate,
@@ -70,6 +77,7 @@ impl Body {
             bright: Slew::new(sample_rate),
             spread: Slew::new(sample_rate),
             mix: Slew::new(sample_rate),
+            drive: Slew::new(sample_rate),
         }
     }
 
@@ -107,9 +115,9 @@ impl Body {
     }
 }
 
-impl Effect for Body {
+impl Effect for Resonator {
     fn set_kind(&mut self, kind: &FxKind) {
-        if let FxKind::Body(def) = kind {
+        if let FxKind::Resonator(def) = kind {
             self.def = def.clone();
         }
     }
@@ -124,6 +132,7 @@ impl Effect for Body {
             let bright = self.bright.next(def.bright.at(s, sr).clamp(0.0, 1.0));
             let spread = self.spread.next(def.spread.at(s, sr).clamp(0.5, 3.0));
             let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
+            let drive = self.drive.next(def.drive.at(s, sr).clamp(0.1, 64.0));
             if !self.started || s % CONTROL == 0 {
                 self.started = true;
                 let n = (def.modes.at(s, sr).round() as i64).clamp(1, MAX_MODES as i64) as usize;
@@ -142,8 +151,10 @@ impl Effect for Body {
                     wet[ch] += y;
                 }
             }
-            l[i] = ins[0] * (1.0 - mix) + (wet[0] * self.norm * 2.0).tanh() * mix;
-            r[i] = ins[1] * (1.0 - mix) + (wet[1] * self.norm * 2.0).tanh() * mix;
+            // Into the saturator, not divided back out: more drive is more
+            // distortion at the same level, the way a struck thing works.
+            l[i] = ins[0] * (1.0 - mix) + super::Drive::shape(def.shape, wet[0] * self.norm * 2.0 * drive) * mix;
+            r[i] = ins[1] * (1.0 - mix) + super::Drive::shape(def.shape, wet[1] * self.norm * 2.0 * drive) * mix;
         }
     }
 }
@@ -152,14 +163,16 @@ impl Effect for Body {
 mod tests {
     use super::*;
 
-    fn def(hz: f64, modes: f64, decay: f64, bright: f64, spread: f64) -> BodyDef {
-        BodyDef {
+    fn def(hz: f64, modes: f64, decay: f64, bright: f64, spread: f64) -> ResonatorDef {
+        ResonatorDef {
             rate_hz: Signal::constant(hz),
             modes: Signal::constant(modes),
             decay: Signal::constant(decay),
             bright: Signal::constant(bright),
             spread: Signal::constant(spread),
             mix: Signal::constant(1.0),
+            drive: Signal::constant(1.0),
+            shape: Default::default(),
         }
     }
 
@@ -175,12 +188,12 @@ mod tests {
         (s1 * s1 + s2 * s2 - c * s1 * s2).sqrt() / x.len() as f64
     }
 
-    fn ring(d: BodyDef, n: usize) -> Vec<f64> {
+    fn ring(d: ResonatorDef, n: usize) -> Vec<f64> {
         let mut l = vec![0.0; n];
         let mut r = vec![0.0; n];
         l[0] = 1.0;
         r[0] = 1.0;
-        Body::new(d, 48_000.0).process(&mut l, &mut r, 0);
+        Resonator::new(d, 48_000.0).process(&mut l, &mut r, 0);
         l
     }
 
@@ -214,7 +227,7 @@ mod tests {
         let n = 4096;
         let input: Vec<f64> = (0..n).map(|i| ((i * 7919) % 101) as f64 / 50.0 - 1.0).collect();
         let render = |block: usize| {
-            let mut b = Body::new(d.clone(), 48_000.0);
+            let mut b = Resonator::new(d.clone(), 48_000.0);
             let mut l = input.clone();
             let mut r = input.clone();
             let mut at = 0;

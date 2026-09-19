@@ -1,4 +1,4 @@
-use super::{DelayDef, Effect, FxKind, Signal, Slew};
+use super::{saturate, DelayDef, Effect, FxKind, Signal, Slew};
 use std::f64::consts::TAU;
 
 /// Stereo feedback delay with a fractional (linearly interpolated) read
@@ -159,11 +159,8 @@ impl Effect for Delay {
 
             let fb_l = self.damp_l * (1.0 - cross) + self.damp_r * cross;
             let fb_r = self.damp_r * (1.0 - cross) + self.damp_l * cross;
-            let (fb_l, fb_r) = if drive > 0.0 {
-                ((fb_l * feedback * drive).tanh() / drive, (fb_r * feedback * drive).tanh() / drive)
-            } else {
-                (fb_l * feedback, fb_r * feedback)
-            };
+            let fb_l = saturate(def.shape, drive, fb_l * feedback);
+            let fb_r = saturate(def.shape, drive, fb_r * feedback);
             self.buf_l[self.write] = l[i] + fb_l;
             self.buf_r[self.write] = r[i] + fb_r;
             self.write = (self.write + 1) % cap;
@@ -186,6 +183,7 @@ mod tests {
             damp: Signal::constant(0.0),
             cross: Signal::constant(0.0),
             drive: Signal::constant(0.0),
+            shape: Default::default(),
         }
     }
 

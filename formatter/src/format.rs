@@ -954,6 +954,14 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
             if let Some(ref p) = params.cross { v.push(("cross", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            if let Some(sh) = params.shape {
+                v.push(("shape", FxPrint::Word(match sh {
+                    weresocool_ast::DriveShape::Tanh => "Tanh",
+                    weresocool_ast::DriveShape::Fold => "Fold",
+                    weresocool_ast::DriveShape::Clip => "Clip",
+                })));
+            }
             v
         }),
         Op::Filter { params } => format_effect_op(arena, &ctx.defs.surface, "Filter", {
@@ -964,6 +972,13 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
             if let Some(m) = params.mode {
                 v.push(("mode", FxPrint::Word(m.name())));
+            }
+            if let Some(sh) = params.shape {
+                v.push(("shape", FxPrint::Word(match sh {
+                    weresocool_ast::DriveShape::Tanh => "Tanh",
+                    weresocool_ast::DriveShape::Fold => "Fold",
+                    weresocool_ast::DriveShape::Clip => "Clip",
+                })));
             }
             v
         }),
@@ -993,9 +1008,16 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            if let Some(sh) = params.shape {
+                v.push(("shape", FxPrint::Word(match sh {
+                    weresocool_ast::DriveShape::Tanh => "Tanh",
+                    weresocool_ast::DriveShape::Fold => "Fold",
+                    weresocool_ast::DriveShape::Clip => "Clip",
+                })));
+            }
             v
         }),
-        Op::Body { params } => format_effect_op(arena, &ctx.defs.surface, "Body", {
+        Op::Resonator { params } => format_effect_op(arena, &ctx.defs.surface, "Resonator", {
             let mut v = vec![];
             if let Some(ref p) = params.fm { v.push(("fm", FxPrint::Mod(p))); }
             if let Some(ref p) = params.modes { v.push(("modes", FxPrint::Mod(p))); }
@@ -1003,6 +1025,14 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.bright { v.push(("bright", FxPrint::Mod(p))); }
             if let Some(ref p) = params.spread { v.push(("spread", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            if let Some(sh) = params.shape {
+                v.push(("shape", FxPrint::Word(match sh {
+                    weresocool_ast::DriveShape::Tanh => "Tanh",
+                    weresocool_ast::DriveShape::Fold => "Fold",
+                    weresocool_ast::DriveShape::Clip => "Clip",
+                })));
+            }
             v
         }),
         Op::Feedback { params } => format_effect_op(arena, &ctx.defs.surface, "Feedback", {
@@ -1011,6 +1041,13 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.time { v.push(("time", FxPrint::Mod(p))); }
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
             if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            if let Some(sh) = params.shape {
+                v.push(("shape", FxPrint::Word(match sh {
+                    weresocool_ast::DriveShape::Tanh => "Tanh",
+                    weresocool_ast::DriveShape::Fold => "Fold",
+                    weresocool_ast::DriveShape::Clip => "Clip",
+                })));
+            }
             v
         }),
         Op::Crush { params } => format_effect_op(arena, &ctx.defs.surface, "Crush", {

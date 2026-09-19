@@ -1,4 +1,4 @@
-use super::{Effect, FxKind, Signal, Slew};
+use super::{saturate, DriveShape, Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -12,6 +12,10 @@ pub enum FilterMode {
     Peak,
     Lowshelf,
     Highshelf,
+    /// Four one-poles in a row with a `tanh` at every stage and the output
+    /// fed back to the input: the transistor ladder. 24 dB/oct, lowpass
+    /// only, and it sings past `res` 1.
+    Ladder,
 }
 
 /// State-variable filter parameters, in render units.
@@ -29,6 +33,9 @@ pub struct FilterDef {
     /// Amplitude ratio for `Peak` and the shelves; 1 elsewhere.
     #[serde(default = "unit_signal")]
     pub gain: Signal,
+    /// What `drive` saturates with, in front and on the state.
+    #[serde(default)]
+    pub shape: DriveShape,
 }
 
 fn unit_signal() -> Signal {
@@ -45,6 +52,8 @@ pub struct Svf {
     sample_rate: f64,
     ic1: [f64; 2],
     ic2: [f64; 2],
+    /// The ladder's four stages.
+    ld: [[f64; 4]; 2],
     fc: Slew,
     res: Slew,
     drive: Slew,
@@ -58,6 +67,7 @@ impl Svf {
             sample_rate,
             ic1: [0.0; 2],
             ic2: [0.0; 2],
+            ld: [[0.0; 4]; 2],
             fc: Slew::new(sample_rate),
             res: Slew::new(sample_rate),
             drive: Slew::new(sample_rate),
@@ -81,8 +91,9 @@ impl Svf {
         // gone negative the filter oscillates on its own and the `tanh`
         // sets how loud.
         if drive > 0.0 {
-            self.ic1[ch] = ((2.0 * v1 - ic1) * drive).tanh() / drive;
-            self.ic2[ch] = ((2.0 * v2 - ic2) * drive).tanh() / drive;
+            let shape = self.def.shape;
+            self.ic1[ch] = saturate(shape, drive, 2.0 * v1 - ic1);
+            self.ic2[ch] = saturate(shape, drive, 2.0 * v2 - ic2);
         } else {
             self.ic1[ch] = 2.0 * v1 - ic1;
             self.ic2[ch] = 2.0 * v2 - ic2;
@@ -96,7 +107,30 @@ impl Svf {
             FilterMode::Peak => x + k * (amp - 1.0) * v1,
             FilterMode::Lowshelf => x + k * (a - 1.0) * v1 + (amp - 1.0) * v2,
             FilterMode::Highshelf => amp * x + k * (1.0 - a) * a * v1 + (1.0 - amp) * v2,
+            FilterMode::Ladder => v2,
         }
+    }
+
+    /// One sample of the ladder, run twice at half the step so the top of
+    /// the range stays stable. `res` 0..1.25 becomes a feedback of 0..5:
+    /// past 4 it oscillates.
+    #[inline(always)]
+    fn ladder(&mut self, ch: usize, x: f64, fc: f64, res: f64, drive: f64) -> f64 {
+        let sr2 = self.sample_rate * 2.0;
+        let g = 1.0 - (-std::f64::consts::TAU * fc / sr2).exp();
+        let k = 4.0 * res;
+        let shape = self.def.shape;
+        let d = if drive > 0.0 { drive } else { 1.0 };
+        let y = &mut self.ld[ch];
+        for _ in 0..2 {
+            let mut inp = saturate(shape, d, x - k * y[3]);
+            for stage in y.iter_mut() {
+                *stage += g * (inp - saturate(shape, d, *stage));
+                inp = *stage;
+            }
+        }
+        // Resonance eats the passband; give some of it back.
+        self.ld[ch][3] * (1.0 + k * 0.25)
     }
 }
 
@@ -113,6 +147,7 @@ impl Effect for Svf {
         // and reads the mode, which stays.
         let def = std::mem::take(&mut self.def);
         self.def.mode = def.mode;
+        self.def.shape = def.shape;
         let max_fc = sr * 0.45;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
@@ -129,8 +164,13 @@ impl Effect for Svf {
             // k = 2 is no resonance; 0.1 is a scream; 0 rings on its own.
             let k = 2.0 - 1.9 * res;
             let k = if drive > 0.0 { k } else { k.max(0.0) };
+            if def.mode == FilterMode::Ladder {
+                l[i] = self.ladder(0, l[i], fc, res, drive);
+                r[i] = self.ladder(1, r[i], fc, res, drive);
+                continue;
+            }
             let (xl, xr) = if drive > 0.0 {
-                ((l[i] * drive).tanh(), (r[i] * drive).tanh())
+                (super::Drive::shape(def.shape, l[i] * drive), super::Drive::shape(def.shape, r[i] * drive))
             } else {
                 (l[i], r[i])
             };
@@ -152,7 +192,32 @@ mod tests {
             drive: Signal::constant(0.0),
             mode,
             gain: Signal::constant(1.0),
+            shape: Default::default(),
         }
+    }
+
+    #[test]
+    fn the_ladder_is_a_lowpass_and_sings_past_one() {
+        let sr = 48_000.0;
+        let n = 48_000;
+        let run = |hz: f64, res: f64| {
+            let mut l: Vec<f64> = (0..n).map(|i| 0.3 * (std::f64::consts::TAU * hz * i as f64 / sr).sin()).collect();
+            let mut r = l.clone();
+            Svf::new(def(FilterMode::Ladder, 1000.0, res), sr).process(&mut l, &mut r, 0);
+            let tail = &l[n / 2..];
+            (tail.iter().map(|x| x * x).sum::<f64>() / tail.len() as f64).sqrt()
+        };
+        let low = run(100.0, 0.0);
+        let high = run(8000.0, 0.0);
+        assert!(low > 0.15, "{low}");
+        assert!(high < low * 0.05, "24 dB/oct: {high} vs {low}");
+        let mut l = vec![0.0; n];
+        let mut r = vec![0.0; n];
+        l[0] = 0.01;
+        r[0] = 0.01;
+        Svf::new(def(FilterMode::Ladder, 440.0, 1.2), sr).process(&mut l, &mut r, 0);
+        let late = l[n - 4800..].iter().fold(0.0f64, |a, x| a.max(x.abs()));
+        assert!(late > 0.1 && late < 4.0, "an oscillator, bounded: {late}");
     }
 
     fn rms_through(mut d: FilterDef, hz: f64) -> f64 {

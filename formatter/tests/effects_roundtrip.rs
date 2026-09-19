@@ -134,11 +134,13 @@ fn comb_crush_grain_roundtrip() {
 
 #[test]
 fn body_feedback_and_the_loop_drives_roundtrip() {
-    assert_roundtrip("Body { fm: 2, modes: 9, decay: 3/2, bright: 4/5, spread: 3/2, mix: 1 }");
+    assert_roundtrip("Resonator { fm: 2, modes: 9, decay: 3/2, bright: 4/5, spread: 3/2, mix: 1 }");
     assert_roundtrip("Feedback { gain: 6/5, time: 1/2, damp: 1/3, drive: 2 }");
-    assert_roundtrip("Comb { fm: 1, feedback: 11/10, drive: 1 }");
-    assert_roundtrip("Delay { time: 1/4, feedback: 11/10, drive: 2 }");
-    for body in ["Body", "Feedback"] {
+    assert_roundtrip("Comb { fm: 1, feedback: 11/10, drive: 1, shape: Fold }");
+    assert_roundtrip("Delay { time: 1/4, feedback: 11/10, drive: 2, shape: Clip }");
+    assert_roundtrip("Filter { cutoff: 6, res: 11/10, drive: 2, mode: Ladder }");
+    assert_roundtrip("Resonator { fm: 2, drive: 4, shape: Fold }");
+    for body in ["Resonator", "Feedback"] {
         assert_roundtrip(body);
     }
 }

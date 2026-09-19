@@ -413,7 +413,7 @@ resolve_opt_fields!(FilterParams, [cutoff, res, drive, gain]);
 resolve_opt_fields!(DriveParams, [gain, out]);
 resolve_opt_fields!(RingParams, [fm, depth]);
 resolve_opt_fields!(CombParams, [fm, feedback, damp, mix, drive]);
-resolve_opt_fields!(BodyParams, [fm, modes, decay, bright, spread, mix]);
+resolve_opt_fields!(ResonatorParams, [fm, modes, decay, bright, spread, mix, drive]);
 resolve_opt_fields!(FeedbackParams, [gain, time, damp, drive]);
 resolve_opt_fields!(CrushParams, [bits, rate, mix]);
 resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
@@ -551,6 +551,9 @@ pub enum FilterMode {
     Lowshelf,
     /// Everything above the cutoff by `gain`.
     Highshelf,
+    /// The transistor ladder: four one-poles with a saturator at every
+    /// stage and the output fed back. Bus only; lowpass only.
+    Ladder,
 }
 
 impl FilterMode {
@@ -563,6 +566,7 @@ impl FilterMode {
             FilterMode::Peak => "Peak",
             FilterMode::Lowshelf => "Lowshelf",
             FilterMode::Highshelf => "Highshelf",
+            FilterMode::Ladder => "Ladder",
         }
     }
 
@@ -575,11 +579,12 @@ impl FilterMode {
             "Peak" => FilterMode::Peak,
             "Lowshelf" => FilterMode::Lowshelf,
             "Highshelf" => FilterMode::Highshelf,
+            "Ladder" => FilterMode::Ladder,
             _ => return None,
         })
     }
 
-    pub const NAMES: &'static [&'static str] = &["Lowpass", "Bandpass", "Highpass", "Notch", "Peak", "Lowshelf", "Highshelf"];
+    pub const NAMES: &'static [&'static str] = &["Lowpass", "Bandpass", "Highpass", "Notch", "Peak", "Lowshelf", "Highshelf", "Ladder"];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
@@ -954,6 +959,9 @@ pub struct DelayParams {
     /// `feedback` may pass 1.
     #[serde(default)]
     pub drive: Option<ModParam>,
+    /// What the drive saturates with.
+    #[serde(default)]
+    pub shape: Option<DriveShape>,
 }
 
 impl std::hash::Hash for DelayParams {
@@ -965,6 +973,9 @@ impl std::hash::Hash for DelayParams {
         self.cross.hash(state);
         if self.drive.is_some() {
             self.drive.hash(state);
+        }
+        if self.shape.is_some() {
+            self.shape.hash(state);
         }
     }
 }
@@ -1027,6 +1038,9 @@ pub struct FilterParams {
     /// `Peak` and the shelves: an amplitude ratio.
     #[serde(default)]
     pub gain: Option<ModParam>,
+    /// What `drive` saturates with.
+    #[serde(default)]
+    pub shape: Option<DriveShape>,
 }
 
 impl std::hash::Hash for FilterParams {
@@ -1037,6 +1051,9 @@ impl std::hash::Hash for FilterParams {
         self.mode.hash(state);
         if self.gain.is_some() {
             self.gain.hash(state);
+        }
+        if self.shape.is_some() {
+            self.shape.hash(state);
         }
     }
 }
@@ -1067,6 +1084,8 @@ pub struct CombParams {
     pub mix: Option<ModParam>,
     #[serde(default)]
     pub drive: Option<ModParam>,
+    #[serde(default)]
+    pub shape: Option<DriveShape>,
 }
 
 impl std::hash::Hash for CombParams {
@@ -1077,6 +1096,9 @@ impl std::hash::Hash for CombParams {
         self.mix.hash(state);
         if self.drive.is_some() {
             self.drive.hash(state);
+        }
+        if self.shape.is_some() {
+            self.shape.hash(state);
         }
     }
 }
@@ -1101,18 +1123,20 @@ pub struct GrainParams {
     pub mix: Option<ModParam>,
 }
 
-/// `Body { fm: 1, modes: 12, decay: 1, bright: 3/4, spread: 1, mix: 1/2 }`
+/// `Resonator { fm: 1, modes: 12, decay: 1, bright: 3/4, spread: 1, mix: 1/2 }`
 /// — a modal resonator: `modes` two-pole resonators at `fm × f × k^spread`,
 /// the first falling 60 dB in `decay` (in `l` units), each `bright` as loud
 /// as the one below it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
-pub struct BodyParams {
+pub struct ResonatorParams {
     pub fm: Option<ModParam>,
     pub modes: Option<ModParam>,
     pub decay: Option<ModParam>,
     pub bright: Option<ModParam>,
     pub spread: Option<ModParam>,
     pub mix: Option<ModParam>,
+    pub drive: Option<ModParam>,
+    pub shape: Option<DriveShape>,
 }
 
 /// `Feedback { gain: 1/2, time: 1/4, damp: 1/3, drive: 1 }` — what reaches
@@ -1124,6 +1148,7 @@ pub struct FeedbackParams {
     pub time: Option<ModParam>,
     pub damp: Option<ModParam>,
     pub drive: Option<ModParam>,
+    pub shape: Option<DriveShape>,
 }
 
 /// `Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }` — a
@@ -1167,14 +1192,14 @@ impl ModTarget {
 
 pub const MOD_KEYS: &[&str] = &["on", "rate", "depth", "shape", "phase"];
 pub const LIMIT_KEYS: &[&str] = &["gain", "ceiling", "release", "lookahead"];
-pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix", "drive"];
+pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix", "drive", "shape"];
 pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
-pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross", "drive"];
-pub const BODY_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix"];
-pub const FEEDBACK_KEYS: &[&str] = &["gain", "time", "damp", "drive"];
+pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross", "drive", "shape"];
+pub const RESONATOR_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape"];
+pub const FEEDBACK_KEYS: &[&str] = &["gain", "time", "damp", "drive", "shape"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix", "decay", "predelay", "low", "high", "width", "freeze", "shimmer"];
-pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain"];
+pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain", "shape"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
 pub const RING_KEYS: &[&str] = &["fm", "depth"];
 pub const LFO_KEYS: &[&str] = &["base", "rate", "depth", "shape", "phase", "clock"];
@@ -1197,6 +1222,7 @@ impl DelayParams {
             damp: or_default(&self.damp, 1, 2),
             cross: or_default(&self.cross, 0, 1),
             drive: or_default(&self.drive, 0, 1),
+            shape: self.shape.unwrap_or_default(),
         }
     }
 
@@ -1236,6 +1262,7 @@ impl FilterParams {
             drive: or_default(&self.drive, 1, 1),
             mode: self.mode.unwrap_or_default(),
             gain: or_default(&self.gain, 1, 1),
+            shape: self.shape.unwrap_or_default(),
         }
     }
 }
@@ -1270,20 +1297,23 @@ impl CombParams {
             damp: or_default(&self.damp, 1, 2),
             mix: or_default(&self.mix, 1, 2),
             drive: or_default(&self.drive, 0, 1),
+            shape: self.shape.unwrap_or_default(),
         }
     }
 }
 
-impl BodyParams {
+impl ResonatorParams {
     /// `fm 1, modes 12, decay 1, bright 3/4, spread 1, mix 1/2`.
-    pub fn resolved(&self) -> ResolvedBody {
-        ResolvedBody {
+    pub fn resolved(&self) -> ResolvedResonator {
+        ResolvedResonator {
             fm: or_default(&self.fm, 1, 1),
             modes: or_default(&self.modes, 12, 1),
             decay: or_default(&self.decay, 1, 1),
             bright: or_default(&self.bright, 3, 4),
             spread: or_default(&self.spread, 1, 1),
             mix: or_default(&self.mix, 1, 2),
+            drive: or_default(&self.drive, 1, 1),
+            shape: self.shape.unwrap_or_default(),
         }
     }
 }
@@ -1296,6 +1326,7 @@ impl FeedbackParams {
             time: or_default(&self.time, 1, 4),
             damp: or_default(&self.damp, 1, 3),
             drive: or_default(&self.drive, 1, 1),
+            shape: self.shape.unwrap_or_default(),
         }
     }
 }
@@ -1352,16 +1383,19 @@ pub struct ResolvedComb {
     pub damp: ModParam,
     pub mix: ModParam,
     pub drive: ModParam,
+    pub shape: DriveShape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
-pub struct ResolvedBody {
+pub struct ResolvedResonator {
     pub fm: ModParam,
     pub modes: ModParam,
     pub decay: ModParam,
     pub bright: ModParam,
     pub spread: ModParam,
     pub mix: ModParam,
+    pub drive: ModParam,
+    pub shape: DriveShape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1370,6 +1404,7 @@ pub struct ResolvedFeedback {
     pub time: ModParam,
     pub damp: ModParam,
     pub drive: ModParam,
+    pub shape: DriveShape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1396,6 +1431,7 @@ pub struct ResolvedFilter {
     pub drive: ModParam,
     pub mode: FilterMode,
     pub gain: ModParam,
+    pub shape: DriveShape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1419,6 +1455,7 @@ pub struct ResolvedDelay {
     pub damp: ModParam,
     pub cross: ModParam,
     pub drive: ModParam,
+    pub shape: DriveShape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1449,7 +1486,7 @@ pub enum EffectDef {
     Limit(LimitParams),
     /// The room the listener is in. See [`RoomParams`].
     Room(RoomParams),
-    Body(BodyParams),
+    Resonator(ResonatorParams),
     Feedback(FeedbackParams),
 }
 

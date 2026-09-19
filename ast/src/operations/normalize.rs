@@ -251,9 +251,9 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Limit(params.clone())))
             }
 
-            Op::Body { params } => {
+            Op::Resonator { params } => {
                 let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Body(params.clone())))
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Resonator(params.clone())))
             }
 
             Op::Feedback { params } => {

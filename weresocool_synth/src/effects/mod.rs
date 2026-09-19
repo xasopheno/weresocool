@@ -15,7 +15,7 @@
 //! Reverb` puts `a` through the delay into the same reverb `b` reaches
 //! directly.
 
-pub mod body;
+pub mod resonator;
 pub mod bus;
 pub mod comb;
 pub mod crush;
@@ -32,13 +32,13 @@ pub mod ring;
 use serde::{Deserialize, Serialize};
 use weresocool_shared::ParamTable;
 
-pub use body::{Body, BodyDef};
+pub use resonator::{Resonator, ResonatorDef};
 pub use bus::BusTree;
 pub use comb::{Comb, CombDef};
 pub use crush::{Crush, CrushDef};
 pub use delay::Delay;
 pub use grain::{GrainDef, Granular};
-pub use drive::{Drive, DriveShape};
+pub use drive::{saturate, Drive, DriveShape};
 pub use feedback::{Feedback, FeedbackDef};
 pub use filter::{FilterMode, Svf};
 pub use limit::{Limit, LimitDef};
@@ -152,6 +152,9 @@ pub struct DelayDef {
     /// running away.
     #[serde(default = "zero_signal")]
     pub drive: Signal,
+    /// What the drive saturates with.
+    #[serde(default)]
+    pub shape: DriveShape,
 }
 
 /// Plate reverb parameters, all 0..1 ratios.
@@ -211,7 +214,7 @@ pub enum FxKind {
     Crush(crush::CrushDef),
     Grain(grain::GrainDef),
     Limit(limit::LimitDef),
-    Body(BodyDef),
+    Resonator(ResonatorDef),
     Feedback(FeedbackDef),
     /// A `Reverb` fed with the distance law taken back out, and fully wet.
     /// Same tank; the mixer is what differs. See `bus::BusTree::add`.

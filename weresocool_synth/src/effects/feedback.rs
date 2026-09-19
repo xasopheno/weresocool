@@ -1,4 +1,4 @@
-use super::{Effect, FxKind, Signal, Slew};
+use super::{saturate, DriveShape, Effect, FxKind, Signal, Slew};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
@@ -13,6 +13,8 @@ pub struct FeedbackDef {
     /// Drive into the `tanh` that bounds the loop; 0 bypasses it and caps
     /// the gain below 1.
     pub drive: Signal,
+    #[serde(default)]
+    pub shape: DriveShape,
 }
 
 /// The closing of a loop. Wherever this stands on a chain, what reaches it
@@ -156,8 +158,7 @@ impl Effect for Feedback {
             for ch in 0..2 {
                 self.damp_state[ch] += coef * (ins[ch] - self.damp_state[ch]);
                 let v = self.damp_state[ch] * gain;
-                let y = if drive > 0.0 { (v * drive).tanh() / drive } else { v };
-                self.line[ch][self.write] = y;
+                self.line[ch][self.write] = saturate(def.shape, drive, v);
             }
             self.write = (self.write + 1) % cap;
             self.head = s + 1;
@@ -175,6 +176,7 @@ mod tests {
             time: Signal::constant(time),
             damp: Signal::constant(0.0),
             drive: Signal::constant(drive),
+            shape: Default::default(),
         }
     }
 

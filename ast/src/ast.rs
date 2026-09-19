@@ -210,8 +210,8 @@ pub enum Op {
         params: crate::effects::LimitParams,
     },
     /// Bus modal resonator — see `crate::effects`.
-    Body {
-        params: crate::effects::BodyParams,
+    Resonator {
+        params: crate::effects::ResonatorParams,
     },
     /// Closes a loop back to the start of the chain — see `crate::effects`.
     Feedback {
@@ -441,7 +441,7 @@ pub struct KickParams {
     pub pitch_decay: Option<Rational64>,
     /// Starting pitch multiplier — how high the sweep begins (default: 4.5).
     pub pitch_range: Option<Rational64>,
-    /// Body amplitude decay time in SECONDS (default: 0.35-0.90, length-dependent).
+    /// Resonator amplitude decay time in SECONDS (default: 0.35-0.90, length-dependent).
     pub amp_decay: Option<Rational64>,
     /// Asymmetric soft-saturation drive (default: 0.40-0.70 from `body`).
     pub saturation: Option<Rational64>,
@@ -637,7 +637,7 @@ pub struct TomParams {
     pub pitch_decay: Option<Rational64>,
     /// Pitch-bend depth — starting multiple of the fundamental (default: 1.22).
     pub pitch_range: Option<Rational64>,
-    /// Body amplitude decay time in SECONDS (default: 0.30-0.95, length-dependent).
+    /// Resonator amplitude decay time in SECONDS (default: 0.30-0.95, length-dependent).
     pub amp_decay: Option<Rational64>,
     /// Asymmetric soft-saturation drive (default: 0.25-0.55 from `body`).
     pub saturation: Option<Rational64>,

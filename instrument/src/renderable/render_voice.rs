@@ -399,6 +399,7 @@ mod chain_fade_tests {
                 damp: Signal::constant(0.0),
                 cross: Signal::constant(0.0),
                 drive: Signal::constant(0.0),
+                shape: Default::default(),
             }),
         }
     }

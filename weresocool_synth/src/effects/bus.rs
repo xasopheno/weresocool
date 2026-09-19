@@ -1,4 +1,4 @@
-use super::{Body, Comb, Crush, Delay, Drive, Effect, Feedback, FxDef, FxKind, Granular, Limit, ReverbFx, Ring, Svf};
+use super::{Resonator, Comb, Crush, Delay, Drive, Effect, Feedback, FxDef, FxKind, Granular, Limit, ReverbFx, Ring, Svf};
 use crate::StereoWaveform;
 use std::collections::HashMap;
 
@@ -41,7 +41,7 @@ enum FxState {
     Crush(Crush),
     Grain(Box<Granular>),
     Limit(Limit),
-    Body(Body),
+    Resonator(Resonator),
     Feedback(Feedback),
 }
 
@@ -57,7 +57,7 @@ impl FxState {
             FxKind::Crush(c) => FxState::Crush(Crush::new(c.clone(), sample_rate)),
             FxKind::Grain(g) => FxState::Grain(Box::new(Granular::new(g.clone(), sample_rate))),
             FxKind::Limit(x) => FxState::Limit(Limit::new(x.clone(), sample_rate)),
-            FxKind::Body(b) => FxState::Body(Body::new(b.clone(), sample_rate)),
+            FxKind::Resonator(b) => FxState::Resonator(Resonator::new(b.clone(), sample_rate)),
             FxKind::Feedback(f) => FxState::Feedback(Feedback::new(f.clone(), sample_rate)),
             FxKind::Room(r) => FxState::Reverb(ReverbFx::new(wet(r), sample_rate)),
         }
@@ -74,7 +74,7 @@ impl FxState {
             FxState::Crush(c) => c,
             FxState::Grain(g) => g.as_mut(),
             FxState::Limit(x) => x,
-            FxState::Body(b) => b,
+            FxState::Resonator(b) => b,
             FxState::Feedback(f) => f,
         }
     }
@@ -261,6 +261,7 @@ mod tests {
                 damp: Signal::constant(0.0),
                 cross: Signal::constant(0.0),
                 drive: Signal::constant(0.0),
+                shape: Default::default(),
             }),
         }
     }
@@ -273,6 +274,7 @@ mod tests {
                 time: Signal::constant(time),
                 damp: Signal::constant(0.0),
                 drive: Signal::constant(0.0),
+                shape: Default::default(),
             }),
         }
     }
