@@ -108,6 +108,9 @@ impl VoiceState {
     }
 }
 
+/// `Portamento 1`, the default: a point's `portamento` times 1024 samples.
+const DEFAULT_PORTAMENTO: usize = 1024;
+
 impl Voice {
     pub fn init(index: usize) -> Self {
         Self {
@@ -514,7 +517,11 @@ impl Voice {
             // strikes it and it rings at the note.
             if has_body {
                 if let Some(b) = self.body.as_mut() {
-                    new_sample = b.tick(new_sample, frequency, mod_start + index as u64, note_base + index as u64, op_has_body);
+                    // The bank follows a glide the composer wrote; the
+                    // default portamento is a click guard on the oscillator
+                    // and the struck bank must not chirp through it.
+                    let body_hz = if portamento_length > DEFAULT_PORTAMENTO && !sound_to_silence { frequency } else { f_target };
+                    new_sample = b.tick(new_sample, body_hz, mod_start + index as u64, note_base + index as u64, op_has_body);
                 }
             }
 
