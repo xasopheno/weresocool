@@ -65,8 +65,8 @@ fn test_format_pipe_chain() {
     let result = format_source(input, &config).unwrap();
 
     assert!(result.contains("Fm 1"));
-    assert!(result.contains("Gain 1/2"));
-    assert!(result.contains("Length 2"));
+    assert!(result.contains("Gm 1/2"), "Gain prints as Gm: {result}");
+    assert!(result.contains("Lm 2"), "Length prints as Lm: {result}");
 }
 
 #[test]
@@ -82,15 +82,14 @@ fn test_preserves_float_values() {
 }
 
 #[test]
-fn test_preserves_keyword_variants() {
-    // Tm should stay as Tm, not become Fm
+fn test_old_keyword_variants_print_the_one_way() {
     let input = "{ f: 220, l: 1, g: 1, p: 0 }\n\nmain = { Tm 2 | Lm 1/2 }";
 
     let config = FormatConfig::default();
     let result = format_source(input, &config).unwrap();
 
-    // Tm should be preserved
-    assert!(result.contains("Tm 2"), "Tm keyword should be preserved. Got:\n{}", result);
+    assert!(result.contains("Fm 2"), "Tm prints as Fm. Got:\n{}", result);
+    assert!(!result.contains("Tm"), "Got:\n{}", result);
 }
 
 #[test]

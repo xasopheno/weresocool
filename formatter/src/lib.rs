@@ -4,17 +4,17 @@
 //! It parses source code into an AST and then pretty-prints it back
 //! to a canonical format.
 //!
-//! ## Note on Canonicalization
-//! The formatter normalizes syntax to canonical forms:
-//! - `Tm` and `Fm` both become `Fm` (frequency multiplier)
-//! - `Ta` and `Fa` both become `Fa` (frequency add)
-//! - `O[...]` becomes `Overlay [...]`
-//! - Point notation `(f, a, g, p)` expands to explicit ops
+//! ## Canonical spellings
+//! A def is printed as written, whitespace normalized, with every old
+//! spelling rewritten to the one the language documents — see
+//! [`modernize`] for the table. `weresocool fmt -i` is how a piece moves
+//! forward.
 
 mod config;
 mod error;
 mod format;
 mod format_ast;
+pub mod modernize;
 
 pub use config::FormatConfig;
 pub use error::FormatError;

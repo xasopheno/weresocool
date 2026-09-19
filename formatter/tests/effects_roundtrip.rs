@@ -163,7 +163,7 @@ fn the_legacy_mod_spelling_prints_as_the_op() {
     assert!(out.contains("Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }"), "output:\n{}", out);
     assert!(!out.contains("Mod"), "output:\n{}", out);
     let out = fmt_ast(&wrap("Mod { on: Pa, rate: 1/8, depth: 1 }"));
-    assert!(out.contains("PanA Lfo { rate: 1/8, depth: 1 }"), "an additive target has base 0, unprinted:\n{}", out);
+    assert!(out.contains("Pa Lfo { rate: 1/8, depth: 1 }"), "an additive target has base 0, unprinted:\n{}", out);
 }
 
 #[test]

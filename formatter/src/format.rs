@@ -104,8 +104,8 @@ fn format_composition_doc<'a>(
                             // For now, use original source directly since we need the WGSL content
                             // This works because definition names are the same in both sources
                             if let Some(orig_span) = find_def_in_source(orig_src, name) {
-                                let def_text = &orig_src[orig_span.0..orig_span.1];
-                                let normalized = normalize_def_whitespace(def_text);
+                                let def_text = crate::modernize::modernize(&orig_src[orig_span.0..orig_span.1]);
+                                let normalized = normalize_def_whitespace(&def_text);
                                 // The comment block just above a def belongs to it.
                                 let normalized = match leading_comments(orig_src, orig_span.0) {
                                     Some(c) => format!("{c}\n{normalized}"),
@@ -724,7 +724,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Mute => arena.text("None"),
         Op::Out => arena.text("Out"),
         Op::Reverse => arena.text("Reverse"),
-        Op::FInvert => arena.text("FInvert"),
+        Op::FInvert => arena.text("Invert"),
         Op::Noise => arena.text("Noise"),
         Op::Saw => arena.text("Saw"),
         Op::Kick { params } => format_drum_op(arena, "Kick", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
@@ -899,21 +899,21 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
 
         // Identifiers
         Op::Id(name) => arena.text(name.clone()),
-        Op::Tag(name) => arena.text(format!("@{}", name)),
+        Op::Tag(name) => arena.text(format!("#{}", name)),
         Op::Keeper(name) => arena.text(format!("${}", name)),
 
         // Sine, Triangle, Square with optional parameters
         Op::Sine { pow } => format_osc_op(arena, "Sine", pow),
-        Op::Triangle { pow } => format_osc_op(arena, "Triangle", pow),
+        Op::Triangle { pow } => format_osc_op(arena, "Tri", pow),
         Op::Square { width } => format_osc_op(arena, "Square", width),
 
         // Single rational parameter ops
         // NOTE: Syntax preservation will be implemented in Phase 4 using FormatTree
         Op::TransposeM { m } => format_mod_op(arena, &ctx.defs.surface, "Fm", m),
         Op::TransposeA { a } => format_mod_op(arena, &ctx.defs.surface, "Fa", a),
-        Op::PanM { m } => format_const_op(arena, ctx, "PanM", m),
-        Op::PanA { a } => format_mod_op(arena, &ctx.defs.surface, "PanA", a),
-        Op::Gain { m } => format_mod_op(arena, &ctx.defs.surface, "Gain", m),
+        Op::PanM { m } => format_const_op(arena, ctx, "Pm", m),
+        Op::PanA { a } => format_mod_op(arena, &ctx.defs.surface, "Pa", a),
+        Op::Gain { m } => format_mod_op(arena, &ctx.defs.surface, "Gm", m),
         Op::Length { m } => format_const_op(arena, ctx, "Lm", m),
         Op::Silence { m } => format_const_op(arena, ctx, "Silence", m),
         Op::Portamento { m } => format_single_rational_op(arena, "Portamento", m),
@@ -1038,17 +1038,20 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
 
         // AD envelope
         Op::AD { attack, decay, asr } => {
-            let asr_str = match asr {
-                weresocool_ast::ASR::Short => "Short",
-                weresocool_ast::ASR::Long => "Long",
+            // The grammar reads `AD(a, d, 2)` for a long release, any
+            // other number for a short one.
+            let asr_num = match asr {
+                weresocool_ast::ASR::Short => "1",
+                weresocool_ast::ASR::Long => "2",
             };
             arena
-                .text("AD ")
+                .text("AD(")
                 .append(format_rational(arena, attack))
                 .append(arena.text(", "))
                 .append(format_rational(arena, decay))
                 .append(arena.text(", "))
-                .append(arena.text(asr_str))
+                .append(arena.text(asr_num))
+                .append(arena.text(")"))
         }
 
         // Collections
@@ -1279,12 +1282,26 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         // CSV ops
         Op::CSV1d { path, scale } => {
             if let Some(s) = scale {
-                arena.text(format!("CSV1d \"{}\" {}", path, s))
+                arena.text(format!("Csv1d({}) {}", s, path))
             } else {
-                arena.text(format!("CSV1d \"{}\"", path))
+                arena.text(format!("Csv1d {}", path))
             }
         }
-        Op::CSV2d { path, .. } => arena.text(format!("CSV2d \"{}\"", path)),
+        Op::CSV2d { path, scales } => {
+            let axes: Vec<String> = scales
+                .iter()
+                .map(|s| {
+                    let axis = match s.axis {
+                        weresocool_ast::Axis::F => "f",
+                        weresocool_ast::Axis::G => "g",
+                        weresocool_ast::Axis::L => "l",
+                        weresocool_ast::Axis::P => "p",
+                    };
+                    format!("{axis}: {}", s.value)
+                })
+                .collect();
+            arena.text(format!("Csv2d({}) {}", axes.join(", "), path))
+        }
         Op::FromSound { path, voices, fps } => arena.text(format!("FromSound({}, {}) {}", voices, fps, path)),
         Op::FromSoundYin { path, fps } => arena.text(format!("FromSoundYin({}) {}", fps, path)),
         Op::Perform { name } => arena.text(format!("Perform(\"{}\")", name)),
