@@ -1,0 +1,50 @@
+{ f: 165, l: 1/8, g: 3, p: 0, rand_seed: ^3 { max: 99 } }
+
+-- The mouths idea with the lights on: three voices, three timbres, every
+-- knob out, all in from the first bar, looping. No journey. Turn things.
+--
+-- Play: weresocool ui mouths_synth.socool
+
+x   = { Silence 1 }
+bar = { Lm ^12 { min: 6, max: 24, step: 1, name: "bar" } }
+
+drop  = ^1/4 { max: 1, name: "drop out", style: Knob }
+tune  = ^1 { min: 1/2, max: 2, name: "tune", style: Knob }
+space = ^1/4 { max: 4/5, name: "space" }
+roll  = Rr(0..1)
+
+line = [1, 9/8, 5/4, 3/2, 5/3, 3/2, 5/4, 2, 5/3, 3/2, 9/8, 4/3]
+low  = [1, 0, 0, 1, 0]
+mid  = [0, 1, 0, 0, 1]
+high = [0, 0, 1, 0, 0]
+
+gate = { Gm Lfo { base: 0, rate: 1, depth: 1, shape: Fn `step(drop, roll)`, clock: Note } }
+
+-- three throats
+reed  = { Saw | Lowpass Ctl { cutoff: 8, q: 3 } | Fm Lfo { base: 1, rate: 1/2, depth: 1/200, shape: Walk } | AD(1/60, 1/4, 1) }
+glass = { Overlay [Sine, Sine | Fm 2 | Gm 1/2] | Fm Lfo { base: 1, rate: 1, depth: 1/30, shape: Env [1, 0, 0, 0], clock: Note } | AD(1/40, 1/5, 1) | Ring Ctl { fm: 3/2, depth: 1/3 } }
+horn  = { Square | Bandpass Ctl { cutoff: 12, q: 6 } | Gm Lfo { base: 1, rate: 6, depth: 1/2, shape: Steps [1, 0, 1, 1, 0], clock: Note } | AD(1/30, 1/3, 1) }
+
+mouth(body, c, pitch, side) = { body | gate | Fm line | Fm pitch | Gm c | Fm tune | Xa side | Za 3/2 | Binaural | Repeat 12 | FitLength bar }
+
+bell  = { Rimshot acoustic | Fm 3/2 | Gm 2/5 | Gm [1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1] | Xa -3/4 | Za 1 | Binaural | Repeat 12 | FitLength bar }
+heart = { Kick doom | Fm 1/2 | Gm [1, 0, 0, 3/5, 0, 0] | Gm 4/5 | Repeat 12 | FitLength bar }
+
+main = {
+  Overlay [
+    bell,
+    heart,
+    mouth(reed, low, 1, -1/2),
+    mouth(glass, mid, 2, 1/2),
+    mouth(horn, high, 3/2, 0),
+  ]
+  | Repeat 8
+  | Overlay [
+      Gm 1,
+      Gm space | Grain Ctl { size: 1/8, density: 16, pitch: 2, spray: 1/4, mix: 1 } | Reverb Ctl { size: 4/5, damp: 2/5, mix: 1 },
+    ]
+  | Delay Ctl { time: 3/2, feedback: 1/3, mix: 1/6 }
+  | Comb Ctl { fm: 3/2, feedback: 2/5, mix: 1/6 }
+  | Filter Ctl { cutoff: 30, res: 1/4 }
+  | Limit
+}

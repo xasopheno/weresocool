@@ -1,4 +1,4 @@
-{ f: 165, l: 1/8, g: 3/2, p: 0, rand_seed: ^3 { max: 99 } }
+{ f: 165, l: 1/8, g: 3/2, p: 0, rand_seed: ^27 { max: 99 } }
 
 -- Mouths. One thing: a twelve-note line sung by three voices that each
 -- own some of its notes and none of the same ones, the way Aka women
@@ -14,6 +14,7 @@ x   = { Silence 1 }
 bar = { Lm 12 }
 
 drop  = ^1/4 { max: 1, name: "drop out", style: Knob }
+roll  = Rr(0..1)
 space = ^1/4 { max: 3/5, name: "space" }
 
 line   = [1, 9/8, 5/4, 3/2, 5/3, 3/2, 5/4, 2, 5/3, 3/2, 9/8, 4/3]
@@ -26,7 +27,8 @@ voice = {
   Overlay [Sine, Sine | Fm 2 | Gm 1/3, Tri | Fm 3 | Gm 1/10]
   | Fm Lfo { base: 1, rate: 1, depth: 1/30, shape: Env [1, 0, 0, 0], clock: Note }
   | AD(1/40, 1/5, 1)
-  | Gm 1 - drop * Rc(0, 1, 1, 1)
+  -- a note is gone, Gm 0, when its roll is under the knob: the knob is the odds
+  | Gm Lfo { base: 0, rate: 1, depth: 1, shape: Fn `step(drop, roll)`, clock: Note }
 }
 
 mouth(c, tune, side) = { voice | Fm c | Fm tune | Xa side | Za 3/2 | Binaural | Repeat 12 | FitLength bar }
