@@ -853,7 +853,11 @@ pub fn parse_file(
         Ok(init) => {
             let labeled = weresocool_ast::control::label(&mut defs, &processed_composition)
                 .map_err(|e| (e.at, e.msg))
-                .and_then(|()| check_value_names(&defs));
+                .and_then(|()| check_value_names(&defs))
+                .and_then(|()| match defs.cell_tails.keys().min() {
+                    Some(at) => Err((*at, "an op in a cell rides a slot: write the cell on `Fm`, `Gm`, `Lm`, … directly, not in a value def or an argument".to_string())),
+                    None => Ok(()),
+                });
             if let Err((at, msg)) = labeled {
                 let e = weresocool_ast::control::CtlError::new(at, msg);
                 let (line, column) = line_col(&composition, &source_map, e.at);
@@ -1365,6 +1369,63 @@ pub fn delay_params<T>(
         damp: num(location, "Delay", "damp", v[3].take())?,
         cross: num(location, "Delay", "cross", v[4].take())?,
     })
+}
+
+/// A cell whose elements carry ops, taken from `defs.cell_tails` when the
+/// value is that cell alone: `[v0, v1 | ops, …]`.
+fn take_cell_tails(defs: &mut Defs, v: &Value) -> Option<(Vec<Value>, Vec<Vec<Term>>)> {
+    if *v.constant.numer() != 0 || !v.knobs.is_empty() || v.later.len() != 1 {
+        return None;
+    }
+    let l = &v.later[0];
+    let weresocool_ast::LaterKind::Cycle(elems) = &l.kind else { return None };
+    if l.coef != Value::constant(Rational64::new(1, 1)) {
+        return None;
+    }
+    let tails = defs.cell_tails.remove(&l.at)?;
+    Some((elems.clone(), tails))
+}
+
+/// A slot op on a value: the op, or — when the value is a cell with ops on
+/// its elements — a `Cycle` of the op on each element with its ops after.
+pub fn slot_cell(defs: &mut Defs, m: weresocool_ast::ModParam, make: &dyn Fn(weresocool_ast::ModParam) -> Op) -> Term {
+    let v = Value { constant: m.base, knobs: m.knobs.clone(), later: m.later.clone() };
+    if m.lfo.is_none() {
+        if let Some((elems, tails)) = take_cell_tails(defs, &v) {
+            let operations = elems
+                .into_iter()
+                .zip(tails)
+                .map(|(e, tail)| {
+                    let mut ops = vec![Term::Op(make(weresocool_ast::ModParam::from_value(&e)))];
+                    ops.extend(tail);
+                    // The tail is a pipe of its own: `Repeat` and `FitLength`
+                    // in it bind what came before them in the element.
+                    Term::Op(Op::Compose { operations: handle_fit_length_recursively(handle_prefix_binders(ops)) })
+                })
+                .collect();
+            return Term::Op(Op::Cycle { operations });
+        }
+    }
+    Term::Op(make(m))
+}
+
+/// The same for a constant position (`Lm [1, 1/2 | Gm 0]`).
+pub fn const_cell(defs: &mut Defs, op: &str, v: Value, make: &dyn Fn(weresocool_ast::effects::Const) -> Op) -> Term {
+    if let Some((elems, tails)) = take_cell_tails(defs, &v) {
+        let operations = elems
+            .into_iter()
+            .zip(tails)
+            .map(|(e, tail)| {
+                let e = structural(defs, op, None, e);
+                let mut ops = vec![Term::Op(make(weresocool_ast::effects::Const::from_value(e)))];
+                ops.extend(tail);
+                Term::Op(Op::Compose { operations: handle_fit_length_recursively(handle_prefix_binders(ops)) })
+            })
+            .collect();
+        return Term::Op(Op::Cycle { operations });
+    }
+    let v = structural(defs, op, None, v);
+    Term::Op(make(weresocool_ast::effects::Const::from_value(v)))
 }
 
 /// `FmOsc { ratio, index, feedback }`: `ratio` and `feedback` are constants,

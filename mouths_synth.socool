@@ -8,12 +8,12 @@
 x   = { Silence 1 }
 bar = { Lm ^21 { min: 6, max: 24, step: 1, name: "bar" } }
 
-drop  = ^0.2608 { max: 1, name: "drop out", style: Knob }
+drop  = ^0.1608 { max: 1, name: "drop out", style: Knob }
 tune  = ^0.6215 { min: 1/2, max: 2, name: "tune", style: Knob }
 space = ^321/1000 { max: 4/5, name: "space" }
 roll  = Rr(0..1)
 
-line = [0, 9/8, 5/4, 3/2, 5/3, 3/2, 1/4, 5/4, 2, 5/3, 3/2, 9/8, 4/3]
+line = [2, 9/8, 5/4, 3/2, 5/3, 3/2, 1/4, 5/4, 2, 5/3, 3/2, 9/8, 4/3]
 low  = [1, 0, 0, 1, 0]
 mid  = [0, 1, 0, 0, 1]
 high = [0, 0, 1, 0, 0]

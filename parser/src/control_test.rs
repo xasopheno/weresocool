@@ -351,6 +351,21 @@ fn waveforms_and_fm_parse_and_the_index_is_a_slot() {
 }
 
 #[test]
+fn a_cell_element_carries_ops_and_cycle_is_choose_by_the_visit() {
+    let body = "a = { Fm [1, 3/2, 2 | Gm 1/4] | Repeat 4 }\nb = { Fm [1, 2 | Seq [Fm 1, Fm 9/8] | Repeat 2] | Repeat 2 }\nc = { Lm [1, 1/2 | Gm 0] | Repeat 2 }\nd = { Cycle [Fm 1, Fm 3/2, Fm 4/3 | Lm 2] | Repeat 4 }\nmain = { Seq [a, b, c, d] }\n";
+    let want = "a = { Seq [Fm 1, Fm 3/2, Fm 2 | Gm 1/4, Fm 1] }\nb = { Seq [Fm 1, Fm 2 | Seq [Fm 1, Fm 9/8] | Repeat 2] }\nc = { Seq [Lm 1, Lm 1/2 | Gm 0] }\nd = { Seq [Fm 1, Fm 3/2, Fm 4/3 | Lm 2, Fm 1] }\nmain = { Seq [a, b, c, d] }\n";
+    let got = parse(body).unwrap();
+    let expect = parse(want).unwrap();
+    for name in ["a", "b", "c", "d", "main"] {
+        assert_eq!(nf(&got, name), nf(&expect, name), "{name}");
+    }
+    let err = parse("c = [1, 2 | Gm 1]\nmain = { Fm c }\n").unwrap_err();
+    assert!(err.contains("rides a slot"), "{err}");
+    let err = parse("main = { Fm 1 | Delay { time: [1, 2 | Gm 1] } }\n").unwrap_err();
+    assert!(err.contains("rides a slot"), "{err}");
+}
+
+#[test]
 fn a_knob_on_a_constant_is_structural() {
     // The number is what was written; the knob is named for its op and
     // placed in its def; turning it is a rewrite of the source.

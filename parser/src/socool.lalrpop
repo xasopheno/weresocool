@@ -42,7 +42,7 @@ use weresocool_ast::follow::types::{
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, mod_params, at_params, room_params, voice_filter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind, Const};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::CtlStyle;
@@ -229,6 +229,11 @@ FunArg: Term = {
     <v: ValueLit> => Term::Op(ValueArg(v.0)),
 };
 
+// One element of a cell: a value, optionally with ops riding it.
+CellItem: (Value, Vec<Term>) = {
+    <v: ValueExpr> <tail: ("|" <Composeable>)*> => (v.0, tail),
+};
+
 ValueLit: (Value, Option<Span>) = {
     <l:@L> <n: Number> <r:@R> => (Value::constant(n), Some(Span::new(l, r))),
     <start:@L> "^" <l:@L> <n: Number> <r:@R> <opts: CtlOptsBlock?> =>? {
@@ -240,9 +245,15 @@ ValueLit: (Value, Option<Span>) = {
     // its list, one element per time around (`Repeat`, a `Seq` child, an
     // `Accum` step). `Rr(lo..hi)` and `Rc(a, b, c)` draw, fresh per visit,
     // under `rand_seed`, keyed by where they are written.
-    <start:@L> "[" <items: Comma<ValueExpr>> "]" =>? {
+    <start:@L> "[" <items: Comma<CellItem>> "]" =>? {
         if items.is_empty() {
             return Err(lalrpop_util::ParseError::User { error: format!("{}:param:a cell has at least one element", start) });
+        }
+        // `2 | Gm 1/4` in a cell: the ops ride the note. They are kept by
+        // the cell's offset for the slot op that holds the cell; a cell in
+        // any other position must not have them.
+        if items.iter().any(|(_, tail)| !tail.is_empty()) {
+            defs.cell_tails.insert(start, items.iter().map(|(_, t)| t.clone()).collect());
         }
         Ok((Value::later(start, LaterKind::Cycle(items.into_iter().map(|i| i.0).collect())), None))
     },
@@ -351,22 +362,22 @@ BaseOperation: Term = {
     // `Fm 3/2` wobbled; the slot it lands in becomes a polynomial. `Pm` and
     // `Lm` stay constants: a pan multiplier is not something anyone has asked
     // to wobble, and a length cannot vary within the note it is the length of.
-    <fm: Fm> <m:ModValue> => Term::Op(TransposeM {m: m.0}),
-    <fa: Fa> <a:ModValue> => Term::Op(TransposeA {a: a.0}),
-    <pm: Pm>  <m:Const> => Term::Op(PanM {m: Const::from_value(structural(defs, "Pm", None, m))}),
-    <pa: Pa>   <a:ModValue> => Term::Op(PanA {a: a.0}),
-    <lm: Lm> <m:Const> => Term::Op(Length {m: Const::from_value(structural(defs, "Lm", None, m))}),
-    <gain: Gm> <m:ModValue> => Term::Op(Gain {m: m.0}),
+    <fm: Fm> <m:ModValue> => slot_cell(defs, m.0, &|m| TransposeM {m}),
+    <fa: Fa> <a:ModValue> => slot_cell(defs, a.0, &|a| TransposeA {a}),
+    <pm: Pm>  <m:Const> => const_cell(defs, "Pm", m, &|m| PanM {m}),
+    <pa: Pa>   <a:ModValue> => slot_cell(defs, a.0, &|a| PanA {a}),
+    <lm: Lm> <m:Const> => const_cell(defs, "Lm", m, &|m| Length {m}),
+    <gain: Gm> <m:ModValue> => slot_cell(defs, m.0, &|m| Gain {m}),
     // Position: three offset slots and a turn, the pan law. `Xa` adds and
     // takes an Lfo; `Xm` scales the offset. `Ry` is in turns about the
     // vertical. `Binaural` renders the position for a head.
-    "Xa" <a:ModValue> => Term::Op(Xa {a: a.0}),
-    "Ya" <a:ModValue> => Term::Op(Ya {a: a.0}),
-    "Za" <a:ModValue> => Term::Op(Za {a: a.0}),
-    "Xm" <m:Const> => Term::Op(Xm {m: Const::from_value(structural(defs, "Xm", None, m))}),
-    "Ym" <m:Const> => Term::Op(Ym {m: Const::from_value(structural(defs, "Ym", None, m))}),
-    "Zm" <m:Const> => Term::Op(Zm {m: Const::from_value(structural(defs, "Zm", None, m))}),
-    "Ry" <a:ModValue> => Term::Op(Ry {a: a.0}),
+    "Xa" <a:ModValue> => slot_cell(defs, a.0, &|a| Xa {a}),
+    "Ya" <a:ModValue> => slot_cell(defs, a.0, &|a| Ya {a}),
+    "Za" <a:ModValue> => slot_cell(defs, a.0, &|a| Za {a}),
+    "Xm" <m:Const> => const_cell(defs, "Xm", m, &|m| Xm {m}),
+    "Ym" <m:Const> => const_cell(defs, "Ym", m, &|m| Ym {m}),
+    "Zm" <m:Const> => const_cell(defs, "Zm", m, &|m| Zm {m}),
+    "Ry" <a:ModValue> => slot_cell(defs, a.0, &|a| Ry {a}),
     "Binaural" => Term::Op(Binaural),
     <start:@L> <mode: VoiceFilterKw> <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? {
         let kv = knob_all(&mut defs.surface, start, all.is_some(), false, kv)?;
@@ -598,7 +609,7 @@ BaseOperation: Term = {
         let output_gain = output_gain.map(|(_, o)| o).unwrap_or(Rational64::new(1, 1));
         Term::Op(Tanh { input_gain, output_gain })
     },
-    "Silence" <m:Const> => Term::Op(Silence {m: Const::from_value(structural(defs, "Silence", None, m))}),
+    "Silence" <m:Const> => const_cell(defs, "Silence", m, &|m| Silence {m}),
     <seq_kw: r"Sequence|Seq"> "[" <operations: Operations> "]" => Term::Op(Sequence {
         operations: operations
     }),
@@ -606,6 +617,7 @@ BaseOperation: Term = {
     r"(ModulateBy|ModBy)" "[" <operations: Operations> "]" "->" "[" <output: Operations> "]" => Term::Op(ModulateBy { operations: operations, output: Some(output) }),
     r"(ModulateBy|ModBy)" "[" <operations: Operations> "]" => Term::Op(ModulateBy { operations: operations, output: None }),
     "Choose" "[" <operations: Operations> "]" => Term::Op(Choose { operations: operations }),
+    "Cycle" "[" <operations: Operations> "]" => Term::Op(Cycle { operations: operations }),
     // Midi pipe: Midi(10) or Midi[10,11]
     r"Midi" "(" <ch: Int> ")" => Term::Op(Ext(Midi { channels: vec![(ch as i64).clamp(1, 16) as u8] })),
     r"Midi" "[" <chs: Comma<Int>> "]" => Term::Op(Ext(Midi { channels: chs.into_iter().map(|c| (c as i64).clamp(1,16) as u8).collect() })),

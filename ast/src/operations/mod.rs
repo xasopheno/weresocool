@@ -130,6 +130,10 @@ pub struct Defs {
     /// Names from `Perform("name")` that had no matching recording. Collected
     /// during normalization and read back by the host to pre-arm a DAW track.
     pub pending_performs: HashSet<String>,
+    /// Parse-time only: the ops that ride a cell's elements
+    /// (`Fm [1, 2 | Gm 1/4]`), by the cell's byte offset, until the slot op
+    /// that holds the cell turns it into a `Cycle`.
+    pub cell_tails: std::collections::HashMap<usize, Vec<Vec<Term>>>,
     /// The piece's control surface: every knob. See [`crate::control`].
     pub surface: weresocool_shared::Surface,
     /// Value defs, `speed = ^2 { max: 4 }` or `bright = 8 + 30 * speed`, by
@@ -181,6 +185,7 @@ impl Default for Defs {
             spans: SpanMap::new(),
             recordings: RecordingRegistry::new(),
             pending_performs: HashSet::new(),
+            cell_tails: std::collections::HashMap::new(),
             surface: weresocool_shared::Surface::default(),
             values: indexmap::IndexMap::new(),
         }

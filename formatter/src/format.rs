@@ -1115,6 +1115,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         }
 
         Op::ValueArg(v) => format_full_value(arena, &ctx.defs.surface, v),
+        Op::Cycle { operations } => arena.text("Cycle ").append(format_term_list(arena, ctx, operations)),
 
         Op::Accum { operations, count } => {
             let word = match count {

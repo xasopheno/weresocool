@@ -139,6 +139,9 @@ impl Substitute for Op {
                 operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
                 count: *count,
             })),
+            Op::Cycle { operations } => Ok(Term::Op(Op::Cycle {
+                operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
+            })),
             Op::Accum { operations, count } => Ok(Term::Op(Op::Accum {
                 operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
                 count: *count,

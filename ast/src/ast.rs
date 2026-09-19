@@ -277,6 +277,12 @@ pub enum Op {
     Choose {
         operations: Vec<Term>,
     },
+    /// `Cycle [a, b, c]`: `Choose` by the visit instead of the dice — element
+    /// `visit mod n`. `Fm [1, 3/2, 2 | Gm 1/4]` is sugar for `Cycle [Fm 1,
+    /// Fm 3/2, Fm 2 | Gm 1/4]`.
+    Cycle {
+        operations: Vec<Term>,
+    },
     Repeat {
         operations: Vec<Term>,
         count: i64,

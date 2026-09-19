@@ -1,0 +1,18 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- An element of a cell may carry ops after a `|`: the number is the
+-- slot's value, the rest rides the note. `Cycle` is the same thing with
+-- whole ops as elements: Choose by the visit.
+main = {
+  Seq [
+    Fm [1, 3/2, 2 | Gm 1/4, 4/3 | Seq [Fm 1, Fm 9/8] | Lm 1/2] | Repeat 5,
+    Cycle [Fm 1, Fm 5/4 | Lm 2, Fm 3/2] | Repeat 4,
+  ]
+}
+
+expect = {
+  Seq [
+    Seq [Fm 1, Fm 3/2, Fm 2 | Gm 1/4, Fm 4/3 | Seq [Fm 1, Fm 9/8] | Lm 1/2, Fm 1],
+    Seq [Fm 1, Fm 5/4 | Lm 2, Fm 3/2, Fm 1],
+  ]
+}

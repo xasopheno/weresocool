@@ -782,6 +782,13 @@ impl Normalize for Op {
                 return Err(Error::with_msg("a value where an op goes: a value is an argument to a function, or sits in a slot like `Fm`"));
             }
 
+            Op::Cycle { operations } => {
+                if operations.is_empty() {
+                    return Err(Error::with_msg("Empty Cycle!"));
+                }
+                operations[defs.visit as usize % operations.len()].apply_to_normal_form(input, defs)?;
+            }
+
             Op::Accum { operations, count } => {
                 let steps = accum_steps(operations, *count)?;
                 let saved_rand_ctx = defs.rand_ctx;

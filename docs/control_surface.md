@@ -68,7 +68,12 @@ time" is the visit — the `Repeat` iteration, which child of a `Seq` or
 Repeat 7` is seven from nine; `Fm p | Lm [five] | Repeat 30` cycles the
 lengths against the pitches; `Overlay [Fm c, Fm c, Fm c]` is the cell `c` as
 a chord. Outside any visit a cell is its first element. Cells are values:
-`c = [1, 3/2, 2]`, `2 * c`, `[1, ^2, Rc(1, 2)]`.
+`c = [1, 3/2, 2]`, `2 * c`, `[1, ^2, Rc(1, 2)]`. On a slot, an element may
+carry ops after a `|`: `Fm [1, 3/2, 2 | Gm 1/4, Rc(4, 5/4) | phrase | Lm 2]`
+— the number is the slot's value, the rest rides that note, and the rest
+is any pipe. That is sugar for `Cycle [Fm 1, Fm 3/2, Fm 2 | Gm 1/4, …]`,
+and `Cycle [ … ]` is `Choose` by the visit: whole ops as elements, `Cycle
+[Fm 1, Fm 3/2, Choose [Fm 2, Fm 4]]` when one step is a roll among notes.
 
 **Randomness.** `Rr(lo..hi)` and `Rc(a, b, c)` are values that draw when the
 piece is normalized: fresh per visit, like `Choose`, pinned by `rand_seed`
