@@ -92,7 +92,7 @@ impl TimedOp {
             bodies: Vec::new(),
             groups: Default::default(),
             trigger: None,
-            late: Default::default(),
+            lag: Default::default(),
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),

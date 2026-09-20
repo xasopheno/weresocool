@@ -82,9 +82,9 @@ pub trait SynthOp: Send + Sync {
         None
     }
 
-    /// How late this note hears the world, in samples: the knobs, the mic
+    /// How far behind the world this note hears, in samples: the knobs, the mic
     /// and every wave on the piece clock are read this far back.
-    fn late(&self) -> usize {
+    fn lag(&self) -> usize {
         0
     }
 

@@ -136,15 +136,15 @@ fn hear_from(body: &str, ratio: f64, blocks: usize, at: usize) -> Vec<f64> {
 }
 
 #[test]
-fn a_late_point_hears_the_mic_that_much_later() {
+fn a_lagged_point_hears_the_mic_that_much_later() {
     let _serial = serial();
-    // A note that hears the mic 1/4 l late: 12000 samples, near 12 blocks.
-    let body = "main = { Saw | Fm Mic.f | Gm Mic.g | Late 1/4 | Lm 2 }\n";
+    // A note that hears the mic 1/4 l lag: 12000 samples, near 12 blocks.
+    let body = "main = { Saw | Fm Mic.f | Gm Mic.g | Lag 1/4 | Lm 2 }\n";
     let out = hear_from(body, 1.5, 40, 10);
     let block = |i: usize| &out[i * 1024..(i + 1) * 1024];
     let plain = hear_from("main = { Saw | Fm Mic.f | Gm Mic.g | Lm 2 }\n", 1.5, 40, 10);
     assert!(rms(&plain[10 * 1024..11 * 1024]) > 0.0, "the plain voice sounds as soon as the mic does");
-    assert_eq!(rms(&out[..21 * 1024]), 0.0, "the late one is silent for 1/4 l after");
+    assert_eq!(rms(&out[..21 * 1024]), 0.0, "the lagged one is silent for 1/4 l after");
     let first = (10..40).find(|&i| rms(block(i)) > 0.0).unwrap();
     assert!((21..=22).contains(&first), "it starts 1/4 l after the mic did: block {first}");
     near(hz(&out[24 * 1024..40 * 1024]), 330.0, "at the pitch heard");
@@ -154,12 +154,12 @@ fn a_late_point_hears_the_mic_that_much_later() {
     for i in 24..40 {
         let a = rms(block(i));
         let b = rms(&plain[i * 1024..(i + 1) * 1024]);
-        assert!((a - b).abs() < b * 0.1, "block {i}: late {a} vs plain {b}");
+        assert!((a - b).abs() < b * 0.1, "block {i}: lagged {a} vs plain {b}");
     }
 }
 
 #[test]
-fn a_print_hears_the_mic_hold_f_and_late_is_the_same_note() {
+fn a_print_hears_the_mic_hold_f_and_lag_is_the_same_note() {
     use weresocool_core::generation::{RenderReturn, RenderType};
     use weresocool_core::interpretable::Interpretable;
     let _serial = serial();
@@ -176,8 +176,8 @@ fn a_print_hears_the_mic_hold_f_and_late_is_the_same_note() {
     let written = print("main = { Saw | Fm 1 | Gm 1 | Lm 1 }\n");
     let differ = |a: &[f64], b: &[f64]| a.len() != b.len() || a.iter().zip(b).any(|(x, y)| x != y);
     assert!(!differ(&mic, &written), "a print of a mic piece is the piece at f");
-    // And nothing changes when it is heard late: the past is the present.
-    let late = print("main = { Saw | Fm Mic.f | Gm Mic.g | Late 1/2 | Lm 1 }\n");
-    let n = late.iter().zip(&written).filter(|(x, y)| x != y).count();
-    assert!(!differ(&late, &written), "a print of a late mic piece is the same: {n} of {} samples differ", written.len());
+    // And nothing changes when it is heard lag: the past is the present.
+    let lagged = print("main = { Saw | Fm Mic.f | Gm Mic.g | Lag 1/2 | Lm 1 }\n");
+    let n = lagged.iter().zip(&written).filter(|(x, y)| x != y).count();
+    assert!(!differ(&lagged, &written), "a print of a lagged mic piece is the same: {n} of {} samples differ", written.len());
 }

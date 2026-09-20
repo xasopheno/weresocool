@@ -970,7 +970,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::PanA { a } => format_mod_op(arena, &ctx.defs.surface, "Pa", a),
         Op::Gain { m } => format_mod_op(arena, &ctx.defs.surface, "Gm", m),
         Op::Length { m } => format_const_op(arena, ctx, "Lm", m),
-        Op::Late { m } => format_const_op(arena, ctx, "Late", m),
+        Op::Lag { m } => format_const_op(arena, ctx, "Lag", m),
         Op::Silence { m } => format_const_op(arena, ctx, "Silence", m),
         Op::Portamento { m } => format_single_rational_op(arena, "Portamento", m),
         Op::Ext(ExtOp::Fade { m }) => format_single_rational_op(arena, "Fade", m),

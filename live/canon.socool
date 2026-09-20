@@ -7,7 +7,7 @@ import lib/fx/space.socool
 
 -- canon: three players behind you. A flute a fifth up, one beat behind; a
 -- muted brass an octave up, two beats behind; an oboe an octave down,
--- four beats behind. `Late t` is the point hearing the world `t` late:
+-- four beats behind. `Lag t` is the point hearing the world `t` behind:
 -- the pitch you played then, the breath you had then. Not an echo of
 -- the audio — a note, in its own sound, that can still be shaped now.
 -- Play a line that fits itself.
@@ -19,9 +19,9 @@ horn = { Fm Mic.f | Gm Mic.g }
 main = {
     Overlay [
         reed.tone | horn | Gm 1/2,
-        flute.tone | horn | Fm 3/2 | Gm 1/2 | Late 1 | Pa 1/2,
-        brass.muted | horn | Fm 2 | Gm 1/3 | Late 2 | Pa -1/2,
-        reed.oboe | horn | Fm 1/2 | Gm 1/2 | Late 4,
+        flute.tone | horn | Fm 3/2 | Gm 1/2 | Lag 1 | Pa 1/2,
+        brass.muted | horn | Fm 2 | Gm 1/3 | Lag 2 | Pa -1/2,
+        reed.oboe | horn | Fm 1/2 | Gm 1/2 | Lag 4,
     ]
     | Lm 32
     | space.plate

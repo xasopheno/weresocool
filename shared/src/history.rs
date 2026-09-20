@@ -1,10 +1,10 @@
 //! What the table held, a little while back: the knobs and the mic as
-//! they were `late` samples ago, so a point written `Late t` can hear the
-//! world `t` late.
+//! they were `lag` samples ago, so a point written `Lag t` can hear the
+//! world `t` behind.
 //!
 //! One writer, the engine, records every tracked slot once per control
 //! step before a block is rendered; readers on any thread index back from
-//! the newest step. Only slots a piece reads late are tracked (rings are
+//! the newest step. Only slots a piece reads behind are tracked (rings are
 //! allocated when the piece is prepared), and a step is one control grid,
 //! so a ring of `HISTORY_STEPS` holds `HISTORY_STEPS × CONTROL_GRID`
 //! samples: about five and a half seconds at 48 kHz.
@@ -51,7 +51,7 @@ impl History {
         self.last_grid.store(0, Ordering::Relaxed);
     }
 
-    /// The longest `late` a piece may ask for, in samples.
+    /// The longest `Lag` a piece may ask for, in samples.
     pub fn reach() -> u64 {
         HISTORY_STEPS as u64 * CONTROL_GRID
     }
@@ -87,13 +87,13 @@ impl History {
         self.head.store(head + steps, Ordering::Release);
     }
 
-    /// The slot as it was `late` samples before the piece sample `piece_at`
+    /// The slot as it was `lag` samples before the piece sample `piece_at`
     /// of the block being rendered. What the table holds now if the slot is
     /// not tracked or nothing was recorded yet; the oldest step kept if
     /// nothing that old was — the world before the piece began is the world
     /// as it began, never the present.
     #[inline]
-    pub fn read(&self, slot: u32, piece_at: u64, late: u64) -> f64 {
+    pub fn read(&self, slot: u32, piece_at: u64, lag: u64) -> f64 {
         let table = ParamTable::global();
         let Some(ring) = self.rings.get(slot as usize).and_then(|r| r.get()) else {
             return table.get(slot);
@@ -103,7 +103,7 @@ impl History {
             return table.get(slot);
         }
         let last = self.last_grid.load(Ordering::Relaxed);
-        let back = (last.saturating_sub(piece_at / CONTROL_GRID) + late / CONTROL_GRID).min(head - 1).min(HISTORY_STEPS as u64 - 1);
+        let back = (last.saturating_sub(piece_at / CONTROL_GRID) + lag / CONTROL_GRID).min(head - 1).min(HISTORY_STEPS as u64 - 1);
         f64::from_bits(ring[((head - back) % HISTORY_STEPS as u64) as usize].load(Ordering::Relaxed))
     }
 }

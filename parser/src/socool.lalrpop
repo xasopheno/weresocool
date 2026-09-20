@@ -385,7 +385,7 @@ BaseOperation: Term = {
     <pa: Pa>   <a:ModValue> => slot_cell(defs, a.0, &|a| PanA {a}),
     <lm: Lm> <m:Const> => const_cell(defs, "Lm", m, &|m| Length {m}),
     // The point hears the world this much later, in `l`.
-    "Late" <m:Const> => const_cell(defs, "Late", m, &|m| Late {m}),
+    "Lag" <m:Const> => const_cell(defs, "Lag", m, &|m| Lag {m}),
     <gain: Gm> <m:ModValue> => slot_cell(defs, m.0, &|m| Gain {m}),
     // Position: three offset slots and a turn, the pan law. `Xa` adds and
     // takes an Lfo; `Xm` scales the offset. `Ry` is in turns about the

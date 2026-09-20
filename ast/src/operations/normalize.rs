@@ -506,9 +506,9 @@ impl Normalize for Op {
                 })
             }
 
-            Op::Late { m } => {
-                let m = resolve_const(m, "Late", defs)?;
-                input.fmap_mut(|op| op.late += m);
+            Op::Lag { m } => {
+                let m = resolve_const(m, "Lag", defs)?;
+                input.fmap_mut(|op| op.lag += m);
             }
             Op::Length { m, .. } => {
                 let m = resolve_const(m, "Lm", defs)?;
