@@ -1289,20 +1289,6 @@ pub enum EffectVal {
     Str(String),
 }
 
-/// A quoted name, for the keys that take one.
-fn text<T>(
-    location: usize,
-    op: &str,
-    key: &str,
-    v: Option<EffectVal>,
-) -> Result<Option<String>, lalrpop_util::ParseError<usize, T, String>> {
-    match v {
-        Some(EffectVal::Str(s)) => Ok(Some(s)),
-        Some(_) => param_error(location, format!("{} `{}` is a name in quotes, like `{}: \"sub\"`", op, key, key)),
-        None => Ok(None),
-    }
-}
-
 fn take_params<T>(
     location: usize,
     op: &str,

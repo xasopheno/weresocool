@@ -1,0 +1,56 @@
+{ f: 110, l: 1/2, g: 1, p: 0 }
+
+-- feedback: three loops to push past the edge. Every loop is a `Loop`:
+-- what comes out of the stages goes back in, `time` later or one period
+-- of `fm`, a sample at a time. Below 1 on `gain` it rings and dies; at 1
+-- it rings forever; past 1 it takes off and the saturator holds it.
+--
+--   cargo run --release --features ui -- ui feedback.socool
+--
+-- `edge` is the room's loop gain. Sit it at 9/10 for a long tail, push
+-- it past 1 for a howl the fold holds, pull it back and the howl dies
+-- over `beat` seconds. `dark` is the loss in the loop. `w` is a slow
+-- triangle every loop reads: the string's colour, the scream's pitch, the
+-- room's resonance all breathe together.
+
+edge = ^9/10 { min: 0, max: 3/2, name: "edge" }
+
+beat = ^1 { min: 1/8, max: 4, name: "beat" }
+
+dark = ^1/3 { min: 0, max: 1, name: "dark" }
+
+w = Lfo { rate: 1/16, depth: 1, shape: Tri }
+
+-- A click into a loop one period long: a string. The lowpass in the
+-- loop is the string's damping, `w` brightens and darkens it, and the
+-- gain just under 1 is how long it lives.
+string = {
+    Strike { hard: 1 } | Gm 1/2
+    | Fm [1, 3/2, 5/4, 2, 4/3, 1] | Gm [1, 0, 1, 1, 0, 1, 1, 0]
+    | Lm 1/2
+    | Loop [Filter { cutoff: 12 + 6 * w, mode: Lowpass, res: 1/5 }] Ctl { fm: 1, gain: 49/50, damp: 1/8 }
+    | Repeat 16
+}
+
+-- A whisper into a filter screaming into itself: the filter is the
+-- oscillator, the loop past unity is what keeps it singing, the fold
+-- is what keeps it from leaving, and `w` walks its pitch.
+scream = {
+    Noise | Gm 1/40 | Lm 8
+    | Loop [Filter { cutoff: 4 + 3 * w, res: 9/10, mode: Bandpass, drive: 2 }] Ctl { time: 1/64, gain: 6/5, shape: Fold }
+}
+
+-- Two kicks a bar into a small room, and the room's tail comes back
+-- into a resonant filter `beat` later at `edge`. The long loop.
+room = {
+    Kick doom | Fm 1/2 | Gm 2/3
+    | Gm [1, 0, 0, 0, 0, 0, 1, 0]
+    | Lm 1/2 | Repeat 16
+    | Loop [Filter { cutoff: 3 + 2 * w, res: 4/5, mode: Bandpass }, Reverb { size: 1/2, decay: 3/5, mix: 3/5 }] { gain: edge, time: beat, damp: dark, drive: 2 }
+}
+
+main = {
+    Overlay [string | Gm 3/4, scream | Gm 1/3, room]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}
