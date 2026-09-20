@@ -156,6 +156,14 @@ fn format_composition_doc<'a>(
         };
         defs_docs.push((start_of(name), doc));
     }
+    // Comment blocks that belong to nothing — a note between defs, a
+    // file's description under its header — are kept where they were.
+    if let Some(src) = ctx.span_source {
+        let spans: Vec<(usize, usize)> = parsed.defs.spans.defs.values().map(|s| (s.start, s.end)).collect();
+        for (at, text) in orphan_comment_blocks(src, &spans) {
+            defs_docs.push((at, arena.text(text)));
+        }
+    }
     defs_docs.sort_by_key(|(at, _)| *at);
 
     // Build final document: init block, then definitions separated by blank lines
@@ -167,6 +175,45 @@ fn format_composition_doc<'a>(
             .append(def);
     }
     result.append(arena.hardline())
+}
+
+/// Every run of comment lines that is not glued to the line below it (those
+/// belong to that def and print with it) and does not sit inside a def:
+/// `(byte offset, text)`.
+fn orphan_comment_blocks(src: &str, spans: &[(usize, usize)]) -> Vec<(usize, String)> {
+    let is_comment = |l: &str| {
+        let t = l.trim();
+        t.starts_with("--") || t.starts_with("//")
+    };
+    let mut out = Vec::new();
+    let mut run: Vec<&str> = Vec::new();
+    let mut run_start = 0usize;
+    let mut offset = 0usize;
+    let lines: Vec<&str> = src.split('\n').collect();
+    for (i, line) in lines.iter().enumerate() {
+        if is_comment(line) {
+            if run.is_empty() {
+                run_start = offset;
+            }
+            run.push(line.trim());
+        } else if !run.is_empty() {
+            let glued = !line.trim().is_empty();
+            let inside = spans.iter().any(|(a, b)| run_start >= *a && run_start < *b);
+            if !glued && !inside {
+                out.push((run_start, run.join("\n")));
+            }
+            run.clear();
+        }
+        offset += line.len() + 1;
+        let _ = i;
+    }
+    if !run.is_empty() {
+        let inside = spans.iter().any(|(a, b)| run_start >= *a && run_start < *b);
+        if !inside {
+            out.push((run_start, run.join("\n")));
+        }
+    }
+    out
 }
 
 /// The comment lines directly above the line `start` is on, with no blank
@@ -471,19 +518,27 @@ fn should_collapse_bracket(remaining: &str) -> bool {
 }
 
 /// Find a definition by name in the source, returning (start, end) positions
+/// True if `pos` begins a statement: only whitespace before it on its
+/// line, and the line is not a comment. A def's name inside a comment
+/// (`--   kit.kick([…])`) or at the end of another name (`sidekick = {`)
+/// is not the def.
+fn statement_starts_at(source: &str, pos: usize) -> bool {
+    let line_start = source[..pos].rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let before = &source[line_start..pos];
+    if !before.trim().is_empty() {
+        return false;
+    }
+    let rest = source[pos..].trim_start();
+    !(rest.starts_with("--") || rest.starts_with("//"))
+}
+
 fn find_def_in_source(source: &str, name: &str) -> Option<(usize, usize)> {
-    // Look for patterns like "name = {" or "name(args) = {"
+    // Look for patterns like "name = {" or "name(args) = {", at a line's start.
     let pattern_simple = format!("{} = {{", name);
     let pattern_func = format!("{}(", name);
 
-    // Find the start of the definition
-    let start = if let Some(pos) = source.find(&pattern_simple) {
-        pos
-    } else if let Some(pos) = source.find(&pattern_func) {
-        pos
-    } else {
-        return None;
-    };
+    let first = |pat: &str| source.match_indices(pat).map(|(i, _)| i).find(|&i| statement_starts_at(source, i));
+    let start = first(&pattern_simple).or_else(|| first(&pattern_func))?;
 
     // Find the opening brace after the name
     let after_name = &source[start..];

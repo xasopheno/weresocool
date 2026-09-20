@@ -295,3 +295,19 @@ fn voice_filters_are_blocks() {
     let out = fmt_ast(&wrap("Lowpass 30 1"));
     assert!(out.contains("Lowpass { cutoff: 30, q: 1 }"), "the old spelling prints as the block:\n{}", out);
 }
+
+/// A comment block that belongs to no def — a file's description under
+/// its header, a note between defs — stays where it was, and a def's name
+/// inside a comment is not the def.
+#[test]
+fn free_standing_comments_survive_and_a_name_in_a_comment_is_not_the_def() {
+    let src = "{ f: 220, l: 1, g: 1, p: 0 }\n\n-- kit: the pieces.\n--   kit.kick([1, 0])\n\nkick(p) = { Gm p | Saw }\n\n-- a note between defs\n\nsidekick = { Fm 2 }\n\n-- glued to main\nmain = { kick([1, 0]) | Lm 2 }\n";
+    let once = fmt_source(src);
+    assert!(once.contains("-- kit: the pieces.\n--   kit.kick([1, 0])"), "{once}");
+    assert!(once.contains("-- a note between defs"), "{once}");
+    assert!(once.contains("-- glued to main\nmain = {"), "{once}");
+    assert!(once.contains("kick(p) = { Gm p | Saw }"), "the def is the def, not the comment:\n{once}");
+    assert!(once.contains("sidekick = { Fm 2 }"), "{once}");
+    assert_eq!(once, fmt_source(&once), "idempotent:\n{once}");
+    assert_eq!(once.matches("-- kit: the pieces.").count(), 1, "printed once:\n{once}");
+}
