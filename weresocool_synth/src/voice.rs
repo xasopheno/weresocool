@@ -1,3 +1,4 @@
+use std::f64::consts::TAU;
 use crate::{
     gain::gain_at_index,
     sample::{DrumState, Waveform},
@@ -814,14 +815,86 @@ fn wave_sample(osc: &OscType, cache: &mut Option<(OscType, WaveKind)>, info: Sam
             };
             v * info.gain
         }
+        OscType::Strike { hard } => strike_sample(weresocool_shared::helpers::r_to_f64(*hard), info),
+        OscType::Bow { pressure, velocity } => bow_sample(weresocool_shared::helpers::r_to_f64(*pressure), weresocool_shared::helpers::r_to_f64(*velocity), info),
         _ => osc.generate_sample(info, phase, state),
     }
+}
+
+/// White noise as a pure function of the note's sample, so a block
+/// boundary cannot change it.
+#[inline(always)]
+fn note_noise(sample_index: usize) -> f64 {
+    let mut x = (sample_index as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    (x >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+}
+
+/// A mallet: one raised-cosine pulse at the note's start, 1 ms wide when
+/// `hard` is 1 and 30 ms when it is 0, and the harder the more of it is
+/// noise — a click, against a thump. It is hot — [`STRIKE_LEVEL`] — because
+/// a body is unity gain for a sustained sound and a pulse this short
+/// carries little energy: at `Gm 1` a strike through a `Body` lands near
+/// where a bowed note does.
+#[inline(always)]
+fn strike_sample(hard: f64, info: SampleInfo) -> f64 {
+    let hard = hard.clamp(0.0, 1.0);
+    let width = 0.001 + 0.03 * (1.0 - hard);
+    let t = info.sample_index as f64 / info.sample_rate;
+    if t >= width {
+        return 0.0;
+    }
+    let window = 0.5 - 0.5 * (TAU * t / width).cos();
+    let body = (1.0 - hard) + hard * note_noise(info.sample_index);
+    window * body * STRIKE_LEVEL * info.gain
+}
+
+/// A strike's level into the voice, before the header's gain.
+pub const STRIKE_LEVEL: f64 = 16.0;
+
+/// A bow: the stick-slip saw at the note's pitch, `pressure` adding the
+/// grit of the hair (noise shaped by the slip), `velocity` the level and
+/// how fast it speaks — a light bow takes half a second to sound.
+#[inline(always)]
+fn bow_sample(pressure: f64, velocity: f64, info: SampleInfo) -> f64 {
+    let pressure = pressure.clamp(0.0, 1.0);
+    let velocity = velocity.clamp(0.0, 1.0);
+    let t = info.sample_index as f64 / info.sample_rate;
+    let attack = 0.02 + 0.5 * (1.0 - velocity);
+    let env = (t / attack).min(1.0);
+    let x = info.cycles.rem_euclid(1.0);
+    let slip = 2.0 * x - 1.0;
+    let grit = note_noise(info.sample_index) * (1.0 - x) * (1.0 - x);
+    let y = slip * (1.0 - 0.7 * pressure) + grit * pressure * 1.5;
+    y * env * (0.4 + 0.6 * velocity) * info.gain
 }
 
 #[cfg(test)]
 mod wave_tests {
     use super::*;
     use num_rational::Rational64;
+
+    fn at(sample_index: usize, cycles: f64) -> SampleInfo {
+        SampleInfo { frequency: 100.0, gain: 1.0, fm_index: 0.0, cycles, sample_index, total_samples: 48_000, sample_rate: 48_000.0 }
+    }
+
+    #[test]
+    fn a_strike_is_one_pulse_at_the_start_and_a_bow_speaks_slowly() {
+        let soft: Vec<f64> = (0..2000).map(|i| strike_sample(0.0, at(i, 0.0))).collect();
+        assert!(soft[720] > 0.9 * STRIKE_LEVEL, "a soft strike peaks in the middle of its 30 ms: {}", soft[720]);
+        assert!(soft[1500].abs() < 1e-12, "and is silent after");
+        assert!(soft.iter().all(|v| *v >= 0.0), "a thump, no noise");
+        let hard: Vec<f64> = (0..200).map(|i| strike_sample(1.0, at(i, 0.0))).collect();
+        assert!(hard[60].abs() < 1e-12, "a hard strike is over in a millisecond");
+        assert!(hard[..48].iter().any(|v| *v < 0.0), "and is noise");
+        let quiet = bow_sample(0.5, 0.0, at(100, 0.3)).abs();
+        let loud = bow_sample(0.5, 0.0, at(48_000, 0.3)).abs();
+        assert!(quiet < 0.2 * loud, "a light bow takes its time to speak: {quiet} then {loud}");
+        let full = bow_sample(0.5, 1.0, at(48_000, 0.3)).abs();
+        assert!(full > loud, "velocity is level");
+    }
 
     fn info(cycles: f64, fm_index: f64) -> SampleInfo {
         SampleInfo { frequency: 100.0, gain: 1.0, fm_index, cycles, sample_index: 0, total_samples: 1, sample_rate: 48_000.0 }

@@ -1001,7 +1001,7 @@ impl Waveform for OscType {
             }
             // Rendered by the voice from a parsed, cached shape; this is the
             // fallback if one ever reaches here.
-            OscType::Fn { .. } | OscType::Table { .. } => phase.sin() * info.gain,
+            OscType::Fn { .. } | OscType::Table { .. } | OscType::Strike { .. } | OscType::Bow { .. } => phase.sin() * info.gain,
 
             // ═════════════════════════════════════════════════════════════════════
             // KICK — 808-flavoured drum synthesis

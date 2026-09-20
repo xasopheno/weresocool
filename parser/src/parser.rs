@@ -1522,6 +1522,26 @@ pub fn voice_filter_params<T>(
     Ok(weresocool_ast::effects::VoiceFilter { mode, cutoff, q, gain })
 }
 
+/// `Strike { hard: 1/2 }`, `Bow { pressure: 1/2, velocity: 1/2 }`: plain
+/// numbers, in key order, `None` where unwritten.
+pub fn exciter_params<T>(
+    location: usize,
+    op: &str,
+    keys: &[&str],
+    kv: Vec<(String, EffectVal)>,
+) -> Result<Vec<Option<Rational64>>, lalrpop_util::ParseError<usize, T, String>> {
+    let v = take_params(location, op, keys, kv)?;
+    v.into_iter()
+        .zip(keys)
+        .map(|(v, key)| match v {
+            Some(EffectVal::Mod(m)) if m.lfo.is_none() && m.knobs.is_empty() && m.later.is_empty() => Ok(Some(m.base)),
+            Some(EffectVal::Mod(_)) => param_error(location, format!("{} `{}` is a number: the note is its clock, so no Lfo, knob or cell here yet", op, key)),
+            Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
+            None => Ok(None),
+        })
+        .collect()
+}
+
 /// `shape: Tanh | Fold | Clip` on anything with a drive.
 fn shape_word<T>(
     location: usize,

@@ -15,7 +15,7 @@ fn wrap(body: &str) -> String {
 }
 
 fn fmt_source(src: &str) -> String {
-    format_source(src, &FormatConfig::default()).expect("format should succeed")
+    format_source(src, &FormatConfig::default()).unwrap_or_else(|e| panic!("format should succeed for:\n{}\n{:?}", src, e))
 }
 
 /// Print from the AST alone (no source spans to copy).
@@ -37,7 +37,11 @@ fn assert_roundtrip(body: &str) {
         .lines()
         .find(|l| l.starts_with("main = "))
         .expect("main printed");
-    let reparse = wrap(body_line.trim_start_matches("main = "));
+    // `main = { a | b }` → `a | b`: the grammar has no nested brace block, so
+    // the printed chain goes back inside a fresh def, not inside its braces.
+    let block = body_line.trim_start_matches("main = ").trim();
+    let inner = block.strip_prefix('{').and_then(|b| b.strip_suffix('}')).unwrap_or(block).trim();
+    let reparse = wrap(inner);
     let _ = fmt_source(&reparse);
 }
 
@@ -137,6 +141,9 @@ fn a_voice_body_prints_only_what_was_written() {
     assert_roundtrip("Body { modes: 9, decay: 3/2, spread: 3/2 }");
     assert_roundtrip("Body { fm: 2, modes: 4, decay: 1/2, bright: 9/10, spread: 2, mix: 1, drive: 4, shape: Fold }");
     assert_roundtrip("Body { modes: 7, ratios: Bell, strike: 1/3 }");
+    assert_roundtrip("Strike { hard: 9/10 } | Body { ratios: Marimba }");
+    assert_roundtrip("Bow { pressure: 3/4, velocity: 1/4 } | Body");
+    assert_roundtrip("Strike | Bow");
     assert_roundtrip("Resonator { fm: 2, ratios: Marimba, strike: 1/2 }");
     assert_roundtrip("Body");
     let out = fmt_ast(&wrap("Body { modes: 12, bright: 3/4 }"));

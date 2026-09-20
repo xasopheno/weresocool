@@ -1312,6 +1312,28 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             arena.text("FmOsc { ").append(arena.intersperse(parts, arena.text(", "))).append(arena.text(" }"))
         }
         Op::FnWave { src } => arena.text(format!("Fn `{src}`")),
+        Op::Strike { hard } => {
+            if *hard == Rational64::new(1, 2) {
+                arena.text("Strike")
+            } else {
+                arena.text("Strike { hard: ").append(format_rational(arena, hard)).append(arena.text(" }"))
+            }
+        }
+        Op::Bow { pressure, velocity } => {
+            let half = Rational64::new(1, 2);
+            let mut parts = vec![];
+            if *pressure != half {
+                parts.push(arena.text("pressure: ").append(format_rational(arena, pressure)));
+            }
+            if *velocity != half {
+                parts.push(arena.text("velocity: ").append(format_rational(arena, velocity)));
+            }
+            if parts.is_empty() {
+                arena.text("Bow")
+            } else {
+                arena.text("Bow { ").append(arena.intersperse(parts, arena.text(", "))).append(arena.text(" }"))
+            }
+        }
         Op::TableWave { points } => {
             let items: Vec<_> = points.iter().map(|r| format_rational(arena, r)).collect();
             arena.text("Table [").append(arena.intersperse(items, arena.text(", "))).append(arena.text("]"))

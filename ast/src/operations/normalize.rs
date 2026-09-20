@@ -102,6 +102,8 @@ impl Normalize for Op {
             }
             Op::FnWave { src } => input.fmap_mut(|op| op.osc_type = OscType::Fn { src: src.clone() }),
             Op::TableWave { points } => input.fmap_mut(|op| op.osc_type = OscType::Table { points: points.clone() }),
+            Op::Strike { hard } => input.fmap_mut(|op| op.osc_type = OscType::Strike { hard: *hard }),
+            Op::Bow { pressure, velocity } => input.fmap_mut(|op| op.osc_type = OscType::Bow { pressure: *pressure, velocity: *velocity }),
             Op::VoiceFilter { filter } => {
                 let filter = filter.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.filters.push(filter.clone()));

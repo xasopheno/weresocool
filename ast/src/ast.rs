@@ -91,6 +91,18 @@ pub enum Op {
     TableWave {
         points: Vec<Rational64>,
     },
+    /// `Strike { hard: 1/2 }`: a mallet — one pulse at the note's start,
+    /// `hard` 0 a slow thump, 1 a click of noise. An exciter for a `Body`.
+    Strike {
+        hard: Rational64,
+    },
+    /// `Bow { pressure: 1/2, velocity: 1/2 }`: stick-slip at the note's
+    /// pitch, `pressure` the grit, `velocity` the level and how fast it
+    /// speaks. An exciter for a `Body`.
+    Bow {
+        pressure: Rational64,
+        velocity: Rational64,
+    },
     /// `Lowpass { cutoff: 30, q: 1 }`, `Highpass { … }`, `Bandpass { … }`.
     VoiceFilter {
         filter: crate::effects::VoiceFilter,
@@ -815,6 +827,10 @@ pub enum OscType {
     Fn { src: String },
     /// One cycle of points, interpolated.
     Table { points: Vec<Rational64> },
+    /// A mallet: one pulse at the note's start.
+    Strike { hard: Rational64 },
+    /// Stick-slip at the note's pitch.
+    Bow { pressure: Rational64, velocity: Rational64 },
     /// Kick drum - low sine with pitch envelope
     Kick { params: Option<KickParams> },
     /// Snare drum - pitched sine + noise burst
