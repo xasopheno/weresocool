@@ -71,13 +71,14 @@ impl Effect for Drive {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = &self.def;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let gain = self.gain.next(def.gain.at(s, sr));
-            let out = self.out.next(def.out.at(s, sr));
+            let n = note_start + i as u64;
+            let gain = self.gain.next(def.gain.at(s, n, sr));
+            let out = self.out.next(def.out.at(s, n, sr));
             l[i] = Self::shape(def.shape, l[i] * gain) * out;
             r[i] = Self::shape(def.shape, r[i] * gain) * out;
         }
@@ -101,7 +102,7 @@ mod tests {
             let def = DriveDef { gain: Signal::constant(20.0), out: Signal::constant(1.0), shape };
             let mut l: Vec<f64> = (0..201).map(|i| (i as f64 - 100.0) / 50.0).collect();
             let mut r = l.clone();
-            Drive::new(def, 48_000.0).process(&mut l, &mut r, 0);
+            Drive::new(def, 48_000.0).process(&mut l, &mut r, 0, 0);
             assert!(l.iter().all(|x| x.abs() <= 1.0 + 1e-9), "{shape:?}");
             for i in 0..100 {
                 assert!((l[i] + l[200 - i]).abs() < 1e-9, "{shape:?} odd symmetry at {i}");

@@ -673,7 +673,7 @@ pub mod test {
     }
 
     #[test]
-    fn the_note_clock_parses_on_an_op_and_is_refused_on_a_bus_effect() {
+    fn the_note_clock_parses_on_an_op_and_on_a_bus_effect() {
         let mut s = mock_init();
         s.push_str("Fa Lfo { rate: 1, depth: 55, clock: Note }");
         test_parsed_operation(
@@ -694,8 +694,10 @@ pub mod test {
                 },
             },
         );
-        let msg = parse_error_message("Reverb { size: Lfo { base: 1/2, rate: 1, depth: 1/4, clock: Note } }");
-        assert!(msg.contains("has no note"), "{msg}");
+        // A bus stage's key takes the note clock too: the bus hands it the note.
+        let mut s = mock_init();
+        s.push_str("Reverb { size: Lfo { base: 1/2, rate: 1, depth: 1/4, clock: Note } } }");
+        assert!(crate::parser::parse_file(crate::parser::language_to_vec_string(&s), None, None, None).is_ok(), "a note-clock Lfo on a bus key parses");
     }
 
     #[test]

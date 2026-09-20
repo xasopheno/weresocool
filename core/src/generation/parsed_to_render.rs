@@ -400,7 +400,8 @@ fn render_from_voices_through_bus(
         #[cfg(feature = "wasm")]
         let iter = voices.iter_mut();
         let batches: Vec<_> = iter
-            .filter_map(|voice| voice.render_batch_segments(buffer_size, None))
+            .enumerate()
+            .filter_map(|(i, voice)| voice.render_batch_segments(buffer_size, None, i))
             .collect();
 
         let block_len = batches
@@ -421,9 +422,9 @@ fn render_from_voices_through_bus(
 
         bus.begin_block(len);
         for seg in batches.iter().flatten() {
-            bus.add(&seg.chain, seg.offset, &seg.audio);
+            bus.add(&seg.chain, seg.offset, &seg.audio, seg.voice, &seg.marks);
             if let Some((chain, room)) = &seg.room {
-                bus.add(chain, seg.offset, room);
+                bus.add(chain, seg.offset, room, seg.voice, &seg.marks);
             }
         }
         result.append(bus.finish_block(clock));

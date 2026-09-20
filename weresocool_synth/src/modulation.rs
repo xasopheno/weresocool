@@ -95,10 +95,6 @@ fn interpolate(points: &[f64], u: f64) -> f64 {
 pub struct KnobTermDef {
     pub coef: f64,
     pub slots: Vec<(u32, f64)>,
-    /// Waves in the product, unit depth, on the piece clock: what a value
-    /// carried onto a bus stage.
-    #[serde(default)]
-    pub lfos: Vec<crate::effects::LfoDef>,
 }
 
 impl KnobTermDef {
@@ -106,16 +102,6 @@ impl KnobTermDef {
     pub fn at(&self) -> f64 {
         let table = ParamTable::global();
         self.slots.iter().fold(self.coef, |acc, (slot, offset)| acc * (table.get(*slot) - offset))
-    }
-
-    /// The term now, waves included.
-    #[inline(always)]
-    pub fn at_time(&self, sample: u64, sample_rate: f64) -> f64 {
-        let mut v = self.at();
-        for l in &self.lfos {
-            v *= l.at(sample, sample_rate);
-        }
-        v
     }
 
     /// The largest magnitude this term can reach, given each slot's range.
@@ -127,17 +113,10 @@ impl KnobTermDef {
     }
 }
 
-/// The knob part of a value, now (waves not read: a wave's own rate and
-/// phase knobs carry none).
+/// The knob part of a value, now.
 #[inline(always)]
 pub fn knobs_at(terms: &[KnobTermDef]) -> f64 {
     terms.iter().map(KnobTermDef::at).sum()
-}
-
-/// The knob part of a value at a sample, waves included.
-#[inline(always)]
-pub fn knobs_at_time(terms: &[KnobTermDef], sample: u64, sample_rate: f64) -> f64 {
-    terms.iter().map(|t| t.at_time(sample, sample_rate)).sum()
 }
 
 /// Knobs on a wave's own rate and phase, in Hz and cycles. The wave stays
@@ -616,7 +595,7 @@ mod tests {
         let w = Wave {
             rate_hz: 1.0,
             shape: WaveShape::Builtin(LfoShape::Saw),
-            ctl: Some(WaveCtl { rate: vec![KnobTermDef { coef: 0.5, slots: vec![(slot, 2.0)], lfos: Vec::new() }], phase: vec![] }),
+            ctl: Some(WaveCtl { rate: vec![KnobTermDef { coef: 0.5, slots: vec![(slot, 2.0)] }], phase: vec![] }),
             ..Default::default()
         };
         assert_eq!(w.rate_hz_now(), 1.0, "2 cycles per l at l = 2 s is 1 Hz");

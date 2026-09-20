@@ -140,7 +140,6 @@ fn bad_knobs_are_refused() {
         "Gm ^2 { min: 3, max: 1 } }",      // inverted range
         "Gm ^2 { max: 1, max: 2 } }",      // twice
         "Gm ^2 { value: 3 } }",            // the number is the value
-        "Reverb { mix: Lfo { base: 1/2, rate: ^1, depth: 1/4 } } }", // a knob on a bus Lfo key
     ] {
         assert!(parse(&format!("{base}{bad}\nmain = {{ pad }}\n")).is_err(), "{bad} should be refused");
     }
@@ -579,8 +578,8 @@ fn an_lfo_is_a_value() {
     assert_eq!(first_op(&defs, "a").modulations, first_op(&defs, "b").modulations, "the same terms");
     assert!(!first_op(&defs, "a").modulations.is_empty());
 
-    let err = parse("e = Lfo { rate: 1, depth: 1, shape: Env [0, 1] }\nmain = { Saw | Delay { time: 1/4 + e } }\n").unwrap_err();
-    assert!(err.contains("bus stage cannot read"), "{err}");
+    // Any shape rides a bus key now, on either clock.
+    parse("e = Lfo { rate: 1, depth: 1, shape: Env [0, 1], clock: Note }\nmain = { Saw | Delay { time: 1/4 + e } }\n").unwrap();
     let err = parse("main = { Saw | Fm Lfo { base: 1, rate: 1/4 + Lfo { rate: 1 }, depth: 1 } }\n");
     assert!(err.is_err(), "no Lfo on an Lfo's rate");
 }

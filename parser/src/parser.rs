@@ -1332,30 +1332,7 @@ fn num<T>(
     v: Option<EffectVal>,
 ) -> Result<Option<weresocool_ast::ModParam>, lalrpop_util::ParseError<usize, T, String>> {
     match v {
-        Some(EffectVal::Mod(m)) => {
-            if m.lfo.as_ref().is_some_and(|l| l.clock == weresocool_ast::LfoClock::Note) {
-                return param_error(
-                    location,
-                    format!("{} `{}`: a bus effect has no note, so its Lfo reads the piece clock — `clock: Note` belongs on Fm, Fa, Gm or Pa", op, key),
-                );
-            }
-            if m.lfo.as_ref().is_some_and(|l| !l.shape.is_builtin()) {
-                return param_error(
-                    location,
-                    format!("{} `{}`: a bus stage's Lfo is Sine, Tri, Saw, Square, Sh or Walk — Env, Table, Steps and Fn belong on the point's own slots (Fm, Gm, Pa, Xa, Ya, Za, Ry)", op, key),
-                );
-            }
-            if m.lfo.as_ref().is_some_and(|l| !l.ctl.is_empty()) {
-                return param_error(
-                    location,
-                    format!("{} `{}`: a knob or a cell on a bus stage's Lfo rate, depth or phase is not supported yet — put it on `{}` itself", op, key, key),
-                );
-            }
-            if let Err(e) = m.bus_check(op, key) {
-                return param_error(location, e);
-            }
-            Ok(Some(m))
-        }
+        Some(EffectVal::Mod(m)) => Ok(Some(m)),
         Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
         Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` wants a number, not `\"{}\"`", op, key, w)),
         None => Ok(None),

@@ -116,7 +116,7 @@ impl Effect for LoopFx {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let cap = self.line[0].len();
         let max_delay = (cap - 3) as f64;
@@ -125,17 +125,18 @@ impl Effect for LoopFx {
         let mut one_r = [0.0];
         for i in 0..l.len() {
             let s = start_sample + i as u64;
+            let n = note_start + i as u64;
             let target = match (&def.rate_hz, &def.time) {
-                (Some(hz), _) => sr / hz.at(s, sr).max(20.0),
-                (None, Some(t)) => t.at(s, sr),
+                (Some(hz), _) => sr / hz.at(s, n, sr).max(20.0),
+                (None, Some(t)) => t.at(s, n, sr),
                 (None, None) => 1.0,
             };
             let t = self.time.next(target.clamp(1.0, max_delay));
-            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let drive = self.drive.next(def.drive.at(s, n, sr).max(0.0));
             let top = if drive > 0.0 { 4.0 } else { MAX_PLAIN_GAIN };
-            let gain = self.gain.next(def.gain.at(s, sr).clamp(-top, top));
-            let damp = self.damp.next(def.damp.at(s, sr).clamp(0.0, 1.0));
-            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
+            let gain = self.gain.next(def.gain.at(s, n, sr).clamp(-top, top));
+            let damp = self.damp.next(def.damp.at(s, n, sr).clamp(0.0, 1.0));
+            let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
             let coef = if damp <= 0.0 { 1.0 } else { 1.0 - (-TAU * (300.0 + (18_000.0 - 300.0) * (1.0 - damp) * (1.0 - damp)) / sr).exp() };
             let ins = [l[i], r[i]];
             for ch in 0..2 {
@@ -145,7 +146,7 @@ impl Effect for LoopFx {
                 if ch == 0 { one_l[0] = ins[0] + fb } else { one_r[0] = ins[1] + fb }
             }
             for stage in &mut self.stages {
-                stage.effect().process(&mut one_l, &mut one_r, s);
+                stage.effect().process(&mut one_l, &mut one_r, s, n);
             }
             self.line[0][self.write] = one_l[0];
             self.line[1][self.write] = one_r[0];
@@ -162,7 +163,7 @@ mod tests {
     use super::*;
 
     fn drive(id: u64, gain: f64) -> FxDef {
-        FxDef { id, kind: FxKind::Drive(DriveDef { gain: Signal::constant(gain), out: Signal::constant(1.0), shape: DriveShape::Tanh }) }
+        FxDef { id, per_note: false, kind: FxKind::Drive(DriveDef { gain: Signal::constant(gain), out: Signal::constant(1.0), shape: DriveShape::Tanh }) }
     }
 
     fn def(chain: Vec<FxDef>, hz: f64, gain: f64, drive: f64) -> LoopDef {
@@ -198,7 +199,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 0.5;
         r[0] = 0.5;
-        LoopFx::new(def(vec![], 240.0, 0.98, 0.0), sr).process(&mut l, &mut r, 0);
+        LoopFx::new(def(vec![], 240.0, 0.98, 0.0), sr).process(&mut l, &mut r, 0, 0);
         let mid = &l[12_000..36_000];
         assert!(goertzel(mid, 240.0, sr) > 10.0 * goertzel(mid, 300.0, sr), "rings at the pitch");
         assert!(goertzel(mid, 480.0, sr) > 5.0 * goertzel(mid, 400.0, sr), "and its harmonics");
@@ -214,7 +215,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 0.2;
         r[0] = 0.2;
-        LoopFx::new(def(vec![drive(1, 1.0)], 300.0, 1.2, 1.0), sr).process(&mut l, &mut r, 0);
+        LoopFx::new(def(vec![drive(1, 1.0)], 300.0, 1.2, 1.0), sr).process(&mut l, &mut r, 0, 0);
         let late = l[n - 4800..].iter().fold(0.0f64, |a, x| a.max(x.abs()));
         assert!(late > 0.3, "still going: {late}");
         assert!(late < 1.5, "and bounded: {late}");
@@ -225,6 +226,7 @@ mod tests {
         let sr = 48_000.0;
         let lp = FxDef {
             id: 7,
+            per_note: false,
             kind: FxKind::Filter(FilterDef { cutoff_hz: Signal::constant(1500.0), res: Signal::constant(0.2), drive: Signal::constant(0.0), mode: FilterMode::Lowpass, gain: Signal::constant(1.0), shape: DriveShape::Tanh }),
         };
         let d = def(vec![lp], 240.0, 0.98, 0.0);
@@ -237,7 +239,7 @@ mod tests {
             let mut at = 0;
             while at < n {
                 let end = (at + block).min(n);
-                f.process(&mut l[at..end], &mut r[at..end], at as u64);
+                f.process(&mut l[at..end], &mut r[at..end], at as u64, at as u64);
                 at = end;
             }
             l

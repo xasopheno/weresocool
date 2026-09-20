@@ -741,36 +741,33 @@ fn distortion_to_def(d: &Distortion) -> DistortionDef {
 /// the knob part is scaled the same way; `ctl_ranges` is each slot's range,
 /// so a delay line is sized for where the knobs can go.
 fn mod_to_signal(p: &ModParam, scale: f64, l_seconds: f64, ctl_ranges: &[(f64, f64)]) -> Signal {
-    let knobs = knob_terms(&p.knobs, scale, l_seconds);
-    let knob_bound = knobs.iter().map(|k| k.bound(ctl_ranges)).sum();
-    Signal {
-        base: r_to_f64(p.base) * scale,
-        lfo: p.lfo.as_ref().map(|l| LfoDef {
-            rate_hz: r_to_f64(l.rate) / l_seconds,
-            depth: r_to_f64(l.depth) * scale,
-            phase: r_to_f64(l.phase),
-            shape: lfo_shape_to_def(&l.shape),
-        }),
-        knobs,
-        knob_bound,
-    }
+    let poly = mod_param_to_poly(p, scale, l_seconds);
+    // Each term reaches |depth| times what its waves can: a knob wave as
+    // far as its range, any other wave a unit either way.
+    let bound = poly
+        .terms
+        .iter()
+        .map(|t| {
+            t.waves.iter().fold(t.depth.abs(), |acc, w| match w.shape {
+                weresocool_synth::WaveShape::Ctl { slot, offset } => {
+                    let (lo, hi) = ctl_ranges.get(slot as usize).copied().unwrap_or((offset, offset));
+                    acc * (lo - offset).abs().max((hi - offset).abs())
+                }
+                _ => acc,
+            })
+        })
+        .sum();
+    Signal { base: poly.base, terms: poly.terms, bound }
 }
 
 /// A value's knob part in render units: the coefficients scaled, the
 /// offsets as written.
-fn knob_terms(terms: &[weresocool_ast::KnobTerm], scale: f64, l_seconds: f64) -> Vec<weresocool_synth::KnobTermDef> {
+fn knob_terms(terms: &[weresocool_ast::KnobTerm], scale: f64) -> Vec<weresocool_synth::KnobTermDef> {
     terms
         .iter()
         .map(|k| weresocool_synth::KnobTermDef {
             coef: r_to_f64(k.coef) * scale,
             slots: k.slots.iter().map(|(s, o)| (*s, r_to_f64(*o))).collect(),
-            // A wave a value carried here: unit depth, its written rate and
-            // phase (its own knobs, if any, are not read on a bus).
-            lfos: k
-                .waves
-                .iter()
-                .map(|w| LfoDef { rate_hz: r_to_f64(w.rate) / l_seconds, depth: 1.0, phase: r_to_f64(w.phase), shape: lfo_shape_to_def(&w.shape) })
-                .collect(),
         })
         .collect()
 }
@@ -930,7 +927,8 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
             })
         }
     };
-    FxDef { id, kind }
+    let per_note = kind.uses_note();
+    FxDef { id, kind, per_note }
 }
 
 /// Project a written modulation into render units. `rate` is cycles per `l`
@@ -1058,8 +1056,8 @@ fn wave_to_def(w: &weresocool_ast::Wave, l_seconds: f64) -> ModWave {
         },
         ctl: (!w.ctl.is_empty()).then(|| weresocool_synth::WaveCtl {
             // The knobs are in cycles per `l`; the wave wants Hz.
-            rate: knob_terms(&w.ctl.rate, 1.0 / l_seconds, l_seconds),
-            phase: knob_terms(&w.ctl.phase, 1.0, l_seconds),
+            rate: knob_terms(&w.ctl.rate, 1.0 / l_seconds),
+            phase: knob_terms(&w.ctl.phase, 1.0),
         }),
     }
 }

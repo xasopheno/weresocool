@@ -86,16 +86,17 @@ impl Effect for Limit {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = &self.def;
         let cap = self.buf[0].len();
 
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let gain_in = self.gain_in.next(def.gain.at(s, sr).max(0.0));
-            let ceiling = self.ceiling.next(def.ceiling.at(s, sr).clamp(1e-4, 1.0));
-            let release = def.release.at(s, sr).max(1.0);
+            let n = note_start + i as u64;
+            let gain_in = self.gain_in.next(def.gain.at(s, n, sr).max(0.0));
+            let ceiling = self.ceiling.next(def.ceiling.at(s, n, sr).clamp(1e-4, 1.0));
+            let release = def.release.at(s, n, sr).max(1.0);
             let release_coef = 1.0 - (-1.0 / release).exp();
 
             let xl = l[i] * gain_in;
@@ -154,7 +155,7 @@ mod tests {
         let mut lim = Limit::new(d, 48_000.0);
         let mut l = input.to_vec();
         let mut r = input.to_vec();
-        lim.process(&mut l, &mut r, 0);
+        lim.process(&mut l, &mut r, 0, 0);
         l
     }
 
@@ -242,7 +243,7 @@ mod tests {
         let mut lim = Limit::new(def(1.0, 0.9, 240.0), 48_000.0);
         let mut l = left.clone();
         let mut r = right.clone();
-        lim.process(&mut l, &mut r, 0);
+        lim.process(&mut l, &mut r, 0, 0);
         // After the loud part starts, the quiet right channel is pulled down too.
         assert!(r[2000].abs() < 0.39, "right ducked with left: {}", r[2000]);
     }
@@ -258,7 +259,7 @@ mod tests {
             let mut at = 0;
             while at < n {
                 let end = (at + block).min(n);
-                lim.process(&mut l[at..end], &mut r[at..end], at as u64);
+                lim.process(&mut l[at..end], &mut r[at..end], at as u64, at as u64);
                 at = end;
             }
             l

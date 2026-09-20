@@ -48,54 +48,62 @@ pub use lfo::{LfoDef, LfoShape};
 pub use reverb::ReverbFx;
 pub use ring::Ring;
 
-/// A parameter value: a constant, optionally wobbled by an LFO. The LFO is
-/// additive in the parameter's own units (`depth` is samples for a delay
-/// time, a 0..1 ratio for a mix). Evaluated per sample from the absolute
-/// sample position, so the result never depends on block size.
+/// A parameter value on a bus stage: a constant plus terms, each a depth
+/// times a product of waves — the same polynomial a point's slot is
+/// (`modulation::Poly`), so a bus key takes what a slot takes: any shape,
+/// a knob (a `Ctl` wave), either clock. Evaluated per sample from the
+/// piece clock and the note clock the bus hands the stage, so the result
+/// never depends on block size.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Signal {
     pub base: f64,
-    pub lfo: Option<LfoDef>,
-    /// The knob part of the value, in this signal's unit: zero until a knob
-    /// moves.
     #[serde(default)]
-    pub knobs: Vec<crate::modulation::KnobTermDef>,
-    /// How far the knob part can reach, so a delay line can be sized for
-    /// where the knobs can go rather than where they started.
+    pub terms: Vec<crate::modulation::TermDef>,
+    /// How far the terms can reach, given every knob's range and every
+    /// wave's unit swing: what a delay line is sized for.
     #[serde(default)]
-    pub knob_bound: f64,
+    pub bound: f64,
 }
 
 impl Signal {
     pub const fn constant(base: f64) -> Self {
-        Self { base, lfo: None, knobs: Vec::new(), knob_bound: 0.0 }
+        Self { base, terms: Vec::new(), bound: 0.0 }
+    }
+
+    /// A constant with one built-in wave on the piece clock.
+    pub fn lfo(base: f64, lfo: LfoDef) -> Self {
+        let wave = crate::modulation::Wave {
+            rate_hz: lfo.rate_hz,
+            phase: lfo.phase,
+            shape: crate::modulation::WaveShape::Builtin(lfo.shape),
+            clock: crate::modulation::Clock::Piece,
+            ctl: None,
+        };
+        Self { base, terms: vec![crate::modulation::TermDef { depth: lfo.depth, waves: vec![wave] }], bound: lfo.depth.abs() }
     }
 
     #[inline(always)]
-    fn base_now(&self, sample: u64, sample_rate: f64) -> f64 {
-        if self.knobs.is_empty() {
-            self.base
-        } else {
-            self.base + crate::modulation::knobs_at_time(&self.knobs, sample, sample_rate)
+    pub fn at(&self, piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
+        let mut v = self.base;
+        for t in &self.terms {
+            v += t.waves.iter().fold(t.depth, |acc, w| acc * w.at(piece_at, note_at, sample_rate));
         }
-    }
-
-    #[inline(always)]
-    pub fn at(&self, sample: u64, sample_rate: f64) -> f64 {
-        match self.lfo {
-            None => self.base_now(sample, sample_rate),
-            Some(lfo) => self.base_now(sample, sample_rate) + lfo.at(sample, sample_rate),
-        }
+        v
     }
 
     pub fn is_modulated(&self) -> bool {
-        !self.knobs.is_empty() || self.lfo.is_some_and(|l| l.depth != 0.0)
+        self.terms.iter().any(|t| t.depth != 0.0)
     }
 
-    /// Largest value this signal can reach — the LFO swings ±depth, and the
-    /// knobs can be turned to their tops.
+    /// True if any wave reads the note clock: the stage then needs an
+    /// instance per voice, and the note's start from the bus.
+    pub fn uses_note(&self) -> bool {
+        self.terms.iter().any(|t| t.waves.iter().any(|w| w.clock == crate::modulation::Clock::Note))
+    }
+
+    /// Largest value this signal can reach.
     pub fn max(&self) -> f64 {
-        self.base + self.knob_bound + self.lfo.map_or(0.0, |l| l.depth.abs())
+        self.base + self.bound
     }
 }
 
@@ -241,6 +249,46 @@ pub use ring::RingDef;
 pub struct FxDef {
     pub id: u64,
     pub kind: FxKind,
+    /// A key on the note clock: this stage gets an instance per voice, and
+    /// hears where each note starts.
+    #[serde(default)]
+    pub per_note: bool,
+}
+
+impl FxKind {
+    /// Every parameter signal this stage reads.
+    pub fn signals(&self) -> Vec<&Signal> {
+        match self {
+            FxKind::Delay(d) => vec![&d.time, &d.feedback, &d.mix, &d.damp, &d.cross, &d.drive],
+            FxKind::Reverb(r) | FxKind::Room(r) => {
+                let mut v = vec![&r.size, &r.damp, &r.mix, &r.low, &r.high, &r.width, &r.freeze, &r.shimmer];
+                v.extend(r.decay.iter());
+                v.extend(r.predelay.iter());
+                v
+            }
+            FxKind::Filter(f) => vec![&f.cutoff_hz, &f.res, &f.drive, &f.gain],
+            FxKind::Drive(d) => vec![&d.gain, &d.out],
+            FxKind::Ring(r) => vec![&r.rate_hz, &r.depth],
+            FxKind::Comb(c) => vec![&c.rate_hz, &c.feedback, &c.damp, &c.mix, &c.drive],
+            FxKind::Crush(c) => vec![&c.bits, &c.rate_hz, &c.mix],
+            FxKind::Grain(g) => vec![&g.size, &g.density, &g.pitch, &g.spray, &g.freeze, &g.mix],
+            FxKind::Limit(x) => vec![&x.gain, &x.ceiling, &x.release],
+            FxKind::Resonator(b) => vec![&b.rate_hz, &b.modes, &b.decay, &b.bright, &b.spread, &b.mix, &b.drive, &b.strike],
+            FxKind::Feedback(f) => vec![&f.gain, &f.time, &f.damp, &f.drive],
+            FxKind::Loop(l) => {
+                let mut v = vec![&l.gain, &l.damp, &l.drive, &l.mix];
+                v.extend(l.time.iter());
+                v.extend(l.rate_hz.iter());
+                v.extend(l.chain.iter().flat_map(|f| f.kind.signals()));
+                v
+            }
+            FxKind::Send(_) | FxKind::Recv(_) => vec![],
+        }
+    }
+
+    pub fn uses_note(&self) -> bool {
+        self.signals().iter().any(|s| s.uses_note())
+    }
 }
 
 /// A running effect instance.
@@ -249,42 +297,39 @@ pub trait Effect {
     /// instance, so it must be cheap when nothing changed.
     fn set_kind(&mut self, kind: &FxKind);
     /// Process one block IN PLACE. `start_sample` is the absolute position
-    /// of `l[0]` on the piece clock — the LFO time base.
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64);
+    /// of `l[0]` on the piece clock; `note_start` the same on the note
+    /// clock — where the note feeding this instance is, at `l[0]`.
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64);
 }
 
 #[cfg(test)]
 mod signal_tests {
     use super::*;
+    use crate::modulation::{Clock, TermDef, Wave, WaveShape};
     use weresocool_shared::TEST_SLOT_BASE;
 
-    /// A wave a value carried onto a bus stage: the term is the wave, and
-    /// a knob in the same term scales it.
+    /// A knob is a wave: the term is `depth × (table − offset)`, zero until
+    /// the knob moves, and the bound is what the line is sized for.
     #[test]
-    fn a_wave_in_a_knob_term_moves_the_signal() {
-        let slot = TEST_SLOT_BASE + 4;
-        ParamTable::global().set(slot, 1.0);
-        let lfo = crate::effects::LfoDef { rate_hz: 1.0, depth: 1.0, phase: 0.25, shape: crate::effects::LfoShape::Sine };
-        let term = crate::modulation::KnobTermDef { coef: 2.0, slots: vec![(slot, 0.0)], lfos: vec![lfo] };
-        let s = Signal { base: 10.0, lfo: None, knobs: vec![term], knob_bound: 0.0 };
-        assert!((s.at(0, 48_000.0) - 12.0).abs() < 1e-9, "10 + 2 × (1 − 0) × sin at its peak");
-        assert!((s.at(24_000, 48_000.0) - 8.0).abs() < 1e-9, "half a cycle later, the trough");
-        ParamTable::global().set(slot, 0.0);
-        assert!((s.at(0, 48_000.0) - 10.0).abs() < 1e-9, "the knob at its offset: no term");
-    }
-
-    #[test]
-    fn a_knob_on_a_signal_is_scaled_into_its_unit_and_sizes_for_its_top() {
+    fn a_knob_term_moves_the_signal_and_sizes_for_its_bound() {
         let slot = TEST_SLOT_BASE + 3;
         ParamTable::global().set(slot, 0.25);
-        // Written `^1/4`, scale 400: base 100, term 400 × (table − 1/4).
-        let term = crate::modulation::KnobTermDef { coef: 400.0, slots: vec![(slot, 0.25)], lfos: Vec::new() };
-        let bound = term.bound(&[(0.0, 2.0); 256]);
-        let s = Signal { base: 100.0, lfo: None, knobs: vec![term], knob_bound: bound };
+        let knob = Wave { rate_hz: 0.0, phase: 0.0, shape: WaveShape::Ctl { slot, offset: 0.25 }, clock: Clock::Piece, ctl: None };
+        let s = Signal { base: 100.0, terms: vec![TermDef { depth: 400.0, waves: vec![knob] }], bound: 700.0 };
         assert!(s.is_modulated());
-        assert_eq!(s.at(0, 48_000.0), 100.0);
+        assert_eq!(s.at(0, 0, 48_000.0), 100.0);
         ParamTable::global().set(slot, 0.5);
-        assert_eq!(s.at(0, 48_000.0), 200.0);
-        assert_eq!(s.max(), 800.0, "the delay line is sized for the knob's top, not its init");
+        assert_eq!(s.at(0, 0, 48_000.0), 200.0);
+        assert_eq!(s.max(), 800.0);
+    }
+
+    /// A wave on the note clock reads the note, not the piece.
+    #[test]
+    fn a_note_clock_wave_reads_the_note() {
+        let env = Wave { rate_hz: 1.0, phase: 0.0, shape: WaveShape::Env(vec![1.0, 0.0]), clock: Clock::Note, ctl: None };
+        let s = Signal { base: 0.0, terms: vec![TermDef { depth: 1.0, waves: vec![env] }], bound: 1.0 };
+        assert!(s.uses_note());
+        assert!((s.at(1_000_000, 0, 48_000.0) - 1.0).abs() < 1e-9, "at the note's start, whatever the piece clock");
+        assert!((s.at(0, 24_000, 48_000.0) - 0.5).abs() < 1e-9, "half a second in");
     }
 }

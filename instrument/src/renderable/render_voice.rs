@@ -10,6 +10,11 @@ pub struct Segment {
     pub chain: Vec<FxDef>,
     pub offset: usize,
     pub audio: StereoWaveform,
+    /// Which voice this is, for a chain that needs an instance per voice.
+    pub voice: usize,
+    /// Where the ops in this run start: `(offset within audio, note clock
+    /// there)`, so a stage on the note clock restarts with each.
+    pub marks: Vec<(usize, u64)>,
     /// The room send riding this run — its chain (`Room` first) and the
     /// signal for it — when the ops here carry one. Same length as `audio`.
     pub room: Option<(Vec<FxDef>, StereoWaveform)>,
@@ -74,6 +79,7 @@ pub fn render_segments(
         if op.samples == 0 {
             continue;
         }
+        let note_at = weresocool_synth::SynthOp::note_sample_index(op);
         let rendered = op.render_with_send(oscillator, offset);
         let mut wave = rendered.audio;
         let room = rendered.send.map(|s| (op.room_send.as_ref().expect("a send has a chain").chain.clone(), s));
@@ -97,10 +103,10 @@ pub fn render_segments(
             fade.remaining -= k;
             // The room send is the source itself and does not change chain
             // with the dry path, so it rides the faded-in run whole.
-            push_segment(&mut segments, &fade.from, at, out, None);
+            push_segment(&mut segments, &fade.from, at, out, None, note_at);
         }
 
-        push_segment(&mut segments, &op.effects, at, wave, room);
+        push_segment(&mut segments, &op.effects, at, wave, room, note_at);
         at += n;
     }
     segments
@@ -112,6 +118,7 @@ fn push_segment(
     at: usize,
     wave: StereoWaveform,
     room: Option<(Vec<FxDef>, StereoWaveform)>,
+    note_at: u64,
 ) {
     let n = wave.l_buffer.len();
     if n == 0 {
@@ -148,12 +155,15 @@ fn push_segment(
                 }
                 (None, None) => {}
             }
+            last.marks.push((have, note_at));
             last.audio.append(wave);
         }
         _ => segments.push(Segment {
             chain: chain.to_vec(),
             offset: at,
             audio: wave,
+            voice: 0,
+            marks: vec![(0, note_at)],
             room,
         }),
     }
@@ -351,9 +361,13 @@ impl RenderVoice {
         &mut self,
         n_samples: usize,
         offset: Option<&Offset>,
+        voice: usize,
     ) -> Option<Vec<Segment>> {
         let mut batch = self.get_batch(n_samples, None, false)?;
         let mut segments = render_segments(&mut batch, &mut self.oscillator, offset, &mut self.chain_fade);
+        for seg in segments.iter_mut() {
+            seg.voice = voice;
+        }
         if self.gain_mul != 1.0 {
             let g = self.gain_mul;
             for seg in segments.iter_mut() {
@@ -396,6 +410,7 @@ mod chain_fade_tests {
     fn fx(id: u64) -> FxDef {
         FxDef {
             id,
+            per_note: false,
             kind: FxKind::Delay(DelayDef {
                 time: Signal::constant(10.0),
                 feedback: Signal::constant(0.0),

@@ -35,13 +35,14 @@ impl Effect for Ring {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = &self.def;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let rate = def.rate_hz.at(s, sr).max(0.0);
-            let depth = self.depth.next(def.depth.at(s, sr).clamp(0.0, 1.0));
+            let n = note_start + i as u64;
+            let rate = def.rate_hz.at(s, n, sr).max(0.0);
+            let depth = self.depth.next(def.depth.at(s, n, sr).clamp(0.0, 1.0));
             let m = (TAU * self.phase).sin();
             let g = (1.0 - depth) + depth * m;
             l[i] *= g;
@@ -61,7 +62,7 @@ mod tests {
         let mut l: Vec<f64> = (0..100).map(|i| i as f64 / 100.0).collect();
         let orig = l.clone();
         let mut r = l.clone();
-        Ring::new(def, 48_000.0).process(&mut l, &mut r, 0);
+        Ring::new(def, 48_000.0).process(&mut l, &mut r, 0, 0);
         assert_eq!(l, orig);
     }
 
@@ -70,7 +71,7 @@ mod tests {
         let def = RingDef { rate_hz: Signal::constant(12_000.0), depth: Signal::constant(1.0) };
         let mut l = vec![1.0; 8];
         let mut r = vec![1.0; 8];
-        Ring::new(def, 48_000.0).process(&mut l, &mut r, 0);
+        Ring::new(def, 48_000.0).process(&mut l, &mut r, 0, 0);
         // a quarter cycle per sample: 0, 1, 0, -1, ...
         let expect = [0.0, 1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0];
         for (a, e) in l.iter().zip(expect) {

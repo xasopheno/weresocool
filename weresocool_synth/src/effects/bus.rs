@@ -114,6 +114,11 @@ struct Node {
     /// A voice enters the bus here: this node's chain is the whole chain
     /// some op wrote, so a `Feedback` at its end returns to it.
     is_head: bool,
+    /// The note clock at this block's first sample, for a stage on the
+    /// note clock; advanced by the block, reset at every mark.
+    note_clock: u64,
+    /// Where notes start inside this block: `(offset, note clock there)`.
+    marks: Vec<(usize, u64)>,
     /// Consecutive samples of (near-)silent output while unfed.
     quiet_samples: usize,
 }
@@ -144,7 +149,7 @@ pub struct Pass;
 
 impl Effect for Pass {
     fn set_kind(&mut self, _: &FxKind) {}
-    fn process(&mut self, _: &mut [f64], _: &mut [f64], _: u64) {}
+    fn process(&mut self, _: &mut [f64], _: &mut [f64], _: u64, _: u64) {}
 }
 
 impl FxState {
@@ -249,6 +254,7 @@ impl BusTree {
         for node in self.nodes.values_mut() {
             node.input = StereoWaveform::new(len);
             node.fed_this_block = false;
+            node.marks.clear();
         }
     }
 
@@ -264,22 +270,41 @@ impl BusTree {
     /// out, because a room's reverberant field does not fall with source
     /// distance. Every other stage hears the placed signal as it is. That one
     /// multiply is the whole difference between `Room` and `Reverb`.
-    pub fn add(&mut self, chain: &[FxDef], offset: usize, wave: &StereoWaveform) {
+    ///
+    /// `voice` is which voice this is; a chain with a stage on the note
+    /// clock gets an instance per voice, since each voice's notes are its
+    /// own. `marks` says where notes start inside `wave`: `(offset within
+    /// wave, note clock there)`, so such a stage restarts with the note.
+    pub fn add(&mut self, chain: &[FxDef], offset: usize, wave: &StereoWaveform, voice: usize, marks: &[(usize, u64)]) {
         if chain.is_empty() {
             sum_into(&mut self.master, offset, wave);
             return;
         }
         let len = self.block_len;
         let sr = self.sample_rate;
+        let per_voice = chain.iter().any(|f| f.per_note);
+        // Every id in a per-voice chain is mixed with the voice, so every
+        // suffix is that voice's own and the parent rule still holds.
+        let mix = if per_voice { (voice as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) } else { 0 };
         for i in (0..chain.len()).rev() {
-            let key: Vec<u64> = chain[i..].iter().map(|f| f.id).collect();
+            let key: Vec<u64> = chain[i..].iter().map(|f| f.id.wrapping_add(mix)).collect();
             let node = self.nodes.entry(key).or_insert_with(|| Node {
                 fx: FxState::new(&chain[i].kind, sr),
                 input: StereoWaveform::new(len),
                 fed_this_block: false,
                 is_head: false,
+                note_clock: 0,
+                marks: Vec::new(),
                 quiet_samples: 0,
             });
+            if per_voice {
+                for (at, note) in marks {
+                    let at = offset + at;
+                    if at < len && !node.marks.iter().any(|(a, _)| *a == at) {
+                        node.marks.push((at, *note));
+                    }
+                }
+            }
             if i == 0 {
                 node.fx.effect().set_kind(&live_kind(&chain[0].kind));
                 node.fed_this_block = true;
@@ -331,21 +356,38 @@ impl BusTree {
                     None => None,
                 };
                 if let Some(fb) = fb {
+                    let note = node.note_clock;
                     match fb.from().map(|n| n.to_string()) {
                         Some(name) => {
                             let sr = self.sample_rate;
                             let len = self.block_len;
                             let line = self.lines.entry(name).or_insert_with(|| Line::new(sr, len));
-                            fb.read_from(&mut out.l_buffer, &mut out.r_buffer, start_sample, line);
+                            fb.read_from(&mut out.l_buffer, &mut out.r_buffer, start_sample, note, line);
                         }
-                        None => fb.read_into(&mut out.l_buffer, &mut out.r_buffer, start_sample),
+                        None => fb.read_into(&mut out.l_buffer, &mut out.r_buffer, start_sample, note),
                     }
                 }
             }
             let fed = node.fed_this_block || !is_silent(&out);
-            node.fx
-                .effect()
-                .process(&mut out.l_buffer, &mut out.r_buffer, start_sample);
+            // The block in slices, one per note that starts in it: the
+            // note clock runs on from the last block until a mark, and
+            // restarts there.
+            let n = out.l_buffer.len();
+            let mut marks = std::mem::take(&mut node.marks);
+            marks.sort_by_key(|(at, _)| *at);
+            let mut at = 0usize;
+            let mut note = node.note_clock;
+            for (m_at, m_note) in marks {
+                if m_at > at {
+                    node.fx.effect().process(&mut out.l_buffer[at..m_at], &mut out.r_buffer[at..m_at], start_sample + at as u64, note);
+                }
+                note = m_note;
+                at = m_at;
+            }
+            if n > at {
+                node.fx.effect().process(&mut out.l_buffer[at..n], &mut out.r_buffer[at..n], start_sample + at as u64, note);
+            }
+            node.note_clock = note + (n - at) as u64;
 
             if fed || !is_silent(&out) {
                 node.quiet_samples = 0;
@@ -410,6 +452,7 @@ mod tests {
     fn delay(id: u64, time: f64) -> FxDef {
         FxDef {
             id,
+            per_note: false,
             kind: FxKind::Delay(DelayDef {
                 time: Signal::constant(time),
                 feedback: Signal::constant(0.0),
@@ -425,6 +468,7 @@ mod tests {
     fn feedback(id: u64, gain: f64, time: f64) -> FxDef {
         FxDef {
             id,
+            per_note: false,
             kind: FxKind::Feedback(super::super::FeedbackDef {
                 gain: Signal::constant(gain),
                 time: Signal::constant(time),
@@ -437,11 +481,11 @@ mod tests {
     }
 
     fn send(id: u64, name: &str) -> FxDef {
-        FxDef { id, kind: FxKind::Send(name.to_string()) }
+        FxDef { id, per_note: false, kind: FxKind::Send(name.to_string()) }
     }
 
     fn recv(id: u64, name: &str) -> FxDef {
-        FxDef { id, kind: FxKind::Recv(name.to_string()) }
+        FxDef { id, per_note: false, kind: FxKind::Recv(name.to_string()) }
     }
 
     /// `a | Send "x"` and `Recv "x" | Delay`: the receiver hears the send
@@ -454,10 +498,10 @@ mod tests {
         for b in 0..4u64 {
             t.begin_block(block);
             if b == 0 {
-                t.add(&[send(1, "x")], 0, &impulse(block));
+                t.add(&[send(1, "x")], 0, &impulse(block), 0, &[]);
             }
             // the receiving voice is silent; its chain starts at the Recv
-            t.add(&[recv(2, "x"), delay(3, 2.0)], 0, &StereoWaveform::new(block));
+            t.add(&[recv(2, "x"), delay(3, 2.0)], 0, &StereoWaveform::new(block), 0, &[]);
             out.extend_from_slice(&t.finish_block(b * block as u64).l_buffer);
         }
         assert!((out[0] - 1.0).abs() < 1e-9, "the send passes through: {:?}", &out[..4]);
@@ -473,6 +517,7 @@ mod tests {
         let mut out = Vec::new();
         let fb = FxDef {
             id: 9,
+            per_note: false,
             kind: FxKind::Feedback(super::super::FeedbackDef {
                 gain: Signal::constant(0.5),
                 time: Signal::constant(20.0),
@@ -485,9 +530,9 @@ mod tests {
         for b in 0..4u64 {
             t.begin_block(block);
             if b == 0 {
-                t.add(&[send(1, "x")], 0, &impulse(block));
+                t.add(&[send(1, "x")], 0, &impulse(block), 0, &[]);
             }
-            t.add(&[delay(4, 3.0), fb.clone()], 0, &StereoWaveform::new(block));
+            t.add(&[delay(4, 3.0), fb.clone()], 0, &StereoWaveform::new(block), 0, &[]);
             out.extend_from_slice(&t.finish_block(b * block as u64).l_buffer);
         }
         // the impulse at 0 on the line, back 20 later into the delay of 3: at 23, gain 1/2
@@ -504,6 +549,7 @@ mod tests {
     fn room(id: u64) -> FxDef {
         FxDef {
             id,
+            per_note: false,
             kind: FxKind::Room(crate::effects::ReverbDef::plain(Signal::constant(0.5), Signal::constant(0.5), Signal::constant(0.0))),
         }
     }
@@ -515,13 +561,13 @@ mod tests {
     fn a_room_head_is_fed_what_it_is_given() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[room(9)], 0, &impulse(8));
+        t.add(&[room(9)], 0, &impulse(8), 0, &[]);
         let fed = t.nodes.get(&vec![9]).unwrap().input.l_buffer[0];
         assert_eq!(fed, 1.0);
 
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[delay(9, 2.0)], 0, &impulse(8));
+        t.add(&[delay(9, 2.0)], 0, &impulse(8), 0, &[]);
         let fed = t.nodes.get(&vec![9]).unwrap().input.l_buffer[0];
         assert_eq!(fed, 1.0);
     }
@@ -542,8 +588,8 @@ mod tests {
     fn two_chains_ending_in_the_same_room_share_it() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[delay(1, 2.0), room(9)], 0, &impulse(8));
-        t.add(&[room(9)], 0, &impulse(8));
+        t.add(&[delay(1, 2.0), room(9)], 0, &impulse(8), 0, &[]);
+        t.add(&[room(9)], 0, &impulse(8), 0, &[]);
         assert_eq!(t.nodes.len(), 2, "the delay node and ONE room node");
         assert!(t.nodes.contains_key(&vec![9]));
     }
@@ -552,8 +598,8 @@ mod tests {
     fn empty_chain_is_a_plain_sum() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[], 0, &impulse(8));
-        t.add(&[], 2, &impulse(4));
+        t.add(&[], 0, &impulse(8), 0, &[]);
+        t.add(&[], 2, &impulse(4), 0, &[]);
         let out = t.finish_block(0);
         assert_eq!(out.l_buffer[0], 1.0);
         assert_eq!(out.l_buffer[2], 1.0);
@@ -564,7 +610,7 @@ mod tests {
     fn chain_of_two_delays_adds_their_times() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32));
+        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), 0, &[]);
         let out = t.finish_block(0);
         assert!(
             (out.l_buffer[7] - 1.0).abs() < 1e-9,
@@ -579,8 +625,8 @@ mod tests {
         // a | Delay#1 | Delay#2   and   b | Delay#2
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32));
-        t.add(&[delay(2, 4.0)], 0, &impulse(32));
+        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), 0, &[]);
+        t.add(&[delay(2, 4.0)], 0, &impulse(32), 0, &[]);
         let out = t.finish_block(0);
         assert!((out.l_buffer[4] - 1.0).abs() < 1e-9, "b's echo");
         assert!((out.l_buffer[7] - 1.0).abs() < 1e-9, "a's echo");
@@ -591,7 +637,7 @@ mod tests {
     fn segments_offset_inside_the_block_land_in_time() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 5.0)], 10, &impulse(8));
+        t.add(&[delay(1, 5.0)], 10, &impulse(8), 0, &[]);
         let out = t.finish_block(0);
         assert!(
             (out.l_buffer[15] - 1.0).abs() < 1e-9,
@@ -604,7 +650,7 @@ mod tests {
     fn tails_persist_across_blocks() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(4);
-        t.add(&[delay(1, 6.0)], 0, &impulse(4));
+        t.add(&[delay(1, 6.0)], 0, &impulse(4), 0, &[]);
         let a = t.finish_block(0);
         assert!(a.l_buffer.iter().all(|x| x.abs() < 1e-12));
         assert!(t.is_ringing());
@@ -617,7 +663,7 @@ mod tests {
     fn quiet_unfed_nodes_are_dropped() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(4);
-        t.add(&[delay(1, 2.0)], 0, &impulse(4));
+        t.add(&[delay(1, 2.0)], 0, &impulse(4), 0, &[]);
         t.finish_block(0);
         assert_eq!(t.nodes.len(), 1);
         let block = 4800;
@@ -641,7 +687,7 @@ mod tests {
         for b in 0..8u64 {
             t.begin_block(block);
             if b == 0 {
-                t.add(&[delay(1, 4.0), feedback(2, 0.5, 20.0)], 0, &impulse(block));
+                t.add(&[delay(1, 4.0), feedback(2, 0.5, 20.0)], 0, &impulse(block), 0, &[]);
             }
             out.extend_from_slice(&t.finish_block(b * block as u64).l_buffer);
         }
@@ -649,5 +695,43 @@ mod tests {
         assert!((out[28] - 0.5).abs() < 1e-9, "returned at 20 + 4 through the delay again, gain 1/2: {:?}", &out[24..32]);
         assert!((out[52] - 0.25).abs() < 1e-9, "and again: {:?}", &out[48..56]);
         assert!(out[20].abs() < 1e-12, "the return enters the delay, not the master");
+    }
+
+    /// A stage on the note clock restarts with every note the voice
+    /// plays, mid-block, and two voices playing it get an instance each.
+    #[test]
+    fn a_note_clock_key_restarts_at_every_mark_and_is_per_voice() {
+        use super::super::DriveDef;
+        use crate::modulation::{Clock, TermDef, Wave, WaveShape};
+        let sr = 48_000.0;
+        let n = 4800;
+        // `out` falls 1 → 0 over a tenth of a second of the note
+        let env = Wave { rate_hz: 10.0, phase: 0.0, shape: WaveShape::Env(vec![1.0, 0.0]), clock: Clock::Note, ctl: None };
+        let d = FxDef {
+            id: 5,
+            per_note: true,
+            kind: FxKind::Drive(DriveDef {
+                gain: Signal::constant(1.0),
+                out: Signal { base: 0.0, terms: vec![TermDef { depth: 1.0, waves: vec![env] }], bound: 1.0 },
+                shape: super::super::DriveShape::Tanh,
+            }),
+        };
+        let mut t = BusTree::new(sr);
+        t.begin_block(n);
+        let mut w = StereoWaveform::new(n);
+        for i in 0..n {
+            w.l_buffer[i] = 0.5;
+            w.r_buffer[i] = 0.5;
+        }
+        // two notes in the block: the second starts halfway, its clock at 0
+        t.add(&[d.clone()], 0, &w, 0, &[(0, 0), (2400, 0)]);
+        t.add(&[d.clone()], 0, &StereoWaveform::new(n), 1, &[(0, 0)]);
+        assert_eq!(t.nodes.len(), 2, "an instance per voice");
+        let out = t.finish_block(0);
+        let unit = 0.5f64.tanh();
+        let at = |i: usize| out.l_buffer[i] / unit;
+        assert!((at(2300) - 0.52).abs() < 0.06, "falling through the first note: {}", at(2300));
+        assert!(at(3000) > 0.75, "the second note restarted the envelope: {}", at(3000));
+        assert!(at(4700) < 0.6, "and it falls again: {}", at(4700));
     }
 }

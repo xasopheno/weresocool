@@ -134,21 +134,22 @@ impl Effect for Resonator {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = self.def.clone();
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let hz = self.rate.next(def.rate_hz.at(s, sr).clamp(20.0, sr * 0.45));
-            let decay = self.decay.next(def.decay.at(s, sr).max(0.001));
-            let bright = self.bright.next(def.bright.at(s, sr).clamp(0.0, 1.0));
-            let spread = self.spread.next(def.spread.at(s, sr).clamp(0.5, 3.0));
-            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
-            let drive = self.drive.next(def.drive.at(s, sr).clamp(0.1, 64.0));
-            let strike = self.strike.next(def.strike.at(s, sr).clamp(0.0, 1.0));
+            let n = note_start + i as u64;
+            let hz = self.rate.next(def.rate_hz.at(s, n, sr).clamp(20.0, sr * 0.45));
+            let decay = self.decay.next(def.decay.at(s, n, sr).max(0.001));
+            let bright = self.bright.next(def.bright.at(s, n, sr).clamp(0.0, 1.0));
+            let spread = self.spread.next(def.spread.at(s, n, sr).clamp(0.5, 3.0));
+            let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
+            let drive = self.drive.next(def.drive.at(s, n, sr).clamp(0.1, 64.0));
+            let strike = self.strike.next(def.strike.at(s, n, sr).clamp(0.0, 1.0));
             if !self.started || s % CONTROL == 0 {
                 self.started = true;
-                let n = (def.modes.at(s, sr).round() as i64).clamp(1, MAX_MODES as i64) as usize;
+                let n = (def.modes.at(s, n, sr).round() as i64).clamp(1, MAX_MODES as i64) as usize;
                 self.retune(hz, n, decay, bright, spread, def.ratios, strike);
             }
             let ins = [l[i], r[i]];
@@ -224,7 +225,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 1.0;
         r[0] = 1.0;
-        Resonator::new(d, 48_000.0).process(&mut l, &mut r, 0);
+        Resonator::new(d, 48_000.0).process(&mut l, &mut r, 0, 0);
         l
     }
 
@@ -254,7 +255,7 @@ mod tests {
     #[test]
     fn block_size_does_not_change_the_output() {
         let mut d = def(220.0, 8.0, 1.0, 0.7, 1.02);
-        d.rate_hz.lfo = Some(super::super::LfoDef { rate_hz: 3.0, depth: 40.0, phase: 0.0, shape: Default::default() });
+        d.rate_hz = Signal::lfo(d.rate_hz.base, super::super::LfoDef { rate_hz: 3.0, depth: 40.0, phase: 0.0, shape: Default::default() });
         let n = 4096;
         let input: Vec<f64> = (0..n).map(|i| ((i * 7919) % 101) as f64 / 50.0 - 1.0).collect();
         let render = |block: usize| {
@@ -264,7 +265,7 @@ mod tests {
             let mut at = 0;
             while at < n {
                 let end = (at + block).min(n);
-                b.process(&mut l[at..end], &mut r[at..end], at as u64);
+                b.process(&mut l[at..end], &mut r[at..end], at as u64, at as u64);
                 at = end;
             }
             l

@@ -240,7 +240,11 @@ Saw | Lm 4 | Gm Lfo { base: 1, rate: 1/4, depth: -4/5, shape: Saw, clock: Note }
 ```
 
 is a four-second ring-out that starts at full whichever second the note begins
-on. A bus effect has no note, so its parameters read the piece clock only.
+on. A bus stage's key takes the note clock too: the bus hands every stage
+where the voice's note is, so `Grain { pitch: Lfo { …, shape: Env [1, 0],
+clock: Note } }` sweeps down from each hit. A chain with a key on the
+note clock gets an instance per voice, since each voice's notes are its
+own; the rest of the chain is shared as before.
 
 `Mod { on: Fm, rate: 1/4, depth: 1/16 }` is the old spelling of
 `Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }`. It still parses to exactly that
@@ -367,9 +371,11 @@ than a sum.
 - Sidechain pumping needs no module: `Drive { gain: Lfo { base: 1, rate: 1/4, depth: -1/2, shape: Saw } }`.
 - `phase` is a starting offset in cycles.
 
-The LFO reads the piece clock (the absolute sample position), so a render
-prints the same modulation offline, live, and at any buffer size. An LFO on
-a delay `time` is a chorus/flanger.
+A bus key is the same polynomial a point's slot is: every shape, either
+clock, knobs on the Lfo's own rate, depth and phase, products of waves
+brought by a value. It reads the piece clock or the note clock, never
+the block, so a render prints the same modulation offline, live, and at
+any buffer size. An LFO on a delay `time` is a chorus/flanger.
 
 Any of these values — a bare literal, an Lfo's `base`, `rate`, `depth` or
 `phase`, a filter's or stage's argument — can also be a **knob** (`Gm ^2`),

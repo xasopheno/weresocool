@@ -259,20 +259,21 @@ impl Effect for ReverbFx {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = &self.def;
 
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let size_p = self.size.next(def.size.at(s, sr).clamp(0.0, 1.0));
-            let damp_p = self.damping.next(def.damp.at(s, sr).clamp(0.0, 1.0));
-            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
-            let freeze = def.freeze.at(s, sr) >= 0.5;
-            let low_p = self.low.next(def.low.at(s, sr).clamp(0.0, 1.0));
-            let high_p = self.high.next(def.high.at(s, sr).clamp(0.0, 1.0));
-            let width = self.width.next(def.width.at(s, sr).clamp(0.0, 2.0));
-            let shimmer = self.shimmer.next(def.shimmer.at(s, sr).clamp(0.0, 1.0));
+            let n = note_start + i as u64;
+            let size_p = self.size.next(def.size.at(s, n, sr).clamp(0.0, 1.0));
+            let damp_p = self.damping.next(def.damp.at(s, n, sr).clamp(0.0, 1.0));
+            let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
+            let freeze = def.freeze.at(s, n, sr) >= 0.5;
+            let low_p = self.low.next(def.low.at(s, n, sr).clamp(0.0, 1.0));
+            let high_p = self.high.next(def.high.at(s, n, sr).clamp(0.0, 1.0));
+            let width = self.width.next(def.width.at(s, n, sr).clamp(0.0, 2.0));
+            let shimmer = self.shimmer.next(def.shimmer.at(s, n, sr).clamp(0.0, 1.0));
 
             // The room. Everything in the tank is this many samples per second
             // of the paper's geometry.
@@ -283,7 +284,7 @@ impl Effect for ReverbFx {
                 1.0
             } else {
                 match &def.decay {
-                    Some(d) => self.decay.next(d.at(s, sr).clamp(0.0, 1.0)),
+                    Some(d) => self.decay.next(d.at(s, n, sr).clamp(0.0, 1.0)),
                     None => 0.5 + 0.45 * size_p,
                 }
             };
@@ -292,7 +293,7 @@ impl Effect for ReverbFx {
             // one-pole passes everything at a coefficient of 1.
             let damp_a = if freeze { 1.0 } else { 1.0 - (-TAU * (400.0 + 15_000.0 * (1.0 - damp_p).powi(2)) / sr).exp() };
             let predelay = match &def.predelay {
-                Some(p) => self.predelay_s.next(p.at(s, sr).clamp(0.0, PREDELAY_CAP)) * sr + 1.0,
+                Some(p) => self.predelay_s.next(p.at(s, n, sr).clamp(0.0, PREDELAY_CAP)) * sr + 1.0,
                 None => PREDELAY_MAX * sr * size_p + 1.0,
             };
             // Input bandwidth, gently open.
@@ -405,7 +406,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 1.0;
         r[0] = 1.0;
-        fx.process(&mut l, &mut r, 0);
+        fx.process(&mut l, &mut r, 0, 0);
         (l, r)
     }
 
@@ -429,11 +430,11 @@ mod tests {
         let mut r = vec![0.0; 4 * sr];
         l[0] = 1.0;
         r[0] = 1.0;
-        fx.process(&mut l[..sr], &mut r[..sr], 0);
+        fx.process(&mut l[..sr], &mut r[..sr], 0, 0);
         let mut frozen = def(0.5, 0.5, 1.0);
         frozen.freeze = Signal::constant(1.0);
         fx.set_kind(&FxKind::Reverb(frozen));
-        fx.process(&mut l[sr..], &mut r[sr..], sr as u64);
+        fx.process(&mut l[sr..], &mut r[sr..], sr as u64, sr as u64);
         let (early, late) = (energy(&l[sr..2 * sr]), energy(&l[3 * sr..]));
         assert!(early > 0.0 && late > early * 0.5 && late < early * 2.0, "frozen: {early} then {late}");
     }
@@ -476,7 +477,7 @@ mod tests {
             let burst: Vec<f64> = (0..n).map(|i| if i < 24_000 { (std::f64::consts::TAU * 440.0 * i as f64 / sr).sin() } else { 0.0 }).collect();
             let mut l = burst.clone();
             let mut r = burst;
-            fx.process(&mut l, &mut r, 0);
+            fx.process(&mut l, &mut r, 0, 0);
             let tail = &l[2 * 48_000..];
             goertzel(tail, 880.0) / goertzel(tail, 440.0).max(1e-12)
         };
@@ -492,7 +493,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 1.0;
         r[0] = 1.0;
-        fx.process(&mut l, &mut r, 0);
+        fx.process(&mut l, &mut r, 0, 0);
         l.chunks(4_800).map(|c| c.iter().map(|x| x * x).sum()).collect()
     }
 
@@ -525,7 +526,7 @@ mod tests {
             let mut r = vec![0.0; 24_000];
             l[0] = 1.0;
             r[0] = 1.0;
-            fx.process(&mut l, &mut r, 0);
+            fx.process(&mut l, &mut r, 0, 0);
             l.iter().position(|x| x.abs() > 1e-3).unwrap_or(usize::MAX)
         };
         let small = onset(0.1);
@@ -541,7 +542,7 @@ mod tests {
         let mut r = vec![0.0; 48_000];
         l[0] = 1.0;
         r[0] = 1.0;
-        fx.process(&mut l, &mut r, 0);
+        fx.process(&mut l, &mut r, 0, 0);
         let diff: f64 = l.iter().zip(&r).map(|(a, b)| (a - b).abs()).sum();
         assert!(diff > 1.0, "the two taps decorrelate: {diff}");
     }
@@ -556,7 +557,7 @@ mod tests {
             let mut r = vec![0.0; 48_000];
             l[0] = 1.0;
             r[0] = 1.0;
-            fx.process(&mut l, &mut r, 0);
+            fx.process(&mut l, &mut r, 0, 0);
             let t = &l[4_800..];
             let d: f64 = t.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
             let m: f64 = t.iter().map(|x| x.abs()).sum();
@@ -568,7 +569,7 @@ mod tests {
     #[test]
     fn block_size_does_not_change_the_output() {
         let mut d = def(0.7, 0.4, 0.5);
-        d.size.lfo = Some(super::super::LfoDef {
+        d.size = Signal::lfo(d.size.base, super::super::LfoDef {
             rate_hz: 0.5,
             depth: 0.2,
             phase: 0.0,
@@ -583,7 +584,7 @@ mod tests {
             let mut at = 0;
             while at < n {
                 let end = (at + block).min(n);
-                fx.process(&mut l[at..end], &mut r[at..end], at as u64);
+                fx.process(&mut l[at..end], &mut r[at..end], at as u64, at as u64);
                 at = end;
             }
             l

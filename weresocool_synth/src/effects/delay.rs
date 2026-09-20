@@ -129,7 +129,7 @@ impl Effect for Delay {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let cap = self.capacity();
         let sr = self.sample_rate;
         let max_delay = (cap - 3) as f64;
@@ -137,19 +137,20 @@ impl Effect for Delay {
 
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let target = def.time.at(s, sr).clamp(1.0, max_delay);
+            let n = note_start + i as u64;
+            let target = def.time.at(s, n, sr).clamp(1.0, max_delay);
             if !self.started {
                 self.time = target;
                 self.started = true;
             } else {
                 self.time += (target - self.time) * self.time_slew;
             }
-            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let drive = self.drive.next(def.drive.at(s, n, sr).max(0.0));
             let top = if drive > 0.0 { MAX_DRIVEN_FEEDBACK } else { MAX_FEEDBACK };
-            let feedback = self.feedback.next(def.feedback.at(s, sr).clamp(0.0, top));
-            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
-            let damp = Self::damp_coef(self.damp.next(def.damp.at(s, sr)), sr);
-            let cross = self.cross.next(def.cross.at(s, sr).clamp(0.0, 1.0));
+            let feedback = self.feedback.next(def.feedback.at(s, n, sr).clamp(0.0, top));
+            let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
+            let damp = Self::damp_coef(self.damp.next(def.damp.at(s, n, sr)), sr);
+            let cross = self.cross.next(def.cross.at(s, n, sr).clamp(0.0, 1.0));
 
             let wet_l = Self::read(&self.buf_l, self.write, self.time);
             let wet_r = Self::read(&self.buf_r, self.write, self.time);
@@ -197,7 +198,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 0.5;
         r[0] = 0.5;
-        d.process(&mut l, &mut r, 0);
+        d.process(&mut l, &mut r, 0, 0);
         let late = l[40_000..].iter().fold(0.0f64, |m, v| m.max(v.abs()));
         assert!(late > 0.2, "still going after 400 repeats: {late}");
         assert!(late < 1.0, "and held: {late}");
@@ -211,7 +212,7 @@ mod tests {
         let mut l = vec![0.0; 16];
         let mut r = vec![0.0; 16];
         l[0] = 1.0; // left only
-        d.process(&mut l, &mut r, 0);
+        d.process(&mut l, &mut r, 0, 0);
         assert!(
             (l[4] - 1.0).abs() < 1e-9 && r[4].abs() < 1e-12,
             "first repeat stays left"
@@ -233,7 +234,7 @@ mod tests {
         let mut r = vec![0.0; 32];
         l[0] = 1.0;
         r[0] = 1.0;
-        d.process(&mut l, &mut r, 0);
+        d.process(&mut l, &mut r, 0, 0);
         assert!(l[0].abs() < 1e-12, "fully wet: dry is gone");
         assert!(
             (l[10] - 1.0).abs() < 1e-9,
@@ -250,7 +251,7 @@ mod tests {
         let mut r = vec![0.0; 20];
         l[0] = 1.0;
         r[0] = 1.0;
-        d.process(&mut l, &mut r, 0);
+        d.process(&mut l, &mut r, 0, 0);
         assert!((l[4] - 1.0).abs() < 1e-9);
         assert!((l[8] - 0.5).abs() < 1e-9);
         assert!((l[12] - 0.25).abs() < 1e-9);
@@ -259,7 +260,7 @@ mod tests {
     #[test]
     fn block_size_does_not_change_the_output() {
         let mut modulated = def(200.0, 0.6, 0.5);
-        modulated.time.lfo = Some(super::super::LfoDef {
+        modulated.time = Signal::lfo(modulated.time.base, super::super::LfoDef {
             rate_hz: 3.0,
             depth: 40.0,
             phase: 0.0,
@@ -277,7 +278,7 @@ mod tests {
             let mut at = 0;
             while at < n {
                 let end = (at + block).min(n);
-                d.process(&mut l[at..end], &mut r[at..end], at as u64);
+                d.process(&mut l[at..end], &mut r[at..end], at as u64, at as u64);
                 at = end;
             }
             l
@@ -300,7 +301,7 @@ mod tests {
         let mut r = vec![0.0; 5];
         l[0] = 1.0;
         r[0] = 1.0;
-        d.process(&mut l, &mut r, 0);
+        d.process(&mut l, &mut r, 0, 0);
         // A longer time demands a bigger buffer; the impulse written at
         // sample 0 must still read out at sample 10 with the OLD time
         // (slew keeps it there for the first samples), so grow, then ask
@@ -309,7 +310,7 @@ mod tests {
         d.set_kind(&FxKind::Delay(def(10.0, 0.0, 1.0)));
         let mut l = vec![0.0; 20];
         let mut r = vec![0.0; 20];
-        d.process(&mut l, &mut r, 5);
+        d.process(&mut l, &mut r, 5, 5);
         assert!(
             (l[5] - 1.0).abs() < 1e-6,
             "echo at absolute sample 10: {:?}",

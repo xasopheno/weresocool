@@ -109,11 +109,6 @@ impl KnobTerm {
         out
     }
 
-    /// True if every wave on this term can ride a bus stage: a built-in
-    /// shape on the piece clock.
-    pub fn bus_safe(&self) -> bool {
-        self.waves.iter().all(|w| w.shape.is_builtin() && w.clock == LfoClock::Piece)
-    }
 }
 
 /// What a value cannot know until the piece is normalized: a cell steps
@@ -441,11 +436,7 @@ macro_rules! resolve_opt_fields {
         impl ResolveLater for $t {
             fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
                 let mut out = self.clone();
-                $( if let Some(p) = &self.$f {
-                    let r = p.resolve(env, ctx, visit)?;
-                    r.bus_check(stringify!($t).trim_end_matches("Params"), stringify!($f))?;
-                    out.$f = Some(r);
-                } )*
+                $( if let Some(p) = &self.$f { out.$f = Some(p.resolve(env, ctx, visit)?); } )*
                 Ok(out)
             }
         }
@@ -1048,15 +1039,6 @@ impl ModParam {
         Self { base: v.constant, lfo: None, knobs: v.knobs.clone(), later: v.later.clone() }
     }
 
-    /// A bus stage has no note and reads only the built-in shapes: a wave
-    /// a value carried onto it must be one of those, on the piece clock.
-    pub fn bus_check(&self, op: &str, key: &str) -> Result<(), String> {
-        if self.knobs.iter().all(KnobTerm::bus_safe) {
-            Ok(())
-        } else {
-            Err(format!("{op} `{key}`: a value carried a wave here that a bus stage cannot read — on a bus a wave is Sine, Tri, Saw, Square, Sh or Walk, on the piece clock"))
-        }
-    }
 
     /// The parameter at this visit: cells and draws become numbers (and
     /// knobs), on the value and on the Lfo's keys.
@@ -1369,11 +1351,9 @@ pub struct ResolvedLoop {
 impl ResolveLater for LoopParams {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
         let mut out = self.clone();
-        for (k, name) in [(&mut out.time, "time"), (&mut out.fm, "fm"), (&mut out.gain, "gain"), (&mut out.damp, "damp"), (&mut out.drive, "drive"), (&mut out.mix, "mix")] {
+        for k in [&mut out.time, &mut out.fm, &mut out.gain, &mut out.damp, &mut out.drive, &mut out.mix] {
             if let Some(p) = k.as_ref() {
-                let r = p.resolve(env, ctx, visit)?;
-                r.bus_check("Loop", name)?;
-                *k = Some(r);
+                *k = Some(p.resolve(env, ctx, visit)?);
             }
         }
         Ok(out)

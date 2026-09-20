@@ -141,7 +141,7 @@ impl Effect for Svf {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         // Moved out for the block, not cloned: `tick` needs all of `self`,
         // and reads the mode, which stays.
@@ -151,15 +151,16 @@ impl Effect for Svf {
         let max_fc = sr * 0.45;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let fc = self.fc.next(def.cutoff_hz.at(s, sr).clamp(20.0, max_fc));
-            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let n = note_start + i as u64;
+            let fc = self.fc.next(def.cutoff_hz.at(s, n, sr).clamp(20.0, max_fc));
+            let drive = self.drive.next(def.drive.at(s, n, sr).max(0.0));
             // Past 1 the damping goes to nothing and the filter sings: at
             // `res` = 2/1.9 the loop is lossless and an impulse rings forever.
             // Driven, the state is bounded, so past that the damping may go
             // negative and the filter is an oscillator.
             let top = if drive > 0.0 { 1.25 } else { 2.0 / 1.9 };
-            let res = self.res.next(def.res.at(s, sr).clamp(0.0, top));
-            let amp = self.gain.next(def.gain.at(s, sr).max(1e-4));
+            let res = self.res.next(def.res.at(s, n, sr).clamp(0.0, top));
+            let amp = self.gain.next(def.gain.at(s, n, sr).max(1e-4));
             let g = (PI * fc / sr).tan();
             // k = 2 is no resonance; 0.1 is a scream; 0 rings on its own.
             let k = 2.0 - 1.9 * res;
@@ -203,7 +204,7 @@ mod tests {
         let run = |hz: f64, res: f64| {
             let mut l: Vec<f64> = (0..n).map(|i| 0.3 * (std::f64::consts::TAU * hz * i as f64 / sr).sin()).collect();
             let mut r = l.clone();
-            Svf::new(def(FilterMode::Ladder, 1000.0, res), sr).process(&mut l, &mut r, 0);
+            Svf::new(def(FilterMode::Ladder, 1000.0, res), sr).process(&mut l, &mut r, 0, 0);
             let tail = &l[n / 2..];
             (tail.iter().map(|x| x * x).sum::<f64>() / tail.len() as f64).sqrt()
         };
@@ -215,7 +216,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 0.01;
         r[0] = 0.01;
-        Svf::new(def(FilterMode::Ladder, 440.0, 1.2), sr).process(&mut l, &mut r, 0);
+        Svf::new(def(FilterMode::Ladder, 440.0, 1.2), sr).process(&mut l, &mut r, 0, 0);
         let late = l[n - 4800..].iter().fold(0.0f64, |a, x| a.max(x.abs()));
         assert!(late > 0.1 && late < 4.0, "an oscillator, bounded: {late}");
     }
@@ -226,7 +227,7 @@ mod tests {
         d.drive = Signal::constant(0.0);
         let mut l: Vec<f64> = (0..n).map(|i| (std::f64::consts::TAU * hz * i as f64 / sr).sin()).collect();
         let mut r = l.clone();
-        Svf::new(d, sr).process(&mut l, &mut r, 0);
+        Svf::new(d, sr).process(&mut l, &mut r, 0, 0);
         let tail = &l[n / 2..];
         (tail.iter().map(|x| x * x).sum::<f64>() / tail.len() as f64).sqrt()
     }
@@ -263,7 +264,7 @@ mod tests {
         r[0] = 0.01;
         let mut d = def(FilterMode::Bandpass, 440.0, 1.2);
         d.drive = Signal::constant(1.0);
-        Svf::new(d, sr).process(&mut l, &mut r, 0);
+        Svf::new(d, sr).process(&mut l, &mut r, 0, 0);
         let late = l[n - 4800..].iter().fold(0.0f64, |a, x| a.max(x.abs()));
         assert!(late > 0.1, "grew from a whisper into a tone: {late}");
         assert!(late < 2.0, "and held: {late}");
@@ -277,7 +278,7 @@ mod tests {
         let mut r = vec![0.0; n];
         l[0] = 1.0;
         r[0] = 1.0;
-        Svf::new(def(FilterMode::Bandpass, 440.0, 1.1), sr).process(&mut l, &mut r, 0);
+        Svf::new(def(FilterMode::Bandpass, 440.0, 1.1), sr).process(&mut l, &mut r, 0, 0);
         let late = l[n - 4800..].iter().fold(0.0f64, |a, x| a.max(x.abs()));
         assert!(late > 0.05, "still ringing after two seconds from one impulse: {late}");
         assert!(late < 10.0, "and bounded");
@@ -288,7 +289,7 @@ mod tests {
         let n = 48_000;
         let mut l: Vec<f64> = (0..n).map(|i| (std::f64::consts::TAU * hz * i as f64 / sr).sin()).collect();
         let mut r = l.clone();
-        Svf::new(def(mode, fc, 0.0), sr).process(&mut l, &mut r, 0);
+        Svf::new(def(mode, fc, 0.0), sr).process(&mut l, &mut r, 0, 0);
         let tail = &l[n / 2..];
         (tail.iter().map(|x| x * x).sum::<f64>() / tail.len() as f64).sqrt()
     }
@@ -316,7 +317,7 @@ mod tests {
         let mk = |res: f64| {
             let mut l: Vec<f64> = (0..n).map(|i| (std::f64::consts::TAU * 1000.0 * i as f64 / sr).sin()).collect();
             let mut r = l.clone();
-            Svf::new(def(FilterMode::Lowpass, 1000.0, res), sr).process(&mut l, &mut r, 0);
+            Svf::new(def(FilterMode::Lowpass, 1000.0, res), sr).process(&mut l, &mut r, 0, 0);
             l[n / 2..].iter().fold(0.0f64, |a, x| a.max(x.abs()))
         };
         let flat = mk(0.0);
@@ -328,7 +329,7 @@ mod tests {
     #[test]
     fn block_size_does_not_change_the_output() {
         let mut d = def(FilterMode::Bandpass, 800.0, 0.8);
-        d.cutoff_hz.lfo = Some(super::super::LfoDef { rate_hz: 5.0, depth: 600.0, phase: 0.0, shape: Default::default() });
+        d.cutoff_hz = Signal::lfo(d.cutoff_hz.base, super::super::LfoDef { rate_hz: 5.0, depth: 600.0, phase: 0.0, shape: Default::default() });
         let n = 4096;
         let input: Vec<f64> = (0..n).map(|i| ((i * 7919) % 101) as f64 / 50.0 - 1.0).collect();
         let render = |block: usize| {
@@ -338,7 +339,7 @@ mod tests {
             let mut at = 0;
             while at < n {
                 let end = (at + block).min(n);
-                f.process(&mut l[at..end], &mut r[at..end], at as u64);
+                f.process(&mut l[at..end], &mut r[at..end], at as u64, at as u64);
                 at = end;
             }
             l

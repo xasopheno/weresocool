@@ -121,14 +121,15 @@ impl Feedback {
     /// what earlier blocks wrote, so the block size cannot leak in. The line
     /// is indexed by its own count of samples written, not the piece clock:
     /// a looping player wraps the clock and the loop must not notice.
-    pub fn read_into(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    pub fn read_into(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let floor = l.len() as f64 + 1.0;
         let max = MAX_SECONDS * sr;
         self.ensure_capacity(self.needed(l.len()));
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let t = self.time.next(self.def.time.at(s, sr).max(floor).min(max));
+            let n = note_start + i as u64;
+            let t = self.time.next(self.def.time.at(s, n, sr).max(floor).min(max));
             let p = (self.head + i as u64) as f64 - t;
             l[i] += self.at(0, p);
             r[i] += self.at(1, p);
@@ -144,18 +145,19 @@ impl Feedback {
 
     /// As `read_into`, from a named line instead of this chain's tail: the
     /// line `time` back, damped, through the gain and the saturator.
-    pub fn read_from(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, line: &super::bus::Line) {
+    pub fn read_from(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64, line: &super::bus::Line) {
         let sr = self.sample_rate;
         let floor = l.len() as f64 + 1.0;
         let max = (MAX_SECONDS * sr).min(line.reach(l.len()) as f64);
         let def = self.def.clone();
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let t = self.time.next(def.time.at(s, sr).max(floor).min(max));
-            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let n = note_start + i as u64;
+            let t = self.time.next(def.time.at(s, n, sr).max(floor).min(max));
+            let drive = self.drive.next(def.drive.at(s, n, sr).max(0.0));
             let top = if drive > 0.0 { 4.0 } else { MAX_PLAIN_GAIN };
-            let gain = self.gain.next(def.gain.at(s, sr).clamp(0.0, top));
-            let damp = self.damp.next(def.damp.at(s, sr).clamp(0.0, 1.0));
+            let gain = self.gain.next(def.gain.at(s, n, sr).clamp(0.0, top));
+            let damp = self.damp.next(def.damp.at(s, n, sr).clamp(0.0, 1.0));
             let coef = if damp <= 0.0 { 1.0 } else { 1.0 - (-TAU * (300.0 + (18_000.0 - 300.0) * (1.0 - damp) * (1.0 - damp)) / sr).exp() };
             let back = t - i as f64;
             for ch in 0..2 {
@@ -179,7 +181,7 @@ impl Effect for Feedback {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         // Returning a named line, this chain's own tail is not kept.
         if self.def.from.is_some() {
             return;
@@ -190,10 +192,11 @@ impl Effect for Feedback {
         let def = self.def.clone();
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let n = note_start + i as u64;
+            let drive = self.drive.next(def.drive.at(s, n, sr).max(0.0));
             let top = if drive > 0.0 { 4.0 } else { MAX_PLAIN_GAIN };
-            let gain = self.gain.next(def.gain.at(s, sr).clamp(0.0, top));
-            let damp = self.damp.next(def.damp.at(s, sr).clamp(0.0, 1.0));
+            let gain = self.gain.next(def.gain.at(s, n, sr).clamp(0.0, top));
+            let damp = self.damp.next(def.damp.at(s, n, sr).clamp(0.0, 1.0));
             let coef = if damp <= 0.0 { 1.0 } else { 1.0 - (-TAU * (300.0 + (18_000.0 - 300.0) * (1.0 - damp) * (1.0 - damp)) / sr).exp() };
             let ins = [l[i], r[i]];
             for ch in 0..2 {
@@ -236,8 +239,8 @@ mod tests {
                 l[0] = 1.0;
                 r[0] = 1.0;
             }
-            fb.read_into(&mut l, &mut r, at as u64);
-            fb.process(&mut l, &mut r, at as u64);
+            fb.read_into(&mut l, &mut r, at as u64, at as u64);
+            fb.process(&mut l, &mut r, at as u64, at as u64);
             out.extend_from_slice(&l);
             at += len;
         }
@@ -285,8 +288,8 @@ mod tests {
             }
             // the clock wraps every 300 samples
             let clock = at % 300;
-            fb.read_into(&mut l, &mut r, clock);
-            fb.process(&mut l, &mut r, clock);
+            fb.read_into(&mut l, &mut r, clock, clock);
+            fb.process(&mut l, &mut r, clock, clock);
             out.extend_from_slice(&l);
             at += 32;
         }
@@ -296,7 +299,7 @@ mod tests {
     #[test]
     fn block_size_does_not_change_the_output_once_time_clears_the_block() {
         let mut d = def(0.7, 300.0, 1.0);
-        d.time.lfo = Some(super::super::LfoDef { rate_hz: 2.0, depth: 20.0, phase: 0.0, shape: Default::default() });
+        d.time = Signal::lfo(d.time.base, super::super::LfoDef { rate_hz: 2.0, depth: 20.0, phase: 0.0, shape: Default::default() });
         let a = run(d.clone(), 8192, 64, true);
         let b = run(d, 8192, 256, true);
         assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-9));

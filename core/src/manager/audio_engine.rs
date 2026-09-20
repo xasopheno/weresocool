@@ -343,9 +343,9 @@ impl AudioEngine {
                                 let bus = self.bus();
                                 bus.begin_block(samples_rendered);
                                 for seg in &segments {
-                                    bus.add(&seg.chain, seg.offset, &seg.audio);
+                                    bus.add(&seg.chain, seg.offset, &seg.audio, seg.voice, &seg.marks);
                                     if let Some((chain, room)) = &seg.room {
-                                        bus.add(chain, seg.offset, room);
+                                        bus.add(chain, seg.offset, room, seg.voice, &seg.marks);
                                     }
                                 }
                                 bus.finish_block(clock)
@@ -651,6 +651,9 @@ fn render_one_voice(
 
     let voice_rendered = if segmented {
         let mut segs = render_segments(&mut audio_batch, &mut voice.oscillator, Some(offset), &mut voice.chain_fade);
+        for seg in segs.iter_mut() {
+            seg.voice = voice_index;
+        }
         if voice.gain_mul != 1.0 {
             let g = voice.gain_mul;
             for seg in segs.iter_mut() {

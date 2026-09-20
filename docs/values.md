@@ -101,8 +101,7 @@ A value def may be an `Lfo` block. The wave then rides wherever the
 name goes: onto a point's slot, a filter's cutoff, a bus stage's key. `Fm 1 + w` is the same point as `Fm Lfo { base: 1, … }`.
 The arithmetic is linear — a wave times a number, a wave plus a knob — and
 a wave times a wave (`w * v`) is their product, as it is on a point.
-A bus stage reads only the built-in shapes on the piece clock, and says so
-if a value brings it an `Env` or the note clock; an Lfo's own `rate`,
+A bus stage's key takes any of it, on either clock. An Lfo's own `rate`,
 `depth` and `phase` cannot ride a wave.
 
 ## Going between two things

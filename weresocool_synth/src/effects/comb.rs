@@ -78,20 +78,21 @@ impl Effect for Comb {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = &self.def;
         let cap = self.buf[0].len();
         let max_delay = (cap - 3) as f64;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let hz = def.rate_hz.at(s, sr).max(MIN_HZ);
+            let n = note_start + i as u64;
+            let hz = def.rate_hz.at(s, n, sr).max(MIN_HZ);
             let period = self.period.next((sr / hz).clamp(2.0, max_delay));
-            let drive = self.drive.next(def.drive.at(s, sr).max(0.0));
+            let drive = self.drive.next(def.drive.at(s, n, sr).max(0.0));
             let top = if drive > 0.0 { MAX_DRIVEN_FEEDBACK } else { MAX_FEEDBACK };
-            let fb = self.feedback.next(def.feedback.at(s, sr).clamp(0.0, top));
-            let damp = self.damp.next(def.damp.at(s, sr).clamp(0.0, 1.0));
-            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
+            let fb = self.feedback.next(def.feedback.at(s, n, sr).clamp(0.0, top));
+            let damp = self.damp.next(def.damp.at(s, n, sr).clamp(0.0, 1.0));
+            let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
             // one-pole in the loop: damp 0 is bypass, 1 is ~600 Hz
             let coef = if damp <= 0.0 { 1.0 } else { 1.0 - (-TAU * (600.0 + (18_000.0 - 600.0) * (1.0 - damp) * (1.0 - damp)) / sr).exp() };
             let ins = [l[i], r[i]];
@@ -132,7 +133,7 @@ mod tests {
         let mut r = vec![0.0; 4800];
         l[0] = 1.0;
         r[0] = 1.0;
-        c.process(&mut l, &mut r, 0);
+        c.process(&mut l, &mut r, 0, 0);
         // the impulse comes back every 100 samples, decaying by 0.99
         assert!((l[100] - 0.99).abs() < 1e-6, "{}", l[100]);
         assert!((l[200] - 0.99f64.powi(2)).abs() < 1e-6);

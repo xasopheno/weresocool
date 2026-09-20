@@ -99,9 +99,9 @@ fn a_bad_function_is_a_parse_error_that_says_where() {
 }
 
 #[test]
-fn a_bus_stage_takes_the_builtin_shapes_only() {
-    let err = try_render(&format!("{NOTE} | Delay {{ time: Lfo {{ base: 1/4, rate: 1, depth: 1/16, shape: Env [0, 1] }} }}")).unwrap_err();
-    assert!(err.contains("Steps and Fn belong on the point"), "{err}");
+fn a_bus_stage_takes_every_shape_on_either_clock() {
+    assert!(try_render(&format!("{NOTE} | Delay {{ time: Lfo {{ base: 1/4, rate: 1, depth: 1/16, shape: Env [0, 1] }} }}")).is_ok());
+    assert!(try_render(&format!("{NOTE} | Delay {{ time: Lfo {{ base: 1/4, rate: 1, depth: 1/16, shape: Env [0, 1], clock: Note }} }}")).is_ok());
     assert!(try_render(&format!("{NOTE} | Delay {{ time: Lfo {{ base: 1/4, rate: 1, depth: 1/16, shape: Tri }} }}")).is_ok());
 }
 

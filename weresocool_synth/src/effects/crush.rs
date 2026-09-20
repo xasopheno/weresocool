@@ -52,14 +52,15 @@ impl Effect for Crush {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = &self.def;
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let bits = self.bits.next(def.bits.at(s, sr));
-            let rate = self.rate.next(def.rate_hz.at(s, sr));
-            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
+            let n = note_start + i as u64;
+            let bits = self.bits.next(def.bits.at(s, n, sr));
+            let rate = self.rate.next(def.rate_hz.at(s, n, sr));
+            let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
             let reduce = rate > 0.0 && rate < sr;
             if reduce {
                 if self.phase >= 1.0 {
@@ -86,7 +87,7 @@ mod tests {
         let mut c = Crush::new(def, 48_000.0);
         let mut l: Vec<f64> = (0..8).map(|i| 0.3 * (i as f64 - 3.5)).collect();
         let mut r = l.clone();
-        c.process(&mut l, &mut r, 0);
+        c.process(&mut l, &mut r, 0, 0);
         for w in l.chunks(4) {
             assert!(w.iter().all(|x| *x == w[0]), "held for four samples: {l:?}");
         }

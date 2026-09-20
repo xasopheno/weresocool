@@ -106,18 +106,19 @@ impl Effect for Granular {
         }
     }
 
-    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64) {
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64) {
         let sr = self.sample_rate;
         let def = &self.def;
         let cap = self.buf[0].len();
         for i in 0..l.len() {
             let s = start_sample + i as u64;
-            let size = self.size.next(def.size.at(s, sr).clamp(64.0, (cap / 2) as f64));
-            let density = self.density.next(def.density.at(s, sr).max(0.0));
-            let pitch = self.pitch.next(def.pitch.at(s, sr));
-            let spray = self.spray.next(def.spray.at(s, sr).clamp(0.0, (cap / 2) as f64));
-            let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
-            let frozen = def.freeze.at(s, sr) > 0.5;
+            let n = note_start + i as u64;
+            let size = self.size.next(def.size.at(s, n, sr).clamp(64.0, (cap / 2) as f64));
+            let density = self.density.next(def.density.at(s, n, sr).max(0.0));
+            let pitch = self.pitch.next(def.pitch.at(s, n, sr));
+            let spray = self.spray.next(def.spray.at(s, n, sr).clamp(0.0, (cap / 2) as f64));
+            let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
+            let frozen = def.freeze.at(s, n, sr) > 0.5;
 
             if !frozen {
                 let w = (self.written % cap as u64) as usize;
@@ -203,7 +204,7 @@ mod tests {
         let mut g = Granular::new(def(9600.0, 20.0, 2.0), sr);
         let mut l = sine(n, 100.0);
         let mut r = l.clone();
-        g.process(&mut l, &mut r, 0);
+        g.process(&mut l, &mut r, 0, 0);
         let tail = &l[48_000..];
         let zc = zero_crossings(tail) as f64 / (tail.len() as f64 / sr);
         // 200 Hz has ~400 crossings per second; allow window smearing
@@ -220,7 +221,7 @@ mod tests {
         let mut l = sine(n, 100.0);
         let mut r = l.clone();
         let e_in: f64 = l[48_000..].iter().map(|x| x * x).sum();
-        g.process(&mut l, &mut r, 0);
+        g.process(&mut l, &mut r, 0, 0);
         let e_out: f64 = l[48_000..].iter().map(|x| x * x).sum();
         assert!(e_out > 0.5 * e_in, "in {e_in} out {e_out}");
     }
@@ -232,12 +233,12 @@ mod tests {
         let mut g = Granular::new(d.clone(), sr);
         let mut l = sine(48_000, 220.0);
         let mut r = l.clone();
-        g.process(&mut l, &mut r, 0);
+        g.process(&mut l, &mut r, 0, 0);
         d.freeze = Signal::constant(1.0);
         g.set_kind(&FxKind::Grain(d));
         let mut l2 = vec![0.0; 48_000];
         let mut r2 = vec![0.0; 48_000];
-        g.process(&mut l2, &mut r2, 48_000);
+        g.process(&mut l2, &mut r2, 48_000, 48_000);
         let energy: f64 = l2[24_000..].iter().map(|x| x * x).sum();
         assert!(energy > 1.0, "still sounding while frozen: {energy}");
     }
@@ -256,7 +257,7 @@ mod tests {
             let mut at = 0;
             while at < n {
                 let end = (at + block).min(n);
-                g.process(&mut l[at..end], &mut r[at..end], at as u64);
+                g.process(&mut l[at..end], &mut r[at..end], at as u64, at as u64);
                 at = end;
             }
             l
