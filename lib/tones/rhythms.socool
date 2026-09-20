@@ -1,0 +1,42 @@
+{ f: 110, l: 1/4, g: 1, p: 0 }
+
+-- rhythms: patterns as functions. Each takes the thing to play and
+-- returns it in the pattern, a bar of eighths: `rhythms.tresillo(kick)`.
+-- Traditions: tresillo and cinquillo (Cuba), bembe (the Yoruba bell),
+-- tala (a seven-beat cycle), a four-on-the-floor, and an
+-- Euclidean 5 in 8.
+--
+--   import lib/tones/rhythms.socool
+--   Overlay [rhythms.tresillo(kick.punch), rhythms.bembe(hat.closed)]
+
+tresillo(x) = { x | Gm [1, 0, 0, 1, 0, 0, 1, 0] | Lm 1/2 | Repeat 8 }
+
+cinquillo(x) = { x | Gm [1, 0, 1, 1, 0, 1, 1, 0] | Lm 1/2 | Repeat 8 }
+
+bembe(x) = { x | Gm [1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1] | Lm 1/3 | Repeat 12 }
+
+tala(x) = { x | Gm [1, 1/2, 1/2, 1, 1/2, 1, 1/2] | Lm 4/7 | Repeat 7 }
+
+four(x) = { x | Gm [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] | Lm 1/4 | Repeat 16 }
+
+euclid58(x) = { x | Gm [1, 0, 1, 1, 0, 1, 1, 0] | Lm 1/2 | Repeat 8 }
+
+offbeat(x) = { x | Gm [0, 1, 0, 1, 0, 1, 0, 1] | Lm 1/2 | Repeat 8 }
+
+swing(x) = { x | Gm [1, 0, 3/5] | Lm [1/2, 1/6, 1/3] | Repeat 12 }
+
+hit = { Strike { hard: 3/5 } | Gm 1 | Body { ratios: Drum, modes: 6, decay: 1/3, fm: 2, mix: 1 } }
+
+click = { Strike { hard: 1 } | Gm 1/4 | Body { ratios: Bar, modes: 4, decay: 1/12, fm: 12, mix: 1 } }
+
+main = {
+    Seq [
+        Overlay [tresillo(hit), four(click)],
+        Overlay [cinquillo(hit), offbeat(click)],
+        Overlay [bembe(hit), four(click)],
+        tala(hit),
+        Overlay [euclid58(hit), swing(click)],
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/6, size: 2/5 }
+}

@@ -1,0 +1,33 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- pernote: bus stages that restart with every note. `sweep` a filter
+-- opening on each hit, `scrape` grains sliding down each hit, `bloom`
+-- a room whose size grows through the note, `wow` a ring that bends up
+-- with each note, `decay` a delay whose feedback dies through the note.
+--
+--   import lib/fx/pernote.socool
+--   x | pernote.sweep
+
+sweep = { Filter Ctl { cutoff: Lfo { base: 2, rate: 1, depth: 14, shape: Env [1, 0, 0], clock: Note }, res: 4/5, drive: 1, mode: Ladder } }
+
+scrape = { Grain Ctl { size: 1/32, density: 40, pitch: Lfo { base: 1/2, rate: 1, depth: 1, shape: Env [1, 0], clock: Note }, spray: 1/16, mix: 1 } }
+
+bloom = { Reverb Ctl { size: Lfo { base: 1/5, rate: 1/2, depth: 3/5, shape: Env [0, 1], clock: Note }, decay: 4/5, mix: 1/2 } }
+
+wow = { Ring Ctl { fm: Lfo { base: 1/40, rate: 1, depth: 3, shape: Env [0, 1, 1], clock: Note }, depth: 3/4 } }
+
+decay = { Delay Ctl { time: 1/4, feedback: Lfo { base: 0, rate: 1/2, depth: 9/10, shape: Env [1, 0], clock: Note }, mix: 1/2, damp: 1/2 } }
+
+phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 3, Silence 2] | Saw | AD(1/32, 1/2, 1) | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | sweep,
+        phrase | scrape,
+        phrase | bloom,
+        phrase | wow,
+        phrase | decay,
+    ]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}

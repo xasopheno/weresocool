@@ -1,0 +1,33 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- dynamics: what happens to the level. `pump` sidechain pumping on a
+-- saw, `gate` on and off in steps, `squash` a hard limiter driven into
+-- its wall, `swell` every note fades in (a bus stage on the note
+-- clock), `chop` every note cut into four.
+--
+--   import lib/fx/dynamics.socool
+--   x | dynamics.pump
+
+pump = { Drive Ctl { gain: 1, out: Lfo { base: 1, rate: 1, depth: -3/5, shape: Saw }, shape: Tanh } }
+
+gate = { Drive Ctl { gain: 1, out: Lfo { base: 0, rate: 1/2, depth: 1, shape: Steps [1, 0, 1, 1, 0, 1, 0, 0] }, shape: Tanh } }
+
+squash = { Limit Ctl { gain: 8, ceiling: 3/4, release: 1/8 } }
+
+swell = { Drive Ctl { gain: 1, out: Lfo { base: 0, rate: 1/2, depth: 1, shape: Env [0, 1, 1], clock: Note }, shape: Tanh } }
+
+chop = { Drive Ctl { gain: 1, out: Lfo { base: 0, rate: 4, depth: 1, shape: Steps [1, 0], clock: Note }, shape: Tanh } }
+
+phrase = { Seq [Fm 1 | Lm 4, Fm 4/3 | Lm 4] | Saw | AD(1/16, 1, 1) | Lowpass { cutoff: 10, q: 1 } | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | pump,
+        phrase | gate,
+        phrase | squash,
+        phrase | swell,
+        phrase | chop,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/6 }
+}

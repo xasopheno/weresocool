@@ -22,7 +22,7 @@ cabasa = {
 
 guiro = {
     Strike { hard: 1 } | Gm 1/2
-    | Grain Ctl { size: 1/64, density: 64, pitch: Lfo { base: 3/4, rate: 2, depth: -1/2, shape: Saw }, spray: 1/32, mix: 1 }
+    | Grain Ctl { size: 1/64, density: 64, pitch: Lfo { base: 1, rate: 1, depth: -1/2, shape: Env [0, 1], clock: Note }, spray: 1/32, mix: 1 }
     | Bandpass Ctl { cutoff: 20, q: 2 }
 }
 

@@ -1,0 +1,47 @@
+{ f: 55, l: 1/4, g: 1, p: 0 }
+
+-- dub: a kit with its own sends. The snare and rim go to a spring, the
+-- hat to a tape, the kick stays dry and deep. `mix` is the whole thing:
+-- the kit and its two rooms, ready to overlay with a bass.
+--
+--   import lib/drums/dub.socool
+--   Overlay [dub.mix, bass | …]
+
+kick = { Kick 808 | Gm 1 | Lowpass Ctl { cutoff: 6, q: 1 } }
+
+snare = { Snare 808 | Gm 1 | Send "spring" }
+
+rim = { Strike { hard: 1 } | Gm 1/10 | Body { ratios: Bar, modes: 3, decay: 1/10, fm: 8, mix: 1 } | Send "spring" }
+
+hat = { HiHat 808 | Gm 1/2 | Send "tape" }
+
+spring = {
+    Recv "spring" | Lm 1
+    | Filter Ctl { cutoff: 20, res: 1/4, mode: Highpass }
+    | Comb Ctl { fm: 3/2, feedback: 4/5, damp: 1/2, mix: 1/2 }
+    | Reverb Ctl { size: 2/5, decay: 3/5, mix: 1, high: 1/2 }
+}
+
+tape = {
+    Recv "tape" | Lm 1
+    | Delay Ctl { time: 3/8, feedback: 3/5, mix: 1, damp: 3/4, cross: 1 }
+}
+
+kit = {
+    Overlay [
+        Gm [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0] | rim | Lm 1/2 | Repeat 16,
+        Gm [0, 1, 0, 1, 0, 1, 0, 1] | hat | Lm 1/2 | Repeat 16,
+    ]
+}
+
+mix = {
+    Overlay [
+        kit,
+        spring | FitLength kit | Gm 1/2,
+        tape | FitLength kit | Gm 1/2,
+    ]
+}
+
+main = { mix | Repeat 2 }

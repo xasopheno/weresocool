@@ -1,0 +1,48 @@
+{ f: 440, l: 1/4, g: 1, p: 0 }
+
+-- fmbells: bells from two operators, no bodies. The ratio makes the
+-- metal: `bell` at 1 : 1.4, `glass` at 1 : 3.5, `gong` at 1 : 7 with a
+-- slow index swell, `chime` at 1 : 2 with a long fall, `sub_bell` an
+-- octave down at 1 : 0.5.
+--
+--   import lib/tones/fmbells.socool
+--   Fm [1, 5/4, 3/2] | fmbells.bell
+
+bell = {
+    FmOsc Ctl { ratio: 7/5, index: Lfo { base: 0, rate: 1/4, depth: 5, shape: Env [1, 0, 0], clock: Note }, feedback: 0 }
+    | AD(1/128, 3, 1)
+}
+
+glass = {
+    FmOsc Ctl { ratio: 7/2, index: Lfo { base: 0, rate: 1/3, depth: 3, shape: Env [1, 0, 0, 0], clock: Note }, feedback: 0 }
+    | AD(1/128, 2, 1)
+}
+
+gong = {
+    FmOsc Ctl { ratio: 7, index: Lfo { base: 0, rate: 1/6, depth: 4, shape: Env [0, 1, 1, 0], clock: Note }, feedback: 1/6 }
+    | Fm 1/2
+    | AD(1/32, 5, 1)
+}
+
+chime = {
+    FmOsc Ctl { ratio: 2, index: Lfo { base: 0, rate: 1/4, depth: 2, shape: Env [1, 0], clock: Note }, feedback: 0 }
+    | AD(1/128, 4, 1)
+}
+
+sub_bell = {
+    FmOsc Ctl { ratio: 1/2, index: Lfo { base: 1, rate: 1/2, depth: 3, shape: Env [1, 0, 0], clock: Note }, feedback: 1/8 }
+    | Fm 1/2
+    | AD(1/64, 3, 1)
+}
+
+main = {
+    Seq [
+        Fm [1, 5/4, 3/2, 2 | Lm 3] | bell | Lm 1 | Repeat 4,
+        Fm [2, 5/2, 3, 4 | Lm 3] | glass | Gm 3/4 | Lm 1 | Repeat 4,
+        Fm [1 | Lm 6] | gong | Lm 1 | Repeat 1,
+        Fm [1, 3/2, 5/4, 2 | Lm 3] | chime | Lm 1 | Repeat 4,
+        Fm [1 | Lm 3, 3/4 | Lm 3] | sub_bell | Lm 1 | Repeat 2,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/4, size: 3/5 }
+}

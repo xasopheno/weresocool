@@ -40,6 +40,10 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `bass` | `sub` · `reese` · `fm` · `pluck` · `wobble` |
 | `lead` | `scream` ladder into a feeding room · `whistle` · `brassy` · `square` |
 | `ambient` | `sea` · `rain` · `glass_drone` frozen · `evolve` a body brightening over a minute |
+| `chords` | voicings as ops: `major` `minor` `sus` `seventh` `minor_ninth` `fifth` `cluster` `spread` `harmonics` |
+| `rhythms` | patterns as functions of the thing to play: `tresillo(x)` `cinquillo(x)` `bembe(x)` `tala(x)` `four(x)` `euclid58(x)` `offbeat(x)` `swing(x)` |
+| `fmbells` | bells from two operators: `bell` · `glass` · `gong` · `chime` · `sub_bell` |
+| `waveforms` | drawn shapes: `half_sine` · `stairs` · `chirp` · `morph` · `pulse_train` |
 
 ## dark
 
@@ -56,6 +60,7 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `chant` | `tone` a walking mouth · `overtone` · `choir` · `bell_room` |
 | `signal` | `sonar` · `radio` · `morse` · `numbers` |
 | `ritual` | `drum` · `throat` · `bell` · `breath` |
+| `noises` | `white` · `pink` · `brown` · `gust` · `crackle` · `hum` |
 
 ## drums
 
@@ -76,6 +81,8 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `toms` | `roto` · `timbale` · `taiko` · `rack` · `floor` · `bongo` |
 | `latin` | `clave` · `cabasa` · `guiro` · `agogo` · `shekere` · `conga` · `slap` |
 | `glitch` | `tick` · `zap` · `bit` · `grain` · `blip` · `crackle` |
+| `dub` | a kit with its own sends: `kick` `snare` `rim` `hat`, the `spring` and `tape` they go to, and `mix` |
+| `physical` | all loops: `block` · `bottle` · `spring_hit` · `ping` · `hollow` |
 
 ## fx
 
@@ -91,3 +98,5 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `stereo` | `wide` · `haas` · `spin` · `place` binaural · `narrow` |
 | `filters` | `formant` · `phaser` · `comb_sweep` · `notch_sweep` · `resonant` |
 | `retro` | `lofi` · `tape_sat` · `radio` · `am` · `dictaphone` |
+| `dynamics` | `pump` · `gate` · `squash` · `swell` per note · `chop` per note |
+| `pernote` | bus stages that restart with every note: `sweep` · `scrape` · `bloom` · `wow` · `decay` |
