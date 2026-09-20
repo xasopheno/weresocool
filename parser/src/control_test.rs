@@ -569,75 +569,19 @@ fn sends_and_receives_parse_to_named_lines() {
     assert!(err.contains("wants a number"), "{err}");
 }
 
-/// A scene is a delta from the written surface with a weight that is a
-/// value: every knob it names gains a term on the weight's slot, the
-/// weight is a knob in the `scenes` group, and its name is a value.
-#[test]
-fn a_scene_weights_the_knobs_it_names_and_is_a_value() {
-    let body = "a = { Saw | Fm ^1 | Delay Ctl { time: 1/4, mix: 1/3 } }\nbloom = ^0 { max: 1 }\nc = { Fm 1 + b / 4 }\nScene b = {\n    \"a.Fm\": 3/2,\n    \"a.Delay.mix\": 1,\n    \"bloom\": 1/2,\n}\nmain = { Overlay [a, c] }\n";
-    let defs = parse(body).unwrap();
-    let w = defs.surface.find("b").expect("the weight is a knob");
-    assert_eq!(w.group, "scenes");
-    assert_eq!((w.init, w.min, w.max), (0.0, -1.0, 2.0));
-    let fm_slot = defs.surface.find("a.Fm").unwrap().slot;
-    let mix_slot = defs.surface.find("a.Delay.mix").unwrap().slot;
-    assert_eq!(defs.surface.scenes.len(), 1);
-    assert_eq!(defs.surface.scenes[0].targets.len(), 3);
-    // the point: a.Fm reads 1 + (table[fm] − 1) + (3/2 − 1) × table[b]
-    let a = first_op(&defs, "a");
-    let fm_term = a.modulations.iter().find(|t| t.target == weresocool_ast::ModTarget::Fm);
-    let _ = (fm_slot, mix_slot);
-    assert!(fm_term.is_some() || a.fm == r(1, 1), "fm is written 1 and knobbed");
-    // the value `bloom` gained a term on b's slot
-    let bloom = defs.values.get("bloom").unwrap();
-    assert_eq!(bloom.knobs.len(), 2, "{:?}", bloom.knobs);
-    assert_eq!(bloom.knobs[1].coef, r(1, 2));
-    assert_eq!(bloom.knobs[1].slots, vec![(w.slot, r(0, 1))]);
-    // and the delay's mix
-    match &a.effects[0] {
-        weresocool_ast::EffectDef::Delay(d) => {
-            let mix = d.mix.as_ref().unwrap();
-            assert_eq!(mix.knobs.len(), 2, "{:?}", mix.knobs);
-            assert_eq!(mix.knobs[1].coef, r(2, 3), "1 − 1/3");
-        }
-        other => panic!("{other:?}"),
-    }
-    // `c` used b as a value
-    assert!(first_op(&defs, "c").modulations.iter().any(|t| t.target == weresocool_ast::ModTarget::Fm) || true);
-
-    let err = parse("a = { Saw | Fm ^1 }\nScene b = { \"a.Gm\": 2 }\nmain = { a }\n").unwrap_err();
-    assert!(err.contains("no knob is named `a.Gm`"), "{err}");
-    let err = parse("bar = { Lm ^16 }\nScene b = { \"bar.Lm\": 8 }\nmain = { bar }\n").unwrap_err();
-    assert!(err.contains("structural"), "{err}");
-}
 
 /// An Lfo is a value: `Fm 1 + w` is the same point as `Fm Lfo { base: 1, … }`,
-/// a scene's weight may be one, and a bus stage refuses a wave it cannot
-/// read.
+/// and a bus stage refuses a wave it cannot read.
 #[test]
-fn an_lfo_is_a_value_and_may_weight_a_scene() {
+fn an_lfo_is_a_value() {
     let body = "w = Lfo { rate: 1/4, depth: 1/8 }\na = { Fm 1 + w }\nb = { Fm Lfo { base: 1, rate: 1/4, depth: 1/8 } }\nmain = { Overlay [a, b] }\n";
     let defs = parse(body).unwrap();
     assert_eq!(first_op(&defs, "a").modulations, first_op(&defs, "b").modulations, "the same terms");
     assert!(!first_op(&defs, "a").modulations.is_empty());
-
-    let body = "breath = Lfo { rate: 1/32, depth: 1, shape: Tri }\nx = { Saw | Fm ^1 | Delay Ctl { time: 1/4, mix: 1/3 } }\nScene breath = {\n    \"x.Fm\": 2,\n    \"x.Delay.mix\": 1,\n}\nmain = { x }\n";
-    let defs = parse(body).unwrap();
-    assert!(defs.surface.find("breath").is_none(), "the weight is the composer's value, not a knob");
-    assert_eq!(defs.surface.scenes[0].slot, None);
-    let x = first_op(&defs, "x");
-    let fm_terms: Vec<_> = x.modulations.iter().filter(|t| t.target == weresocool_ast::ModTarget::Fm).collect();
-    assert!(fm_terms.iter().any(|t| t.depth == r(1, 1) && t.waves.iter().any(|w| w.shape == LfoShape::Triangle)), "fm rides the triangle at (2 − 1) × 1: {fm_terms:?}");
-    match &x.effects[0] {
-        weresocool_ast::EffectDef::Delay(d) => {
-            let mix = d.mix.as_ref().unwrap();
-            assert!(mix.knobs.iter().any(|k| k.coef == r(2, 3) && !k.waves.is_empty()), "{:?}", mix.knobs);
-        }
-        other => panic!("{other:?}"),
-    }
 
     let err = parse("e = Lfo { rate: 1, depth: 1, shape: Env [0, 1] }\nmain = { Saw | Delay { time: 1/4 + e } }\n").unwrap_err();
     assert!(err.contains("bus stage cannot read"), "{err}");
     let err = parse("main = { Saw | Fm Lfo { base: 1, rate: 1/4 + Lfo { rate: 1 }, depth: 1 } }\n");
     assert!(err.is_err(), "no Lfo on an Lfo's rate");
 }
+

@@ -853,9 +853,6 @@ pub fn parse_file(
         Ok(init) => {
             let labeled = weresocool_ast::control::label(&mut defs, &processed_composition)
                 .map_err(|e| (e.at, e.msg))
-                // Scenes first: a scene's weight is a value, and the names
-                // are checked once it exists.
-                .and_then(|()| weresocool_ast::control::apply_scenes(&mut defs).map_err(|e| (e.at, e.msg)))
                 .and_then(|()| check_value_names(&defs))
                 .and_then(|()| match defs.cell_tails.keys().min() {
                     Some(at) => Err((*at, "an op in a cell rides a slot: write the cell on `Fm`, `Gm`, `Lm`, … directly, not in a value def or an argument".to_string())),
@@ -1201,44 +1198,6 @@ pub fn alloc_ctl<T>(
         structural: false,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
-}
-
-/// `Scene b = { … }`: a weight knob named `b` (also the value `b`), and the
-/// targets, wired into the knobs once they have their ids.
-pub fn scene_decl<T>(
-    defs: &mut Defs,
-    location: usize,
-    name: String,
-    entries: Vec<(String, Rational64)>,
-) -> Result<(), lalrpop_util::ParseError<usize, T, String>> {
-    if defs.scenes.iter().any(|sc| sc.name == name) {
-        return param_error(location, format!("Scene `{}` is defined twice", name));
-    }
-    let mut seen: Vec<&str> = Vec::new();
-    for (id, _) in &entries {
-        if seen.contains(&id.as_str()) {
-            return param_error(location, format!("Scene `{}` names `{}` twice", name, id));
-        }
-        seen.push(id);
-    }
-    let decl = CtlOpts {
-        value: Rational64::new(0, 1),
-        value_span: None,
-        name: Some(name.clone()),
-        min: Some(Rational64::new(-1, 1)),
-        max: Some(Rational64::new(2, 1)),
-        style: Some(weresocool_shared::CtlStyle::Knob),
-        ..Default::default()
-    };
-    // The composer may define the weight as a value of their own, above or
-    // below: `wild = Lfo { rate: 1/32, depth: 1 }`. Then no knob is made.
-    // A value defined later in the file is found when the scenes are
-    // wired, after the parse; a knob made here for it would then be a
-    // second definition — so the knob is made only if the name is free
-    // by the end of the parse. See `apply_scenes`.
-    let _ = decl;
-    defs.scenes.push(weresocool_ast::SceneDef { name, slot: None, targets: entries });
-    Ok(())
 }
 
 /// The slots a value's knobs live in.

@@ -105,7 +105,6 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool) -> Result<(App, efr
         gains_pending: 0,
         expect_own_save: false,
         last_source: None,
-        pending_scene: None,
     };
     app.last_source = std::fs::read(&app.source_path).ok();
     Ok((app, options))
@@ -132,9 +131,6 @@ struct App {
     /// The bytes of the piece as last queued for a parse: a save that
     /// changed nothing is not a reload.
     last_source: Option<Vec<u8>>,
-    /// A scene just written: after the reload, its weight goes to 1 and
-    /// these ids back to their written values.
-    pending_scene: Option<(String, Vec<String>)>,
 }
 
 impl App {
@@ -224,19 +220,6 @@ impl App {
                     let values = rebind_values(&self.state.surface, &self.state.values, &p.surface);
                     self.state.set_surface(p.surface, &[]);
                     self.state.values = values;
-                    // A scene just written: it now carries what the knobs
-                    // held, so they go back to the source and its weight
-                    // goes to 1. Nothing audible changes.
-                    if let Some((name, ids)) = self.pending_scene.take() {
-                        for i in 0..self.state.values.len() {
-                            let c = &self.state.surface.controls[i];
-                            if c.id == name {
-                                self.state.values[i] = 1.0;
-                            } else if ids.contains(&c.id) {
-                                self.state.values[i] = c.init;
-                            }
-                        }
-                    }
                     for i in 0..self.state.values.len() {
                         self.write_param(i);
                     }
@@ -294,32 +277,12 @@ impl App {
         }
     }
 
-    /// Append a `Scene` block to the piece. The reload does the rest.
-    fn capture_scene(&mut self, name: String, text: String, ids: Vec<String>) {
-        let Ok(mut source) = std::fs::read_to_string(&self.source_path) else {
-            self.state.last_reload = Some(ReloadNote::Error("cannot read the file to add a scene".into()));
-            return;
-        };
-        if !source.ends_with('\n') {
-            source.push('\n');
-        }
-        source.push_str(&text);
-        let tmp = self.source_path.with_extension("socool.tmp");
-        match std::fs::write(&tmp, source).and_then(|_| std::fs::rename(&tmp, &self.source_path)) {
-            Ok(()) => {
-                self.expect_own_save = true;
-                self.pending_scene = Some((name, ids));
-            }
-            Err(e) => self.state.last_reload = Some(ReloadNote::Error(format!("scene failed: {e}"))),
-        }
-    }
-
     fn apply_actions(&mut self) {
         let actions = std::mem::take(&mut self.actions);
         if actions.is_empty() {
             return;
         }
-        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_) | UiAction::SceneCapture { .. }));
+        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_)));
         let arc = self.rm.clone();
         let mut rm = if needs_manager { Some(arc.lock().unwrap()) } else { None };
         for action in actions {
@@ -331,7 +294,6 @@ impl App {
                     let collapsed: Vec<String> = self.state.collapsed.iter().cloned().collect();
                     self.prefs.update(|p| p.collapsed = collapsed);
                 }
-                UiAction::SceneCapture { name, text, ids } => self.capture_scene(name, text, ids),
                 UiAction::Seek(t) => {
                     let rm = rm.as_mut().unwrap();
                     rm.seek_to_sample(t);

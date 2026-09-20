@@ -98,10 +98,26 @@ pad = { Saw | Fm 1 + w / 4 | Delay { mix: 1/3 + w / 3 } }
 ```
 
 A value def may be an `Lfo` block. The wave then rides wherever the
-name goes: onto a point's slot, a filter's cutoff, a bus stage's key, a
-scene's weight. `Fm 1 + w` is the same point as `Fm Lfo { base: 1, … }`.
+name goes: onto a point's slot, a filter's cutoff, a bus stage's key. `Fm 1 + w` is the same point as `Fm Lfo { base: 1, … }`.
 The arithmetic is linear — a wave times a number, a wave plus a knob — and
 a wave times a wave (`w * v`) is their product, as it is on a point.
 A bus stage reads only the built-in shapes on the piece clock, and says so
 if a value brings it an `Env` or the note clock; an Lfo's own `rate`,
 `depth` and `phase` cannot ride a wave.
+
+## Going between two things
+
+There is no scene mechanism. A scene is a value, and the piece is written
+in terms of it:
+
+```
+x = ^0 { max: 1, name: "storm" }
+calm  = { Overlay [bell, kick | Gm 1/2] }
+storm = { Overlay [bass | Filter { cutoff: 2 + 10 * x, res: x }, hats, keys] }
+main  = { Overlay [calm | Gm 1 - x, storm | Gm x] }
+```
+
+Whole arrangements cross by gain; any parameter interpolates where you
+write it so; `x` is a knob, an `Lfo`, a number, a draw. Nothing is
+addressed by name, so nothing breaks when a def is renamed or a second
+`Delay` appears.

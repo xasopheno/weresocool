@@ -45,7 +45,7 @@ use weresocool_ast::follow::types::{
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, feedback_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell, scene_decl};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, feedback_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind, Const};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::CtlStyle;
@@ -189,21 +189,13 @@ LetDef: () = {
     },
 
     // An Lfo as a value: `w = Lfo { rate: 1/32, depth: 1 }`, then `Fm 1 + w`
-    // or a scene's weight. The wave rides wherever the name goes.
+    // or arithmetic with it. The wave rides wherever the name goes.
     <start: @L> <name: Name> "=" <lfo: LfoBlock> <end: @R> =>? {
         if defs.values.contains_key(&name) {
             return Err(lalrpop_util::ParseError::User { error: format!("{}:param:value `{}` is defined twice", start, name) });
         }
         defs.spans.insert_def(name.clone(), Span::new(start, end));
         defs.values.insert(name, Value::lfo(lfo.0, &lfo.1, lfo.2, lfo.4));
-        Ok(())
-    },
-
-    // A scene: a delta from the written surface, weighted by the value it
-    // names. `Scene b = { "loop.Feedback.gain": 6/5 }`.
-    <start: @L> "Scene" <name: Name> "=" "{" <entries: Comma<SceneEntry>> "}" <end: @R> =>? {
-        scene_decl(defs, start, name.clone(), entries)?;
-        defs.spans.insert_def(format!("Scene {}", name), Span::new(start, end));
         Ok(())
     },
 
@@ -217,11 +209,6 @@ LetDef: () = {
         defs.values.insert(name, v.0);
         Ok(())
     },
-};
-
-SceneEntry: (String, Rational64) = {
-    <id: StringLit> ":" <v: Number> => (id, v),
-    <id: StringLit> ":" "-" <v: Number> => (id, -v),
 };
 
 // A value: numbers, knobs, named values, and `+ - * /` over them. `/` by a

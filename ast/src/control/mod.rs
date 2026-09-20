@@ -37,8 +37,6 @@ mod write_back;
 
 pub use defaults::default_range;
 pub use label::{label, visit_params, visit_values, Site, ValueSite};
-pub mod scenes;
-pub use scenes::{apply_scenes, SCENES_GROUP};
 pub use write_back::write_back;
 pub use weresocool_shared::{rational_text, Control, CtlKey, CtlPath, CtlStyle, Group, Surface};
 

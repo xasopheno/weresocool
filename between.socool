@@ -1,0 +1,76 @@
+{ f: 110, l: 1/4, g: 1, p: 0, rand_seed: ^3 }
+
+bar = { Lm ^16 { min: 8, max: 32, step: 1, name: "bar" } }
+
+x = ^0 { min: -1/2, max: 3/2, name: "storm" }
+
+bell = {
+    Bow { pressure: 2/5, velocity: 1/3 } | Gm 1/3
+    | Fm [1, 3/2, 5/4, 2] | Lm 8
+    | Body Ctl { ratios: Bell, modes: 11, decay: 6, bright: 3/4, mix: 9/10 }
+    | Repeat 2 | FitLength bar
+    | Send "room"
+}
+
+heart = {
+    Kick doom | Fm 1/2 | Gm 2/3
+    | Gm [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]
+    | Lm 1/2 | Repeat 16 | FitLength bar
+    | Resonator Ctl { fm: 3, modes: 5, decay: 2, bright: 1/2, spread: 3/2, mix: 1/2 }
+    | Send "room"
+}
+
+calm = { Overlay [bell, heart] }
+
+bass = {
+    Saw | Fm 1/2
+    | Fm [1, 1, 3/2, 1, 4/3, 1, 3/2, 9/8]
+    | Gm [1, 0, 1, 1, 0, 1, 0, 1]
+    | Lm 1/2 | Repeat 16 | FitLength bar
+    | Filter Ctl { cutoff: 2 + 14 * x, res: 1/5 + x, drive: 1 + 4 * x, mode: Ladder }
+    | Delay Ctl { time: 3/8, feedback: 4/5 * x, mix: x / 2, damp: 1/2 }
+}
+
+hats = {
+    Strike { hard: 1 } | Gm 1/3
+    | Gm [1/2, 0, 1, 0, 1/2, 1/3, 1, Rc(0, 1, 1)]
+    | Lm 1/4 | Body Ctl { ratios: Bar, modes: 5, decay: 1/8 + x / 2, bright: 9/10, fm: 12, mix: 1 }
+    | Repeat 32 | FitLength bar
+}
+
+keys = {
+    Strike { hard: 3/5 } | Gm 1/2
+    | Fm [2, 5/2, 3, 4, 3, 5/2, 2, 3/2]
+    | Gm [1, 0, 1, 0, 1, 1, 0, 1]
+    | Lm 1/2
+    | Body Ctl { ratios: Marimba, modes: 6, decay: 1 + x, bright: 4/5, mix: 1, strike: 1/2 - 2 * x / 5 }
+    | Repeat 16 | FitLength bar
+    | Send "room"
+}
+
+string = {
+    Strike { hard: 1 } | Gm 1
+    | Gm [1, 0, 0, 1, 0, 1, 0, 0]
+    | Lm 1/2
+    | Loop [Filter { cutoff: 16, mode: Lowpass, res: 1/5 }] Ctl { fm: [1, 3/2, 5/4, 2], gain: 9/10 + x / 5, damp: 1/6 }
+    | Repeat 16 | FitLength bar
+}
+
+-- The storm rises an octave as it comes in.
+storm = { Overlay [bass | Gm 3/2, hats, keys | Gm 3/2, string | Gm 2] | Fm 1 + x }
+
+room = {
+    Recv "room" | Lm 1 | FitLength bar
+    | Reverb Ctl { mix: 1, size: 9/10 - x / 2, decay: 9/10 - x / 4, shimmer: 3/5 * x, low: 3/5 - x / 2 }
+    | Feedback Ctl { gain: 6/5 * x, time: 1, damp: 1/2, drive: 2 }
+}
+
+main = {
+    Overlay [
+        calm | Gm 1 - x,
+        storm | Gm x,
+        room | Gm 1/2,
+    ]
+    | Repeat 4
+    | Limit Ctl { gain: 1, ceiling: 9/10 }
+}

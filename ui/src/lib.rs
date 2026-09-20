@@ -21,7 +21,6 @@ pub mod clock;
 pub mod meters;
 pub mod panels;
 pub mod prefs;
-pub mod scenes;
 pub mod theme;
 pub mod timeline;
 pub mod transport;
@@ -31,7 +30,6 @@ pub use clock::PlayClock;
 pub use meters::{meter, Level, Levels};
 pub use panels::{rebind_values, surface_panels, GroupMeta};
 pub use prefs::UiPrefs;
-pub use scenes::{capture as capture_scene, effective, next_name};
 pub use timeline::{timeline, Geometry, ScrubDrag, ScrubState};
 pub use transport::{hotkeys, transport, Stats};
 pub use weresocool_shared::{Control, CtlStyle, Surface};
@@ -59,10 +57,6 @@ pub enum UiAction {
     Reset(usize),
     Save,
     ToggleCollapsed(String),
-    /// `+ scene`: append `text` (a `Scene` block named `name`) to the
-    /// piece; after the reload, weight `name` to 1 and put `ids` back at
-    /// their written values, so nothing audible changes.
-    SceneCapture { name: String, text: String, ids: Vec<String> },
 }
 
 /// A note about the last reload, for the status line.

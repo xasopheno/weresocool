@@ -1,6 +1,6 @@
 { f: 110, l: 1/4, g: 1, p: 0, rand_seed: ^7 }
 
-bar = { Lm ^10 { min: 8, max: 32, step: 1, name: "bar" } }
+bar = { Lm ^16 { min: 8, max: 32, step: 1, name: "bar" } }
 
 -- A bar of metal: the kicks are the mallet, the Resonator is the bar.
 mallet = {
@@ -53,7 +53,7 @@ marimba = {
 bell = {
     Bow { pressure: 3/5, velocity: 2/5 } | Gm 1/3
     | Fm [1/2, 2/3, 3/4] | Lm 8
-    | Body Ctl { ratios: Bell, modes: 11, decay: 4, bright: 9/10, mix: 9/10 }
+    | Body Ctl { ratios: Bell, modes: 451/50, decay: 4, bright: 9/10, mix: 9/10 }
     | Repeat 2 | FitLength bar
     | Reverb Ctl { size: 4/5, mix: 2/5, decay: 9/10, low: 1/2 }
 }
@@ -102,24 +102,4 @@ main = {
     ]
     | Repeat 4
     | Limit Ctl { gain: 1, ceiling: 9/10 }
-}
-
--- Everything past its edge: the loop takes off, the howl screams, the
--- string never dies, the bell rings for a bar. Turn `wild` up.
-Scene wild = {
-    "loop.Feedback.gain": 13/10,
-    "howl.Filter.res": 6/5,
-    "string.Loop.gain": 1,
-    "bell.Body.decay": 8,
-    "hall.Reverb.shimmer": 4/5,
-}
-
--- The slow breath: a scene with a wave for a weight, a minute around.
-breath = Lfo { rate: 1/64, depth: 1, shape: Tri }
-
-Scene breath = {
-    "bell.Body.decay": 7,
-    "bow.Body.bright": 1,
-    "hall.Reverb.shimmer": 3/5,
-    "marimba.Body.decay": 3,
 }

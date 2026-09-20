@@ -295,13 +295,3 @@ fn voice_filters_are_blocks() {
     let out = fmt_ast(&wrap("Lowpass 30 1"));
     assert!(out.contains("Lowpass { cutoff: 30, q: 1 }"), "the old spelling prints as the block:\n{}", out);
 }
-
-/// A `Scene` block is a def the formatter keeps as written.
-#[test]
-fn a_scene_block_survives_the_formatter() {
-    let src = "{ f: 220, l: 1, g: 1, p: 0 }\n\na = { Saw | Fm ^1 }\n\n-- the loud one\nScene b = {\n    \"a.Fm\": 3/2,\n}\n\nmain = { a }\n";
-    let once = fmt_source(src);
-    assert!(once.contains("Scene b = {\n    \"a.Fm\": 3/2,\n}"), "{once}");
-    assert!(once.contains("-- the loud one\nScene b"), "its comment stays with it:\n{once}");
-    assert_eq!(once, fmt_source(&once));
-}
