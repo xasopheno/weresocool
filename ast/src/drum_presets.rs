@@ -19,7 +19,7 @@
 /// (soft breathy brushed wash — broadband noise only, NO transient), `snap`
 /// (ultra-tight dry gated click — transient only, NO tail). `air` and
 /// `snap` are opposites; so are `glass` and `doom`.
-const CHARACTER: &[&str] = &["glass", "doom", "crush", "air", "snap"];
+pub const CHARACTER: &[&str] = &["glass", "doom", "crush", "air", "snap"];
 
 /// Kick presets: `wsc` (signature), `808` (long sub boom), `909` (hard
 /// beater click, tight), `knock` (trap: short, driven, speaker-knock),

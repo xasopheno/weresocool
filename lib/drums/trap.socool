@@ -31,7 +31,7 @@ main = {
         Gm [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0] | rim | Lm 1/4 | Repeat 32,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
-    | Lm ^1 { min: 1/4, max: 4, name: "speed" }
+    | Lm ^197/100 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
     | Limit { ceiling: 9/10 }
 }

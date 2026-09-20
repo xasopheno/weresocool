@@ -97,16 +97,6 @@ fn noise_offset(index: usize) -> f64 {
     fast_noise(index, 0x9E3779B97F4A7C15) * 0.5
 }
 
-/// Pink noise approximation using Voss-McCartney algorithm (very cheap).
-/// Produces approximately -3 dB/octave rolloff.
-#[inline]
-fn pink_noise(index: usize, seed: u64) -> f64 {
-    let w1 = fast_noise(index, seed);
-    let w2 = fast_noise(index / 2, seed ^ 0x123456789);
-    let w3 = fast_noise(index / 4, seed ^ 0x987654321);
-    (w1 + w2 + w3) / 3.0
-}
-
 /// Soft clipper that adds odd harmonics - mimics membrane nonlinearity during decay.
 /// drive > 1.0 increases saturation, drive = 1.0 is nearly linear.
 #[inline]
@@ -139,38 +129,6 @@ fn comb_noise(index: usize, seed: u64, tap: usize) -> f64 {
 
 /// Pseudo-bandpass noise: sum two comb stages with different taps to create
 /// a broader peak with notches above and below. Used for the dense modal noise
-/// in the hihat shimmer.
-#[inline]
-fn metal_noise(index: usize, seed: u64) -> f64 {
-    let a = comb_noise(index, seed, 2);       // peak ~12 kHz @ 48k
-    let b = comb_noise(index, seed ^ 0xA1B2C3D4, 4);  // peak ~6 kHz
-    a * 0.6 + b * 0.4
-}
-
-/// Multi-stage transient envelope for realistic drum attacks.
-/// Returns transient contribution that should be added to the main tone.
-///
-/// Stages:
-/// 1. Spike (0 to spike_dur): Sharp attack spike
-/// 2. Dip (spike_dur to spike_dur + dip_dur): Negative phase (membrane recoil)
-/// 3. Settle (after): Returns to 0, main tone takes over
-#[inline]
-fn transient_envelope(t: f64, spike_curve: f64, dip_amount: f64) -> f64 {
-    let spike_dur = 0.001;  // 1ms spike
-    let dip_dur = 0.002;    // 2ms dip
-
-    if t < spike_dur {
-        // Stage 1: Sharp attack spike
-        1.0 - (t / spike_dur).powf(spike_curve)
-    } else if t < spike_dur + dip_dur {
-        // Stage 2: Negative dip (membrane recoil)
-        let dip_t = (t - spike_dur) / dip_dur;
-        -dip_amount * (1.0 - dip_t).powi(2)
-    } else {
-        // Stage 3: Settle to 0
-        0.0
-    }
-}
 
 // ═══════════════════════════════════════════════════════════════════════
 // BIQUAD FILTERS — RBJ Audio EQ Cookbook coefficients, TDF2 state

@@ -46,7 +46,7 @@ pub fn compile_dsl_to_wgsl(src: &str) -> Result<String, DslError> {
     // Split by semicolons to get statements
     let statements = split_by_semicolons(src);
 
-    for (stmt_idx, (statement, start_line)) in statements.iter().enumerate() {
+    for (_stmt_idx, (statement, start_line)) in statements.iter().enumerate() {
         let trimmed = statement.trim();
 
         // Skip empty statements and comments

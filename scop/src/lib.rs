@@ -61,7 +61,7 @@ where
     }
 
     /// Iterate through the scope stack from inner to outer scopes.
-    pub fn iter_scopes(&self) -> Rev<Iter<String>> {
+    pub fn iter_scopes(&self) -> Rev<Iter<'_, String>> {
         self.scopes.iter().rev()
     }
 

@@ -1260,7 +1260,7 @@ pub fn knob_all<T>(
     for (name, value, spans) in kv {
         let value = match value {
             EffectVal::Mod(mut m) if all => {
-                let mut knob = |surface: &mut weresocool_shared::Surface, v: Rational64, sp: Option<Span>| -> Result<Option<u32>, lalrpop_util::ParseError<usize, T, String>> {
+                let knob = |surface: &mut weresocool_shared::Surface, v: Rational64, sp: Option<Span>| -> Result<Option<u32>, lalrpop_util::ParseError<usize, T, String>> {
                     match sp {
                         Some(sp) => Ok(Some(alloc_ctl(surface, location, &CtlOpts { value: v, value_span: Some(sp), ..Default::default() })?)),
                         None => Ok(None),
@@ -1826,7 +1826,7 @@ pub fn lfo_def<T>(
     // Each numeric key: its constant part, its knob part, and where its
     // number is. Under `Lfo Ctl { }` a plain number becomes a knob.
     let mut spans = LfoSpans::default();
-    let mut val = |name: &str, v: Option<LfoArg>, surface: &mut weresocool_shared::Surface, span_out: &mut Option<Span>| -> Result<Option<(Rational64, Vec<weresocool_ast::KnobTerm>, Vec<weresocool_ast::Later>)>, lalrpop_util::ParseError<usize, T, String>> {
+    let val = |name: &str, v: Option<LfoArg>, surface: &mut weresocool_shared::Surface, span_out: &mut Option<Span>| -> Result<Option<(Rational64, Vec<weresocool_ast::KnobTerm>, Vec<weresocool_ast::Later>)>, lalrpop_util::ParseError<usize, T, String>> {
         match v {
             Some(LfoArg::Val(v, sp)) if v.has_waves() => {
                 let _ = sp;

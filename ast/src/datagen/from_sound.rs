@@ -202,7 +202,7 @@ fn tracks_to_normalform(tracks: &[TrackOut], _duration_sec: f32, fps: usize, sam
         .collect();
     track_infos.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
 
-    for (track_idx, start_time, end_time) in track_infos {
+    for (track_idx, start_time, _end_time) in track_infos {
         let track = &tracks[track_idx];
 
         // Find a free voice or create new one

@@ -28,7 +28,9 @@ pub enum SubVal {
 /// was two bugs in one line: `weave: { scale: 420, scale: 210 }` used 420, and
 /// then `warn_leftover` printed the survivor as
 ///
-///     [canvas] weave: unknown key `scale:` ignored (known: scale, depth, …)
+/// ```text
+/// [canvas] weave: unknown key `scale:` ignored (known: scale, depth, …)
+/// ```
 ///
 /// naming the key in both halves of the same sentence. Draining fixes the
 /// warning as a side effect: there is nothing left over to misreport.

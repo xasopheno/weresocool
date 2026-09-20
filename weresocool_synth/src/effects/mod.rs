@@ -30,7 +30,6 @@ pub mod reverb;
 pub mod ring;
 
 use serde::{Deserialize, Serialize};
-use weresocool_shared::ParamTable;
 
 pub use resonator::{Resonator, ResonatorDef};
 pub use bus::BusTree;
@@ -297,7 +296,7 @@ pub trait Effect {
 mod signal_tests {
     use super::*;
     use crate::modulation::{Clock, TermDef, Wave, WaveShape};
-    use weresocool_shared::TEST_SLOT_BASE;
+    use weresocool_shared::{ParamTable, TEST_SLOT_BASE};
 
     /// A knob is a wave: the term is `depth × (table − offset)`, zero until
     /// the knob moves, and the bound is what the line is sized for.

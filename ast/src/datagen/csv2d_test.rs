@@ -48,7 +48,6 @@ mod csv2d_tests {
     fn test_csv_data_to_normal_form() {
         let csv_data = vec![vec![1.0, 1.0], vec![1.0, 1.0], vec![1.0, 1.0]];
 
-        let filename = "2d_test_data.csv";
         let scales = vec![
             Scale {
                 axis: Axis::F,

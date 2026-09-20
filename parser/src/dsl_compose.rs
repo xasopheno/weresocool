@@ -24,7 +24,7 @@
 //! bare name inside a `warp` body, where it already means `Scene(name)` (the
 //! image face). Composition is a draw-side idea only.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::dsl_extract::{find_matching_brace, is_ident_byte, is_ident_start, matches_keyword, skip_ws};
 

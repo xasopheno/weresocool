@@ -4,7 +4,7 @@ use crate::operations::Rational64;
 use crate::operations::{
     helpers::*, substitute::insert_function_args, GetLengthRatio, NormalForm, Normalize, Substitute, Defs,
 };
-use crate::{Distortion, FunDef, Op, OscType, Term, Term::*, wgsl::rational_to_f32};
+use crate::{Distortion, FunDef, Op, OscType, Term, Term::*};
 use num_rational::Ratio;
 use num_traits::CheckedMul;
 use weresocool_error::Error;

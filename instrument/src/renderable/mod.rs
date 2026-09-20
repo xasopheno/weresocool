@@ -6,7 +6,7 @@ use num_traits::CheckedMul;
 pub use render_voice::{renderables_to_render_voices, RenderVoice};
 use serde::{Deserialize, Serialize};
 use weresocool_ast::{
-    NormalForm, Normalize, OscType,
+    NormalForm, OscType,
     PointOp, ASR, Distortion,
     Defs,
 };
@@ -14,7 +14,7 @@ use weresocool_error::Error;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
-use weresocool_synth::{VoiceBodyDef, VoiceFilterDef, LoopDef, ResonatorDef, CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_synth::{VoiceBodyDef, VoiceFilterDef, LoopDef, ResonatorDef, CombDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 /// A room send folded onto a voice: the gain the send arm was written with,
 /// and the arm's whole chain, `Room` first.

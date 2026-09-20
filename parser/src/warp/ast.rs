@@ -729,8 +729,8 @@ pub enum Operand<'a> {
 /// their channels (`Sxyz`/`Sw`) are hardcoded in the emitter, which is a real
 /// asymmetry and is documented at the ops themselves.
 pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
-    let mut e = |x: &'a WarpExpr, f: &mut dyn FnMut(Operand<'a>)| f(Operand::Expr(x));
-    let mut src = |s: &'a FieldSrc, f: &mut dyn FnMut(Operand<'a>)| match s {
+    let e = |x: &'a WarpExpr, f: &mut dyn FnMut(Operand<'a>)| f(Operand::Expr(x));
+    let src = |s: &'a FieldSrc, f: &mut dyn FnMut(Operand<'a>)| match s {
         FieldSrc::Grad(c) | FieldSrc::Lap(c) | FieldSrc::Field(c) => {
             f(Operand::Chan(c, ChanRole::Read))
         }

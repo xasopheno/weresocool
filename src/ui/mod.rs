@@ -30,6 +30,8 @@ use reload::{ParseJob, ReloadMsg};
 /// The device: output only, or the mic in and the piece out of one
 /// callback (`--mic`), where the render happens in the callback so a note
 /// played is heard a block later.
+// Never read: holding one keeps the device open, dropping it closes.
+#[allow(dead_code)]
 enum Stream {
     Out(weresocool_portaudio::Stream<weresocool_portaudio::NonBlocking, weresocool_portaudio::Output<f32>>),
     Mic(weresocool_portaudio::Stream<weresocool_portaudio::NonBlocking, weresocool_portaudio::Duplex<f32, f32>>),

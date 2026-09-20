@@ -209,7 +209,9 @@ pub fn to_wgsl(e: &Expr) -> String {
 /// for everything else — which worked only when the special node was the WHOLE
 /// expression. The moment it appeared inside arithmetic, as in
 ///
-///     Decay RGB (0.94 - slope(h) * 30.0)
+/// ```text
+/// Decay RGB (0.94 - slope(h) * 30.0)
+/// ```
 ///
 /// the top node was a subtraction, the whole tree came here, and this walker
 /// recursed with ITSELF — so the nested `slope` fell through to the unresolved
@@ -297,7 +299,7 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
         }
         // Draw-only (evaluated on the CPU); the warp grammar never
         // produces these, so the arms are safe inert fallbacks.
-        Expr::Cycle(_) | Expr::Rand(_) | Expr::Choose(_) | Expr::Age => "0.0".to_string(),
+        Expr::Cycle(_) | Expr::Rand(_) | Expr::Choose(_) => "0.0".to_string(),
         Expr::Hit(ch) => format!("hit({}u)", ch.idx()),
         Expr::HitX(ch) => format!("hit_x({}u)", ch.idx()),
         Expr::HitY(ch) => format!("hit_y({}u)", ch.idx()),

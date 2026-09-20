@@ -736,7 +736,7 @@ impl VisualNormalForm {
 
         // Single operation - no time gating needed
         if self.operations.len() == 1 {
-            wgsl.push_str(&self.operations[0].to_wgsl_segment(0.0, total_length, total_length));
+            wgsl.push_str(&self.operations[0].to_wgsl_segment(0.0, total_length));
             return wgsl;
         }
 
@@ -764,7 +764,7 @@ impl VisualNormalForm {
                 ));
             }
 
-            wgsl.push_str(&op.to_wgsl_segment(current_time, seg_end, total_length));
+            wgsl.push_str(&op.to_wgsl_segment(current_time, seg_end));
             current_time = seg_end;
         }
 
@@ -775,7 +775,7 @@ impl VisualNormalForm {
 
 impl VisualPointOp {
     /// Generate WGSL for a single segment
-    fn to_wgsl_segment(&self, seg_start: f64, seg_end: f64, total_length: f64) -> String {
+    fn to_wgsl_segment(&self, seg_start: f64, seg_end: f64) -> String {
         let mut lines = Vec::new();
         let seg_duration = seg_end - seg_start;
 
@@ -2050,237 +2050,6 @@ z += pos.z;"#,
             *f = Some(v.into());
         }
         op
-    }
-
-    /// Generate WGSL code for a time segment that accumulates position
-    /// seg_start: when this segment begins (seconds)
-    /// seg_end: when this segment ends (seconds)
-    fn to_wgsl_segment(&self, seg_start: f64, seg_end: f64) -> String {
-        match self {
-            VisualOp::Simple {
-                direction,
-                x_mul,
-                x_add,
-                y_mul,
-                y_add,
-                z_mul,
-                z_add,
-                scale_mul,
-                scale_add,
-                scale_x_mul,
-                scale_y_mul,
-                scale_z_mul,
-                velocity_mul,
-                velocity_add,
-                bend,
-                alpha_set,
-                alpha_mul,
-                brightness_mul,
-                brightness_add,
-                ..
-            } => {
-                let duration = seg_end - seg_start;
-                let mut lines = Vec::new();
-
-                lines.push(format!("    let seg_start = {:.6};", seg_start));
-                lines.push(format!("    let seg_end = {:.6};", seg_end));
-                lines.push(format!("    let duration = {:.6};", duration));
-
-                // Calculate dt based on time position relative to segment
-                lines.push(
-                    r#"    var dt: f32 = 0.0;
-    if (time >= seg_end) {
-        dt = duration;
-    } else if (time >= seg_start) {
-        dt = time - seg_start;
-    }
-    let progress = dt / duration;"#
-                        .to_string(),
-                );
-
-                // Direction with optional Bend (cubic Bézier curve)
-                if let Some((dx, dy, dz)) = direction {
-                    if let Some((bx, by, bz, k)) = bend {
-                        // Bend: create a symmetric cubic Bézier curve that bulges toward bend vector
-                        // Start and end direction remain the same
-                        // L is the full segment length (not dependent on dt) - this ensures
-                        // smooth transitions between segments
-                        // Note: if bend is parallel to dir, perp_len will be ~0 and we fall back to linear
-                        lines.push(format!(
-                            r#"    // Bézier curve with bend (symmetric bulge)
-    let dir = normalize(vec3<f32>({}, {}, {}));
-    let bend_raw = vec3<f32>({}, {}, {});
-    let k = {:.6};
-    let L = duration * velocity;  // Full segment length for consistent curve shape
-    // Remove component of bend along dir to get perpendicular
-    let bend_perp = bend_raw - dot(bend_raw, dir) * dir;
-    let perp_len = length(bend_perp);
-    // If bend is parallel to dir, perp is zero - use linear path instead
-    var offset = vec3<f32>(0.0, 0.0, 0.0);
-    if (perp_len > 0.001) {{
-        let b_perp = bend_perp / perp_len;
-        offset = b_perp * k * L * 0.5;
-    }}
-    // Bézier control points: both P1 and P2 have same offset (symmetric bulge)
-    let p0 = vec3<f32>(0.0, 0.0, 0.0);
-    let p3 = dir * L;
-    let p1 = dir * (L / 3.0) + offset;
-    let p2 = dir * (L * 2.0 / 3.0) + offset;
-    // Cubic Bézier: (1-t)³P0 + 3(1-t)²tP1 + 3(1-t)t²P2 + t³P3
-    let t = progress;  // progress = dt/duration, so at dt=0, t=0; at dt=duration, t=1
-    let mt = 1.0 - t;
-    let mt2 = mt * mt;
-    let mt3 = mt2 * mt;
-    let t2 = t * t;
-    let t3 = t2 * t;
-    let pos = mt3 * p0 + 3.0 * mt2 * t * p1 + 3.0 * mt * t2 * p2 + t3 * p3;
-    x += pos.x;
-    y += pos.y;
-    z += pos.z;"#,
-                            dx.to_wgsl(),
-                            dy.to_wgsl(),
-                            dz.to_wgsl(),
-                            bx.to_wgsl(),
-                            by.to_wgsl(),
-                            bz.to_wgsl(),
-                            k.to_wgsl()
-                        ));
-                    } else {
-                        // No bend: simple linear displacement
-                        lines.push(format!(
-                            "    let dir = normalize(vec3<f32>({}, {}, {}));\n    x += dir.x * dt * velocity;\n    y += dir.y * dt * velocity;\n    z += dir.z * dt * velocity;",
-                            dx.to_wgsl(),
-                            dy.to_wgsl(),
-                            dz.to_wgsl()
-                        ));
-                    }
-                }
-
-                // Collect ops that should only apply when we've reached this segment
-                let mut segment_ops = Vec::new();
-
-                // Multiply ops: set at segment start
-                if let Some(v) = x_mul {
-                    segment_ops.push(format!("        x = x * {};", v.to_wgsl()));
-                }
-                if let Some(v) = y_mul {
-                    segment_ops.push(format!("        y = y * {};", v.to_wgsl()));
-                }
-                if let Some(v) = z_mul {
-                    segment_ops.push(format!("        z = z * {};", v.to_wgsl()));
-                }
-                if let Some(v) = scale_mul {
-                    segment_ops.push(format!("        scale = scale * {};", v.to_wgsl()));
-                }
-                if let Some(v) = scale_x_mul {
-                    segment_ops.push(format!("        scale_vec.x = scale_vec.x * {};", v.to_wgsl()));
-                }
-                if let Some(v) = scale_y_mul {
-                    segment_ops.push(format!("        scale_vec.y = scale_vec.y * {};", v.to_wgsl()));
-                }
-                if let Some(v) = scale_z_mul {
-                    segment_ops.push(format!("        scale_vec.z = scale_vec.z * {};", v.to_wgsl()));
-                }
-                if let Some(v) = velocity_mul {
-                    segment_ops.push(format!("        velocity = velocity * {};", v.to_wgsl()));
-                }
-
-                // Add ops: set at segment start
-                if let Some(v) = x_add {
-                    segment_ops.push(format!("        x = x + {};", v.to_wgsl()));
-                }
-                if let Some(v) = y_add {
-                    segment_ops.push(format!("        y = y + {};", v.to_wgsl()));
-                }
-                if let Some(v) = z_add {
-                    segment_ops.push(format!("        z = z + {};", v.to_wgsl()));
-                }
-                if let Some(v) = scale_add {
-                    segment_ops.push(format!("        scale = scale + {};", v.to_wgsl()));
-                }
-                if let Some(v) = velocity_add {
-                    segment_ops.push(format!("        velocity = velocity + {};", v.to_wgsl()));
-                }
-
-                // Alpha rewired to rgb scaling (warp clamps `color.a = max(rgb)`).
-                if let Some(v) = alpha_set {
-                    let e = v.to_wgsl();
-                    segment_ops.push(format!(
-                        "        {{ let _rgb_max = max(max(red, green), max(blue, 1e-5)); let _k = ({}) / _rgb_max; red = red * _k; green = green * _k; blue = blue * _k; }}",
-                        e));
-                }
-                if let Some(v) = alpha_mul {
-                    segment_ops.push(format!("        alpha = alpha * ({});", v.to_wgsl()));
-                }
-                if let Some(v) = brightness_mul {
-                    let e = v.to_wgsl();
-                    segment_ops.push(format!("        red   = red   * ({});", e));
-                    segment_ops.push(format!("        green = green * ({});", e));
-                    segment_ops.push(format!("        blue  = blue  * ({});", e));
-                }
-                if let Some(v) = brightness_add {
-                    let e = v.to_wgsl();
-                    segment_ops.push(format!("        red   = red   + ({});", e));
-                    segment_ops.push(format!("        green = green + ({});", e));
-                    segment_ops.push(format!("        blue  = blue  + ({});", e));
-                }
-
-                // Wrap ops in time check - only apply when we've reached this segment
-                if !segment_ops.is_empty() {
-                    lines.push("    if (time >= seg_start) {".to_string());
-                    for op in segment_ops {
-                        lines.push(op);
-                    }
-                    lines.push("    }".to_string());
-                }
-
-                lines.join("\n")
-            }
-
-            VisualOp::Seq { items } => {
-                // Nested Seq: recursively generate inner segments
-                let mut wgsl = String::new();
-                let mut inner_time = seg_start;
-                let total_len = rational_to_f64(self.length());
-                let outer_duration = seg_end - seg_start;
-
-                for op in items {
-                    let inner_duration = rational_to_f64(op.length());
-                    let scaled = if total_len > 0.0 {
-                        (inner_duration / total_len) * outer_duration
-                    } else {
-                        0.0
-                    };
-                    wgsl.push_str(&op.to_wgsl_segment(inner_time, inner_time + scaled));
-                    wgsl.push('\n');
-                    inner_time += scaled;
-                }
-                wgsl
-            }
-
-            VisualOp::Compose { operations } => {
-                operations
-                    .iter()
-                    .map(|op| op.to_wgsl_segment(seg_start, seg_end))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }
-
-            VisualOp::Raw { wgsl } => {
-                // Raw WGSL passes through directly
-                wgsl.clone()
-            }
-            VisualOp::AsIs => String::new(),
-            VisualOp::Mute => {
-                // Kill — gated by the segment's time window (same time-check
-                // as a Simple segment uses), so the kill only fires during
-                // this segment's phase.
-                let duration = seg_end - seg_start;
-                format!(
-                    "    let seg_start = {:.6};\n    let seg_end = {:.6};\n    if (time >= seg_start && time < seg_end) {{\n        red = 0.0; green = 0.0; blue = 0.0;\n    }}\n    let _ = {:.6};\n",
-                    seg_start, seg_end, duration)
-            }
-        }
     }
 
     /// Generate WGSL code for a time segment using runtime seg_length

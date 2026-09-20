@@ -1,7 +1,6 @@
 use std::f64::consts::TAU;
 use crate::{
-    gain::gain_at_index,
-    sample::{DrumState, Waveform},
+    sample::DrumState,
     loudness::loudness_normalization,
     Offset, SynthOp,
 };

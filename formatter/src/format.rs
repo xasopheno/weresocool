@@ -1600,7 +1600,6 @@ fn format_drum_op<'a>(
 enum FxPrint<'p> {
     Mod(&'p weresocool_ast::ModParam),
     Word(&'static str),
-    Str(&'p str),
 }
 
 fn format_effect_op<'a>(
@@ -1618,7 +1617,6 @@ fn format_effect_op<'a>(
             let value = match p {
                 FxPrint::Mod(m) => format_mod_param(arena, surface, m),
                 FxPrint::Word(w) => arena.text(w),
-                FxPrint::Str(t) => arena.text(format!("\"{t}\"")),
             };
             arena.text(key).append(arena.text(": ")).append(value)
         })
@@ -1832,68 +1830,7 @@ fn format_collection<'a>(
 }
 
 /// Format overtone overlay using the O[...] notation with (f, a, g, p) tuples
-fn format_overtone_overlay<'a>(
-    arena: &'a Arena<'a>,
-    ctx: &FormatContext,
-    items: &[Term],
-) -> DocBuilder<'a, Arena<'a>> {
-    if items.is_empty() {
-        return arena.text("O []");
-    }
 
-    // Format each item - these should be Compose operations with 4 components
-    let formatted_items: Vec<_> = items.iter().map(|t| format_overtone_tuple(arena, ctx, t)).collect();
-
-    // Create comma-separated list with smart line breaking
-    let sep = arena.text(",").append(arena.line());
-    let inner = arena.intersperse(formatted_items, sep);
-
-    arena
-        .text("O [")
-        .append(arena.line_().append(inner).nest(2).group())
-        .append(arena.line_())
-        .append(arena.text("]"))
-        .group()
-}
-
-/// Format a single overtone tuple (f, a, g, p)
-fn format_overtone_tuple<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, term: &Term) -> DocBuilder<'a, Arena<'a>> {
-    // An overtone tuple should be a Compose with 4 elements: TransposeM, TransposeA, Gain, PanA
-    if let Term::Op(Op::Compose { operations, .. }) = term {
-        if operations.len() == 4 {
-            let mut f = None;
-            let mut a = None;
-            let mut g = None;
-            let mut p = None;
-
-            for op in operations {
-                match op {
-                    Term::Op(Op::TransposeM { m, .. }) => f = Some(m.base),
-                    Term::Op(Op::TransposeA { a: val, .. }) => a = Some(val.base),
-                    Term::Op(Op::Gain { m, .. }) => g = Some(m.base),
-                    Term::Op(Op::PanA { a: val, .. }) => p = Some(val.base),
-                    _ => {}
-                }
-            }
-
-            if let (Some(f), Some(a), Some(g), Some(p)) = (f, a, g, p) {
-                return arena
-                    .text("(")
-                    .append(format_rational(arena, &f))
-                    .append(arena.text(", "))
-                    .append(format_rational(arena, &a))
-                    .append(arena.text(", "))
-                    .append(format_rational(arena, &g))
-                    .append(arena.text(", "))
-                    .append(format_rational(arena, &p))
-                    .append(arena.text(")"));
-            }
-        }
-    }
-
-    // Fallback to normal term formatting if not a proper overtone tuple
-    format_term(arena, ctx, term)
-}
 
 fn format_term_list<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, items: &[Term]) -> DocBuilder<'a, Arena<'a>> {
     if items.is_empty() {
@@ -2006,29 +1943,7 @@ fn format_compose_inner<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, operation
 }
 
 /// Extract overtone values (fm, fa, g, p) from a Compose's operations
-fn extract_overtone_values(operations: &[Term]) -> Option<(Rational64, Rational64, Rational64, Rational64)> {
-    let mut f = None;
-    let mut a = None;
-    let mut g = None;
-    let mut p = None;
 
-    for op in operations {
-        match op {
-            Term::Op(Op::TransposeM { m, .. }) => f = Some(m.base),
-            Term::Op(Op::TransposeA { a: val, .. }) => a = Some(val.base),
-            Term::Op(Op::Gain { m, .. }) => g = Some(m.base),
-            Term::Op(Op::PanA { a: val, .. }) => p = Some(val.base),
-            _ => {}
-        }
-    }
-
-    match (f, a, g, p) {
-        (Some(f), Some(a), Some(g), Some(p)) => Some((f, a, g, p)),
-        _ => None,
-    }
-}
-
-/// Format a ColorValue back to source syntax
 fn format_color_value<'a>(arena: &'a Arena<'a>, color: &ColorValue) -> DocBuilder<'a, Arena<'a>> {
     match color {
         ColorValue::Color(css_or_hex) => {

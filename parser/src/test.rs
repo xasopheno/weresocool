@@ -67,7 +67,7 @@ pub mod test {
             ("test.socool", "test"),
         ]
         .iter()
-        .map(|(a, b)| ((a.to_string(), b.to_string())))
+        .map(|(a, b)| (a.to_string(), b.to_string()))
         .collect();
 
         assert_eq!(result, expected)
@@ -716,7 +716,7 @@ pub mod test {
 
 mod tests {
     use crate::parser::process_wgsl_blocks;
-    use weresocool_ast::{Defs, ExtOp, Op, Op::Ext, Term::Op as TermOp};
+    use weresocool_ast::Defs;
     
     #[test]
     fn test_wgsl_parsing() {

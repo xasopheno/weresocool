@@ -395,33 +395,12 @@ fn scan_def_body(body: &str, warp_names: &HashSet<String>) -> (String, Vec<WarpT
     (scan.stripped, warp_tags, scan.has_color)
 }
 
-fn find_matching_bracket(bytes: &[u8], open: usize) -> Option<usize> {
-    debug_assert_eq!(bytes[open], b'[');
-    let mut depth = 1i32;
-    let mut i = open + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'[' => depth += 1,
-            b']' => { depth -= 1; if depth == 0 { return Some(i); } }
-            _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
-
-
-/// Convert every `Raw { … }` in a warp body to ``Raw `…` `` IN PLACE
-/// (open/close brace each become a backtick — byte count unchanged).
-/// Arbitrary WGSL can't pass through the warp lexer; backticks are its raw
-/// escape, but braces are the language surface (no backticks in source).
 pub fn rawify_raw_blocks(body: &str) -> String {
     let mut out = body.as_bytes().to_vec();
     let mut i = 0usize;
     while i < out.len() {
         if matches_keyword(&out, i, b"Raw") {
-            let mut j = skip_ws(&out, i + 3);
+            let j = skip_ws(&out, i + 3);
             if j < out.len() && out[j] == b'{' {
                 if let Some(close) = find_matching_brace(&out, j) {
                     out[j] = b'`';

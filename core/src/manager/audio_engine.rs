@@ -7,7 +7,7 @@ use crate::manager::resizeable_2d_vec::Resizeable2DVec;
 use weresocool_instrument::{Offset, RenderOp, StereoWaveform};
 use weresocool_instrument::renderable::render_voice::{render_segments, RenderVoice, Segment};
 use weresocool_instrument::renderable::Renderable;
-use weresocool_shared::{Settings, timing_print};
+use weresocool_shared::Settings;
 use weresocool_instrument::BusTree;
 
 // NOTE: real-time audio rendering is intentionally **serial**. Earlier
