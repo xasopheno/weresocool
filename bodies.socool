@@ -103,3 +103,13 @@ main = {
     | Repeat 4
     | Limit Ctl { gain: 1, ceiling: 9/10 }
 }
+
+-- Everything past its edge: the loop takes off, the howl screams, the
+-- string never dies, the bell rings for a bar. Turn `wild` up.
+Scene wild = {
+    "loop.Feedback.gain": 13/10,
+    "howl.Filter.res": 6/5,
+    "string.Loop.gain": 1,
+    "bell.Body.decay": 8,
+    "hall.Reverb.shimmer": 4/5,
+}

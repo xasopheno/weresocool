@@ -854,6 +854,7 @@ pub fn parse_file(
             let labeled = weresocool_ast::control::label(&mut defs, &processed_composition)
                 .map_err(|e| (e.at, e.msg))
                 .and_then(|()| check_value_names(&defs))
+                .and_then(|()| weresocool_ast::control::apply_scenes(&mut defs).map_err(|e| (e.at, e.msg)))
                 .and_then(|()| match defs.cell_tails.keys().min() {
                     Some(at) => Err((*at, "an op in a cell rides a slot: write the cell on `Fm`, `Gm`, `Lm`, … directly, not in a value def or an argument".to_string())),
                     None => Ok(()),
@@ -1198,6 +1199,39 @@ pub fn alloc_ctl<T>(
         structural: false,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
+}
+
+/// `Scene b = { … }`: a weight knob named `b` (also the value `b`), and the
+/// targets, wired into the knobs once they have their ids.
+pub fn scene_decl<T>(
+    defs: &mut Defs,
+    location: usize,
+    name: String,
+    entries: Vec<(String, Rational64)>,
+) -> Result<(), lalrpop_util::ParseError<usize, T, String>> {
+    if defs.values.contains_key(&name) {
+        return param_error(location, format!("value `{}` is defined twice", name));
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for (id, _) in &entries {
+        if seen.contains(&id.as_str()) {
+            return param_error(location, format!("Scene `{}` names `{}` twice", name, id));
+        }
+        seen.push(id);
+    }
+    let decl = CtlOpts {
+        value: Rational64::new(0, 1),
+        value_span: None,
+        name: Some(name.clone()),
+        min: Some(Rational64::new(-1, 1)),
+        max: Some(Rational64::new(2, 1)),
+        style: Some(weresocool_shared::CtlStyle::Knob),
+        ..Default::default()
+    };
+    let slot = alloc_ctl(&mut defs.surface, location, &decl)?;
+    defs.values.insert(name.clone(), Value::knob(slot, Rational64::new(0, 1)));
+    defs.scenes.push(weresocool_ast::SceneDef { name, slot, targets: entries });
+    Ok(())
 }
 
 /// The slots a value's knobs live in.

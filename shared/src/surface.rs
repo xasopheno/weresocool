@@ -102,10 +102,22 @@ pub struct Group {
     pub controls: Vec<u32>,
 }
 
+/// A scene, for a host: the weight knob's slot and the targets by control
+/// id. The knobs read `written + Σ weight × (target − written)`; the
+/// parser wired that in, this is the description.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Scene {
+    pub name: String,
+    pub slot: u32,
+    pub targets: Vec<(String, f64)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub struct Surface {
     pub controls: Vec<Control>,
     pub groups: Vec<Group>,
+    #[serde(default)]
+    pub scenes: Vec<Scene>,
 }
 
 impl Surface {

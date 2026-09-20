@@ -28,6 +28,9 @@ fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
         ("value", _) => (0.0, 1.0, ""),
         // Structural: the number is rewritten into the source on a turn.
         ("rand_seed", _) => (0.0, 999.0, ""),
+        // A scene's weight: 0 is the piece as written, 1 the scene; past
+        // either end extrapolates.
+        ("scene", _) => (-1.0, 2.0, ""),
         ("Lm" | "Silence", _) => (0.0, 4.0, "l"),
         ("Pm" | "Xm" | "Ym" | "Zm" | "Portamento", _) => (0.0, 4.0, "×"),
         ("const", _) => (0.0, 1.0, ""),

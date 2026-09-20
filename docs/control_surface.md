@@ -203,19 +203,43 @@ second, with a mark that holds the peak for a moment. The last dB before
 the top is red. A group's level is the peak of every voice that carries a
 point from its def, however it was mixed. Hover a bar for the numbers.
 
-## Scenes and the morph
+## Scenes
 
-A scene is every knob's value, saved by the control's id, so it survives
-a reload and a knob that moved in the file. The row above the groups has
-one button per scene and a `+`:
+A scene is a delta from the piece as written, with a weight that is a
+value:
 
-- `+` saves the knobs as they are, as a new scene (`A`, `B`, `C` …).
-- click a scene to recall it; ⇧click to overwrite it with the knobs as
-  they are; ⌥click to delete it.
-- with two or more scenes, pick a target after the `→` and drag the
-  slider: every knob walks from the scene last recalled toward the target.
-  Let go anywhere; the knobs stay, and `Save to source` writes them.
+```
+Scene b = {
+    "loop.Feedback.gain": 6/5,
+    "string.Loop.damp": 1/3,
+    "bloom": 1/2,
+}
+```
 
-Structural knobs (the ones that rewrite the file on a turn) stay out of
-scenes: a scene is a sound, not an edit. Scenes live beside the piece in
-`<piece>.ui.json`, with the window size and the loop.
+Every knob a scene names reads `written + Σ weight × (target − written)`.
+The weight `b` is a knob of its own, in the `scenes` group, from −1 to 2:
+at 0 the piece is as written, at 1 it is the scene, past either end it
+goes further than the scene did, or the other way. Two scenes add. And
+`b` is a value, so `Fm 1 + b / 4` is legal, and a cell or a draw on it
+is too.
+
+That is the whole mechanism; what it gives:
+
+- a **macro**: save a scene where twelve knobs moved, and its weight turns
+  twelve knobs.
+- a **morph**: one weight from 0 to 1. Or two.
+- a sound that **evolves**: put the weight where a value can go.
+- **extrapolation**, which no slider between two points has.
+
+The keys are control ids, the ones the panel shows on hover: `def.Op`,
+`def.Op.key`, `def.Op[2].key`, a value's name. A structural knob (one
+that rewrites the file) cannot be in a scene: a scene is a sound, not an
+edit.
+
+`+ scene` at the bottom of the panel writes the surface as it sounds now
+— each knob plus what the scenes already weighted in — as a new `Scene`
+block at the end of the file, naming only the knobs that differ from the
+source. After the reload the new weight sits at 1 and the knobs it
+captured are back at their written values, so nothing audible changed;
+it now has a name and a knob. Turn the weight down to hear the source,
+past 1 to hear more of it, or `Save to source` to bake the knobs.

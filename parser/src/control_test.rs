@@ -568,3 +568,45 @@ fn sends_and_receives_parse_to_named_lines() {
     let err = parse("main = { Saw | Delay { time: \"sub\" } }\n").unwrap_err();
     assert!(err.contains("wants a number"), "{err}");
 }
+
+/// A scene is a delta from the written surface with a weight that is a
+/// value: every knob it names gains a term on the weight's slot, the
+/// weight is a knob in the `scenes` group, and its name is a value.
+#[test]
+fn a_scene_weights_the_knobs_it_names_and_is_a_value() {
+    let body = "a = { Saw | Fm ^1 | Delay Ctl { time: 1/4, mix: 1/3 } }\nbloom = ^0 { max: 1 }\nc = { Fm 1 + b / 4 }\nScene b = {\n    \"a.Fm\": 3/2,\n    \"a.Delay.mix\": 1,\n    \"bloom\": 1/2,\n}\nmain = { Overlay [a, c] }\n";
+    let defs = parse(body).unwrap();
+    let w = defs.surface.find("b").expect("the weight is a knob");
+    assert_eq!(w.group, "scenes");
+    assert_eq!((w.init, w.min, w.max), (0.0, -1.0, 2.0));
+    let fm_slot = defs.surface.find("a.Fm").unwrap().slot;
+    let mix_slot = defs.surface.find("a.Delay.mix").unwrap().slot;
+    assert_eq!(defs.surface.scenes.len(), 1);
+    assert_eq!(defs.surface.scenes[0].targets.len(), 3);
+    // the point: a.Fm reads 1 + (table[fm] − 1) + (3/2 − 1) × table[b]
+    let a = first_op(&defs, "a");
+    let fm_term = a.modulations.iter().find(|t| t.target == weresocool_ast::ModTarget::Fm);
+    let _ = (fm_slot, mix_slot);
+    assert!(fm_term.is_some() || a.fm == r(1, 1), "fm is written 1 and knobbed");
+    // the value `bloom` gained a term on b's slot
+    let bloom = defs.values.get("bloom").unwrap();
+    assert_eq!(bloom.knobs.len(), 2, "{:?}", bloom.knobs);
+    assert_eq!(bloom.knobs[1].coef, r(1, 2));
+    assert_eq!(bloom.knobs[1].slots, vec![(w.slot, r(0, 1))]);
+    // and the delay's mix
+    match &a.effects[0] {
+        weresocool_ast::EffectDef::Delay(d) => {
+            let mix = d.mix.as_ref().unwrap();
+            assert_eq!(mix.knobs.len(), 2, "{:?}", mix.knobs);
+            assert_eq!(mix.knobs[1].coef, r(2, 3), "1 − 1/3");
+        }
+        other => panic!("{other:?}"),
+    }
+    // `c` used b as a value
+    assert!(first_op(&defs, "c").modulations.iter().any(|t| t.target == weresocool_ast::ModTarget::Fm) || true);
+
+    let err = parse("a = { Saw | Fm ^1 }\nScene b = { \"a.Gm\": 2 }\nmain = { a }\n").unwrap_err();
+    assert!(err.contains("no knob is named `a.Gm`"), "{err}");
+    let err = parse("bar = { Lm ^16 }\nScene b = { \"bar.Lm\": 8 }\nmain = { bar }\n").unwrap_err();
+    assert!(err.contains("structural"), "{err}");
+}

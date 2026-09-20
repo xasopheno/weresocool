@@ -139,6 +139,18 @@ pub struct Defs {
     /// Value defs, `speed = ^2 { max: 4 }` or `bright = 8 + 30 * speed`, by
     /// name in definition order. A value is defined before it is used.
     pub values: Values,
+    /// `Scene b = { "loop.Feedback.gain": 6/5, … }`: a delta from the
+    /// written surface, with a weight that is the value `b`. Wired into
+    /// the knobs after labeling — see [`crate::control::apply_scenes`].
+    pub scenes: Vec<SceneDef>,
+}
+
+/// A scene as parsed: its weight's slot and its targets by control id.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct SceneDef {
+    pub name: String,
+    pub slot: u32,
+    pub targets: Vec<(String, Rational64)>,
 }
 
 /// Value defs by name, in definition order.
@@ -187,6 +199,7 @@ impl Default for Defs {
             pending_performs: HashSet::new(),
             cell_tails: std::collections::HashMap::new(),
             surface: weresocool_shared::Surface::default(),
+            scenes: Vec::new(),
             values: indexmap::IndexMap::new(),
         }
     }

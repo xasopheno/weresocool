@@ -31,7 +31,7 @@ pub use clock::PlayClock;
 pub use meters::{meter, Level, Levels};
 pub use panels::{rebind_values, surface_panels, GroupMeta};
 pub use prefs::UiPrefs;
-pub use scenes::{apply_morph, apply_scene, capture, scene_row, Morph, Scene};
+pub use scenes::{capture as capture_scene, effective, next_name};
 pub use timeline::{timeline, Geometry, ScrubDrag, ScrubState};
 pub use transport::{hotkeys, transport, Stats};
 pub use weresocool_shared::{Control, CtlStyle, Surface};
@@ -59,8 +59,10 @@ pub enum UiAction {
     Reset(usize),
     Save,
     ToggleCollapsed(String),
-    /// The scene list changed; the host persists `UiState::scenes`.
-    ScenesChanged,
+    /// `+ scene`: append `text` (a `Scene` block named `name`) to the
+    /// piece; after the reload, weight `name` to 1 and put `ids` back at
+    /// their written values, so nothing audible changes.
+    SceneCapture { name: String, text: String, ids: Vec<String> },
 }
 
 /// A note about the last reload, for the status line.
@@ -83,9 +85,6 @@ pub struct UiState {
     pub stats: Stats,
     /// The meters, by group name and `master`.
     pub levels: Levels,
-    /// The saved scenes and the morph between two of them.
-    pub scenes: Vec<Scene>,
-    pub morph: Morph,
     pub last_reload: Option<ReloadNote>,
     pub collapsed: HashSet<String>,
     /// The piece's name, for the title row.
