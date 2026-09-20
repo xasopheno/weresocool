@@ -95,6 +95,7 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                             state.collapsed.remove(&gname);
                         }
                     }
+                    crate::meter(ui, state.levels.get(&gname), egui::vec2(90.0, 10.0));
                     if taggable || gm_control.is_some() {
                         let mut m = muted;
                         if ui.toggle_value(&mut m, "M").on_hover_text("mute").changed() {

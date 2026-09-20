@@ -390,6 +390,7 @@ impl App {
         let underruns = weresocool::portaudio::portaudio_backend::UNDERRUNS.load(std::sync::atomic::Ordering::Relaxed);
         self.state.stats.set_underruns(underruns);
         self.state.clock.tick(dt, audio_secs, self.state.stats.playing);
+        self.state.levels.feed(weresocool_shared::Meters::global().take(), dt as f32);
 
         control_surface(ctx, &mut self.state, &mut self.actions);
         hotkeys(ctx, &self.state.stats, &self.state.scrub, &mut self.actions);

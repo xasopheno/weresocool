@@ -275,10 +275,13 @@ impl AudioEngine {
                                 midi_batch,
                                 voice_rendered,
                                 viz_ops,
+                                peak,
+                                groups,
                             }) = rendered
                             {
                                 any_data_rendered = true;
                                 samples_rendered = samples_rendered.max(batch_samples);
+                                weresocool_shared::Meters::global().report_all(groups.iter().map(|g| g.as_str()), peak);
                                 midi_ops.extend(midi_batch);
                                 match voice_rendered {
                                     VoiceAudio::Whole(w) => rendered_per_voice.push(w),
@@ -350,6 +353,7 @@ impl AudioEngine {
                                 // Mix all voices (NormalForm ensures they have the same length)
                                 sum_all_waveforms(rendered_per_voice)
                             };
+                            weresocool_shared::Meters::global().report(weresocool_shared::MASTER, weresocool_shared::peak_of(&batch_sw.l_buffer, &batch_sw.r_buffer));
                             combined_sw.append(batch_sw);
                             // Advance absolute playhead samples
                             self.samples_processed = self.samples_processed.saturating_add(samples_rendered);
@@ -595,6 +599,10 @@ struct VoiceRenderData {
     midi_batch: Vec<RenderOp>,
     voice_rendered: VoiceAudio,
     viz_ops: Vec<RenderOp>,
+    /// The loudest sample this voice rendered, for the meters.
+    peak: f32,
+    /// The defs this batch came through, for the meters.
+    groups: Vec<String>,
 }
 
 enum VoiceAudio {
@@ -631,6 +639,15 @@ fn render_one_voice(
     } else {
         (Vec::new(), batch)
     };
+
+    let mut groups: Vec<String> = Vec::new();
+    for op in &audio_batch {
+        for g in &op.groups {
+            if !groups.contains(g) {
+                groups.push(g.clone());
+            }
+        }
+    }
 
     let voice_rendered = if segmented {
         let mut segs = render_segments(&mut audio_batch, &mut voice.oscillator, Some(offset), &mut voice.chain_fade);
@@ -691,6 +708,11 @@ fn render_one_voice(
         Vec::new()
     };
 
+    let peak = match &voice_rendered {
+        VoiceAudio::Whole(w) => weresocool_shared::peak_of(&w.l_buffer, &w.r_buffer),
+        VoiceAudio::Segments(segs) => segs.iter().map(|s| weresocool_shared::peak_of(&s.audio.l_buffer, &s.audio.r_buffer)).fold(0.0f32, f32::max),
+    };
+
     PerVoiceOutput {
         voice_index,
         rendered: Some(VoiceRenderData {
@@ -698,6 +720,8 @@ fn render_one_voice(
             midi_batch,
             voice_rendered,
             viz_ops,
+            peak,
+            groups,
         }),
     }
 }

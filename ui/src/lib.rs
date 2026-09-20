@@ -18,6 +18,7 @@
 //! and [`control_surface`] which arranges them.
 
 pub mod clock;
+pub mod meters;
 pub mod panels;
 pub mod prefs;
 pub mod theme;
@@ -26,6 +27,7 @@ pub mod transport;
 pub mod widgets;
 
 pub use clock::PlayClock;
+pub use meters::{meter, Level, Levels};
 pub use panels::{rebind_values, surface_panels, GroupMeta};
 pub use prefs::UiPrefs;
 pub use timeline::{timeline, Geometry, ScrubDrag, ScrubState};
@@ -75,6 +77,8 @@ pub struct UiState {
     pub values: Vec<f64>,
     pub groups: Vec<GroupMeta>,
     pub stats: Stats,
+    /// The meters, by group name and `master`.
+    pub levels: Levels,
     pub last_reload: Option<ReloadNote>,
     pub collapsed: HashSet<String>,
     /// The piece's name, for the title row.
@@ -114,7 +118,7 @@ pub fn control_surface(ctx: &egui::Context, state: &mut UiState, actions: &mut V
     let frame = theme::panel_frame(&ctx.style());
     egui::TopBottomPanel::top("wsc_transport").frame(frame.clone()).show(ctx, |ui| {
         theme::apply_text(ui);
-        transport(ui, &state.stats, &state.scrub, &state.title, state.last_reload.as_ref(), actions);
+        transport(ui, &state.stats, &state.scrub, &state.title, state.last_reload.as_ref(), state.levels.get(weresocool_shared::MASTER), actions);
     });
     egui::TopBottomPanel::top("wsc_timeline").frame(frame.clone()).show(ctx, |ui| {
         theme::apply_text(ui);

@@ -38,6 +38,7 @@ pub fn transport(
     scrub: &ScrubState,
     title: &str,
     reload: Option<&ReloadNote>,
+    master: crate::Level,
     actions: &mut Vec<UiAction>,
 ) {
     ui.horizontal(|ui| {
@@ -57,6 +58,7 @@ pub fn transport(
         if r.changed() {
             actions.push(UiAction::Volume(vol));
         }
+        crate::meter(ui, master, egui::vec2(110.0, 12.0));
         ui.separator();
         let sr = stats.sample_rate.max(1.0);
         let cur = scrub.shown_samples() as f64 / sr;
