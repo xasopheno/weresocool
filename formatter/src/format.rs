@@ -1033,6 +1033,10 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
                     weresocool_ast::DriveShape::Clip => "Clip",
                 })));
             }
+            if let Some(m) = params.ratios {
+                v.push(("ratios", FxPrint::Word(m.name())));
+            }
+            if let Some(ref p) = params.strike { v.push(("strike", FxPrint::Mod(p))); }
             v
         }),
         Op::Feedback { params } => format_effect_op(arena, &ctx.defs.surface, "Feedback", {
@@ -1700,7 +1704,7 @@ fn format_voice_body<'a>(
 ) -> DocBuilder<'a, Arena<'a>> {
     let d = weresocool_ast::VoiceBody::default();
     let mut parts: Vec<DocBuilder<'a, Arena<'a>>> = vec![];
-    for (key, v, dv) in [("fm", &b.fm, &d.fm), ("modes", &b.modes, &d.modes), ("decay", &b.decay, &d.decay), ("bright", &b.bright, &d.bright), ("spread", &b.spread, &d.spread), ("mix", &b.mix, &d.mix), ("drive", &b.drive, &d.drive)] {
+    for (key, v, dv) in [("fm", &b.fm, &d.fm), ("modes", &b.modes, &d.modes), ("decay", &b.decay, &d.decay), ("bright", &b.bright, &d.bright), ("spread", &b.spread, &d.spread), ("mix", &b.mix, &d.mix), ("drive", &b.drive, &d.drive), ("strike", &b.strike, &d.strike)] {
         if v != dv {
             parts.push(arena.text(key).append(arena.text(": ")).append(format_mod_param(arena, surface, v)));
         }
@@ -1712,6 +1716,9 @@ fn format_voice_body<'a>(
             weresocool_ast::DriveShape::Clip => "Clip",
         };
         parts.push(arena.text("shape: ").append(arena.text(w)));
+    }
+    if b.ratios != d.ratios {
+        parts.push(arena.text("ratios: ").append(arena.text(b.ratios.name())));
     }
     if parts.is_empty() {
         return arena.text("Body");

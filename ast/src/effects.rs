@@ -413,7 +413,7 @@ resolve_opt_fields!(FilterParams, [cutoff, res, drive, gain]);
 resolve_opt_fields!(DriveParams, [gain, out]);
 resolve_opt_fields!(RingParams, [fm, depth]);
 resolve_opt_fields!(CombParams, [fm, feedback, damp, mix, drive]);
-resolve_opt_fields!(ResonatorParams, [fm, modes, decay, bright, spread, mix, drive]);
+resolve_opt_fields!(ResonatorParams, [fm, modes, decay, bright, spread, mix, drive, strike]);
 resolve_opt_fields!(FeedbackParams, [gain, time, damp, drive]);
 resolve_opt_fields!(CrushParams, [bits, rate, mix]);
 resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
@@ -431,6 +431,8 @@ impl ResolveLater for VoiceBody {
             mix: self.mix.resolve(env, ctx, visit)?,
             drive: self.drive.resolve(env, ctx, visit)?,
             shape: self.shape,
+            ratios: self.ratios,
+            strike: self.strike.resolve(env, ctx, visit)?,
         })
     }
 }
@@ -600,6 +602,41 @@ impl FilterMode {
     }
 
     pub const NAMES: &'static [&'static str] = &["Lowpass", "Bandpass", "Highpass", "Notch", "Peak", "Lowshelf", "Highshelf", "Ladder"];
+}
+
+/// Where a body's modes sit: `Free` is `k^spread`; the rest are measured
+/// tables, stretched by `spread`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub enum ModeSet {
+    #[default]
+    Free,
+    Bar,
+    Marimba,
+    Bell,
+    Drum,
+}
+
+impl ModeSet {
+    pub const NAMES: &'static [&'static str] = &["Free", "Bar", "Marimba", "Bell", "Drum"];
+    pub fn name(&self) -> &'static str {
+        match self {
+            ModeSet::Free => "Free",
+            ModeSet::Bar => "Bar",
+            ModeSet::Marimba => "Marimba",
+            ModeSet::Bell => "Bell",
+            ModeSet::Drum => "Drum",
+        }
+    }
+    pub fn from_name(w: &str) -> Option<Self> {
+        Some(match w {
+            "Free" => ModeSet::Free,
+            "Bar" => ModeSet::Bar,
+            "Marimba" => ModeSet::Marimba,
+            "Bell" => ModeSet::Bell,
+            "Drum" => ModeSet::Drum,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
@@ -916,6 +953,16 @@ pub struct VoiceBody {
     pub mix: ModParam,
     pub drive: ModParam,
     pub shape: DriveShape,
+    /// Where the modes sit; `spread` stretches a table.
+    #[serde(default)]
+    pub ratios: ModeSet,
+    /// Where the note strikes it, 0..1 along the thing; 0 weights nothing.
+    #[serde(default = "zero_param")]
+    pub strike: ModParam,
+}
+
+fn zero_param() -> ModParam {
+    ModParam::constant(r(0, 1))
 }
 
 impl Default for VoiceBody {
@@ -930,11 +977,13 @@ impl Default for VoiceBody {
             mix: ModParam::constant(r(1, 2)),
             drive: ModParam::constant(r(1, 1)),
             shape: DriveShape::Tanh,
+            ratios: ModeSet::Free,
+            strike: zero_param(),
         }
     }
 }
 
-pub const VOICE_BODY_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape"];
+pub const VOICE_BODY_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape", "ratios", "strike"];
 
 impl ModParam {
     pub fn constant(base: Rational64) -> Self {
@@ -1189,6 +1238,8 @@ pub struct ResonatorParams {
     pub mix: Option<ModParam>,
     pub drive: Option<ModParam>,
     pub shape: Option<DriveShape>,
+    pub ratios: Option<ModeSet>,
+    pub strike: Option<ModParam>,
 }
 
 /// `Feedback { gain: 1/2, time: 1/4, damp: 1/3, drive: 1 }` — what reaches
@@ -1248,7 +1299,7 @@ pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix", "drive", "shap
 pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
 pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross", "drive", "shape"];
-pub const RESONATOR_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape"];
+pub const RESONATOR_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape", "ratios", "strike"];
 pub const FEEDBACK_KEYS: &[&str] = &["gain", "time", "damp", "drive", "shape"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix", "decay", "predelay", "low", "high", "width", "freeze", "shimmer"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain", "shape"];
@@ -1366,6 +1417,8 @@ impl ResonatorParams {
             mix: or_default(&self.mix, 1, 2),
             drive: or_default(&self.drive, 1, 1),
             shape: self.shape.unwrap_or_default(),
+            ratios: self.ratios.unwrap_or_default(),
+            strike: or_default(&self.strike, 0, 1),
         }
     }
 }
@@ -1448,6 +1501,8 @@ pub struct ResolvedResonator {
     pub mix: ModParam,
     pub drive: ModParam,
     pub shape: DriveShape,
+    pub ratios: ModeSet,
+    pub strike: ModParam,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]

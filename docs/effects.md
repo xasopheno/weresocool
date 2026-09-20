@@ -50,7 +50,7 @@ wavetable morph, no new op needed.
 | `Grain { … }` | `size` (in `l`), `density` (grains per `l`), `pitch` (−1 = backwards), `spray` (in `l`), `freeze` (0/1), `mix` | `1/8, 8, 1, 0, 0, 1/2` |
 | `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
 | `Room { … }` | `size`, `damp` — a `Reverb` fed with the distance law undone, fully wet; see *The room* | `3/4, 1/2` |
-| `Resonator { … }` | `fm` (the first mode as a ratio of `f`), `modes` (1..32), `decay` (60 dB time of the first mode, in `l`), `bright` (each mode's level against the one below, 0..1), `spread` (mode `k` sits at `k^spread`: 1 harmonic, 1.05 a stiff string, 2 a bar), `mix`, `drive` (into the saturator on the wet: 1 the plain bound, more a gong), `shape` | `1, 12, 1, 3/4, 1, 1/2, 1, Tanh` |
+| `Resonator { … }` | `fm` (the first mode as a ratio of `f`), `modes` (1..32), `decay` (60 dB time of the first mode, in `l`), `bright` (each mode's level against the one below, 0..1), `spread` (mode `k` sits at `k^spread`: 1 harmonic, 1.05 a stiff string, 2 a bar), `mix`, `drive` (into the saturator on the wet: 1 the plain bound, more a gong), `shape`, `ratios: Free\|Bar\|Marimba\|Bell\|Drum` (where the modes sit; `Free` is `k^spread`, a table is stretched by `spread`), `strike` (0..1 along the thing: at 1/2 the even modes are nodes; 0 weights nothing) | `1, 12, 1, 3/4, 1, 1/2, 1, Tanh, Free, 0` |
 | `Feedback { … }` | `gain` (loop gain; past 1 the loop takes off), `time` (in `l`; floors at one render block), `damp`, `drive` (into the saturator that bounds the loop; 0 = none, and then `gain` caps below 1), `shape` | `1/2, 1/4, 1/3, 1, Tanh` |
 
 The per-voice filters are blocks like everything else:
@@ -67,7 +67,7 @@ it, not the note's, so these do not track pitch.
 
 `Body` is the one voice block that DOES track the note. It is a modal
 bank the note strikes — `Body { fm, modes, decay, bright, spread, mix,
-drive, shape }`, the keys of `Resonator` — whose modes sit at the note's
+drive, shape, ratios, strike }`, the keys of `Resonator` — whose modes sit at the note's
 frequency times `fm` and follow it as a `Portamento` glides. When the note
 changes the old bank keeps ringing at the old pitch while a fresh one
 takes the new, so one line rings like a marimba, a bar, a bell:
@@ -75,6 +75,14 @@ takes the new, so one line rings like a marimba, a bar, a bell:
 ```
 Noise | AD(1/128, 1/16, 1) | Fm [1, 9/8, 5/4, 3/2] | Body { modes: 9, decay: 3/2, spread: 3/2 } | Repeat 8
 ```
+
+`ratios` says what kind of thing: `Free` puts mode `k` at `k^spread`;
+`Bar` is a free bar (1, 2.76, 5.40, 8.93 …), `Marimba` a tuned one
+(1 : 4 : 10), `Bell` a church bell with its hum at 1/2 and its minor
+third at 1.2, `Drum` a membrane; `spread` stretches any table. `strike`
+is where along the thing the note lands: at 1/2 the even modes are nodes
+and go silent, near an end everything rings, and a cell on it
+(`strike: [1/2, 1/5, 1/3]`) moves the mallet.
 
 Feed it clicks and noise; that is what strikes a thing. A sustained sine
 on a mode is a bow pressed too hard — the body swells into its saturator

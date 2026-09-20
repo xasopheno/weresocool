@@ -36,6 +36,8 @@ pub mod voice_filter;
 pub use voice_filter::VoiceFilterDef;
 pub mod voice_body;
 pub use voice_body::{VoiceBody, VoiceBodyDef};
+pub mod modal;
+pub use modal::ModeSet;
 
 /// Generic synthesis operation interface
 ///

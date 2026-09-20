@@ -861,6 +861,8 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 mix: signal(&p.mix, 1.0),
                 drive: signal(&p.drive, 1.0),
                 shape: drive_shape(p.shape),
+                ratios: mode_set(p.ratios),
+                strike: signal(&p.strike, 1.0),
             })
         }
         EffectDef::Feedback(p) => {
@@ -955,6 +957,19 @@ fn voice_body_to_def(b: &weresocool_ast::VoiceBody, basis: &Basis) -> VoiceBodyD
         mix: mod_param_to_poly(&b.mix, 1.0, l_seconds),
         drive: mod_param_to_poly(&b.drive, 1.0, l_seconds),
         shape: drive_shape(b.shape),
+        ratios: mode_set(b.ratios),
+        strike: mod_param_to_poly(&b.strike, 1.0, l_seconds),
+    }
+}
+
+fn mode_set(m: weresocool_ast::ModeSet) -> weresocool_synth::ModeSet {
+    use weresocool_synth::ModeSet as S;
+    match m {
+        weresocool_ast::ModeSet::Free => S::Free,
+        weresocool_ast::ModeSet::Bar => S::Bar,
+        weresocool_ast::ModeSet::Marimba => S::Marimba,
+        weresocool_ast::ModeSet::Bell => S::Bell,
+        weresocool_ast::ModeSet::Drum => S::Drum,
     }
 }
 

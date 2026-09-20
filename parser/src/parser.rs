@@ -1559,7 +1559,18 @@ pub fn voice_body_params<T>(
         mix: point_num("mix", v[5].take(), d.mix)?,
         drive: point_num("drive", v[6].take(), d.drive)?,
         shape: shape_word(location, "Body", v[7].take())?.unwrap_or_default(),
+        ratios: ratios_word(location, "Body", v[8].take())?.unwrap_or_default(),
+        strike: point_num("strike", v[9].take(), d.strike)?,
     })
+}
+
+/// `ratios: Free | Bar | Marimba | Bell | Drum` on a body.
+fn ratios_word<T>(
+    location: usize,
+    op: &str,
+    v: Option<EffectVal>,
+) -> Result<Option<weresocool_ast::ModeSet>, lalrpop_util::ParseError<usize, T, String>> {
+    Ok(word(location, op, "ratios", v, weresocool_ast::ModeSet::NAMES)?.and_then(weresocool_ast::ModeSet::from_name))
 }
 
 pub fn drive_params<T>(
@@ -1615,6 +1626,8 @@ pub fn resonator_params<T>(
         mix: num(location, "Resonator", "mix", v[5].take())?,
         drive: num(location, "Resonator", "drive", v[6].take())?,
         shape: shape_word(location, "Resonator", v[7].take())?,
+        ratios: ratios_word(location, "Resonator", v[8].take())?,
+        strike: num(location, "Resonator", "strike", v[9].take())?,
     })
 }
 

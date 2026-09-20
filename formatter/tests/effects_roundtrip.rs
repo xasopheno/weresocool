@@ -136,6 +136,8 @@ fn comb_crush_grain_roundtrip() {
 fn a_voice_body_prints_only_what_was_written() {
     assert_roundtrip("Body { modes: 9, decay: 3/2, spread: 3/2 }");
     assert_roundtrip("Body { fm: 2, modes: 4, decay: 1/2, bright: 9/10, spread: 2, mix: 1, drive: 4, shape: Fold }");
+    assert_roundtrip("Body { modes: 7, ratios: Bell, strike: 1/3 }");
+    assert_roundtrip("Resonator { fm: 2, ratios: Marimba, strike: 1/2 }");
     assert_roundtrip("Body");
     let out = fmt_ast(&wrap("Body { modes: 12, bright: 3/4 }"));
     assert!(out.contains("main = Body"), "defaults are not printed:\n{}", out);

@@ -7,6 +7,7 @@
 //! one. A voice is one line; its body holds a tail per pitch it has struck.
 
 use crate::effects::{Drive, DriveShape};
+use crate::modal::{strike_weight, ModeSet};
 use crate::modulation::Poly;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
@@ -23,6 +24,16 @@ pub struct VoiceBodyDef {
     pub mix: Poly,
     pub drive: Poly,
     pub shape: DriveShape,
+    /// Where the modes sit — see [`ModeSet`].
+    #[serde(default)]
+    pub ratios: ModeSet,
+    /// Where the note strikes it, 0..1 along the thing; 0 weights nothing.
+    #[serde(default = "zero_poly")]
+    pub strike: Poly,
+}
+
+fn zero_poly() -> Poly {
+    Poly::constant(0.0)
 }
 
 pub const MAX_MODES: usize = 32;
@@ -56,7 +67,7 @@ impl Bank {
         Bank { hz, modes: vec![Mode::default(); MAX_MODES], norm: 1.0, quiet: 0 }
     }
 
-    fn retune(&mut self, hz: f64, n: usize, decay: f64, bright: f64, spread: f64, sr: f64) {
+    fn retune(&mut self, hz: f64, n: usize, decay: f64, bright: f64, spread: f64, ratios: ModeSet, strike: f64, sr: f64) {
         let nyq = sr * 0.45;
         let mut sum = 0.0;
         let mut amp = 1.0;
@@ -65,14 +76,14 @@ impl Bank {
                 m.gain = 0.0;
                 continue;
             }
-            let ratio = ((k + 1) as f64).powf(spread);
+            let ratio = ratios.ratio(k, spread);
             let f = hz * ratio;
             if f >= nyq || f < 1.0 {
                 m.gain = 0.0;
                 amp *= bright;
                 continue;
             }
-            let t = (decay / ratio.sqrt()).max(0.001);
+            let t = (decay / ratio.abs().sqrt().max(0.1)).max(0.001);
             let r = (-T60 / (t * sr)).exp();
             let w = TAU * f / sr;
             m.b1 = 2.0 * r * w.cos();
@@ -80,8 +91,9 @@ impl Bank {
             // Unity power gain for noise at the mode, whatever its decay:
             // a burst of noise comes out about as loud as it went in, and
             // a click rings on quietly, as a click on a real bar does.
-            m.gain = amp * w.sin() * (2.0 * (1.0 - r * r)).sqrt();
-            sum += amp * amp;
+            let a = amp * strike_weight(k, strike);
+            m.gain = a * w.sin() * (2.0 * (1.0 - r * r)).sqrt();
+            sum += a * a;
             amp *= bright;
         }
         self.norm = if sum > 0.0 { 1.0 / sum.sqrt() } else { 1.0 };
@@ -118,11 +130,12 @@ struct OneBody {
     mix: f64,
     drive: f64,
     fm: f64,
+    strike: f64,
 }
 
 impl OneBody {
     fn new(def: VoiceBodyDef) -> Self {
-        OneBody { def, current: None, ringing: Vec::new(), modes: 1, decay: 1.0, bright: 0.75, spread: 1.0, mix: 0.5, drive: 1.0, fm: 1.0 }
+        OneBody { def, current: None, ringing: Vec::new(), modes: 1, decay: 1.0, bright: 0.75, spread: 1.0, mix: 0.5, drive: 1.0, fm: 1.0, strike: 0.0 }
     }
 
     fn read(&mut self, piece_at: u64, note_at: u64, sr: f64) {
@@ -134,6 +147,7 @@ impl OneBody {
         self.mix = d.mix.at(piece_at, note_at, sr).clamp(0.0, 1.0);
         self.drive = d.drive.at(piece_at, note_at, sr).clamp(0.1, 64.0);
         self.fm = d.fm.at(piece_at, note_at, sr).max(1e-3);
+        self.strike = d.strike.at(piece_at, note_at, sr).clamp(0.0, 1.0);
     }
 }
 
@@ -213,7 +227,7 @@ impl VoiceBody {
                 }
             }
             let mut bank = Bank::new(hz);
-            bank.retune(hz * b.fm, b.modes, b.decay, b.bright, b.spread, sr);
+            bank.retune(hz * b.fm, b.modes, b.decay, b.bright, b.spread, b.def.ratios, b.strike, sr);
             b.current = Some(bank);
         }
     }
@@ -238,7 +252,7 @@ impl VoiceBody {
                 if hz > 0.0 {
                     if let Some(c) = b.current.as_mut() {
                         c.hz = hz;
-                        c.retune(hz * b.fm, b.modes, b.decay, b.bright, b.spread, sr);
+                        c.retune(hz * b.fm, b.modes, b.decay, b.bright, b.spread, b.def.ratios, b.strike, sr);
                     }
                 }
             }
@@ -273,6 +287,8 @@ mod tests {
             mix: Poly::constant(1.0),
             drive: Poly::constant(1.0),
             shape: DriveShape::Tanh,
+            ratios: ModeSet::Free,
+            strike: Poly::constant(0.0),
         }
     }
 
@@ -364,6 +380,8 @@ mod level_tests {
             mix: Poly::constant(1.0),
             drive: Poly::constant(1.0),
             shape: DriveShape::Tanh,
+            ratios: ModeSet::Free,
+            strike: Poly::constant(0.0),
         };
         let mut body = VoiceBody::new(&[d], sr);
         body.note_on(440.0, 0, 0);

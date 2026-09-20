@@ -1,4 +1,5 @@
 use super::{DriveShape, Effect, FxKind, Signal, Slew};
+use crate::modal::{strike_weight, ModeSet};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 
@@ -23,6 +24,12 @@ pub struct ResonatorDef {
     pub drive: Signal,
     #[serde(default)]
     pub shape: DriveShape,
+    /// Where the modes sit — see [`ModeSet`].
+    #[serde(default)]
+    pub ratios: ModeSet,
+    /// Where it is struck, 0..1 along the thing; 0 weights nothing.
+    #[serde(default = "super::zero_signal")]
+    pub strike: Signal,
 }
 
 pub const MAX_MODES: usize = 32;
@@ -61,6 +68,7 @@ pub struct Resonator {
     spread: Slew,
     mix: Slew,
     drive: Slew,
+    strike: Slew,
 }
 
 impl Resonator {
@@ -78,10 +86,11 @@ impl Resonator {
             spread: Slew::new(sample_rate),
             mix: Slew::new(sample_rate),
             drive: Slew::new(sample_rate),
+            strike: Slew::new(sample_rate),
         }
     }
 
-    fn retune(&mut self, hz: f64, n: usize, decay: f64, bright: f64, spread: f64) {
+    fn retune(&mut self, hz: f64, n: usize, decay: f64, bright: f64, spread: f64, ratios: ModeSet, strike: f64) {
         let sr = self.sample_rate;
         let nyq = sr * 0.45;
         let mut sum = 0.0;
@@ -92,15 +101,15 @@ impl Resonator {
                 m.gain = 0.0;
                 continue;
             }
-            let ratio = ((k + 1) as f64).powf(spread);
+            let ratio = ratios.ratio(k, spread);
             let f = hz * ratio;
-            if f >= nyq {
+            if f >= nyq || f < 1.0 {
                 m.gain = 0.0;
                 amp *= bright;
                 continue;
             }
             // Higher modes die sooner, as they do in anything real.
-            let t = (decay / ratio.sqrt()).max(0.001);
+            let t = (decay / ratio.abs().sqrt().max(0.1)).max(0.001);
             let r = (-T60 / (t * sr)).exp();
             let w = TAU * f / sr;
             m.b1 = 2.0 * r * w.cos();
@@ -108,8 +117,9 @@ impl Resonator {
             // Unity power gain for noise at the mode, whatever its decay:
             // a burst of noise comes out about as loud as it went in, and
             // a click rings on quietly, as a click on a real bar does.
-            m.gain = amp * w.sin() * (2.0 * (1.0 - r * r)).sqrt();
-            sum += amp * amp;
+            let a = amp * strike_weight(k, strike);
+            m.gain = a * w.sin() * (2.0 * (1.0 - r * r)).sqrt();
+            sum += a * a;
             amp *= bright;
         }
         self.active = n.min(MAX_MODES);
@@ -135,10 +145,11 @@ impl Effect for Resonator {
             let spread = self.spread.next(def.spread.at(s, sr).clamp(0.5, 3.0));
             let mix = self.mix.next(def.mix.at(s, sr).clamp(0.0, 1.0));
             let drive = self.drive.next(def.drive.at(s, sr).clamp(0.1, 64.0));
+            let strike = self.strike.next(def.strike.at(s, sr).clamp(0.0, 1.0));
             if !self.started || s % CONTROL == 0 {
                 self.started = true;
                 let n = (def.modes.at(s, sr).round() as i64).clamp(1, MAX_MODES as i64) as usize;
-                self.retune(hz, n, decay, bright, spread);
+                self.retune(hz, n, decay, bright, spread, def.ratios, strike);
             }
             let ins = [l[i], r[i]];
             let mut wet = [0.0; 2];
@@ -175,7 +186,25 @@ mod tests {
             mix: Signal::constant(1.0),
             drive: Signal::constant(1.0),
             shape: Default::default(),
+            ratios: Default::default(),
+            strike: Signal::constant(0.0),
         }
+    }
+
+    #[test]
+    fn a_bell_rings_its_tierce_and_a_strike_at_the_middle_mutes_the_second_mode() {
+        let sr = 48_000.0;
+        let mut bell = def(500.0, 4.0, 2.0, 1.0, 1.0);
+        bell.ratios = ModeSet::Bell;
+        let x = ring(bell, 48_000);
+        let at = |x: &[f64], hz| goertzel(&x[24_000..], hz, sr);
+        assert!(at(&x, 600.0) > 10.0 * at(&x, 700.0), "the tierce at 1.2×");
+        assert!(at(&x, 250.0) > 10.0 * at(&x, 300.0), "the hum at 1/2");
+        let mut bar = def(200.0, 3.0, 2.0, 1.0, 1.0);
+        bar.strike = Signal::constant(0.5);
+        let x = ring(bar, 48_000);
+        assert!(at(&x, 400.0) < 0.1 * at(&x, 200.0), "struck at the middle, the second mode is a node");
+        assert!(at(&x, 600.0) > 3.0 * at(&x, 400.0));
     }
 
     fn goertzel(x: &[f64], hz: f64, sr: f64) -> f64 {
