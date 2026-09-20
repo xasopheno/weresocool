@@ -6,17 +6,17 @@
 --   import lib/drums/kit.socool
 --   Overlay [kit.kick([1, 0, 0, 1/2]) | Lm 1/4 | Repeat 16, kit.hat([1, 1/2]) | Lm 1/8 | Repeat 32]
 
-kick(p) = { Gm p | Kick 909 | Fm 1/2 | Gm 1 }
+kick(p) = { Gm p | Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Fm 1/2 | Gm 1 }
 
-snare(p) = { Gm p | Snare 909 | Gm 1 }
+snare(p) = { Gm p | Snare 909 Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
 
-hat(p) = { Gm p | HiHat 909 | Gm 3/5 }
+hat(p) = { Gm p | HiHat 909 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/5 }
 
-open(p) = { Gm p | OpenHat 909 | Gm 3/5 }
+open(p) = { Gm p | OpenHat 909 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/5 }
 
-clap(p) = { Gm p | Clap 909 | Gm 3/4 }
+clap(p) = { Gm p | Clap 909 Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 }
 
-ride(p) = { Gm p | Ride 909 | Gm 1/2 }
+ride(p) = { Gm p | Ride 909 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 }
 
 main = {
     Overlay [

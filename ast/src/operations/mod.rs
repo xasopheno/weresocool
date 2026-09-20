@@ -136,6 +136,9 @@ pub struct Defs {
     pub cell_tails: std::collections::HashMap<usize, Vec<Vec<Term>>>,
     /// The piece's control surface: every knob. See [`crate::control`].
     pub surface: weresocool_shared::Surface,
+    /// While a drum block written `Ctl { … }` is being parsed: every
+    /// number in it takes a structural knob. See the parser's `drum_number`.
+    pub drum_ctl: bool,
     /// Value defs, `speed = ^2 { max: 4 }` or `bright = 8 + 30 * speed`, by
     /// name in definition order. A value is defined before it is used.
     pub values: Values,
@@ -187,6 +190,7 @@ impl Default for Defs {
             pending_performs: HashSet::new(),
             cell_tails: std::collections::HashMap::new(),
             surface: weresocool_shared::Surface::default(),
+            drum_ctl: false,
             values: indexmap::IndexMap::new(),
         }
     }

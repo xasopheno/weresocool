@@ -8,13 +8,13 @@
 --   import lib/drums/dub.socool
 --   Overlay [dub.mix, bass | …]
 
-kick = { Kick 808 | Gm 2 | Lowpass Ctl { cutoff: 6, q: 1 } }
+kick = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 2 | Lowpass Ctl { cutoff: 6, q: 1 } }
 
-snare = { Snare 808 | Gm 1 }
+snare = { Snare 808 Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
 
 rim = { Strike { hard: 1 } | Gm 1 | Body { ratios: Bar, modes: 3, decay: 1/10, fm: 8, mix: 1 } }
 
-hat = { HiHat 808 | Gm 1 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
 
 spring = {
     Filter Ctl { cutoff: 20, res: 1/4, mode: Highpass }
@@ -45,6 +45,6 @@ mix = {
 main = {
     mix
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
-    | Lm ^1 { min: 1/4, max: 4, name: "speed" }
+    | Lm ^59/25 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
 }

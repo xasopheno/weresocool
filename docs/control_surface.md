@@ -156,6 +156,24 @@ surface was built, whole, or the save is refused and says why. Values are
 written as ratios (`3/2`), or as a short decimal when no ratio with a small
 denominator is close.
 
+## Tuning a drum
+
+A drum's numbers are read at parse, so a knob on one is structural, like
+`Lm ^2`: turning it writes the number back into the file on release and
+the piece reloads. `Ctl` on a drum block puts one on every number in it:
+
+```
+snare = { Snare 909 Ctl { attack: 1/2, wires: 3/5, tone: 1/2, length: 1/2 } }
+kick  = { Kick 808 { tune: ^1 } }
+```
+
+Each is named for its def, its drum and its key, `snare.Snare.wires`,
+and ranges over what the key means: the macros `attack`, `body`, `tone`,
+`length`, `wires`, `metal`, `spread`, `density` from 0 to 1, `tune` from
+1/4 to 4. Every drum in `lib/drums` is written this way with its
+preset's own values, so a kit is a starting point: turn until it is the
+drum you want, and the file has it.
+
 ## The host
 
 `weresocool ui piece.socool [--buffer 1024] [--lookahead 2]`

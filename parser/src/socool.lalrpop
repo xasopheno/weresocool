@@ -41,7 +41,7 @@ use weresocool_ast::{
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind, Const};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::CtlStyle;
@@ -491,88 +491,99 @@ BaseOperation: Term = {
     //   Kick { hump: 2 }          overrides on the default voicing
     // Unknown preset names are a parse error listing the available presets.
     "Kick" => Term::Op(Kick { params: None }),
-    "Kick" "{" <params: KickParamList> "}" => Term::Op(Kick { params: Some(params) }),
-    <start:@L> "Kick" <preset: DrumPreset> <params: ("{" <KickParamList> "}")?> =>? {
+    "Kick" DrumCtl? "{" <params: KickParamList> "}" => { defs.drum_ctl = false; Term::Op(Kick { params: Some(params) }) },
+    <start:@L> "Kick" <preset: DrumPreset> DrumCtl? <params: ("{" <KickParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Kick", &preset, weresocool_ast::drum_presets::KICK_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Kick { params: Some(p) }))
     },
     "Snare" => Term::Op(Snare { params: None }),
-    "Snare" "{" <params: SnareParamList> "}" => Term::Op(Snare { params: Some(params) }),
-    <start:@L> "Snare" <preset: DrumPreset> <params: ("{" <SnareParamList> "}")?> =>? {
+    "Snare" DrumCtl? "{" <params: SnareParamList> "}" => { defs.drum_ctl = false; Term::Op(Snare { params: Some(params) }) },
+    <start:@L> "Snare" <preset: DrumPreset> DrumCtl? <params: ("{" <SnareParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Snare", &preset, weresocool_ast::drum_presets::SNARE_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Snare { params: Some(p) }))
     },
     "HiHat" => Term::Op(HiHat { open: false, params: None }),
-    "HiHat" "{" <params: HiHatParamList> "}" => Term::Op(HiHat { open: false, params: Some(params) }),
-    <start:@L> "HiHat" <preset: DrumPreset> <params: ("{" <HiHatParamList> "}")?> =>? {
+    "HiHat" DrumCtl? "{" <params: HiHatParamList> "}" => { defs.drum_ctl = false; Term::Op(HiHat { open: false, params: Some(params) }) },
+    <start:@L> "HiHat" <preset: DrumPreset> DrumCtl? <params: ("{" <HiHatParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "HiHat", &preset, weresocool_ast::drum_presets::HIHAT_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(HiHat { open: false, params: Some(p) }))
     },
     "OpenHat" => Term::Op(HiHat { open: true, params: None }),
-    "OpenHat" "{" <params: HiHatParamList> "}" => Term::Op(HiHat { open: true, params: Some(params) }),
-    <start:@L> "OpenHat" <preset: DrumPreset> <params: ("{" <HiHatParamList> "}")?> =>? {
+    "OpenHat" DrumCtl? "{" <params: HiHatParamList> "}" => { defs.drum_ctl = false; Term::Op(HiHat { open: true, params: Some(params) }) },
+    <start:@L> "OpenHat" <preset: DrumPreset> DrumCtl? <params: ("{" <HiHatParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "OpenHat", &preset, weresocool_ast::drum_presets::HIHAT_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(HiHat { open: true, params: Some(p) }))
     },
     "Clap" => Term::Op(Clap { params: None }),
-    "Clap" "{" <params: ClapParamList> "}" => Term::Op(Clap { params: Some(params) }),
-    <start:@L> "Clap" <preset: DrumPreset> <params: ("{" <ClapParamList> "}")?> =>? {
+    "Clap" DrumCtl? "{" <params: ClapParamList> "}" => { defs.drum_ctl = false; Term::Op(Clap { params: Some(params) }) },
+    <start:@L> "Clap" <preset: DrumPreset> DrumCtl? <params: ("{" <ClapParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Clap", &preset, weresocool_ast::drum_presets::CLAP_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Clap { params: Some(p) }))
     },
     "Rimshot" => Term::Op(Rimshot { params: None }),
-    "Rimshot" "{" <params: RimshotParamList> "}" => Term::Op(Rimshot { params: Some(params) }),
-    <start:@L> "Rimshot" <preset: DrumPreset> <params: ("{" <RimshotParamList> "}")?> =>? {
+    "Rimshot" DrumCtl? "{" <params: RimshotParamList> "}" => { defs.drum_ctl = false; Term::Op(Rimshot { params: Some(params) }) },
+    <start:@L> "Rimshot" <preset: DrumPreset> DrumCtl? <params: ("{" <RimshotParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Rimshot", &preset, weresocool_ast::drum_presets::RIMSHOT_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Rimshot { params: Some(p) }))
     },
     "Tom" => Term::Op(Tom { params: None }),
-    "Tom" "{" <params: TomParamList> "}" => Term::Op(Tom { params: Some(params) }),
-    <start:@L> "Tom" <preset: DrumPreset> <params: ("{" <TomParamList> "}")?> =>? {
+    "Tom" DrumCtl? "{" <params: TomParamList> "}" => { defs.drum_ctl = false; Term::Op(Tom { params: Some(params) }) },
+    <start:@L> "Tom" <preset: DrumPreset> DrumCtl? <params: ("{" <TomParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Tom", &preset, weresocool_ast::drum_presets::TOM_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Tom { params: Some(p) }))
     },
     "Ride" => Term::Op(Ride { params: None }),
-    "Ride" "{" <params: RideParamList> "}" => Term::Op(Ride { params: Some(params) }),
-    <start:@L> "Ride" <preset: DrumPreset> <params: ("{" <RideParamList> "}")?> =>? {
+    "Ride" DrumCtl? "{" <params: RideParamList> "}" => { defs.drum_ctl = false; Term::Op(Ride { params: Some(params) }) },
+    <start:@L> "Ride" <preset: DrumPreset> DrumCtl? <params: ("{" <RideParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Ride", &preset, weresocool_ast::drum_presets::RIDE_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Ride { params: Some(p) }))
     },
     "Crash" => Term::Op(Crash { params: None }),
-    "Crash" "{" <params: CrashParamList> "}" => Term::Op(Crash { params: Some(params) }),
-    <start:@L> "Crash" <preset: DrumPreset> <params: ("{" <CrashParamList> "}")?> =>? {
+    "Crash" DrumCtl? "{" <params: CrashParamList> "}" => { defs.drum_ctl = false; Term::Op(Crash { params: Some(params) }) },
+    <start:@L> "Crash" <preset: DrumPreset> DrumCtl? <params: ("{" <CrashParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Crash", &preset, weresocool_ast::drum_presets::CRASH_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Crash { params: Some(p) }))
     },
     "Shaker" => Term::Op(Shaker { params: None }),
-    "Shaker" "{" <params: ShakerParamList> "}" => Term::Op(Shaker { params: Some(params) }),
-    <start:@L> "Shaker" <preset: DrumPreset> <params: ("{" <ShakerParamList> "}")?> =>? {
+    "Shaker" DrumCtl? "{" <params: ShakerParamList> "}" => { defs.drum_ctl = false; Term::Op(Shaker { params: Some(params) }) },
+    <start:@L> "Shaker" <preset: DrumPreset> DrumCtl? <params: ("{" <ShakerParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Shaker", &preset, weresocool_ast::drum_presets::SHAKER_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
         Ok(Term::Op(Shaker { params: Some(p) }))
     },
     "Cowbell" => Term::Op(Cowbell { params: None }),
-    "Cowbell" "{" <params: CowbellParamList> "}" => Term::Op(Cowbell { params: Some(params) }),
-    <start:@L> "Cowbell" <preset: DrumPreset> <params: ("{" <CowbellParamList> "}")?> =>? {
+    "Cowbell" DrumCtl? "{" <params: CowbellParamList> "}" => { defs.drum_ctl = false; Term::Op(Cowbell { params: Some(params) }) },
+    <start:@L> "Cowbell" <preset: DrumPreset> DrumCtl? <params: ("{" <CowbellParamList> "}")?> =>? {
+        defs.drum_ctl = false;
         validate_drum_preset(start, "Cowbell", &preset, weresocool_ast::drum_presets::COWBELL_PRESETS)?;
         let mut p = params.unwrap_or_default();
         p.preset = Some(preset);
@@ -861,7 +872,14 @@ KickParamList: KickParams = {
 };
 
 KickParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Kick", name, v, Span::new(l, r)),
+};
+
+// `Kick 808 Ctl { … }`: every number in the block takes a structural knob.
+// The flag is raised as the word is read, before the block parses, and
+// the drum's rule lowers it.
+DrumCtl: () = {
+    "Ctl" => { defs.drum_ctl = true; },
 };
 
 // Preset token after a drum keyword: bare lowercase names (`trap`, `dust`)
@@ -904,7 +922,7 @@ SnareParamList: SnareParams = {
 };
 
 SnareParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Snare", name, v, Span::new(l, r)),
 };
 
 HiHatParamList: HiHatParams = {
@@ -933,7 +951,7 @@ HiHatParamList: HiHatParams = {
 };
 
 HiHatParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "HiHat", name, v, Span::new(l, r)),
 };
 
 ClapParamList: ClapParams = {
@@ -958,7 +976,7 @@ ClapParamList: ClapParams = {
 };
 
 ClapParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Clap", name, v, Span::new(l, r)),
 };
 
 RimshotParamList: RimshotParams = {
@@ -981,7 +999,7 @@ RimshotParamList: RimshotParams = {
 };
 
 RimshotParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Rimshot", name, v, Span::new(l, r)),
 };
 
 TomParamList: TomParams = {
@@ -1012,7 +1030,7 @@ TomParamList: TomParams = {
 };
 
 TomParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Tom", name, v, Span::new(l, r)),
 };
 
 RideParamList: RideParams = {
@@ -1041,7 +1059,7 @@ RideParamList: RideParams = {
 };
 
 RideParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Ride", name, v, Span::new(l, r)),
 };
 
 CrashParamList: CrashParams = {
@@ -1069,7 +1087,7 @@ CrashParamList: CrashParams = {
 };
 
 CrashParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Crash", name, v, Span::new(l, r)),
 };
 
 ShakerParamList: ShakerParams = {
@@ -1096,7 +1114,7 @@ ShakerParamList: ShakerParams = {
 };
 
 ShakerParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Shaker", name, v, Span::new(l, r)),
 };
 
 CowbellParamList: CowbellParams = {
@@ -1121,7 +1139,7 @@ CowbellParamList: CowbellParams = {
 };
 
 CowbellParam: (String, Rational64) = {
-    <name: Name> ":" <value: Rational> => (name, value),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Cowbell", name, v, Span::new(l, r)),
 };
 
 Ints = Comma<Int>;

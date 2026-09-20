@@ -6,17 +6,17 @@
 --   import lib/drums/acoustic.socool
 --   Gm [1, 0, 0, 3/5] | acoustic.kick | Lm 1/2 | Repeat 8
 
-kick = { Kick acoustic | Fm 1/2 | Gm 3/2 }
+kick = { Kick acoustic Ctl { attack: 3/5, body: 1/2, tone: 1/2, length: 1/2 } | Fm 1/2 | Gm 3/2 }
 
 snare = { Snare { wires: 3/4, tone: 2/5 } | Gm 3/2 }
 
-tom = { Tom acoustic | Gm 3/2 }
+tom = { Tom acoustic Ctl { attack: 1/2, body: 3/5, tone: 1/2, length: 1/2 } | Gm 3/2 }
 
-floor = { Tom acoustic | Fm 2/3 | Gm 3/2 }
+floor = { Tom acoustic Ctl { attack: 1/2, body: 3/5, tone: 1/2, length: 1/2 } | Fm 2/3 | Gm 3/2 }
 
-ride = { Ride acoustic | Gm 3/4 }
+ride = { Ride acoustic Ctl { attack: 7/10, metal: 1/2, length: 1/2 } | Gm 3/4 }
 
-crash = { Crash acoustic | Gm 2 }
+crash = { Crash acoustic Ctl { attack: 7/20, metal: 1/2, length: 7/10 } | Gm 2 }
 
 main = {
     Overlay [

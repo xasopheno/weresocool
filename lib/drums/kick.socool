@@ -7,20 +7,20 @@
 --   import lib/drums/kick.socool
 --   Gm [1, 0, 0, 3/5] | kick.punch | Lm 1/2 | Repeat 8
 
-sub = { Kick 808 | Fm 1/2 | Gm 2 }
+sub = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Fm 1/2 | Gm 2 }
 
 punch = {
-    Overlay [Kick knock | Fm 1/2 | Gm 3/2, Kick snap | Gm 1/2]
+    Overlay [Kick knock Ctl { attack: 1/2, body: 7/10, tone: 1/2, length: 9/20 } | Fm 1/2 | Gm 3/2, Kick snap Ctl { attack: 17/20, body: 1/2, tone: 3/5, length: 3/20 } | Gm 1/2]
     | Gm 1
 }
 
 boom = {
-    Kick doom | Fm 1/2 | Gm 2
+    Kick doom Ctl { attack: 1/2, body: 7/10, tone: 1/5, length: 17/20 } | Fm 1/2 | Gm 2
     | Resonator Ctl { fm: 3, modes: 7, decay: 3/2, bright: 3/5, spread: 3/2, mix: 2/5 }
 }
 
 click = {
-    Overlay [Kick 909 | Fm 1/2 | Gm 3/2, Strike { hard: 1 } | Gm 1/40 | Body { ratios: Bar, modes: 3, decay: 1/32, fm: 8, mix: 1 }]
+    Overlay [Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Fm 1/2 | Gm 3/2, Strike { hard: 1 } | Gm 1/40 | Body { ratios: Bar, modes: 3, decay: 1/32, fm: 8, mix: 1 }]
     | Gm 1
 }
 

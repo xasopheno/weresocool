@@ -8,13 +8,13 @@
 --   Gm [1, 0, 1, 0] | industrial.kick | Lm 1/2 | Repeat 8
 
 kick = {
-    Kick crush | Gm 1
+    Kick crush Ctl { attack: 7/10, body: 9/10, tone: 3/5, length: 9/20 } | Gm 1
     | Drive Ctl { gain: 3, out: 1/2, shape: Fold }
     | Resonator Ctl { fm: 3, modes: 4, decay: 1/3, bright: 1/2, spread: 3/2, mix: 1/3 }
 }
 
 snare = {
-    Snare crush | Gm 1
+    Snare crush Ctl { attack: 7/10, wires: 3/5, tone: 11/20, length: 1/2 } | Gm 1
     | Drive Ctl { gain: 4, out: 1/2, shape: Clip }
 }
 

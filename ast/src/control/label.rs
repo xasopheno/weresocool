@@ -409,6 +409,22 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
             }
         });
     }
+    // A knob on a number read at parse — a drum's argument — was marked
+    // structural with its op and key as it was read, and no visit finds
+    // it: it belongs to the def its number is written in.
+    let def_spans: Vec<(String, usize, usize)> = defs.spans.defs.iter().map(|(n, s)| (n.clone(), s.start, s.end)).collect();
+    for c in defs.surface.controls.iter_mut() {
+        if !c.group.is_empty() || !c.structural || c.path.key.is_none() {
+            continue;
+        }
+        let Some((a, b)) = c.span else { continue };
+        let Some((name, start, _)) = def_spans.iter().find(|(_, s, e)| a >= *s && a < *e) else { continue };
+        c.group = name.clone();
+        c.path.def = name.clone();
+        c.text = source.get(a..b).map(str::to_string);
+        c.def_offset = Some(a - start);
+        finish(c);
+    }
     // Draws are keyed by def and place, not byte offset.
     let value_names: Vec<String> = defs.values.keys().cloned().collect();
     for name in &value_names {

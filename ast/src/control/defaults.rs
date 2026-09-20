@@ -17,7 +17,8 @@ pub fn default_range(path: &CtlPath, init: f64) -> (f64, f64, &'static str) {
         }
         Some(CtlKey::Base) | None => base_range(op, key),
     };
-    let hi = if matches!(path.op.as_str(), "value" | "const") { hi.max(2.0 * init) } else { hi };
+    let drum = matches!(path.op.as_str(), "Kick" | "Snare" | "HiHat" | "OpenHat" | "Clap" | "Rimshot" | "Tom" | "Ride" | "Crash" | "Shaker" | "Cowbell");
+    let hi = if matches!(path.op.as_str(), "value" | "const") || (drum && !matches!(key, "attack" | "body" | "tone" | "length" | "wires" | "metal" | "spread" | "density" | "tune")) { hi.max(2.0 * init) } else { hi };
     (lo.min(init), hi.max(init), unit)
 }
 
@@ -31,6 +32,10 @@ fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
         ("Lm" | "Silence" | "Lag", _) => (0.0, 4.0, "l"),
         ("Pm" | "Xm" | "Ym" | "Zm" | "Portamento", _) => (0.0, 4.0, "×"),
         ("const", _) => (0.0, 1.0, ""),
+        // A drum's macros are 0..1; its tune a ratio; the rest in their units.
+        ("Kick" | "Snare" | "HiHat" | "OpenHat" | "Clap" | "Rimshot" | "Tom" | "Ride" | "Crash" | "Shaker" | "Cowbell", "attack" | "body" | "tone" | "length" | "wires" | "metal" | "spread" | "density") => (0.0, 1.0, ""),
+        ("Kick" | "Snare" | "HiHat" | "OpenHat" | "Clap" | "Rimshot" | "Tom" | "Ride" | "Crash" | "Shaker" | "Cowbell", "tune") => (0.25, 4.0, "×"),
+        ("Kick" | "Snare" | "HiHat" | "OpenHat" | "Clap" | "Rimshot" | "Tom" | "Ride" | "Crash" | "Shaker" | "Cowbell", _) => (0.0, 1.0, ""),
         ("Gm", _) => (0.0, 4.0, "×"),
         ("FmOsc", "index") => (0.0, 16.0, ""),
         ("Fm", _) => (0.25, 4.0, "× f"),

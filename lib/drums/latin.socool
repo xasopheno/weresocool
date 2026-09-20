@@ -12,27 +12,27 @@ clave = {
     | Body Ctl { ratios: Bar, modes: 2, decay: 1/8, bright: 3/5, fm: 8, mix: 1, strike: 1/3 }
 }
 
-cowbell = { Cowbell acoustic | Gm 1 }
+cowbell = { Cowbell acoustic Ctl { tone: 3/5, length: 13/20 } | Gm 1 }
 
 agogo = {
     Strike { hard: 4/5 } | Gm 3/2
     | Body Ctl { ratios: Bell, modes: 6, decay: 1/2, bright: 4/5, fm: 8, mix: 1, strike: 1/9 }
 }
 
-conga = { Tom conga | Fm 1/2 | Gm 1 }
+conga = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: 1/2, length: 3/10 } | Fm 1/2 | Gm 1 }
 
-slap = { Tom conga | Fm 1/2 | Gm 1 | Highpass Ctl { cutoff: 4, q: 1 } }
+slap = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: 1/2, length: 3/10 } | Fm 1/2 | Gm 1 | Highpass Ctl { cutoff: 4, q: 1 } }
 
-bongo = { Tom conga | Gm 3/4 }
+bongo = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: 1/2, length: 3/10 } | Gm 3/4 }
 
 timbale = {
     Strike { hard: 4/5 } | Gm 1
     | Body Ctl { ratios: Drum, modes: 8, decay: 1/3, bright: 4/5, fm: 3/2, mix: 1, strike: 1/6 }
 }
 
-cabasa = { Shaker cabasa | Gm 1 }
+cabasa = { Shaker cabasa Ctl { attack: 3/4, tone: 7/10, length: 1/2 } | Gm 1 }
 
-shaker = { Shaker maraca | Gm 3/4 }
+shaker = { Shaker maraca Ctl { attack: 1/2, tone: 3/10, length: 7/20 } | Gm 3/4 }
 
 guiro = {
     Strike { hard: 1 } | Gm 4

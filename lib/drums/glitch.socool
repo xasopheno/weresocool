@@ -27,7 +27,7 @@ bit = {
 }
 
 grain = {
-    Kick 909 | Gm 1
+    Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1
     | Grain Ctl { size: 1/24, density: 24, pitch: Rc(1, 2, 1/2), spray: 0, mix: 1 }
 }
 

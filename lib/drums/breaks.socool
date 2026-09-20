@@ -9,19 +9,13 @@
 
 dust = { Lowpass Ctl { cutoff: 30, q: 1/2 } | Crush Ctl { bits: 9, rate: 0, mix: 1 } | Drive Ctl { gain: 3/2, out: 4/5, shape: Tanh } }
 
-kick = { Kick dust | Fm 1/2 | Gm 3/2 | dust }
+kick = { Kick dust Ctl { attack: 1/2, body: 1/2, tone: 3/10, length: 2/5 } | Fm 1/2 | Gm 3/2 | dust }
 
-snare = { Snare brush | Gm 1 | Highpass Ctl { cutoff: 3, q: 1 } | dust }
+snare = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: 1/2, length: 1/2 } | Gm 1 | Highpass Ctl { cutoff: 3, q: 1 } | dust }
 
-ghost = { Snare brush | Gm 2/3 | Highpass Ctl { cutoff: 6, q: 1 } | dust }
+ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: 1/2, length: 1/2 } | Gm 2/3 | Highpass Ctl { cutoff: 6, q: 1 } | dust }
 
-hat = { HiHat 909 | Gm 4 | dust }
-
-vinyl = {
-    Noise | Gm 1/24
-    | Gm Lfo { base: 1, rate: 3, depth: 3/4, shape: Sh }
-    | Lowpass Ctl { cutoff: 20, q: 1/2 }
-}
+hat = { HiHat 909 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 4 | dust }
 
 main = {
     Overlay [
@@ -29,7 +23,6 @@ main = {
         Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Lm 1/2 | Repeat 16,
         Gm [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1] | ghost | Lm 1/2 | Repeat 16,
         Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 3/4] | hat | Lm 1/4 | Repeat 32,
-        Fm 1 | vinyl | Lm 32 | Repeat 1,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

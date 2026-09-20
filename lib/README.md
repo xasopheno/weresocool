@@ -64,6 +64,11 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 
 ## drums
 
+Every kit runs at 120 (`l: 1/2`, 16ths at `Lm 1/4`) and its `main`
+carries `pitch` and `speed` knobs. Every preset drum is written `Ctl {
+… }` with its preset's own macro values, so each has knobs on the
+surface that write back to the file: a kit is a place to start.
+
 | file | defs |
 |---|---|
 | `kick` | `sub` · `punch` · `boom` on a bar of metal · `click` |

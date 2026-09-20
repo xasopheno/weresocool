@@ -7,19 +7,19 @@
 --   import lib/drums/hat.socool
 --   Gm [1, 1/2, 3/4, 1/2] | hat.closed | Lm 1/4 | Repeat 16
 
-closed = { HiHat | Gm 3/2 }
+closed = { HiHat Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/2 }
 
-open = { OpenHat | Gm 3/2 }
+open = { OpenHat Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/2 }
 
-tight = { HiHat trap | Gm 1 }
+tight = { HiHat trap Ctl { attack: 7/10, metal: 1/2, length: 1/2 } | Gm 1 }
 
-dark = { HiHat 808 | Gm 1 }
+dark = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
 
-ride = { Ride | Gm 3/4 }
+ride = { Ride Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/4 }
 
-crash = { Crash | Gm 2 }
+crash = { Crash Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2 }
 
-shaker = { Shaker | Gm 1 }
+shaker = { Shaker Ctl { attack: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
 
 main = {
     Overlay [

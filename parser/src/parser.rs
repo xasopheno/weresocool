@@ -1212,9 +1212,37 @@ pub fn knob_slots(v: &Value) -> Vec<u32> {
 pub fn structural(defs: &mut Defs, op: &str, group: Option<&str>, mut v: Value) -> Value {
     let slots = v.fold_knobs();
     if !slots.is_empty() {
-        defs.surface.mark_structural(&slots, op, group);
+        defs.surface.mark_structural(&slots, op, None, group);
     }
     v
+}
+
+/// A drum's argument: a number read at parse, so a knob on it is
+/// structural — turning it writes the number back and the piece reloads,
+/// which is how a drum is tuned: from where it was to where it sounds
+/// right. `Kick 808 Ctl { … }` (`defs.drum_ctl`) puts one on every
+/// number written; `attack: ^1/2` puts one on that number.
+pub fn drum_number<T>(
+    defs: &mut Defs,
+    location: usize,
+    op: &str,
+    name: String,
+    mut v: Value,
+    span: Span,
+) -> Result<(String, Rational64), lalrpop_util::ParseError<usize, T, String>> {
+    let mut slots = v.fold_knobs();
+    if slots.is_empty() && defs.drum_ctl {
+        let decl = CtlOpts { value: v.constant, value_span: Some(span), ..Default::default() };
+        slots.push(alloc_ctl(&mut defs.surface, location, &decl)?);
+    }
+    if !slots.is_empty() {
+        defs.surface.mark_structural(&slots, op, Some(&name), None);
+    }
+    let r = v
+        .resolve(&defs.value_env(), &defs.rand_ctx, 0)
+        .map(|r| r.constant)
+        .map_err(|m| lalrpop_util::ParseError::User { error: format!("{}:param:{} (this number is read at parse: define it above)", location, m) })?;
+    Ok((name, r))
 }
 
 /// A block's arguments, with a knob on every number in them when `all`
@@ -1430,7 +1458,7 @@ pub fn fm_osc_params<T>(
             Some(EffectVal::Mod(m)) if m.lfo.is_none() && m.later.is_empty() => {
                 let slots: Vec<u32> = m.knobs.iter().flat_map(|k| k.slots.iter().map(|(s, _)| *s)).collect();
                 if !slots.is_empty() {
-                    surface.mark_structural(&slots, "FmOsc", None);
+                    surface.mark_structural(&slots, "FmOsc", None, None);
                 }
                 Ok(m.base)
             }

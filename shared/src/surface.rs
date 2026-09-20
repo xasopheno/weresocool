@@ -134,11 +134,12 @@ impl Surface {
     /// The knobs in a constant position: structural, and named for the op
     /// that holds them (`Lm`, `rand_seed`). `group` is the header's for a
     /// header knob; a def's knob is placed by the labeling pass.
-    pub fn mark_structural(&mut self, slots: &[u32], op: &str, group: Option<&str>) {
+    pub fn mark_structural(&mut self, slots: &[u32], op: &str, key: Option<&str>, group: Option<&str>) {
         for &slot in slots {
             let Some(c) = self.controls.get_mut(slot as usize) else { continue };
             c.structural = true;
             c.path.op = op.to_string();
+            c.path.key = key.map(str::to_string);
             if let Some(g) = group {
                 c.group = g.to_string();
             }

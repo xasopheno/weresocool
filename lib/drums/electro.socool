@@ -6,17 +6,17 @@
 --   import lib/drums/electro.socool
 --   Gm [1, 0, 0, 3/5] | electro.kick | Lm 1/2 | Repeat 8
 
-kick = { Kick 808 | Gm 2 }
+kick = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 2 }
 
-snare = { Snare 808 | Gm 1 }
+snare = { Snare 808 Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
 
-hat = { HiHat 808 | Gm 1 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
 
-open = { OpenHat 808 | Gm 1 }
+open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
 
-clap = { Clap 808 | Gm 3/2 }
+clap = { Clap 808 Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 3/2 }
 
-cowbell = { Cowbell 808 | Gm 1 }
+cowbell = { Cowbell 808 Ctl { tone: 1/2, length: 1/2 } | Gm 1 }
 
 main = {
     Overlay [

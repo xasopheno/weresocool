@@ -589,3 +589,47 @@ fn a_trigger_listens_to_one_knob() {
     let err = parse("hit = { Sine | Trigger 1 }\nmain = { hit }\n").unwrap_err();
     assert!(err.contains("Trigger listens to one knob"), "{err}");
 }
+
+/// A drum's numbers are read at parse, so a knob on one is structural, and
+/// `Ctl` on the block puts one on every number written. Each is named for
+/// its def, its drum and its key, in the drum's own ranges.
+#[test]
+fn a_drum_block_takes_structural_knobs_named_for_its_keys() {
+    let body = "snare = { Snare 909 Ctl { attack: 1/2, wires: 3/5 } | Gm 1 }\nkick = { Kick { tune: ^1/2 } }\nmain = { Overlay [snare, kick] }\n";
+    let defs = parse(body).unwrap();
+    let s = &defs.surface;
+    assert_eq!(s.controls.len(), 3, "{:?}", s.controls.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
+    let attack = s.find("snare.Snare.attack").expect("named for def, drum and key");
+    assert!(attack.structural);
+    assert_eq!((attack.init, attack.min, attack.max), (0.5, 0.0, 1.0));
+    assert_eq!(attack.text.as_deref(), Some("1/2"));
+    assert_eq!(attack.group, "snare");
+    let wires = s.find("snare.Snare.wires").unwrap();
+    assert_eq!(wires.init, 0.6);
+    let tune = s.find("kick.Kick.tune").unwrap();
+    assert!(tune.structural);
+    assert_eq!((tune.min, tune.max), (0.25, 4.0));
+    // The drum reads the written numbers.
+    match &first_op(&defs, "snare").osc_type {
+        weresocool_ast::OscType::Snare { params: Some(p) } => {
+            assert_eq!(p.attack, Some(r(1, 2)));
+            assert_eq!(p.wires, Some(r(3, 5)));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Turning a drum's knob writes the number back where it was written, so
+/// the tweak is the new starting point.
+#[test]
+fn a_drum_knob_writes_its_number_back() {
+    let src = format!("{HEADER}snare = {{ Snare 909 Ctl {{ attack: 1/2, wires: 3/5 }} | Gm 1 }}\nmain = {{ snare }}\n");
+    let defs = parse_src(&src).unwrap();
+    let s = &defs.surface;
+    let mut values: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    values[s.find("snare.Snare.attack").unwrap().slot as usize] = 0.75;
+    let out = write_back(&src, s, &values).unwrap();
+    assert!(out.contains("Snare 909 Ctl { attack: 3/4, wires: 3/5 }"), "{out}");
+    let again = parse_src(&out).unwrap();
+    assert_eq!(again.surface.find("snare.Snare.attack").unwrap().init, 0.75);
+}

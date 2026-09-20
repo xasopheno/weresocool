@@ -923,7 +923,7 @@ pub fn accum_steps(operations: &[Term], count: Option<usize>) -> Result<Vec<Term
 pub fn resolve_const(m: &crate::effects::Const, op: &str, defs: &mut Defs) -> Result<Rational64, Error> {
     let (r, slots) = m.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
     if !slots.is_empty() {
-        defs.surface.mark_structural(&slots, op, None);
+        defs.surface.mark_structural(&slots, op, None, None);
     }
     Ok(r)
 }
