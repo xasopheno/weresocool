@@ -1,4 +1,4 @@
-use super::{Resonator, Comb, Crush, Delay, Drive, Effect, Feedback, FxDef, FxKind, Granular, Limit, ReverbFx, Ring, Svf};
+use super::{Resonator, Comb, Crush, Delay, Drive, Effect, Feedback, FxDef, FxKind, Granular, Limit, LoopFx, ReverbFx, Ring, Svf};
 use crate::StereoWaveform;
 use std::collections::HashMap;
 
@@ -31,7 +31,7 @@ struct Node {
 }
 
 #[derive(Debug)]
-enum FxState {
+pub(crate) enum FxState {
     Delay(Delay),
     Reverb(ReverbFx),
     Filter(Svf),
@@ -43,10 +43,11 @@ enum FxState {
     Limit(Limit),
     Resonator(Resonator),
     Feedback(Feedback),
+    Loop(Box<LoopFx>),
 }
 
 impl FxState {
-    fn new(kind: &FxKind, sample_rate: f64) -> Self {
+    pub(crate) fn new(kind: &FxKind, sample_rate: f64) -> Self {
         match kind {
             FxKind::Delay(d) => FxState::Delay(Delay::new(d.clone(), sample_rate)),
             FxKind::Reverb(r) => FxState::Reverb(ReverbFx::new(r.clone(), sample_rate)),
@@ -59,11 +60,12 @@ impl FxState {
             FxKind::Limit(x) => FxState::Limit(Limit::new(x.clone(), sample_rate)),
             FxKind::Resonator(b) => FxState::Resonator(Resonator::new(b.clone(), sample_rate)),
             FxKind::Feedback(f) => FxState::Feedback(Feedback::new(f.clone(), sample_rate)),
+            FxKind::Loop(d) => FxState::Loop(Box::new(LoopFx::new(d.clone(), sample_rate))),
             FxKind::Room(r) => FxState::Reverb(ReverbFx::new(wet(r), sample_rate)),
         }
     }
 
-    fn effect(&mut self) -> &mut dyn Effect {
+    pub(crate) fn effect(&mut self) -> &mut dyn Effect {
         match self {
             FxState::Delay(d) => d,
             FxState::Reverb(r) => r,
@@ -76,6 +78,7 @@ impl FxState {
             FxState::Limit(x) => x,
             FxState::Resonator(b) => b,
             FxState::Feedback(f) => f,
+            FxState::Loop(x) => x.as_mut(),
         }
     }
 }

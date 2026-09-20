@@ -33,10 +33,15 @@ fn assert_roundtrip(body: &str) {
     assert_eq!(once, twice, "source format not idempotent for `{}`", body);
     // and the AST printer's text must itself be parseable inside a def
     let printed = fmt_ast(&wrap(body));
+    // The def may print over several lines; take it whole, on one.
     let body_line = printed
         .lines()
-        .find(|l| l.starts_with("main = "))
-        .expect("main printed");
+        .skip_while(|l| !l.starts_with("main = "))
+        .map(|l| l.trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(!body_line.is_empty(), "main printed");
+    let body_line = body_line.as_str();
     // `main = { a | b }` → `a | b`: the grammar has no nested brace block, so
     // the printed chain goes back inside a fresh def, not inside its braces.
     let block = body_line.trim_start_matches("main = ").trim();
@@ -144,6 +149,9 @@ fn a_voice_body_prints_only_what_was_written() {
     assert_roundtrip("Strike { hard: 9/10 } | Body { ratios: Marimba }");
     assert_roundtrip("Bow { pressure: 3/4, velocity: 1/4 } | Body");
     assert_roundtrip("Strike | Bow");
+    assert_roundtrip("Loop [Filter { cutoff: 4, res: 9/10 }, Drive { gain: 3 }] { fm: 1, gain: 1, damp: 1/3, drive: 2, shape: Fold, mix: 1 }");
+    assert_roundtrip("Loop [] { fm: 1, gain: 49/50 }");
+    assert_roundtrip("Loop [Ring { fm: 3/2 }]");
     assert_roundtrip("Resonator { fm: 2, ratios: Marimba, strike: 1/2 }");
     assert_roundtrip("Body");
     let out = fmt_ast(&wrap("Body { modes: 12, bright: 3/4 }"));

@@ -524,3 +524,24 @@ fn a_point_carries_the_defs_it_came_through_and_they_are_not_identity() {
     let by_hand = parse("main = { Overlay [Fm 3/2 | Gm 1/2, Fm 2] }\n").unwrap();
     assert_eq!(*nf(&by_hand, "main"), *main, "groups do not take part in equality");
 }
+
+/// A `Loop` holds bus stages, normalized into its chain; a knob inside
+/// the loop is a knob; a note inside it is an error.
+#[test]
+fn a_loop_holds_bus_stages_and_nothing_that_makes_a_note() {
+    let body = "a = { Noise | Loop [Filter Ctl { cutoff: 4, res: 9/10 }, Drive { gain: 3 }] Ctl { fm: 1, gain: 1 } }\nmain = { a }\n";
+    let defs = parse(body).unwrap();
+    match &first_op(&defs, "a").effects[0] {
+        weresocool_ast::EffectDef::Loop(p) => {
+            assert_eq!(p.chain.len(), 2);
+            assert!(matches!(p.chain[0], weresocool_ast::EffectDef::Filter(_)));
+            assert!(matches!(p.chain[1], weresocool_ast::EffectDef::Drive(_)));
+            assert_eq!(p.fm.as_ref().unwrap().base, r(1, 1));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(defs.surface.find("a.Loop.gain").is_some(), "Ctl knobs the loop");
+    assert!(defs.surface.find("a.Filter.cutoff").is_some(), "and the stage inside it");
+    let err = parse("main = { Noise | Loop [Fm 2] { fm: 1 } }\n").unwrap_err();
+    assert!(err.contains("a Loop holds bus stages"), "{err}");
+}

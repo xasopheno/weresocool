@@ -1,6 +1,6 @@
 { f: 110, l: 1/4, g: 1, p: 0, rand_seed: ^7 }
 
-bar = { Lm ^16 { min: 8, max: 32, step: 1, name: "bar" } }
+bar = { Lm ^10 { min: 8, max: 32, step: 1, name: "bar" } }
 
 -- A bar of metal: the kicks are the mallet, the Resonator is the bar.
 mallet = {

@@ -1254,6 +1254,65 @@ pub struct FeedbackParams {
     pub shape: Option<DriveShape>,
 }
 
+/// `Loop [Filter { … }, Drive { … }] { fm: 1, gain: 1, damp: 1/3 }` — a loop
+/// around a chain, run a sample at a time. `time` in `l` units or `fm` a
+/// pitch (one period; wins). `chain` holds the stages inside, already
+/// normalized.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct LoopParams {
+    pub chain: Vec<EffectDef>,
+    pub time: Option<ModParam>,
+    pub fm: Option<ModParam>,
+    pub gain: Option<ModParam>,
+    pub damp: Option<ModParam>,
+    pub drive: Option<ModParam>,
+    pub shape: Option<DriveShape>,
+    pub mix: Option<ModParam>,
+}
+
+impl LoopParams {
+    /// `gain 1/2, damp 1/3, drive 1, mix 1`; `time`/`fm` stay unwritten (a
+    /// one-sample loop) unless given.
+    pub fn resolved(&self) -> ResolvedLoop {
+        ResolvedLoop {
+            chain: self.chain.clone(),
+            time: self.time.clone(),
+            fm: self.fm.clone(),
+            gain: or_default(&self.gain, 1, 2),
+            damp: or_default(&self.damp, 1, 3),
+            drive: or_default(&self.drive, 1, 1),
+            shape: self.shape.unwrap_or_default(),
+            mix: or_default(&self.mix, 1, 1),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub struct ResolvedLoop {
+    pub chain: Vec<EffectDef>,
+    pub time: Option<ModParam>,
+    pub fm: Option<ModParam>,
+    pub gain: ModParam,
+    pub damp: ModParam,
+    pub drive: ModParam,
+    pub shape: DriveShape,
+    pub mix: ModParam,
+}
+
+impl ResolveLater for LoopParams {
+    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
+        let mut out = self.clone();
+        for k in [&mut out.time, &mut out.fm, &mut out.gain, &mut out.damp, &mut out.drive, &mut out.mix] {
+            if let Some(p) = k.as_ref() {
+                *k = Some(p.resolve(env, ctx, visit)?);
+            }
+        }
+        Ok(out)
+    }
+}
+
+pub const LOOP_KEYS: &[&str] = &["time", "fm", "gain", "damp", "drive", "shape", "mix"];
+
 /// `Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }` — a
 /// brick wall. `release` and `lookahead` are in `l` units; `ceiling` is a
 /// fraction of full scale; `gain` is how hard you drive into it.
@@ -1595,6 +1654,7 @@ pub enum EffectDef {
     Room(RoomParams),
     Resonator(ResonatorParams),
     Feedback(FeedbackParams),
+    Loop(LoopParams),
 }
 
 /// LEGACY. `At { x: 1/2, y: 0, z: 2 }` is `Xa 1/2 | Ya 0 | Za 1 | Binaural`:

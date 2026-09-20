@@ -233,6 +233,12 @@ pub enum Op {
     Feedback {
         params: crate::effects::FeedbackParams,
     },
+    /// A loop around a chain of bus stages, run a sample at a time — see
+    /// `crate::effects::LoopParams`. `chain` holds the stages as written.
+    Loop {
+        chain: Vec<Term>,
+        params: crate::effects::LoopParams,
+    },
     /// LEGACY placement sugar — see `crate::effects::Placement`.
     At {
         placement: crate::effects::Placement,

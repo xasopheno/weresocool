@@ -1651,6 +1651,23 @@ pub fn resonator_params<T>(
     })
 }
 
+pub fn loop_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::LoopParams, lalrpop_util::ParseError<usize, T, String>> {
+    let mut v = take_params(location, "Loop", weresocool_ast::effects::LOOP_KEYS, kv)?;
+    Ok(weresocool_ast::LoopParams {
+        chain: Vec::new(),
+        time: num(location, "Loop", "time", v[0].take())?,
+        fm: num(location, "Loop", "fm", v[1].take())?,
+        gain: num(location, "Loop", "gain", v[2].take())?,
+        damp: num(location, "Loop", "damp", v[3].take())?,
+        drive: num(location, "Loop", "drive", v[4].take())?,
+        shape: shape_word(location, "Loop", v[5].take())?,
+        mix: num(location, "Loop", "mix", v[6].take())?,
+    })
+}
+
 pub fn feedback_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,

@@ -54,6 +54,7 @@ wavetable morph, no new op needed.
 | `Room { … }` | `size`, `damp` — a `Reverb` fed with the distance law undone, fully wet; see *The room* | `3/4, 1/2` |
 | `Resonator { … }` | `fm` (the first mode as a ratio of `f`), `modes` (1..32), `decay` (60 dB time of the first mode, in `l`), `bright` (each mode's level against the one below, 0..1), `spread` (mode `k` sits at `k^spread`: 1 harmonic, 1.05 a stiff string, 2 a bar), `mix`, `drive` (into the saturator on the wet: 1 the plain bound, more a gong), `shape`, `ratios: Free\|Bar\|Marimba\|Bell\|Drum` (where the modes sit; `Free` is `k^spread`, a table is stretched by `spread`), `strike` (0..1 along the thing: at 1/2 the even modes are nodes; 0 weights nothing) | `1, 12, 1, 3/4, 1, 1/2, 1, Tanh, Free, 0` |
 | `Feedback { … }` | `gain` (loop gain; past 1 the loop takes off), `time` (in `l`; floors at one render block), `damp`, `drive` (into the saturator that bounds the loop; 0 = none, and then `gain` caps below 1), `shape` | `1/2, 1/4, 1/3, 1, Tanh` |
+| `Loop [ … ] { … }` | a loop around a chain of bus stages, run a sample at a time: `time` (in `l`, one sample at the least) or `fm` (a pitch: one period; wins), `gain` (past 1 it takes off), `damp`, `drive` (into the saturator on the return; 0 = none, and then `gain` caps below 1), `shape`, `mix` (1 = the loop alone) | `–, –, 1/2, 1/3, 1, Tanh, 1` |
 
 The per-voice filters are blocks like everything else:
 
@@ -152,6 +153,17 @@ it is bowed. Any voice, drum or effect is the exciter — `Kick doom | Resonator
 1/8 | Resonator { modes: 24, bright: 9/10, decay: 4 }` a string under a bow.
 The wet sum passes through a `tanh`, so a sustained tone on a mode swells
 and saturates instead of running away.
+
+`Loop [Filter { cutoff: 4, res: 9/10 }, Drive { gain: 3 }] { fm: 1, gain: 1 }`
+is the short loop: what comes out of the stages goes back into them
+`time` later, or one period of `fm`, a sample at a time. A click in is a
+plucked string with whatever the chain does in the string — a filter
+darkens it, a fold makes it snarl, a `Ring` in there detunes every lap.
+`Loop [] { fm: 1, gain: 49/50 }` is Karplus–Strong; `Loop [Filter { … }]
+{ time: 1/64, gain: 6/5, drive: 2 }` is a filter screaming into itself.
+The stages inside are ordinary bus stages fed one sample per call, so a
+`Reverb` or `Grain` in a loop works and costs what you would expect; a
+`Loop` in a `Loop` is allowed. Nothing that makes a note goes in there.
 
 `Feedback` closes a loop. Wherever it stands on a chain, what reaches it is
 sent back, `time` later, into the start of every chain that ends there:

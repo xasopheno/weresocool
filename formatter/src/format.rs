@@ -1054,6 +1054,29 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             }
             v
         }),
+        Op::Loop { chain, params } => {
+            let inner = format_term_list(arena, ctx, chain);
+            let mut v = vec![];
+            if let Some(ref p) = params.time { v.push(("time", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.fm { v.push(("fm", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
+            if let Some(sh) = params.shape {
+                v.push(("shape", FxPrint::Word(match sh {
+                    weresocool_ast::DriveShape::Tanh => "Tanh",
+                    weresocool_ast::DriveShape::Fold => "Fold",
+                    weresocool_ast::DriveShape::Clip => "Clip",
+                })));
+            }
+            if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
+            let head = arena.text("Loop ").append(inner);
+            if v.is_empty() {
+                head
+            } else {
+                head.append(format_effect_op(arena, &ctx.defs.surface, "", v))
+            }
+        }
         Op::Crush { params } => format_effect_op(arena, &ctx.defs.surface, "Crush", {
             let mut v = vec![];
             if let Some(ref p) = params.bits { v.push(("bits", FxPrint::Mod(p))); }

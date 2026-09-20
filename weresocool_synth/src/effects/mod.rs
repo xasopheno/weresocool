@@ -26,6 +26,7 @@ pub mod filter;
 pub mod grain;
 pub mod limit;
 pub mod lfo;
+pub mod loop_fx;
 pub mod reverb;
 pub mod ring;
 
@@ -42,6 +43,7 @@ pub use drive::{saturate, Drive, DriveShape};
 pub use feedback::{Feedback, FeedbackDef};
 pub use filter::{FilterMode, Svf};
 pub use limit::{Limit, LimitDef};
+pub use loop_fx::{LoopDef, LoopFx};
 pub use lfo::{LfoDef, LfoShape};
 pub use reverb::ReverbFx;
 pub use ring::Ring;
@@ -216,6 +218,7 @@ pub enum FxKind {
     Limit(limit::LimitDef),
     Resonator(ResonatorDef),
     Feedback(FeedbackDef),
+    Loop(LoopDef),
     /// A `Reverb` fed with the distance law taken back out, and fully wet.
     /// Same tank; the mixer is what differs. See `bus::BusTree::add`.
     Room(ReverbDef),

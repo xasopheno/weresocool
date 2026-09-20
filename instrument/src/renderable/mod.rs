@@ -14,7 +14,7 @@ use weresocool_error::Error;
 pub(crate) use weresocool_shared::{lossy_rational_mul, r_to_f64, Settings, timing_now, timing_print};
 use std::hash::{Hash, Hasher};
 use weresocool_ast::effects::{EffectDef, ModParam, Term as ModTerm};
-use weresocool_synth::{VoiceBodyDef, VoiceFilterDef, ResonatorDef, CombDef, FeedbackDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
+use weresocool_synth::{VoiceBodyDef, VoiceFilterDef, LoopDef, ResonatorDef, CombDef, FeedbackDef, CrushDef, DelayDef, LimitDef, ModClock, ModDef, ModTarget, ModWave, Poly, TermDef, DistortionDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LfoShape, Offset, PlacementDef, ReverbDef, RingDef, Signal};
 
 /// A room send folded onto a voice: the gain the send arm was written with,
 /// and the arm's whole chain, `Room` first.
@@ -873,6 +873,19 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 damp: signal(&p.damp, 1.0),
                 drive: signal(&p.drive, 1.0),
                 shape: drive_shape(p.shape),
+            })
+        }
+        EffectDef::Loop(p) => {
+            let p = p.resolved();
+            FxKind::Loop(LoopDef {
+                chain: p.chain.iter().map(|e| effect_to_fx(e, basis, sample_rate, ctl_ranges)).collect(),
+                time: p.time.as_ref().map(|t| signal(t, l_seconds * sample_rate)),
+                rate_hz: p.fm.as_ref().map(|f| signal(f, f_hz)),
+                gain: signal(&p.gain, 1.0),
+                damp: signal(&p.damp, 1.0),
+                drive: signal(&p.drive, 1.0),
+                shape: drive_shape(p.shape),
+                mix: signal(&p.mix, 1.0),
             })
         }
         EffectDef::Crush(p) => {

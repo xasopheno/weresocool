@@ -274,6 +274,25 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Feedback(params.clone())))
             }
 
+            // The stages inside are normalized on a unit point of their
+            // own and their effects taken; anything else in there is a
+            // mistake the composer hears about.
+            Op::Loop { chain, params } => {
+                let mut inner: Vec<crate::effects::EffectDef> = Vec::new();
+                for term in chain {
+                    let mut nf = NormalForm::init();
+                    term.apply_to_normal_form(&mut nf, defs)?;
+                    let point = nf.operations.first().and_then(|v| v.first()).cloned().unwrap_or_default();
+                    if point.effects.is_empty() || nf.operations.len() != 1 || nf.operations[0].len() != 1 {
+                        return Err(Error::with_msg("a Loop holds bus stages — Filter, Drive, Ring, Comb, Crush, Delay, Reverb, Grain, Resonator, Limit, another Loop — nothing that makes a note"));
+                    }
+                    inner.extend(point.effects);
+                }
+                let mut params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                params.chain = inner;
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Loop(params.clone())))
+            }
+
             // Position is three offset slots and a turn. `At` is the legacy
             // spelling and lands in the same slots; `z` was absolute there, so
             // it becomes an offset from the reference distance of 1.
