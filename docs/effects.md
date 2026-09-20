@@ -29,7 +29,7 @@ Beside `Sine`, `Saw`, `Tri`, `Square`, `Noise`:
 |---|---|
 | `Fn \`sin(tau * x) + sin(3 * tau * x) / 3\`` | a waveform as a function of the phase `x` (0..1); `t` is seconds into the note, `k` is cycles, so a wave can evolve. No value names here; they are for the `Fn` on an `Lfo`. |
 | `Table [0, 1, 0, -1]` | one cycle of points, interpolated, the last gliding back to the first |
-| `Strike { hard: 1/2 }` | a mallet: one pulse at the note's start, 30 ms of thump at `hard: 0`, 1 ms of noise at `hard: 1`. Silent after, and hot (16 before the header's gain), because a `Body` is unity gain for a sustained sound and a pulse carries little: it is what strikes a `Body`, not something to hear bare. |
+| `Strike { hard: 1/2 }` | a mallet: one pulse at the note's start, 10 ms of thump at `hard: 0`, 1 ms of noise at `hard: 1`. Silent after, and hot (16 before the header's gain), because a `Body` is unity gain for a sustained sound and a pulse carries little: it is what strikes a `Body`, not something to hear bare. |
 | `Bow { pressure: 1/2, velocity: 1/2 }` | stick-slip at the note's pitch: the saw of the string under the hair with `pressure` its grit, `velocity` its level and how fast it speaks. Into a `Body` it is bowed. |
 | `FmOsc { ratio: 2, index: 4, feedback: 1/4 }` | two operators and feedback. `ratio` is the modulator's frequency as a multiple of the carrier's; `index` is a slot and takes an `Lfo`, a knob, a cell (`index: Lfo { base: 4, rate: 1, depth: 4, shape: Env [1, 0], clock: Note }` is the brass); `feedback` feeds the carrier its own last sample. |
 

@@ -250,6 +250,10 @@ impl Voice {
 
         let sound_to_silence = self.sound_to_silence();
         let silence_to_sound = self.silence_to_sound();
+        // A strike or a bow is its own attack: the note's attack ramp
+        // would sit on top of a pulse a few milliseconds long and take
+        // most of it.
+        let is_exciter = matches!(self.osc_type, OscType::Strike { .. } | OscType::Bow { .. });
 
         // Exponential smoothing coefficient for click-free gain transitions
         // ~500 samples (~11ms at 44.1kHz) to reach 63% of target
@@ -414,6 +418,8 @@ impl Voice {
                 self.smoothed_gain
             } else if term_only {
                 gain_factor
+            } else if is_exciter {
+                env_at(env_i.max(env_attack)) * loudness * offset.gain
             } else {
                 // Sustained tones: the envelope itself, at this sample.
                 env_at(env_i) * loudness * offset.gain
@@ -471,7 +477,13 @@ impl Voice {
                 };
             }
 
-            let mut new_sample = wave_sample(&self.osc_type, &mut self.wave_cache, info, self.phase, &mut self.drum_state);
+            // An exciter is the note's start; on the rest after it, the
+            // gain still ramping down, it would strike again.
+            let mut new_sample = if sound_to_silence && matches!(self.osc_type, OscType::Strike { .. } | OscType::Bow { .. }) {
+                0.0
+            } else {
+                wave_sample(&self.osc_type, &mut self.wave_cache, info, self.phase, &mut self.drum_state)
+            };
 
             if has_old_osc {
                 if let Some(old_osc_type) = &self.old_osc_type {
@@ -493,7 +505,13 @@ impl Voice {
                         self.old_cycles = if info.gain == 0.0 { 0.0 } else { self.old_cycles + info.frequency / sample_rate };
                     }
                     let old_info = SampleInfo { cycles: self.old_cycles, ..info };
-                    let old_sample = wave_sample(old_osc_type, &mut self.old_wave_cache, old_info, self.old_phase, &mut self.drum_state);
+                    // An exciter fading out has nothing to fade: rendering
+                    // it here would strike again at the new op's start.
+                    let old_sample = if matches!(old_osc_type, OscType::Strike { .. } | OscType::Bow { .. }) {
+                        0.0
+                    } else {
+                        wave_sample(old_osc_type, &mut self.old_wave_cache, old_info, self.old_phase, &mut self.drum_state)
+                    };
                     new_sample = if sound_to_silence {
                         old_sample
                     } else {
@@ -734,7 +752,15 @@ impl Voice {
         // Resolve what this op will actually render: the op's own oscillator
         // if it has one, otherwise the previous oscillator carried forward
         // (e.g. a tone or drum tail ringing into a silence op).
-        let resolved = if self.past.osc_type.is_some() && op.oscillator_type().is_none() {
+        // An exciter is over by the time a rest comes: carried into the
+        // rest it would strike again at the rest's first sample, under
+        // the gain still ramping down — a second hit on every rest of a
+        // pattern. The body's tails ring on regardless; they are not
+        // the oscillator's.
+        let carry = self.past.osc_type.is_some()
+            && op.oscillator_type().is_none()
+            && !matches!(self.past.osc_type, OscType::Strike { .. } | OscType::Bow { .. });
+        let resolved = if carry {
             self.past.osc_type.clone()
         } else {
             op.oscillator_type().clone()
@@ -889,14 +915,15 @@ fn note_noise(sample_index: usize) -> f64 {
 
 /// A mallet: one raised-cosine pulse at the note's start, 1 ms wide when
 /// `hard` is 1 and 30 ms when it is 0, and the harder the more of it is
-/// noise — a click, against a thump. It is hot — [`STRIKE_LEVEL`] — because
-/// a body is unity gain for a sustained sound and a pulse this short
-/// carries little energy: at `Gm 1` a strike through a `Body` lands near
-/// where a bowed note does.
+/// noise — a click, against a thump. It is hot — [`STRIKE_LEVEL`] — so
+/// that at `Gm 1` a strike through a `Body` peaks a few decibels under
+/// full scale, near where a bowed note sits; the body's modes pass the
+/// pulse at unity and ring on under it.
 #[inline(always)]
 fn strike_sample(hard: f64, info: SampleInfo) -> f64 {
     let hard = hard.clamp(0.0, 1.0);
-    let width = 0.001 + 0.03 * (1.0 - hard);
+    // A mallet's contact: a millisecond for a hard one, ten for a soft.
+    let width = 0.001 + 0.009 * (1.0 - hard);
     let t = info.sample_index as f64 / info.sample_rate;
     if t >= width {
         return 0.0;
@@ -907,7 +934,7 @@ fn strike_sample(hard: f64, info: SampleInfo) -> f64 {
 }
 
 /// A strike's level into the voice, before the header's gain.
-pub const STRIKE_LEVEL: f64 = 16.0;
+pub const STRIKE_LEVEL: f64 = 8.0;
 
 /// A bow: the stick-slip saw at the note's pitch, `pressure` adding the
 /// grit of the hair (noise shaped by the slip), `velocity` the level and
@@ -938,8 +965,8 @@ mod wave_tests {
     #[test]
     fn a_strike_is_one_pulse_at_the_start_and_a_bow_speaks_slowly() {
         let soft: Vec<f64> = (0..2000).map(|i| strike_sample(0.0, at(i, 0.0))).collect();
-        assert!(soft[720] > 0.9 * STRIKE_LEVEL, "a soft strike peaks in the middle of its 30 ms: {}", soft[720]);
-        assert!(soft[1500].abs() < 1e-12, "and is silent after");
+        assert!(soft[240] > 0.9 * STRIKE_LEVEL, "a soft strike peaks in the middle of its 10 ms: {}", soft[240]);
+        assert!(soft[600].abs() < 1e-12, "and is silent after");
         assert!(soft.iter().all(|v| *v >= 0.0), "a thump, no noise");
         let hard: Vec<f64> = (0..200).map(|i| strike_sample(1.0, at(i, 0.0))).collect();
         assert!(hard[60].abs() < 1e-12, "a hard strike is over in a millisecond");

@@ -49,6 +49,11 @@ struct Mode {
     b1: f64,
     b2: f64,
     gain: f64,
+    /// The mode is a bandpass: `y − y2`, zeros at DC and Nyquist, scaled
+    /// back to unity at the mode. Its displacement alone would pass a
+    /// slow push straight through, a thump forty decibels over the ring;
+    /// its acceleration would pass a hard tap's edge, a click.
+    bp: f64,
     y1: f64,
     y2: f64,
 }
@@ -93,6 +98,7 @@ impl Bank {
             // a click rings on quietly, as a click on a real bar does.
             let a = amp * strike_weight(k, strike);
             m.gain = a * w.sin() * (2.0 * (1.0 - r * r)).sqrt();
+            m.bp = 1.0 / (2.0 * w.sin());
             sum += a * a;
             amp *= bright;
         }
@@ -107,9 +113,9 @@ impl Bank {
                 continue;
             }
             let y = m.gain * x + m.b1 * m.y1 + m.b2 * m.y2;
+            wet += (y - m.y2) * m.bp;
             m.y2 = m.y1;
             m.y1 = y;
-            wet += y;
         }
         wet * self.norm
     }
@@ -311,6 +317,42 @@ mod tests {
             s1 = s0;
         }
         (s1 * s1 + s2 * s2 - c * s1 * s2).sqrt() / x.len() as f64
+    }
+
+    /// `cargo test -p weresocool_synth --release bank_report -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn bank_report() {
+        let sr = 48_000.0;
+        let mut bank = Bank::new(375.0);
+        bank.retune(375.0, 6, 0.125, 0.75, 1.0, ModeSet::Bar, 0.0, sr);
+        // A 16 ms Hann pulse of amplitude 4: `Strike { hard: 1/2 } | Gm 1/4`.
+        let width = 0.016;
+        let mut out = Vec::new();
+        for i in 0..48_000usize {
+            let t = i as f64 / sr;
+            let x = if t < width { 4.0 * (0.5 - 0.5 * (std::f64::consts::TAU * t / width).cos()) } else { 0.0 };
+            out.push(bank.tick(x));
+        }
+        let peak = out.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        let frames: Vec<String> = out.chunks(480).take(24).map(|c| format!("{:5.1}", 20.0 * (c.iter().map(|v| v * v).sum::<f64>() / 480.0).sqrt().max(1e-9).log10())).collect();
+        println!("peak {:.1} dB   rms dB per 10 ms: {}", 20.0 * peak.log10(), frames.join(" "));
+        // A unit impulse, a 4.6 ms pulse, and a 375 Hz burst of 20 ms.
+        let shapes: Vec<(&str, Box<dyn Fn(f64) -> f64>)> = vec![
+            ("impulse", Box::new(|t: f64| if t == 0.0 { 1.0 } else { 0.0 })),
+            ("hann 4.6ms x4", Box::new(|t: f64| if t < 0.0046 { 4.0 * (0.5 - 0.5 * (std::f64::consts::TAU * t / 0.0046).cos()) } else { 0.0 })),
+            ("375 Hz burst 20ms", Box::new(|t: f64| if t < 0.02 { (std::f64::consts::TAU * 375.0 * t).sin() } else { 0.0 })),
+        ];
+        for (name, f) in shapes {
+            let mut bank = Bank::new(375.0);
+            bank.retune(375.0, 6, 0.125, 0.75, 1.0, ModeSet::Bar, 0.0, sr);
+            let out: Vec<f64> = (0..24_000usize).map(|i| bank.tick(f(i as f64 / sr))).collect();
+            let peak = out.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+            let ring = out[1440..1920].iter().map(|v| v * v).sum::<f64>() / 480.0;
+            println!("{name:20} peak {:6.1} dB  ring at 30-40 ms {:6.1} dB", 20.0 * peak.max(1e-9).log10(), 10.0 * ring.max(1e-18).log10());
+        }
+        let gains: Vec<String> = bank.modes.iter().take(6).map(|m| format!("{:.4}", m.gain)).collect();
+        println!("mode gains {} norm {:.3}", gains.join(" "), bank.norm);
     }
 
     #[test]

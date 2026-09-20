@@ -44,6 +44,9 @@ struct Mode {
     b1: f64,
     b2: f64,
     gain: f64,
+    /// The mode is a bandpass, zeros at DC and Nyquist, scaled back to
+    /// unity at the mode — see `voice_body::Mode`.
+    bp: f64,
     y1: [f64; 2],
     y2: [f64; 2],
 }
@@ -119,6 +122,7 @@ impl Resonator {
             // a click rings on quietly, as a click on a real bar does.
             let a = amp * strike_weight(k, strike);
             m.gain = a * w.sin() * (2.0 * (1.0 - r * r)).sqrt();
+            m.bp = 1.0 / (2.0 * w.sin());
             sum += a * a;
             amp *= bright;
         }
@@ -160,9 +164,9 @@ impl Effect for Resonator {
                 }
                 for ch in 0..2 {
                     let y = m.gain * ins[ch] + m.b1 * m.y1[ch] + m.b2 * m.y2[ch];
+                    wet[ch] += (y - m.y2[ch]) * m.bp;
                     m.y2[ch] = m.y1[ch];
                     m.y1[ch] = y;
-                    wet[ch] += y;
                 }
             }
             // Into the saturator, not divided back out: more drive is more

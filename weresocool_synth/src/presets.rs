@@ -548,11 +548,11 @@ const SNARE_WSC: SnarePreset = SnarePreset {
     crack_freq: 3000.0,
     ks_mix: 0.55,
     velocity_tilt: 0.5,
-    // 185 Hz @ full tracking → f_base = note·tune (the historical behavior;
-    // every preset that doesn't override these is bit-identical).
+    // A snare sits in its own register. It follows the played note a
+    // little — a low root darkens it, it does not become a tom.
     base_pitch: 185.0,
-    pitch_track: 1.0,
-    wire_freqs: [5800.0, 9700.0, 13300.0, 16200.0],
+    pitch_track: 0.3,
+    wire_freqs: [2610.0, 4365.0, 5985.0, 7290.0],
     wire_qs: [4.0, 3.4, 2.8, 2.3],
     wire_gains: [1.8, 1.3, 0.85, 0.55],
     wire_bed_gain: 1.1,
@@ -593,7 +593,7 @@ const SNARE_808: SnarePreset = SnarePreset {
     beater_gain: 3.0,
     crack_gain: 1.6,
     comp: Comp { threshold: 0.28, ratio: 4.0, dry: 0.60, wet: 0.85, attack_s: 0.005, release_s: 0.070 },
-    gain_trim: 0.921,
+    gain_trim: 0.713,
     ..SNARE_WSC
 };
 
@@ -620,7 +620,7 @@ const SNARE_909: SnarePreset = SnarePreset {
     crack_gain: 2.1,
     comp: Comp { threshold: 0.24, ratio: 5.5, dry: 0.50, wet: 1.00, attack_s: 0.004, release_s: 0.050 },
     drive_out: 0.70,
-    gain_trim: 0.804,
+    gain_trim: 0.847,
     ..SNARE_WSC
 };
 
@@ -648,7 +648,7 @@ const SNARE_TRAP: SnarePreset = SnarePreset {
     mid_crack_mix_k: (0.35, 0.45),
     comp: Comp { threshold: 0.20, ratio: 6.5, dry: 0.45, wet: 1.05, attack_s: 0.004, release_s: 0.050 },
     drive_out: 0.80,
-    gain_trim: 0.825,
+    gain_trim: 0.653,
     ..SNARE_WSC
 };
 
@@ -675,7 +675,7 @@ const SNARE_BRUSH: SnarePreset = SnarePreset {
     mid_crack_drive_k: (1.2, 2.5),
     mid_crack_mix_k: (0.15, 0.30),
     comp: Comp { threshold: 0.34, ratio: 3.0, dry: 0.70, wet: 0.60, attack_s: 0.006, release_s: 0.090 },
-    gain_trim: 1.747,
+    gain_trim: 1.225,
     ..SNARE_WSC
 };
 
@@ -692,7 +692,7 @@ const SNARE_DUST: SnarePreset = SnarePreset {
     crack_freq: 2200.0,
     ks_mix: 0.50,
     velocity_tilt: 0.3,
-    wire_freqs: [4600.0, 7800.0, 10600.0, 13000.0],
+    wire_freqs: [2070.0, 3510.0, 4770.0, 5850.0],
     wire_gains: [1.6, 1.0, 0.5, 0.25],
     wire_bed_gain: 0.8,
     beater_bp: (2400.0, 4.0),
@@ -702,7 +702,7 @@ const SNARE_DUST: SnarePreset = SnarePreset {
     mid_crack_mix_k: (0.25, 0.40),
     comp: Comp { threshold: 0.30, ratio: 4.0, dry: 0.60, wet: 0.80, attack_s: 0.005, release_s: 0.080 },
     drive_out: 0.85,
-    gain_trim: 0.995,
+    gain_trim: 0.799,
     ..SNARE_WSC
 };
 
@@ -726,7 +726,7 @@ const SNARE_GLASS: SnarePreset = SnarePreset {
     saturation: 0.05,
     crack_freq: 4200.0,
     ks_mix: 0.35,
-    wire_freqs: [7200.0, 11500.0, 15000.0, 18000.0],
+    wire_freqs: [3240.0, 5175.0, 6750.0, 8100.0],
     wire_gains: [1.5, 1.4, 1.2, 0.9],
     wire_bed_gain: 0.85,
     mode_ratios: (1.59, 2.14),
@@ -738,7 +738,7 @@ const SNARE_GLASS: SnarePreset = SnarePreset {
     mid_crack_mix_k: (0.08, 0.18),
     comp: Comp { threshold: 0.34, ratio: 2.5, dry: 0.68, wet: 0.65, attack_s: 0.005, release_s: 0.090 },
     drive_out: 0.45,
-    gain_trim: 1.835,
+    gain_trim: 1.162,
     ..SNARE_WSC
 };
 
@@ -762,7 +762,7 @@ const SNARE_DOOM: SnarePreset = SnarePreset {
     saturation: 0.25,
     crack_freq: 2000.0,
     ks_mix: 0.55,
-    wire_freqs: [3800.0, 6200.0, 8800.0, 11000.0],
+    wire_freqs: [1710.0, 2790.0, 3960.0, 4950.0],
     wire_gains: [1.8, 1.2, 0.7, 0.4],
     wire_bed_gain: 1.0,
     mode_ratios: (1.40, 1.35),
@@ -775,7 +775,7 @@ const SNARE_DOOM: SnarePreset = SnarePreset {
     mid_crack_mix_k: (0.12, 0.25),
     comp: Comp { threshold: 0.28, ratio: 4.0, dry: 0.58, wet: 0.90, attack_s: 0.006, release_s: 0.110 },
     drive_out: 0.7,
-    gain_trim: 1.398,
+    gain_trim: 1.272,
     ..SNARE_WSC
 };
 
@@ -797,7 +797,7 @@ const SNARE_CRUSH: SnarePreset = SnarePreset {
     saturation: 0.95,
     crack_freq: 3000.0,
     ks_mix: 0.45,
-    wire_freqs: [5400.0, 9000.0, 12500.0, 15500.0],
+    wire_freqs: [2430.0, 4050.0, 5625.0, 6975.0],
     wire_gains: [1.8, 1.5, 1.0, 0.7],
     wire_bed_gain: 1.5,
     mode_amps: [0.34, 0.16, 0.20, 0.10],
@@ -811,7 +811,7 @@ const SNARE_CRUSH: SnarePreset = SnarePreset {
     mid_crack_mix_k: (0.60, 0.65),
     comp: Comp { threshold: 0.15, ratio: 9.0, dry: 0.35, wet: 1.20, attack_s: 0.004, release_s: 0.060 },
     drive_out: 1.6,
-    gain_trim: 0.601,
+    gain_trim: 0.454,
     ..SNARE_WSC
 };
 
@@ -835,7 +835,7 @@ const SNARE_AIR: SnarePreset = SnarePreset {
     saturation: 0.08,
     crack_freq: 2400.0,
     ks_mix: 0.35,
-    wire_freqs: [5000.0, 8000.0, 11000.0, 14000.0],
+    wire_freqs: [2250.0, 3600.0, 4950.0, 6300.0],
     wire_gains: [0.9, 0.7, 0.5, 0.35],
     wire_bed_gain: 1.8,
     mode_amps: [0.18, 0.08, 0.12, 0.06],
@@ -847,7 +847,7 @@ const SNARE_AIR: SnarePreset = SnarePreset {
     mid_crack_mix_k: (0.05, 0.12),
     comp: Comp { threshold: 0.36, ratio: 2.5, dry: 0.72, wet: 0.55, attack_s: 0.008, release_s: 0.120 },
     drive_out: 0.5,
-    gain_trim: 1.09,
+    gain_trim: 0.9,
     ..SNARE_WSC
 };
 
@@ -871,7 +871,7 @@ const SNARE_SNAP: SnarePreset = SnarePreset {
     saturation: 0.20,
     crack_freq: 3600.0,
     ks_mix: 0.25,
-    wire_freqs: [6000.0, 10000.0, 13500.0, 16500.0],
+    wire_freqs: [2700.0, 4500.0, 6075.0, 7425.0],
     wire_gains: [1.6, 1.3, 0.9, 0.6],
     wire_bed_gain: 1.2,
     mode_amps: [0.28, 0.12, 0.14, 0.06],

@@ -110,6 +110,9 @@ fn a_filter_cutoff_and_a_level_ride_the_mic() {
 /// `blocks` of 1024, the mic hearing `ratio` from block `at` on.
 fn hear_from(body: &str, ratio: f64, blocks: usize, at: usize) -> Vec<f64> {
     Settings::init(48_000.0, 1024);
+    // The history is one per process: a lagged voice must not hear the
+    // test before this one.
+    weresocool_shared::History::global().reset();
     let src = format!("{HEAD}{body}");
     let mut rm = RenderManager::init(None, None, false, None);
     let p = prepare_live(InputType::Language(&src), None).expect("parses");

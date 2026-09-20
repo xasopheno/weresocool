@@ -19,7 +19,7 @@ const TAU: f64 = PI * 2.0;
 // any synthesis change). The kick is the anchor; the others match it.
 // These scale only the output stage, so rebalancing never changes timbre.
 const KICK_GAIN: f64 = 0.4;
-const SNARE_GAIN: f64 = 0.67;
+const SNARE_GAIN: f64 = 0.60;
 const HIHAT_GAIN: f64 = 1.18;
 const CLAP_GAIN: f64 = 1.07;
 const RIMSHOT_GAIN: f64 = 1.39;
@@ -531,6 +531,8 @@ pub struct DrumState {
     // Beater bandpass — drives the initial stick impact. Excited by a brief
     // noise burst at note start; filter ring gives a tonal "thwack."
     pub snare_beater_bp: Biquad,
+    // Wire bed lowpass — the rattle rolls off above the wires' own register.
+    pub snare_wire_lp: Biquad,
     // MID-BAND CRACK TAP — extracts 2-5 kHz of the snare tone for
     // aggressive waveshaping. This is where real snares get their "bite":
     // the membrane wrinkles at high amplitude and produces chaotic harmonic
@@ -713,6 +715,7 @@ impl DrumState {
         self.snare_shell_lp.reset_state();
         self.snare_ks.reset_state();
         self.snare_beater_bp.reset_state();
+        self.snare_wire_lp.reset_state();
         self.snare_crack_bp.reset_state();
         self.snare_comp_env = 0.0;
         self.hihat_bp_low.reset_state();
@@ -1247,7 +1250,8 @@ impl Waveform for OscType {
                     state.snare_wires_2.bandpass(info.sample_rate, pre.wire_freqs[1] * rs.bright_shift, pre.wire_qs[1]);
                     state.snare_wires_3.bandpass(info.sample_rate, pre.wire_freqs[2] * rs.bright_shift, pre.wire_qs[2]);
                     state.snare_wires_4.bandpass(info.sample_rate, pre.wire_freqs[3] * rs.bright_shift, pre.wire_qs[3]);
-                    state.snare_wire_hp.highpass(info.sample_rate, 2800.0 * rs.bright_shift, 0.7);
+                    state.snare_wire_hp.highpass(info.sample_rate, 1300.0 * rs.bright_shift, 0.7);
+                    state.snare_wire_lp.lowpass(info.sample_rate, (6500.0 * rs.bright_shift).min(16_000.0), 0.6);
                     state.snare_beater_bp.bandpass(info.sample_rate, pre.beater_bp.0, pre.beater_bp.1);
                     state.snare_crack_bp.bandpass(info.sample_rate, rs.crack_freq, 1.4);
                     // Head-mode jitter and the compressor's time constants are
@@ -1365,9 +1369,8 @@ impl Waveform for OscType {
                 // "rattle"; the four resonant bands color it. Bands alone
                 // sounded like hollow whistle. Band sum scaled down to make
                 // room for the bed at equal wire level.
-                let bed_raw = bright_noise(state.haas_index(info.sample_index),
-                                            state.noise_seed(0x717E_BED));
-                let bed = state.snare_wire_hp.process(bed_raw) * pre.wire_bed_gain;
+                let bed_raw = fast_noise(state.haas_index(info.sample_index), state.noise_seed(0x717E_BED));
+                let bed = state.snare_wire_lp.process(state.snare_wire_hp.process(bed_raw)) * pre.wire_bed_gain * 1.3;
                 let bands = state.snare_wires.process(white) * pre.wire_gains[0]
                           + state.snare_wires_2.process(white) * pre.wire_gains[1]
                           + state.snare_wires_3.process(white) * pre.wire_gains[2]
@@ -1381,7 +1384,7 @@ impl Waveform for OscType {
                 let wire_tail = env[6];
                 let sympathy = 0.4 + 0.6 * bot_amp1;
                 let wire_snap = 0.85 * (0.6 + 0.6 * aggression);
-                let wire_env = (wire_attack * wire_snap + wire_tail * 0.30) * sympathy * onset_ramp(t);
+                let wire_env = (wire_attack * wire_snap + wire_tail * 0.85) * sympathy * onset_ramp(t);
                 let wires = wires_filtered * wire_env;
 
                 // ─── Crack: noise burst with per-note seed variation ──────────
@@ -1432,8 +1435,8 @@ impl Waveform for OscType {
                 // the `attack` macro audibly went BACKWARDS). Saturating the
                 // shell alone keeps the warmth where it belongs and lets the
                 // transient stand clean on top.
-                let head_component = head * (1.0 - wire_mix_vel * 0.35);
-                let wire_component = wires * (0.4 + wire_mix_vel * 0.9);
+                let head_component = head * (0.85 - wire_mix_vel * 0.45);
+                let wire_component = wires * (0.75 + wire_mix_vel * 1.3);
 
                 let decay_progress = 1.0 - top_amp1;
                 let sat_eff = saturation_amount * sat_vel;
