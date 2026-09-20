@@ -1,0 +1,28 @@
+import lib/tones/voice.socool
+import lib/tones/pad.socool
+import lib/fx/space.socool
+
+{ f: 233, l: 1, g: 1, p: 0 }
+
+-- choir: five mouths on the note you play. The root in the middle, a
+-- third and a fifth to either side, the octave, and a sub under it all,
+-- every one breathing with you. A chord that follows.
+--
+--   weresocool ui live/choir.socool --mic --buffer 256
+
+horn = { Fm Mic.f | Gm Mic.g }
+
+-- A part: the horn at `k`, placed at `p`.
+part(k, p) = { horn | Fm k | Pa p }
+
+main = {
+    Overlay [
+        voice.ah | part(1, 0),
+        voice.oo | part(5/4, -1/2) | Gm 2/3,
+        voice.ee | part(3/2, 1/2) | Gm 1/2,
+        voice.oo | part(2, -1/4) | Gm 1/3,
+        pad.sub | part(1/2, 0) | Gm 1/2,
+    ]
+    | Lm 32
+    | space.hall
+}

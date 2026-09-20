@@ -17,6 +17,11 @@ pub struct Voice {
     pub current: VoiceState,
     pub offset_past: VoiceState,
     pub offset_current: VoiceState,
+    /// Where a note's glide starts: the frequency heard at the end of the
+    /// op before it, latched at this op's first sample. The glide runs on
+    /// the op clock from here to the note's own (modulated) frequency, so
+    /// it is the same at any block size and a term is never counted twice.
+    pub glide_from: f64,
     pub phase: f64,
     pub old_phase: f64,
     /// Unwrapped cycles, alongside `phase`, reset with it.
@@ -125,6 +130,7 @@ impl Voice {
             current: VoiceState::init(),
             offset_past: VoiceState::init(),
             offset_current: VoiceState::init(),
+            glide_from: 0.0,
             phase: 0.0,
             old_phase: 0.0,
             cycles: 0.0,
@@ -186,12 +192,6 @@ impl Voice {
             s.clear();
             s.resize(op.duration_samples(), 0.0);
         }
-
-        let p_delta = self.calculate_portamento_delta(
-            op.portamento(),
-            self.offset_past.frequency,
-            self.offset_current.frequency,
-        );
 
         // `op_is_drum`: this op explicitly carries a drum oscillator (a real
         // hit, or at least a drum-typed op). `is_drum`: the oscillator that
@@ -379,12 +379,13 @@ impl Voice {
                 }
                 None => (note_base + index as u64, op_sample_index + index),
             };
-            let frequency = if sound_to_silence {
-                f_past
-            } else if index < portamento_length && !silence_to_sound {
-                (index as f64).mul_add(p_delta, f_past)
+            let frequency = if sound_to_silence { f_past } else { f_target };
+            // The glide, on the op clock, applied to the modulated frequency
+            // below: from where the last note ended to where this one is.
+            let glide = if !sound_to_silence && !silence_to_sound && op_sample_index + index < portamento_length {
+                Some((op_sample_index + index) as f64 / portamento_length as f64)
             } else {
-                f_target
+                None
             };
 
             // Exponential smoothing prevents pops on gain changes, but its
@@ -434,6 +435,10 @@ impl Voice {
                     &mut i,
                 );
                 (f, g, i)
+            };
+            let frequency = match glide {
+                Some(w) => self.glide_from + w * (frequency - self.glide_from),
+                None => frequency,
             };
 
             // Cycles advance with the frequency and reset with the phase.
@@ -558,9 +563,7 @@ impl Voice {
                     // The bank follows a glide the composer wrote; the
                     // default portamento is a click guard on the oscillator
                     // and the struck bank must not chirp through it.
-                    let body_hz = if f_moves {
-                        frequency
-                    } else if portamento_length > DEFAULT_PORTAMENTO && !sound_to_silence {
+                    let body_hz = if f_moves || (portamento_length > DEFAULT_PORTAMENTO && !sound_to_silence) {
                         frequency
                     } else {
                         f_target
@@ -703,6 +706,8 @@ impl Voice {
     }
 
     fn update_current_and_past<Op: SynthOp>(&mut self, op: &Op) {
+        // The frequency the last op ended on, modulation and all.
+        self.glide_from = self.offset_current.frequency;
         self.past.frequency = self.current.frequency;
         self.current.frequency = op.frequency();
         self.past.osc_type = self.current.osc_type.clone();

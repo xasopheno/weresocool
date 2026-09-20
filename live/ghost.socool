@@ -1,0 +1,26 @@
+import lib/dark/drone.socool
+import lib/fx/granular.socool
+import lib/fx/weird.socool
+
+{ f: 233, l: 1, g: 1, p: 0 }
+
+-- ghost: play into the dark. A bowed bell body two octaves under you,
+-- which takes its bank from the first note you play and rings after. A
+-- sine an octave up, frozen into grains. A swarm of saws an octave down.
+-- Noise through a resonance that sits four times above your pitch: a
+-- whistle on your breath. All of it in a ghosting room.
+--
+--   weresocool ui live/ghost.socool --mic --buffer 256
+
+horn = { Fm Mic.f | Gm Mic.g }
+
+main = {
+    Overlay [
+        Bow { pressure: 1/2, velocity: 1/3 } | Fm Mic.f / 4 | Gm Mic.g | Body { ratios: Bell, modes: 9, decay: 6, bright: 1/2, mix: 1 } | Gm 1/2,
+        Sine | horn | Fm 2 | Gm 1/3 | granular.freeze,
+        drone.swarm | horn | Fm 1/2 | Gm 1/4,
+        Noise | Gm Mic.g | Gm 1/8 | Filter { cutoff: 4 * Mic.f, res: 9/10 },
+    ]
+    | Lm 32
+    | weird.ghost
+}

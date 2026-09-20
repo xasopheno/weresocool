@@ -1,0 +1,30 @@
+import lib/tones/reed.socool
+import lib/tones/flute.socool
+import lib/tones/brass.socool
+import lib/fx/space.socool
+
+{ f: 233, l: 1, g: 1, p: 0 }
+
+-- canon: three players behind you. A flute a fifth up, one beat behind; a
+-- muted brass an octave up, two beats behind; an oboe an octave down,
+-- four beats behind. Each is the horn transposed and then delayed whole,
+-- so what it plays is what you played, that long ago. Play a line that
+-- fits itself.
+--
+--   weresocool ui live/canon.socool --mic --buffer 256
+
+horn = { Fm Mic.f | Gm Mic.g }
+
+-- What you play, `t` beats later.
+later(t) = { Delay { time: t, feedback: 0, mix: 1 } }
+
+main = {
+    Overlay [
+        reed.tone | horn | Gm 1/2,
+        flute.tone | horn | Fm 3/2 | Gm 1/2 | later(1) | Pa 1/2,
+        brass.muted | horn | Fm 2 | Gm 1/3 | later(2) | Pa -1/2,
+        reed.oboe | horn | Fm 1/2 | Gm 1/2 | later(4),
+    ]
+    | Lm 32
+    | space.plate
+}

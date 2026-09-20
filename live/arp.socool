@@ -1,0 +1,25 @@
+import lib/tones/keys.socool
+import lib/tones/pluck.socool
+import lib/fx/space.socool
+
+{ f: 233, l: 1/2, g: 1, p: 0 }
+
+-- arp: you hold a note, the piece plays it. Sixteenths run up the chord
+-- of whatever you are playing and back down; a piano takes the root every
+-- two beats. Nothing sounds until you do, and it stops when you stop.
+--
+--   weresocool ui live/arp.socool --mic --buffer 256
+
+horn = { Fm Mic.f | Gm Mic.g }
+
+-- Up the chord and the top down: six sixteenths to the beat.
+run = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2, Fm 3/2, Fm 5/4] | Lm 1/6 }
+
+arp = { pluck.harp | horn | run | Repeat 32 }
+
+root = { keys.piano | horn | Fm 1/2 | Gm 2/3 | Lm 2 | Repeat 16 }
+
+main = {
+    Overlay [arp, root, Saw | horn | Gm 1/5 | Lm 32]
+    | space.hall
+}

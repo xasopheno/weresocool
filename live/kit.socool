@@ -1,0 +1,38 @@
+import lib/drums/kick.socool
+import lib/drums/snare.socool
+import lib/drums/hat.socool
+import lib/tones/bass.socool
+
+{ f: 233, l: 1, g: 1, p: 0 }
+
+-- kit: the horn is a drum machine. Every note you tongue is a hit; which
+-- drum is where the note is. Below f a kick, around f a snare, a fifth
+-- above and higher a hat. A sub bass an octave under you all the while.
+--
+--   weresocool ui live/kit.socool --mic --buffer 256
+
+pitch = Mic.f
+
+-- Gates on the pitch: 1 in the band, 0 out of it (a −1 wave under a gain
+-- of 1), read at the control grid.
+low = { Gm Lfo { base: 1, rate: 1, depth: 1, shape: Fn `step(pitch, 5/6) - 1` } }
+
+mid = { Gm Lfo { base: 1, rate: 1, depth: 1, shape: Fn `step(5/6, pitch) * step(pitch, 3/2) - 1` } }
+
+high = { Gm Lfo { base: 1, rate: 1, depth: 1, shape: Fn `step(3/2, pitch) - 1` } }
+
+hits = {
+    Overlay [
+        kick.punch | low,
+        snare.tight | mid,
+        hat.closed | high | Gm 2,
+    ]
+    | Trigger Mic.on
+    | Gm Mic.g
+}
+
+main = {
+    Overlay [hits, bass.sub | Fm Mic.f / 2 | Gm Mic.g | Gm 1/2]
+    | Lm 32
+    | Reverb { mix: 1/6, size: 1/2 }
+}

@@ -116,7 +116,7 @@
   "./src/testing/snapshot_tests/render_op_get_batch.socool": {
     "op": 9181893621493951248,
     "normal_form": 433491864554250840,
-    "stereo_waveform": 382.04571497,
+    "stereo_waveform": 368.86374562,
     "pop_check": false
   },
   "./src/testing/snapshot_tests/render_op_get_batch_simple.socool": {
