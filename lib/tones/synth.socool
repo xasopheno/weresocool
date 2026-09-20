@@ -41,12 +41,12 @@ sync = {
 }
 
 main = {
-    Seq [
-        Fm [1, 1, 3/2, 1, 2, 1, 3/2, 4/3] | Gm [1, 3/5, 1, 3/5, 1, 3/5, 1, 3/5] | acid | Lm 1/4 | Repeat 16,
-        Fm [1 | Lm 4, 4/3 | Lm 4] | supersaw | Lm 1 | Repeat 2,
-        Fm [1/2 | Lm 4, 2/3 | Lm 4] | pwm | Lm 1 | Repeat 2,
-        Fm [1 | Lm 4, 3/4 | Lm 4] | sync | Gm 3/4 | Lm 1 | Repeat 2,
+    Overlay [
+        Fm [1, 1, 3/2, 1, 2, 1, 3/2, 4/3] | Gm [1, 3/5, 1, 3/5, 1, 3/5, 1, 3/5] | acid | Lm 1/4 | Repeat 32,
+        Fm [1 | Lm 4, 4/3 | Lm 4] | supersaw | Gm 3/4 | Lm 1 | Repeat 2,
+        Fm [1/2 | Lm 4, 2/3 | Lm 4] | pwm | Gm 3/4 | Lm 1 | Repeat 2,
+        Fm [2, 3, 5/2, 2] | Gm [0, 0, 1, 0, 0, 0, 1, 0] | sync | Gm 1/2 | Lm 1/2 | Repeat 16,
     ]
-    | Repeat 2
+    | Repeat 4
     | Reverb { mix: 1/6, size: 2/5 }
 }

@@ -41,11 +41,12 @@ alarm = {
 
 main = {
     Overlay [
-        Fm [1 | Lm 16, 3/4 | Lm 16] | tone | Lm 1 | Repeat 2,
-        Fm [1/2 | Lm 32] | engine | Gm 1/2 | Lm 1 | Repeat 2,
-        Gm [1, 0, 1, 0, 0, 1, 0, 1] | Fm 2 | belt | Lm 1/2 | Repeat 32,
-        Seq [Silence 24, Fm 8 | Lm 8] | alarm | Gm 1/3 | Lm 1 | Repeat 2,
+        Fm [1 | Lm 16, 3/4 | Lm 16] | tone | Lm 1 | Repeat 1,
+        Fm 1/2 | engine | Gm 1/2 | Lm 32 | Repeat 1,
+        Gm [1, 0, 1, 0, 0, 1, 0, 1] | Fm 2 | belt | Lm 1/2 | Repeat 64,
+        Seq [Silence 24, Fm 8 | Lm 8] | alarm | Gm 1/3 | Lm 1 | Repeat 1,
     ]
+    | Repeat 2
     | Reverb { mix: 1/5, size: 1/2, high: 1/2 }
     | Limit { ceiling: 9/10 }
 }

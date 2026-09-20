@@ -43,9 +43,10 @@ bell_room = {
 
 main = {
     Overlay [
-        Fm [1 | Lm 16, 9/8 | Lm 16] | tone | Lm 1 | Repeat 2,
-        Fm [1/2 | Lm 32] | overtone | Gm 1/2 | Lm 1 | Repeat 2,
-        Seq [Silence 8, Fm 1 | Lm 24] | choir | Lm 1 | Repeat 2,
+        Fm [1 | Lm 16, 9/8 | Lm 16] | tone | Lm 1 | Repeat 1,
+        Fm 1/2 | overtone | Gm 1/2 | Lm 32 | Repeat 1,
+        Seq [Silence 8, Fm 1 | Lm 24] | choir | Lm 1 | Repeat 1,
         Gm [1, 0, 0, 0, 0, 0, 0, 0] | Fm [2, 3] | bell_room | Gm 1/2 | Lm 2 | Repeat 16,
     ]
+    | Repeat 2
 }

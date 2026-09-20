@@ -47,8 +47,9 @@ numbers = {
 main = {
     Overlay [
         Fm 1 | sonar | Lm 1 | Repeat 4,
-        Seq [Silence 8, Fm 1/2 | Lm 24] | radio | Gm 1/2 | Lm 1 | Repeat 2,
-        Seq [Silence 16, Fm 1 | morse | Lm 1] | Gm 1/2 | Repeat 2,
-        Seq [Silence 24, Fm 1 | Lm 8] | numbers | Gm 1/2 | Lm 1 | Repeat 2,
+        Seq [Silence 8, Fm 1/2 | Lm 24] | radio | Gm 1/2 | Lm 1 | Repeat 1,
+        Seq [Silence 16, Fm 1 | morse | Lm 1] | Gm 1/2 | Repeat 1,
+        Seq [Silence 24, Fm 1 | Lm 8] | numbers | Gm 1/2 | Lm 1 | Repeat 1,
     ]
+    | Repeat 2
 }

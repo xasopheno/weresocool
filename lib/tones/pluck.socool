@@ -32,12 +32,12 @@ banjo = {
 }
 
 main = {
-    Seq [
-        Fm [1, 5/4, 3/2, 2, 3/2, 5/4, 1, 3/4] | harp | Lm 1/2 | Repeat 8,
-        Fm [1, 1, 3/2, 4/3, 1, 5/4, 1, 9/8] | Gm [1, 3/5, 1, 3/5, 1, 3/5, 1, 3/5] | guitar | Lm 1/2 | Repeat 8,
-        Fm [1, 9/8, 5/4, 3/2, 2, 3/2 | Lm 3] | koto | Lm 1/2 | Repeat 6,
-        Fm [2, 5/2, 3, 5/2, 2, 5/3, 3/2, 5/3] | banjo | Lm 1/4 | Repeat 16,
+    Overlay [
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4, 1, 3/4] | harp | Lm 1/2 | Repeat 16,
+        Fm [1, 1, 3/2, 4/3, 1, 5/4, 1, 9/8] | Gm [1, 3/5, 1, 3/5, 1, 3/5, 1, 3/5] | guitar | Gm 3/4 | Lm 1/2 | Repeat 16,
+        Fm [1/2, 9/16, 5/8, 3/4] | Gm [1, 0, 0, 0] | koto | Lm 1 | Repeat 8,
+        Fm [2, 5/2, 3, 5/2, 2, 5/3, 3/2, 5/3] | Gm [0, 1, 0, 1, 1, 0, 1, 0] | banjo | Gm 1/2 | Lm 1/4 | Repeat 32,
     ]
-    | Repeat 2
+    | Repeat 4
     | Reverb { mix: 1/5, size: 1/2 }
 }

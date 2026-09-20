@@ -43,12 +43,12 @@ whistle = {
 }
 
 main = {
-    Seq [
-        Fm [1, 9/8, 5/4, 3/2, 5/4, 9/8, 1 | Lm 2] | tone | Lm 1/2 | Repeat 7,
-        Fm [1, 6/5, 4/3, 3/2 | Lm 3, 6/5 | Lm 2] | shaku | Lm 1 | Repeat 5,
-        Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | Gm [1, 1, 3/4, 1, 3/4, 1] | pan | Lm 1/2 | Repeat 6,
-        Fm [2, 9/4, 5/2, 3, 5/2, 9/4, 2 | Lm 2] | whistle | Lm 1/2 | Repeat 7,
+    Overlay [
+        Fm [1, 9/8, 5/4, 3/2, 5/4, 9/8, 1 | Lm 2] | tone | Lm 1/2 | Repeat 14,
+        Fm [1/2, 3/5, 2/3, 3/4 | Lm 3] | shaku | Gm 3/4 | Lm 1 | Repeat 4,
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | Gm [1, 1, 3/4, 1, 3/4, 1] | pan | Gm 1/2 | Lm 1/2 | Repeat 16,
+        Fm [2, 9/4, 5/2, 3, 5/2, 9/4, 2 | Lm 2] | Gm [1, 0, 1, 0, 1, 1, 0] | whistle | Gm 1/2 | Lm 1/2 | Repeat 14,
     ]
-    | Repeat 2
+    | Repeat 4
     | Reverb { mix: 1/4, size: 3/5 }
 }

@@ -32,10 +32,11 @@ wurli = {
 
 main = {
     Overlay [
-        Seq [Fm 1 | Lm 4, Fm 4/3 | Lm 4] | tone | Gm 1/2 | Lm 1 | Repeat 2,
-        Seq [Fm 2, Fm 5/2, Fm 3, Fm 4 | Lm 5] | pipe | Gm 1/2 | Lm 1 | Repeat 2,
+        Fm [1 | Lm 4, 4/3 | Lm 4] | tone | Gm 1/2 | Lm 1 | Repeat 2,
+        Fm [2, 5/2, 3, 4 | Lm 5] | pipe | Gm 1/2 | Lm 1 | Repeat 2,
         Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | Gm [1, 1, 0, 1, 1, 0, 1, 0] | wurli | Gm 3/4 | Lm 1/2 | Repeat 16,
+        Fm [1/2, 2/3] | tone | Gm 1/2 | Lm 8 | Repeat 2,
     ]
-    | Repeat 2
+    | Repeat 4
     | Reverb { mix: 1/5, size: 1/2 }
 }

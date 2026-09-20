@@ -38,10 +38,11 @@ cricket = {
 
 main = {
     Overlay [
-        Fm [1 | Lm 8, 9/8 | Lm 8] | chirp | Lm 1 | Repeat 2,
-        Seq [Silence 4, Fm 1/2 | Lm 12] | cicada | Gm 1/2 | Lm 1 | Repeat 2,
-        Fm [3/2 | Lm 16] | swarm | Gm 1/2 | Lm 1 | Repeat 2,
-        Gm [1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0] | Fm [1, 1, 1, 1, 1, 1, 1, 1, 5/4] | cricket | Lm 1/4 | Repeat 32,
+        Fm [1 | Lm 8, 9/8 | Lm 8] | chirp | Lm 1 | Repeat 1,
+        Seq [Silence 4, Fm 1/2 | Lm 12] | cicada | Gm 1/2 | Lm 1 | Repeat 1,
+        Fm 3/2 | swarm | Gm 1/2 | Lm 16 | Repeat 1,
+        Gm [1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0] | Fm [1, 1, 1, 1, 1, 1, 1, 1, 5/4] | cricket | Lm 1/4 | Repeat 64,
     ]
+    | Repeat 4
     | Reverb { mix: 1/6, size: 1/2 }
 }

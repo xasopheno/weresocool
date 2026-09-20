@@ -19,16 +19,14 @@ wreck = { Drive Ctl { gain: 4, out: 1/2, shape: Fold } | Filter Ctl { cutoff: Lf
 
 ghost = { Reverb Ctl { size: 9/10, decay: 19/20, mix: 1, shimmer: 1, freeze: 0, low: 3/5 } }
 
-phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 3, Silence 2] | Saw | AD(1/32, 1/2, 1) | Lowpass { cutoff: 12, q: 1 } | Lm 1/2 }
-
 main = {
-    Seq [
-        phrase | bell_ring,
-        phrase | robot,
-        phrase | metallize,
-        phrase | wreck,
-        phrase | ghost,
+    Overlay [
+        Fm [1, 5/4, 3/2, 2] | Gm [1, 0, 1, 0, 1, 1, 0, 1] | Saw | AD(1/32, 1/2, 1) | Lowpass { cutoff: 12, q: 1 } | Gm 1/2 | Lm 1/2 | Repeat 16 | bell_ring,
+        Fm [1/2, 2/3 | Lm 3] | Saw | AD(1/16, 1/2, 1) | Gm 1/2 | Lm 1 | Repeat 4 | robot,
+        Gm [1, 0, 0, 0, 1, 0, 0, 0] | Kick doom | Gm 1/2 | Lm 1/2 | Repeat 16 | metallize,
+        Fm [2, 3, 5/2, 2] | Gm [0, 1, 0, 0, 0, 1, 1, 0] | Sine | AD(1/32, 1/4, 1) | Gm 1/2 | Lm 1/2 | Repeat 16 | wreck,
+        Seq [Fm 4 | Lm 1/2, Silence 15/2] | Sine | AD(1/32, 1/4, 1) | Gm 1/2 | Lm 1 | Repeat 1 | ghost,
     ]
-    | Repeat 2
+    | Repeat 4
     | Limit { ceiling: 9/10 }
 }

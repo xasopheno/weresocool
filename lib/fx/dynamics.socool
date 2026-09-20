@@ -18,16 +18,14 @@ swell = { Drive Ctl { gain: 1, out: Lfo { base: 0, rate: 1/2, depth: 1, shape: E
 
 chop = { Drive Ctl { gain: 1, out: Lfo { base: 0, rate: 4, depth: 1, shape: Steps [1, 0], clock: Note }, shape: Tanh } }
 
-phrase = { Seq [Fm 1 | Lm 4, Fm 4/3 | Lm 4] | Saw | AD(1/16, 1, 1) | Lowpass { cutoff: 10, q: 1 } | Lm 1/2 }
-
 main = {
-    Seq [
-        phrase | pump,
-        phrase | gate,
-        phrase | squash,
-        phrase | swell,
-        phrase | chop,
+    Overlay [
+        Fm [1/2, 2/3] | Saw | AD(1/8, 1, 1) | Lowpass { cutoff: 8, q: 1 } | Gm 1/2 | Lm 8 | Repeat 2 | pump,
+        Fm [1, 5/4 | Lm 3] | Saw | AD(1/16, 1, 1) | Lowpass { cutoff: 10, q: 1 } | Gm 1/2 | Lm 1 | Repeat 4 | gate,
+        Gm [1, 0, 0, 1, 0, 1, 0, 0] | Kick doom | Gm 1/2 | Lm 1/2 | Repeat 16 | squash,
+        Fm [2, 3, 5/2, 2] | Gm [1, 0, 0, 0, 1, 0, 0, 0] | Sine | AD(1/64, 1, 1) | Gm 1/2 | Lm 2 | Repeat 4 | swell,
+        Fm [4, 5, 6, 4] | Gm [0, 1, 0, 1, 0, 1, 1, 0] | Saw | AD(1/32, 1/2, 1) | Lowpass { cutoff: 12, q: 1 } | Gm 1/2 | Lm 1/2 | Repeat 16 | chop,
     ]
-    | Repeat 2
+    | Repeat 4
     | Reverb { mix: 1/6 }
 }

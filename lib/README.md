@@ -1,8 +1,10 @@
 # lib
 
-Sounds and effects to import. Every file runs on its own — `weresocool ui
-lib/tones/bell.socool` loops an audition phrase — and imports into a
-piece:
+Sounds and effects to import. Every file is a kit of one texture: a few
+defs that span what that sound can do, and a `main` that is one groove
+with all of them playing together. Run a file on its own —
+`weresocool ui lib/tones/bell.socool` — and it loops; import it into a
+piece and use the parts:
 
 ```
 import lib/tones/bell.socool
@@ -40,8 +42,6 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `bass` | `sub` · `reese` · `fm` · `pluck` · `wobble` |
 | `lead` | `scream` ladder into a feeding room · `whistle` · `brassy` · `square` |
 | `ambient` | `sea` · `rain` · `glass_drone` frozen · `evolve` a body brightening over a minute |
-| `chords` | voicings as ops: `major` `minor` `sus` `seventh` `minor_ninth` `fifth` `cluster` `spread` `harmonics` |
-| `rhythms` | patterns as functions of the thing to play: `tresillo(x)` `cinquillo(x)` `bembe(x)` `tala(x)` `four(x)` `euclid58(x)` `offbeat(x)` `swing(x)` |
 | `fmbells` | bells from two operators: `bell` · `glass` · `gong` · `chime` · `sub_bell` |
 | `waveforms` | drawn shapes: `half_sine` · `stairs` · `chirp` · `morph` · `pulse_train` |
 

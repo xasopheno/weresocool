@@ -26,11 +26,11 @@ click = {
 }
 
 main = {
-    Seq [
+    Overlay [
         Gm [1, 0, 0, 3/5, 0, 4/5, 0, 0] | sub | Lm 1/2 | Repeat 16,
-        Gm [1, 0, 1/2, 0, 1, 0, 3/5, 1/2] | punch | Lm 1/2 | Repeat 16,
-        Gm [1, 0, 0, 0, 0, 3/5, 0, 0] | boom | Lm 1/2 | Repeat 16,
-        Gm [1, 1/2, 1, 1/2, 1, 0, 1, 1/2] | click | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 1, 0, 0, 0, 3/5, 1/2] | punch | Gm 3/4 | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 3/5, 0, 0] | boom | Lm 1/2 | Repeat 16,
+        Gm [0, 1/2, 0, 1/2, 0, 0, 1, 1/2] | click | Gm 3/4 | Lm 1/4 | Repeat 32,
     ]
-    | Repeat 2
+    | Repeat 4
 }

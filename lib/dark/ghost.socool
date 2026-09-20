@@ -27,8 +27,9 @@ whistle = {
 
 main = {
     Overlay [
-        Seq [Fm 2 | Lm 8, Fm 3 | Lm 8] | tone | Lm 1 | Repeat 2,
-        Seq [Fm 1 | Lm 16] | breath | Gm 3/4 | Lm 1 | Repeat 2,
-        Seq [Silence 4, Fm 4 | Lm 12] | whistle | Gm 3/2 | Lm 1 | Repeat 2,
+        Fm [2 | Lm 8, 3 | Lm 8] | tone | Lm 1 | Repeat 1,
+        Fm 1 | breath | Gm 3/4 | Lm 16 | Repeat 1,
+        Seq [Silence 4, Fm 4 | Lm 12] | whistle | Gm 3/2 | Lm 1 | Repeat 1,
     ]
+    | Repeat 4
 }

@@ -27,9 +27,10 @@ scream = {
 
 main = {
     Overlay [
-        Seq [Fm 1 | Lm 8, Fm 3/2 | Lm 8] | tone | Lm 1 | Repeat 2,
-        Seq [Fm 1 | Lm 16] | feedback | Gm 1/2 | Lm 1 | Repeat 2,
-        Seq [Silence 8, Fm 1 | Lm 8] | scream | Gm 1/2 | Lm 1 | Repeat 2,
+        Fm [1 | Lm 8, 3/2 | Lm 8] | tone | Lm 1 | Repeat 1,
+        Fm 1 | feedback | Gm 1/2 | Lm 16 | Repeat 1,
+        Seq [Silence 8, Fm 1 | Lm 8] | scream | Gm 1/2 | Lm 1 | Repeat 1,
     ]
+    | Repeat 4
     | Limit { ceiling: 9/10 }
 }

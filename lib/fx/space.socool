@@ -17,15 +17,14 @@ shimmer = { Reverb Ctl { size: 4/5, decay: 19/20, mix: 2/5, shimmer: 3/5, low: 1
 
 frozen = { Reverb Ctl { size: 4/5, decay: 1, mix: 3/5, freeze: 1 } }
 
-phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2 | Lm 2, Silence 4] | Strike { hard: 1/2 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 }
-
 main = {
-    Seq [
-        phrase | hall,
-        phrase | room,
-        phrase | plate,
-        phrase | shimmer,
-        phrase | Gm 3/2 | frozen,
+    Overlay [
+        Fm [1, 5/4, 3/2, 2] | Gm [1, 0, 1, 0, 1, 1, 0, 1] | Strike { hard: 1/2 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 | Repeat 16 | hall,
+        Fm [1/2, 2/3] | Gm [1, 0, 0, 0] | Kick doom | Lm 1 | Repeat 8 | room,
+        Gm [0, 0, 1, 0, 0, 0, 1, 0] | Snare 909 | Gm 1/2 | Lm 1/2 | Repeat 16 | plate,
+        Fm [2, 3, 5/2 | Lm 2] | Gm [1, 0, 0, 1] | Sine | AD(1/32, 1/4, 1) | Lm 1 | Repeat 8 | shimmer,
+        Seq [Fm 4 | Lm 1/4, Silence 31/4] | Sine | AD(1/64, 1/8, 1) | Gm 1/2 | Lm 1 | Repeat 1 | frozen,
     ]
-    | Repeat 2
+    | Repeat 4
+    | Limit { ceiling: 9/10 }
 }

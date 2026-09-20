@@ -28,11 +28,11 @@ brush = {
 }
 
 main = {
-    Seq [
+    Overlay [
         Gm [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1/2, 1, 0] | tight | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1/2] | fat | Lm 1/2 | Repeat 16,
-        Gm [1, 0, 1/2, 1, 0, 1, 0, 1/2] | rim | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 0, 0, 1, 0, 0, 0] | brush | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] | fat | Lm 1/2 | Repeat 16,
+        Gm [1, 0, 1/2, 1, 0, 1, 0, 1/2] | rim | Gm 3/4 | Lm 1/4 | Repeat 32,
+        Gm [1, 0, 0, 0, 1, 0, 0, 0] | brush | Gm 3/4 | Lm 1/2 | Repeat 16,
     ]
-    | Repeat 2
+    | Repeat 4
 }

@@ -35,13 +35,13 @@ hum = {
 }
 
 main = {
-    Seq [
-        Fm 1 | white | Lm 4,
-        Fm 1 | pink | Lm 4,
-        Fm 1 | brown | Lm 4,
-        Fm 1 | gust | Lm 12,
-        Fm 1 | crackle | Lm 4,
-        Fm 1 | hum | Lm 4,
+    Overlay [
+        Fm 1 | gust | Lm 16 | Repeat 1,
+        Gm [1, 0, 0, 0, 0, 0, 0, 0] | white | Gm 1/2 | Lm 1/2 | Repeat 32,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0] | pink | Lm 1/2 | Repeat 32,
+        Gm [0, 0, 1, 0, 0, 0, 1, 0] | brown | Lm 1/2 | Repeat 32,
+        Seq [Silence 12, Fm 1 | Lm 4] | crackle | Gm 3/4 | Lm 1 | Repeat 1,
+        Fm 1 | hum | Gm 1/2 | Lm 16 | Repeat 1,
     ]
     | Repeat 2
 }

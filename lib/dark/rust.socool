@@ -28,8 +28,9 @@ main = {
     Overlay [
         Fm [1, 3/2, 5/4, 2] | Gm [1, 0, 1, 0, 0, 1, 0, 1] | tone | Lm 1/2 | Repeat 16,
         Fm [1/2, 2/3 | Lm 4] | Gm [1, 0, 0, 0] | wire | Gm 3/4 | Lm 2 | Repeat 8,
-        Seq [Silence 8, Fm 1 | Lm 8] | grind | Gm 1/2 | Lm 1 | Repeat 2,
+        Seq [Silence 8, Fm 1 | Lm 8] | grind | Gm 1/2 | Lm 1 | Repeat 1,
     ]
+    | Repeat 4
     | Reverb { mix: 1/5, size: 1/2, high: 1/2 }
     | Limit { ceiling: 9/10 }
 }

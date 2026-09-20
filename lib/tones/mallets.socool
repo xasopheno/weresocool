@@ -36,13 +36,13 @@ music_box = {
 }
 
 main = {
-    Seq [
-        Fm [1, 5/4, 3/2, 2, 3/2, 5/4, 1, 3/4] | xylo | Lm 1/4 | Repeat 16,
-        Fm [1, 5/4, 3/2, 2, 5/2, 2, 3/2, 5/4] | glock | Lm 1/2 | Repeat 8,
-        Fm [1, 9/8, 5/4, 3/2, 5/3, 3/2, 5/4, 9/8] | celesta | Lm 1/2 | Repeat 8,
-        Fm [1, 3/4, 1, 2/3 | Lm 3] | tubular | Lm 1 | Repeat 4,
-        Fm [2, 5/2, 3, 4, 3, 5/2, 2, 3/2] | Gm [1, 3/5, 1, 3/5, 1, 3/5, 1, 3/5] | music_box | Lm 1/4 | Repeat 16,
+    Overlay [
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4, 1, 3/4] | Gm [1, 1, 0, 1, 1, 0, 1, 1] | xylo | Lm 1/4 | Repeat 32,
+        Fm [1, 5/4, 3/2, 2, 5/2, 2, 3/2, 5/4] | Gm [1, 0, 0, 1, 0, 0, 1, 0] | glock | Lm 1/2 | Repeat 16,
+        Fm [1, 9/8, 5/4, 3/2, 5/3, 3/2, 5/4, 9/8] | Gm [0, 1, 0, 1, 0, 1, 0, 1] | celesta | Gm 3/4 | Lm 1/2 | Repeat 16,
+        Fm [1/2, 3/8, 1/2, 1/3] | Gm [1, 0, 0, 0] | tubular | Lm 2 | Repeat 4,
+        Fm [2, 5/2, 3, 4, 3, 5/2, 2, 3/2] | Gm [1, 0, 1, 0, 0, 1, 0, 1] | music_box | Gm 1/2 | Lm 1/4 | Repeat 32,
     ]
-    | Repeat 2
+    | Repeat 4
     | Reverb { mix: 1/4, size: 3/5 }
 }

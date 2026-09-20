@@ -15,15 +15,13 @@ tape = { Delay Ctl { time: Lfo { base: 3/8, rate: 1/3, depth: 1/64, shape: Sine 
 
 infinite = { Delay Ctl { time: 1/2, feedback: 11/10, mix: 1/2, damp: 1/2, drive: 2, shape: Fold } }
 
-phrase = { Seq [Fm 1, Fm 3/2, Silence 6] | Strike { hard: 3/5 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 }
-
 main = {
-    Seq [
-        phrase | dub,
-        phrase | pingpong,
-        phrase | tape,
-        phrase | Gm 1/2 | infinite | Lm 3/2,
+    Overlay [
+        Fm [1, 3/2, 5/4, 1] | Gm [1, 0, 0, 1, 0, 1, 0, 0] | Strike { hard: 3/5 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 | Repeat 16 | dub,
+        Gm [0, 0, 1, 0, 0, 0, 0, 1] | Strike { hard: 1 } | Gm 1/6 | Body { ratios: Bar, modes: 4, decay: 1/12, fm: 12, mix: 1 } | Lm 1/2 | Repeat 16 | pingpong,
+        Fm [2, 5/2 | Lm 2] | Gm [1, 0, 0, 0] | Sine | AD(1/32, 1/4, 1) | Gm 1/2 | Lm 1 | Repeat 8 | tape,
+        Seq [Fm 1/2 | Lm 1/4, Silence 31/4] | Kick doom | Gm 1/2 | Lm 1 | Repeat 1 | infinite,
     ]
-    | Repeat 2
+    | Repeat 4
     | Limit { ceiling: 9/10 }
 }

@@ -18,16 +18,14 @@ place = { Xa Lfo { base: 0, rate: 1/4, depth: 3/2, shape: Sine } | Za 1 | Binaur
 
 narrow = { Reverb Ctl { size: 4/5, decay: 4/5, mix: 3/5, width: 0, high: 1/2 } }
 
-phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 3, Silence 2] | Strike { hard: 1/2 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 }
-
 main = {
-    Seq [
-        phrase,
-        phrase | wide,
-        phrase | haas,
-        phrase | spin,
-        phrase | place,
-        phrase | narrow,
+    Overlay [
+        Fm [1, 5/4, 3/2, 2] | Gm [1, 0, 1, 0, 1, 1, 0, 1] | Strike { hard: 1/2 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 | Repeat 16 | wide,
+        Gm [0, 0, 1, 0, 0, 0, 1, 0] | Snare 909 | Gm 1/2 | Lm 1/2 | Repeat 16 | haas,
+        Fm [2, 3, 5/2, 2 | Lm 2] | Sine | AD(1/16, 1/2, 1) | Gm 1/2 | Lm 1 | Repeat 8 | spin,
+        Fm [1/2, 2/3] | Saw | AD(1/8, 1, 1) | Lowpass { cutoff: 6, q: 1 } | Gm 1/3 | Lm 8 | Repeat 2 | place,
+        Gm [1, 0, 0, 0, 0, 0, 0, 0] | Kick doom | Gm 1/2 | Lm 1/2 | Repeat 16 | narrow,
     ]
-    | Repeat 2
+    | Repeat 4
+    | Reverb { mix: 1/6 }
 }

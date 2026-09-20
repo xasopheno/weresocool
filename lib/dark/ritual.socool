@@ -38,7 +38,7 @@ breath = {
 main = {
     Overlay [
         Gm [1, 0, 0, 1/2, 0, 0, 1, 0, 3/5, 0, 0, 0, 1, 0, 0, 0] | drum | Lm 1 | Repeat 16,
-        Fm [1 | Lm 16] | throat | Lm 1 | Repeat 1,
+        Fm 1 | throat | Lm 16 | Repeat 1,
         Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | Fm 2 | bell | Gm 1/2 | Lm 1 | Repeat 16,
         Fm 1 | breath | Lm 16 | Repeat 1,
     ]

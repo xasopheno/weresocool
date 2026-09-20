@@ -28,11 +28,11 @@ ride = {
 }
 
 main = {
-    Seq [
+    Overlay [
         Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 1/2] | closed | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 0, 0, 0, 0, 1, 0] | open | Lm 1/4 | Repeat 32,
-        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 3/4] | shaker | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 1/2, 0, 1, 0, 1/2, 1/2] | ride | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 0, 0, 0, 0, 1, 0] | open | Lm 1/4 | Repeat 32,
+        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 3/4] | shaker | Gm 3/4 | Lm 1/4 | Repeat 32,
+        Gm [1, 0, 1/2, 0, 1, 0, 1/2, 1/2] | ride | Gm 1/2 | Lm 1/2 | Repeat 16,
     ]
-    | Repeat 2
+    | Repeat 4
 }

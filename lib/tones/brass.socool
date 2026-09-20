@@ -26,10 +26,11 @@ stab = {
 
 main = {
     Overlay [
-        Seq [Fm 1, Fm 5/4, Fm 3/2 | Lm 2, Fm 4/3 | Lm 2] | tone | Lm 1 | Repeat 2,
-        Seq [Fm 1/2 | Lm 4, Fm 2/3 | Lm 4] | muted | Gm 1/2 | Lm 1 | Repeat 2,
+        Fm [1, 5/4, 3/2, 4/3 | Lm 3] | Gm [1, 1, 1, 0, 1, 1] | tone | Lm 1 | Repeat 8,
+        Fm [1/2, 2/3 | Lm 3] | muted | Gm 1/2 | Lm 4 | Repeat 4,
         Fm [2, 2, 5/2, 3] | Gm [1, 0, 1, 0, 0, 1, 0, 1] | stab | Gm 1/2 | Lm 1/2 | Repeat 16,
+        Fm [1, 1, 1, 3/4] | Gm [0, 0, 0, 0, 0, 0, 1, 1] | stab | Gm 3/4 | Lm 1/2 | Repeat 16,
     ]
-    | Repeat 2
+    | Repeat 4
     | Reverb { mix: 1/4, size: 3/5 }
 }

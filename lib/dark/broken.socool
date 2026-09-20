@@ -37,12 +37,12 @@ static = {
 }
 
 main = {
-    Seq [
-        Fm [1, 5/4, 3/2 | Lm 2] | stutter | Lm 2 | Repeat 3,
-        Fm [1, 2, 3/2, 4] | glitch | Lm 1 | Repeat 4,
-        Fm [1 | Lm 8] | tape | Lm 1 | Repeat 1,
-        Fm [1 | Lm 4] | static | Gm 1/2 | Lm 1 | Repeat 1,
+    Overlay [
+        Fm [1, 5/4, 3/2 | Lm 2] | stutter | Lm 2 | Repeat 4,
+        Fm [1, 2, 3/2, 4] | Gm [1, 0, 0, 1, 0, 1, 0, 0] | glitch | Gm 3/4 | Lm 1/2 | Repeat 16,
+        Fm 1 | tape | Gm 3/4 | Lm 8 | Repeat 1,
+        Seq [Silence 6, Fm 1 | Lm 2] | static | Gm 1/2 | Lm 1 | Repeat 1,
     ]
-    | Repeat 2
+    | Repeat 4
     | Limit { ceiling: 9/10 }
 }
