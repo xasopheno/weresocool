@@ -1,0 +1,48 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- broken: things that skip and tear. `stutter` a tone held in a
+-- granular buffer that freezes on a square wave, `glitch` a crushed
+-- sine whose bits and rate jump every sixteenth, `tape` a chord through
+-- a wobbling delay that eats its own tail, `static` noise gated by
+-- another noise.
+--
+--   import lib/dark/broken.socool
+--   Fm [1, 5/4, 3/2] | broken.stutter | Lm 4
+
+stutter = {
+    Saw | Gm 1/3
+    | AD(1/16, 1/2, 1)
+    | Lowpass Ctl { cutoff: 8, q: 1 }
+    | Grain Ctl { size: 1/16, density: 16, pitch: 1, spray: 0, freeze: Lfo { base: 0, rate: 2, depth: 1, shape: Square }, mix: 1 }
+}
+
+glitch = {
+    Sine | Gm 1/2
+    | AD(1/8, 1/2, 1)
+    | Crush Ctl { bits: Lfo { base: 5, rate: 4, depth: 3, shape: Sh }, rate: Lfo { base: 8, rate: 4, depth: 7, shape: Sh }, mix: 1 }
+}
+
+tape = {
+    Overlay [Saw | Fm 1, Saw | Fm 5/4, Saw | Fm 3/2] | Gm 1/4
+    | AD(1/8, 1, 1)
+    | Lowpass Ctl { cutoff: 6, q: 1 }
+    | Delay Ctl { time: Lfo { base: 1/2, rate: 1/3, depth: 1/24, shape: Walk }, feedback: 4/5, mix: 1/2, damp: 3/4 }
+}
+
+static = {
+    Noise | Gm 1/3
+    | Gm Lfo { base: 0, rate: 7, depth: 1, shape: Sh }
+    | AD(1/2, 1/2, 1)
+    | Highpass Ctl { cutoff: 4, q: 1 }
+}
+
+main = {
+    Seq [
+        Fm [1, 5/4, 3/2 | Lm 2] | stutter | Lm 2 | Repeat 3,
+        Fm [1, 2, 3/2, 4] | glitch | Lm 1 | Repeat 4,
+        Fm [1 | Lm 8] | tape | Lm 1 | Repeat 1,
+        Fm [1 | Lm 4] | static | Gm 1/2 | Lm 1 | Repeat 1,
+    ]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}

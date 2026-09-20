@@ -31,6 +31,11 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `reed` | `tone` clarinet · `oboe` · `harmonica` |
 | `organ` | `tone` drawbars with a rotor · `pipe` with chiff · `wurli` |
 | `pad` | `tone` three detuned saws breathing · `choir` · `sub` |
+| `pluck` | `harp` · `guitar` with a body · `koto` bending down · `banjo` |
+| `keys` | `piano` hammer on a stiff string · `harpsichord` · `clav` · `toy` |
+| `voice` | `ah` `oo` `ee` formant banks · `throat` |
+| `flute` | `tone` with chiff · `shaku` · `pan` · `whistle` |
+| `synth` | `acid` · `supersaw` · `pwm` · `sync` |
 
 ## dark
 
@@ -41,6 +46,10 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `rust` | `tone` iron bar with a fold · `wire` a comb that will not die · `grind` crush + ladder |
 | `abyss` | `tone` sub with a resonator far above · `tape` granular drift · `pulse` a kick held as a note |
 | `ghost` | `tone` a walking sine in a shimmering hall · `breath` · `whistle` |
+| `machine` | `tone` pulse train, resonator, crusher · `engine` · `belt` · `alarm` |
+| `insects` | `chirp` · `cicada` · `swarm` granular · `cricket` |
+| `broken` | `stutter` frozen grains on a square · `glitch` · `tape` · `static` |
+| `chant` | `tone` a walking mouth · `overtone` · `choir` · `bell_room` |
 
 ## drums
 
@@ -51,6 +60,9 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `hat` | `closed` · `open` · `shaker` · `ride` |
 | `perc` | `tom` with a pitch fall · `conga` · `wood` · `gong` |
 | `kit` | `kick(p)` `snare(p)` `hat(p)` `open(p)` — each takes its `Gm` cell |
+| `electro` | sines and noise, no presets: `kick` · `snare` · `hat` · `clap` · `cowbell` |
+| `metal` | a gamelan: `gong` · `kenong` · `saron` · `anvil` · `cymbal` |
+| `hand` | `tabla` bending · `djembe` · `udu` · `frame` |
 
 ## fx
 
@@ -61,3 +73,6 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `color` | `warm` · `fold` · `crush` · `ladder` · `telephone` |
 | `motion` | `chorus` · `tremolo` · `autopan` · `wah` · `stutter` |
 | `loops` | `karplus` · `howl` · `resonate` · `hall_loop` |
+| `granular` | `cloud` · `freeze` · `octave` · `reverse` · `scatter` |
+| `weird` | `bell_ring` · `robot` · `metallize` · `wreck` · `ghost` |
+| `stereo` | `wide` · `haas` · `spin` · `place` binaural · `narrow` |

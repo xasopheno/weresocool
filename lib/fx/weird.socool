@@ -1,0 +1,34 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- weird: effects that make something else of the sound. `bell_ring` a
+-- ring modulator at a bell's inharmonic ratio, `robot` a ring at the
+-- pitch through a crusher, `metallize` a comb at a high ratio driven
+-- past unity, `wreck` fold into a resonant ladder into fold, `ghost` a
+-- shimmer reverb with the dry gone, an octave up in a frozen hall.
+--
+--   import lib/fx/weird.socool
+--   x | weird.bell_ring
+
+bell_ring = { Ring Ctl { fm: 27/10, depth: 1 } }
+
+robot = { Ring Ctl { fm: 1, depth: 1 } | Crush Ctl { bits: 7, rate: 20, mix: 1 } }
+
+metallize = { Comb Ctl { fm: 7/2, feedback: 21/20, damp: 1/4, mix: 3/4, drive: 1 } }
+
+wreck = { Drive Ctl { gain: 4, out: 1/2, shape: Fold } | Filter Ctl { cutoff: Lfo { base: 4, rate: 1/3, depth: 3, shape: Walk }, res: 1, drive: 2, mode: Ladder } | Drive Ctl { gain: 2, out: 1/2, shape: Fold } }
+
+ghost = { Reverb Ctl { size: 9/10, decay: 19/20, mix: 1, shimmer: 1, freeze: 0, low: 3/5 } }
+
+phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 3, Silence 2] | Saw | AD(1/32, 1/2, 1) | Lowpass { cutoff: 12, q: 1 } | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | bell_ring,
+        phrase | robot,
+        phrase | metallize,
+        phrase | wreck,
+        phrase | ghost,
+    ]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}

@@ -1,0 +1,33 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- stereo: where a sound is. `wide` a short delay crossed left and
+-- right, `haas` the same, one ear a little late, `spin` an autopan
+-- with a doppler in the pitch, `place` the sound put out in a room
+-- with the ear model, `narrow` a mono reverb far away.
+--
+--   import lib/fx/stereo.socool
+--   x | stereo.wide
+
+wide = { Delay Ctl { time: 1/48, feedback: 0, mix: 1/2, cross: 1, damp: 0 } }
+
+haas = { Delay Ctl { time: 1/80, feedback: 0, mix: 1/2, cross: 1, damp: 1/4 } }
+
+spin = { Pa Lfo { base: 0, rate: 1/2, depth: 1, shape: Sine } | Fm Lfo { base: 1, rate: 1/2, depth: 1/100, shape: Sine, phase: 1/4 } }
+
+place = { Xa Lfo { base: 0, rate: 1/4, depth: 3/2, shape: Sine } | Za 1 | Binaural }
+
+narrow = { Reverb Ctl { size: 4/5, decay: 4/5, mix: 3/5, width: 0, high: 1/2 } }
+
+phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 3, Silence 2] | Strike { hard: 1/2 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase,
+        phrase | wide,
+        phrase | haas,
+        phrase | spin,
+        phrase | place,
+        phrase | narrow,
+    ]
+    | Repeat 2
+}

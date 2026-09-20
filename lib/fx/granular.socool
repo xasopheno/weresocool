@@ -1,0 +1,31 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- granular: the buffer. `cloud` a smear of the last second, `freeze`
+-- holds what it heard, `octave` the same a shift up, `reverse` plays
+-- it backwards, `scatter` a wide spray at a walking pitch.
+--
+--   import lib/fx/granular.socool
+--   x | granular.cloud
+
+cloud = { Grain Ctl { size: 1/4, density: 24, pitch: 1, spray: 1, mix: 2/3 } }
+
+freeze = { Grain Ctl { size: 1/6, density: 24, pitch: 1, spray: 1/2, freeze: 1, mix: 1 } }
+
+octave = { Grain Ctl { size: 1/8, density: 32, pitch: 2, spray: 1/4, mix: 1/2 } }
+
+reverse = { Grain Ctl { size: 1/2, density: 8, pitch: -1, spray: 1/2, mix: 1 } }
+
+scatter = { Grain Ctl { size: 1/12, density: 48, pitch: Lfo { base: 1, rate: 1/4, depth: 1/2, shape: Walk }, spray: 2, mix: 3/4 } }
+
+phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 3, Silence 2] | Strike { hard: 1/2 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | cloud,
+        phrase | freeze,
+        phrase | octave,
+        phrase | reverse,
+        phrase | scatter,
+    ]
+    | Repeat 2
+}

@@ -1,0 +1,52 @@
+{ f: 110, l: 1/4, g: 1, p: 0 }
+
+-- synth: the classics. `acid` a saw into a resonant lowpass that
+-- snaps open on every note, `supersaw` seven saws spread wide,
+-- `pwm` a pulse whose width sweeps, `sync` a two-operator scream
+-- that opens and closes.
+--
+--   import lib/tones/synth.socool
+--   Fm [1, 1, 3/2, 1] | synth.acid
+
+acid = {
+    Saw
+    | AD(1/64, 1/8, 1)
+    | Lowpass Ctl { cutoff: Lfo { base: 2, rate: 1, depth: 12, shape: Env [1, 0, 0], clock: Note }, q: 6 }
+    | Drive Ctl { gain: 2, out: 3/4, shape: Tanh }
+}
+
+supersaw = {
+    Overlay [
+        Saw | Fm 1,
+        Saw | Fm 1 + 1/80 | Pa 1/3, Saw | Fm 1 - 1/80 | Pa -1/3,
+        Saw | Fm 1 + 1/45 | Pa 2/3, Saw | Fm 1 - 1/45 | Pa -2/3,
+        Saw | Fm 1 + 1/30 | Pa 1, Saw | Fm 1 - 1/30 | Pa -1,
+    ]
+    | Gm 1/5
+    | AD(1/8, 1/2, 1)
+    | Lowpass Ctl { cutoff: 12, q: 1 }
+}
+
+pwm = {
+    Fn `1 - 2 * step(0.5 + 0.4 * sin(tau * t / 3), x)`
+    | Gm 1/2
+    | AD(1/16, 1/4, 1)
+    | Lowpass Ctl { cutoff: 16, q: 1 }
+}
+
+sync = {
+    FmOsc Ctl { ratio: 1, index: Lfo { base: 0, rate: 1, depth: 12, shape: Env [0, 1, 1, 0], clock: Note }, feedback: 1/2 }
+    | AD(1/16, 1/2, 1)
+    | Lowpass Ctl { cutoff: 20, q: 1 }
+}
+
+main = {
+    Seq [
+        Fm [1, 1, 3/2, 1, 2, 1, 3/2, 4/3] | Gm [1, 3/5, 1, 3/5, 1, 3/5, 1, 3/5] | acid | Lm 1/4 | Repeat 16,
+        Fm [1 | Lm 4, 4/3 | Lm 4] | supersaw | Lm 1 | Repeat 2,
+        Fm [1/2 | Lm 4, 2/3 | Lm 4] | pwm | Lm 1 | Repeat 2,
+        Fm [1 | Lm 4, 3/4 | Lm 4] | sync | Gm 3/4 | Lm 1 | Repeat 2,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/6, size: 2/5 }
+}

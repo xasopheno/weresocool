@@ -1,0 +1,60 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- voice: vowels. A saw through three formant bands summed, one file per
+-- mouth: `ah`, `oo`, `ee`, and `throat`, a low drone with a fold and a
+-- walk in its formants.
+--
+--   import lib/tones/voice.socool
+--   Fm [1, 9/8, 5/4] | voice.ah
+
+ah = {
+    Overlay [
+        Saw | Bandpass Ctl { cutoff: 3, q: 6 },
+        Saw | Bandpass Ctl { cutoff: 11/2, q: 8 } | Gm 3/5,
+        Saw | Bandpass Ctl { cutoff: 12, q: 10 } | Gm 1/3,
+    ]
+    | Gm 1/2
+    | Fm Lfo { base: 1, rate: 5, depth: 1/150, shape: Sine, clock: Note }
+    | AD(1/8, 1/2, 1)
+}
+
+oo = {
+    Overlay [
+        Saw | Bandpass Ctl { cutoff: 3/2, q: 6 },
+        Saw | Bandpass Ctl { cutoff: 4, q: 8 } | Gm 1/3,
+        Saw | Bandpass Ctl { cutoff: 11, q: 12 } | Gm 1/6,
+    ]
+    | Gm 1/2
+    | Fm Lfo { base: 1, rate: 5, depth: 1/150, shape: Sine, clock: Note }
+    | AD(1/8, 1/2, 1)
+}
+
+ee = {
+    Overlay [
+        Saw | Bandpass Ctl { cutoff: 5/4, q: 6 },
+        Saw | Bandpass Ctl { cutoff: 10, q: 8 } | Gm 3/5,
+        Saw | Bandpass Ctl { cutoff: 14, q: 10 } | Gm 2/5,
+    ]
+    | Gm 1/2
+    | Fm Lfo { base: 1, rate: 5, depth: 1/150, shape: Sine, clock: Note }
+    | AD(1/8, 1/2, 1)
+}
+
+throat = {
+    Overlay [Saw | Fm 1/4, Square 1/3 | Fm 1/4 | Gm 1/2]
+    | Gm 1/3
+    | AD(1/2, 1, 1)
+    | Drive Ctl { gain: 3, out: 1/2, shape: Fold }
+    | Filter Ctl { cutoff: Lfo { base: 4, rate: 1/6, depth: 3, shape: Walk }, res: 4/5, mode: Bandpass }
+}
+
+main = {
+    Seq [
+        Fm [1, 9/8, 5/4, 3/2 | Lm 2] | ah | Lm 1 | Repeat 2,
+        Fm [1, 9/8, 5/4, 3/2 | Lm 2] | oo | Lm 1 | Repeat 2,
+        Fm [1, 9/8, 5/4, 3/2 | Lm 2] | ee | Lm 1 | Repeat 2,
+        Fm [1 | Lm 8] | throat | Lm 1 | Repeat 2,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/4, size: 3/5 }
+}

@@ -1,0 +1,63 @@
+{ f: 55, l: 1/4, g: 1, p: 0 }
+
+-- electro: drums drawn from sines and noise, no presets. `kick` a sine
+-- with a fast pitch fall and a click, `snare` a tone and a noise burst,
+-- `hat` noise through a high bandpass in a tiny envelope, `clap` three
+-- noise bursts a few ms apart into a small room, `cowbell` two squares
+-- a tritone apart.
+--
+--   import lib/drums/electro.socool
+--   Gm [1, 0, 0, 3/5] | electro.kick | Lm 1/2 | Repeat 8
+
+kick = {
+    Overlay [
+        Sine | Fm Lfo { base: 1, rate: 1, depth: 4, shape: Env [1, 0, 0, 0, 0], clock: Note } | AD(1/256, 3/4, 1),
+        Noise | Gm 1/4 | AD(1/256, 1/64, 1) | Highpass { cutoff: 40, q: 1 },
+    ]
+    | Gm 1
+    | Drive Ctl { gain: 3/2, out: 1, shape: Tanh }
+}
+
+snare = {
+    Overlay [
+        Sine | Fm 7/2 | Fm Lfo { base: 1, rate: 1, depth: 1/2, shape: Env [1, 0, 0], clock: Note } | AD(1/256, 1/8, 1) | Gm 3/5,
+        Noise | Gm 3/4 | AD(1/256, 1/6, 1) | Bandpass { cutoff: 60, q: 1/2 },
+    ]
+    | Gm 1
+}
+
+hat = {
+    Noise | Gm 1/3
+    | AD(1/256, 1/32, 1)
+    | Bandpass Ctl { cutoff: 160, q: 2 }
+    | Highpass Ctl { cutoff: 120, q: 1 }
+}
+
+clap = {
+    Seq [
+        Noise | AD(1/512, 1/128, 1) | Lm 1/64,
+        Noise | AD(1/512, 1/128, 1) | Lm 1/64,
+        Noise | AD(1/512, 1/8, 1) | Lm 31/32,
+    ]
+    | Gm 1/2
+    | Bandpass Ctl { cutoff: 40, q: 1 }
+    | Reverb Ctl { size: 1/5, decay: 1/3, mix: 1/3 }
+}
+
+cowbell = {
+    Overlay [Square 1/2 | Fm 10, Square 1/2 | Fm 14 | Gm 4/5]
+    | Gm 1/4
+    | AD(1/256, 1/6, 1)
+    | Bandpass Ctl { cutoff: 12, q: 1 }
+}
+
+main = {
+    Overlay [
+        Gm [1, 0, 0, 3/5, 0, 4/5, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0] | kick | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1/2] | snare | Lm 1/2 | Repeat 16,
+        Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 1/2] | hat | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0] | clap | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 0, 1, 0, 0, 1, 0] | cowbell | Lm 1/2 | Repeat 16,
+    ]
+    | Repeat 2
+}

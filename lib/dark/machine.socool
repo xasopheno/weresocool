@@ -1,0 +1,51 @@
+{ f: 55, l: 1/4, g: 1, p: 0 }
+
+-- machine: something running in the next room. `tone` a pulse train
+-- through a resonator and a crusher, `engine` a sub with a sample-hold
+-- on its pitch and a ring in it, `belt` a comb fed by clicks, `alarm`
+-- a square that switches between two pitches.
+--
+--   import lib/dark/machine.socool
+--   Fm 1 | machine.tone | Lm 16
+
+tone = {
+    Fn `1 - 2 * step(0.1, x)`
+    | Gm 1/2
+    | AD(1/8, 1/4, 1)
+    | Resonator Ctl { fm: 5, modes: 6, decay: 1/2, bright: 3/5, spread: 3/2, mix: 1/2 }
+    | Crush Ctl { bits: 6, rate: 24, mix: 2/3 }
+}
+
+engine = {
+    Fn `sin(tau * x) + sin(2 * tau * x) / 3`
+    | Fm Lfo { base: 1, rate: 2, depth: 1/8, shape: Sh }
+    | Gm 3/4
+    | AD(1/4, 1/2, 1)
+    | Ring Ctl { fm: 1/2, depth: 1/2 }
+    | Filter Ctl { cutoff: 6, res: 3/5, drive: 2, mode: Ladder }
+}
+
+belt = {
+    Strike { hard: 1 } | Gm 1/2
+    | Comb Ctl { fm: 3/2, feedback: 1, damp: 1/2, mix: 1, drive: 1 }
+    | Filter Ctl { cutoff: Lfo { base: 8, rate: 1/3, depth: 6, shape: Sh }, res: 2/3, mode: Bandpass }
+}
+
+alarm = {
+    Square 1/2
+    | Fm Lfo { base: 1, rate: 2, depth: 1/2, shape: Square }
+    | Gm 1/2
+    | AD(1/64, 1/64, 1)
+    | Bandpass Ctl { cutoff: 4, q: 2 }
+}
+
+main = {
+    Overlay [
+        Fm [1 | Lm 16, 3/4 | Lm 16] | tone | Lm 1 | Repeat 2,
+        Fm [1/2 | Lm 32] | engine | Gm 1/2 | Lm 1 | Repeat 2,
+        Gm [1, 0, 1, 0, 0, 1, 0, 1] | Fm 2 | belt | Lm 1/2 | Repeat 32,
+        Seq [Silence 24, Fm 8 | Lm 8] | alarm | Gm 1/3 | Lm 1 | Repeat 2,
+    ]
+    | Reverb { mix: 1/5, size: 1/2, high: 1/2 }
+    | Limit { ceiling: 9/10 }
+}
