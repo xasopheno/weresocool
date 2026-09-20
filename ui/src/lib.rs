@@ -31,7 +31,7 @@ pub use meters::{meter, Level, Levels};
 pub use panels::{rebind_values, surface_panels, GroupMeta};
 pub use prefs::UiPrefs;
 pub use timeline::{timeline, Geometry, ScrubDrag, ScrubState};
-pub use transport::{hotkeys, transport, Stats};
+pub use transport::{hotkeys, transport, MicStats, Stats};
 pub use weresocool_shared::{Control, CtlStyle, Surface};
 pub use widgets::{fmt_time, fmt_value, knob, slider};
 

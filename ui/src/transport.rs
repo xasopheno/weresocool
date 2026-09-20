@@ -8,6 +8,8 @@ use crate::{theme, ReloadNote, ScrubState, UiAction};
 pub struct Stats {
     pub sample_rate: f64,
     pub latency_ms: f32,
+    /// What the mic hears, when the host opened one.
+    pub mic: Option<MicStats>,
     pub underruns: u64,
     /// Frames left to show the underrun count in red after it rose.
     pub underrun_flash: u8,
@@ -17,7 +19,34 @@ pub struct Stats {
 
 impl Default for Stats {
     fn default() -> Self {
-        Self { sample_rate: 48_000.0, latency_ms: 0.0, underruns: 0, underrun_flash: 0, playing: false, volume: 1.0 }
+        Self { sample_rate: 48_000.0, latency_ms: 0.0, mic: None, underruns: 0, underrun_flash: 0, playing: false, volume: 1.0 }
+    }
+}
+
+/// The tracker's frame, as the panel shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MicStats {
+    /// The pitch heard, in Hz; 0 before anything was.
+    pub hz: f64,
+    /// `Mic.g`: the level after the sensitivity, near 1 for a moderate instrument.
+    pub level: f32,
+    /// `Mic.on`.
+    pub on: bool,
+}
+
+impl MicStats {
+    /// The nearest note name and the cents from it: `A#3 +12`.
+    pub fn note(&self) -> Option<(String, i32)> {
+        if self.hz <= 0.0 {
+            return None;
+        }
+        const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        let midi = 69.0 + 12.0 * (self.hz / 440.0).log2();
+        let nearest = midi.round();
+        let cents = ((midi - nearest) * 100.0).round() as i32;
+        let n = nearest as i64;
+        let name = format!("{}{}", NAMES[n.rem_euclid(12) as usize], n.div_euclid(12) - 1);
+        Some((name, cents))
     }
 }
 
@@ -59,6 +88,15 @@ pub fn transport(
             actions.push(UiAction::Volume(vol));
         }
         crate::meter(ui, master, egui::vec2(110.0, 12.0));
+        if let Some(mic) = &stats.mic {
+            ui.separator();
+            let (name, cents) = mic.note().unwrap_or_else(|| ("—".to_string(), 0));
+            let col = if mic.on { theme::accent() } else { theme::dim() };
+            ui.label(egui::RichText::new("●").color(col)).on_hover_text("Mic.on: a pitch is heard above the gate");
+            ui.label(egui::RichText::new(format!("{name:>3} {cents:+3}¢")).monospace().color(col))
+                .on_hover_text(format!("Mic.f: {:.1} Hz, held through a breath", mic.hz));
+            crate::meter(ui, crate::Level::at(crate::meters::to_db(mic.level)), egui::vec2(70.0, 12.0)).on_hover_text(format!("Mic.g: {:.2}", mic.level));
+        }
         ui.separator();
         let sr = stats.sample_rate.max(1.0);
         let cur = scrub.shown_samples() as f64 / sr;
@@ -68,7 +106,11 @@ pub fn transport(
             let col = if stats.underrun_flash > 0 { theme::warn() } else { theme::dim() };
             ui.label(egui::RichText::new(format!("underruns {}", stats.underruns)).monospace().color(col));
             ui.label(egui::RichText::new(format!("latency {:.0} ms", stats.latency_ms)).monospace().weak())
-                .on_hover_text("block × lookahead ÷ sample rate: how long a knob takes to reach the ear");
+                .on_hover_text(if stats.mic.is_some() {
+                    "a block in, the tracker's half window, a block out: how long a note takes to come back"
+                } else {
+                    "block × lookahead ÷ sample rate: how long a knob takes to reach the ear"
+                });
             match reload {
                 Some(ReloadNote::Error(e)) => {
                     ui.label(egui::RichText::new("reload failed").color(theme::warn())).on_hover_text(e);
@@ -102,4 +144,19 @@ pub fn hotkeys(ctx: &egui::Context, stats: &Stats, scrub: &ScrubState, actions: 
             actions.push(UiAction::Save);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MicStats;
+
+    #[test]
+    fn the_mic_reads_as_a_note_and_cents() {
+        let note = |hz: f64| MicStats { hz, level: 1.0, on: true }.note().unwrap();
+        assert_eq!(note(440.0), ("A4".to_string(), 0));
+        assert_eq!(note(233.08), ("A#3".to_string(), 0));
+        assert_eq!(note(116.54 * 1.02), ("A#2".to_string(), 34));
+        assert_eq!(note(261.63 / 1.01), ("C4".to_string(), -17));
+        assert_eq!(MicStats::default().note(), None);
+    }
 }

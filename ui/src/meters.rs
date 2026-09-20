@@ -34,6 +34,13 @@ impl Default for Level {
     }
 }
 
+impl Level {
+    /// A level shown at `db`, nothing held.
+    pub fn at(db: f32) -> Level {
+        Level { db, hold_db: FLOOR_DB, hold_left: 0.0 }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Levels {
     pub by_name: HashMap<String, Level>,

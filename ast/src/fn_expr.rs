@@ -105,7 +105,7 @@ impl FnExpr {
     pub fn eval(&self, x: f64, t: f64, k: f64) -> f64 {
         match self {
             FnExpr::Num(v) => *v,
-            FnExpr::Slot(slot) => weresocool_shared::ParamTable::global().get(*slot),
+            FnExpr::Slot(slot) => weresocool_shared::lag::read_slot_recent(*slot),
             FnExpr::X => x,
             FnExpr::T => t,
             FnExpr::K => k,

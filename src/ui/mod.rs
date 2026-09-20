@@ -22,7 +22,7 @@ use weresocool::interpretable::InputType::Filename;
 use weresocool_ast::control::write_back;
 use weresocool_shared::{ParamTable, Settings};
 use eframe::egui;
-use weresocool_ui::{control_surface, hotkeys, rebind_values, ReloadNote, UiAction, UiState};
+use weresocool_ui::{control_surface, hotkeys, rebind_values, MicStats, ReloadNote, UiAction, UiState};
 
 use prefs::PrefsStore;
 use reload::{ParseJob, ReloadMsg};
@@ -84,7 +84,15 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Resul
     state.scrub.sample_rate = settings.sample_rate;
     state.scrub.total_samples = Some(prepared.total_samples);
     state.stats.sample_rate = settings.sample_rate;
-    state.stats.latency_ms = (settings.buffer_size * settings.lookahead_buffers) as f32 / settings.sample_rate as f32 * 1000.0;
+    state.stats.latency_ms = if mic {
+        // A block in, the tracker's half window (513 samples), a block out.
+        (2 * settings.buffer_size + 513) as f32 / settings.sample_rate as f32 * 1000.0
+    } else {
+        (settings.buffer_size * settings.lookahead_buffers) as f32 / settings.sample_rate as f32 * 1000.0
+    };
+    if mic {
+        state.stats.mic = Some(MicStats::default());
+    }
     state.stats.playing = true;
     state.set_surface(prepared.surface, &ParamTable::global().snapshot(256));
     state.collapsed = prefs.prefs.collapsed.iter().cloned().collect::<HashSet<_>>();
@@ -102,6 +110,7 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Resul
     let mut app = App {
         rm,
         _stream: stream,
+        f_basis: prepared.f_basis,
         state,
         actions: Vec::new(),
         file_rx,
@@ -123,6 +132,8 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Resul
 struct App {
     rm: Arc<Mutex<RenderManager>>,
     _stream: Option<Stream>,
+    /// The header's `f`, in Hz: what `Mic.f` is a ratio of.
+    f_basis: f64,
     state: UiState,
     actions: Vec<UiAction>,
     file_rx: Receiver<()>,
@@ -401,6 +412,12 @@ impl App {
         self.state.stats.set_underruns(underruns);
         self.state.clock.tick(dt, audio_secs, self.state.stats.playing);
         self.state.levels.feed(weresocool_shared::Meters::global().take(), dt as f32);
+        if let Some(m) = self.state.stats.mic.as_mut() {
+            let t = ParamTable::global();
+            m.hz = t.get(weresocool_shared::MIC_F) * self.f_basis;
+            m.level = t.get(weresocool_shared::MIC_G) as f32;
+            m.on = t.get(weresocool_shared::MIC_ON) >= 0.5;
+        }
 
         control_surface(ctx, &mut self.state, &mut self.actions);
         hotkeys(ctx, &self.state.stats, &self.state.scrub, &mut self.actions);

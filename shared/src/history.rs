@@ -44,6 +44,11 @@ impl History {
         &HISTORY
     }
 
+    /// The piece grid of the newest recorded step.
+    pub fn last_grid(&self) -> u64 {
+        self.last_grid.load(Ordering::Relaxed)
+    }
+
     /// Forget everything: what an offline render does first, so a print
     /// never hears what an earlier render in this process left behind.
     pub fn reset(&self) {

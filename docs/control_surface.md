@@ -267,5 +267,11 @@ about 30 ms at a block of 256, and the smaller the block the shorter.
 Level is gated at −38 dBFS; a note inside a note is a level 2.2× above
 where it had settled, or a pitch move past 80 cents.
 
+With `--mic` the transport shows what the tracker hears: a dot for the
+gate, the nearest note and the cents from it, a bar for the level. The
+latency it shows is a block in, the tracker's half window and a block
+out. Turn the numbers in the tracker (`analyze/src/pitch.rs`) against
+this readout and your own horn.
+
 The DAW's monitor (`kintaro`) is the same thing written for it: the armed
 sound with `Fm Mic.f | Gm Mic.g`.

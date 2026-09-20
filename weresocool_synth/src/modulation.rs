@@ -269,44 +269,7 @@ pub const FAST_HZ: f64 = 100.0;
 /// 10⁵, and a `step` in an `Fn` becomes a 0.7 ms ramp, which is a mercy.
 pub const CONTROL_GRID: u64 = weresocool_shared::history::CONTROL_GRID;
 
-thread_local! {
-    /// How far behind the world the note being rendered on this thread hears,
-    /// in samples. Set by the voice for the length of its render — see
-    /// `LagGuard` — and zero everywhere else, so a bus stage reads now.
-    static LAG: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// The lag of the note being rendered on this thread.
-#[inline(always)]
-pub fn lag_now() -> u64 {
-    LAG.with(|l| l.get())
-}
-
-/// A slot as the note hears it: now, or `lag` samples back through the
-/// history the engine keeps.
-#[inline(always)]
-pub fn read_slot(slot: u32, piece_at: u64, lag: u64) -> f64 {
-    if lag == 0 {
-        ParamTable::global().get(slot)
-    } else {
-        weresocool_shared::History::global().read(slot, piece_at, lag)
-    }
-}
-
-/// Sets this thread's lag for a render and clears it after.
-pub struct LagGuard(u64);
-
-impl LagGuard {
-    pub fn set(lag: u64) -> Self {
-        LagGuard(LAG.with(|l| l.replace(lag)))
-    }
-}
-
-impl Drop for LagGuard {
-    fn drop(&mut self) {
-        LAG.with(|l| l.set(self.0));
-    }
-}
+pub use weresocool_shared::lag::{lag_now, read_slot, LagGuard};
 
 impl ModDef {
     /// A knob's delta term: knob waves only, worth nothing until a knob is
