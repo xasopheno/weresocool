@@ -6,6 +6,12 @@ socool_ast/target
 parser/ast
 *.iml
 *.DS_Store
+# `weresocool print` writes a .wav next to the piece it renders; the only
+# ones the repo keeps are the two playback fixtures src/test.rs compares.
+*.wav
+!src/test_data/*.wav
+# kintaro writes its camera next to the piece
+*.socool.json
 # kintaro writes a run log next to the piece it plays
 *.socool.log
 *.socool.log.prev
