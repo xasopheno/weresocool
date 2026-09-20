@@ -156,6 +156,21 @@ fn format_composition_doc<'a>(
         };
         defs_docs.push((start_of(name), doc));
     }
+    // Scenes: `Scene b = { … }`, kept as written, with their comments.
+    for scene in &parsed.defs.scenes {
+        let key = format!("Scene {}", scene.name);
+        let Some(span) = parsed.defs.spans.get_def(&key) else { continue };
+        let Some(src) = ctx.span_source else { continue };
+        if span.end > src.len() {
+            continue;
+        }
+        let text = normalize_def_whitespace(&src[span.start..span.end]);
+        let doc = arena.text(match leading_comments(src, span.start) {
+            Some(c) => format!("{c}\n{text}"),
+            None => text,
+        });
+        defs_docs.push((span.start, doc));
+    }
     defs_docs.sort_by_key(|(at, _)| *at);
 
     // Build final document: init block, then definitions separated by blank lines

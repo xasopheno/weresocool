@@ -29,7 +29,10 @@ pub fn effective(state: &UiState, i: usize) -> f64 {
     let c = &state.surface.controls[i];
     let mut v = state.values[i];
     for scene in &state.surface.scenes {
-        let Some(w) = state.values.get(scene.slot as usize) else { continue };
+        // A weight the composer wrote as a value of their own (an Lfo, say)
+        // has no knob here; what it adds now cannot be read from the panel.
+        let Some(slot) = scene.slot else { continue };
+        let Some(w) = state.values.get(slot as usize) else { continue };
         if let Some((_, target)) = scene.targets.iter().find(|(id, _)| *id == c.id) {
             v += w * (target - c.init);
         }
@@ -101,7 +104,7 @@ mod tests {
         let mut w = control("A", 0.0, false);
         w.group = "scenes".into();
         surface.alloc(w).unwrap();
-        surface.scenes.push(Scene { name: "A".into(), slot: 3, targets: vec![("a.Fm".into(), 3.0)] });
+        surface.scenes.push(Scene { name: "A".into(), slot: Some(3), targets: vec![("a.Fm".into(), 3.0)] });
         surface.regroup();
         let mut st = UiState::default();
         let inits: Vec<f64> = surface.controls.iter().map(|c| c.init).collect();

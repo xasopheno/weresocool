@@ -72,19 +72,19 @@ impl Signal {
     }
 
     #[inline(always)]
-    fn base_now(&self) -> f64 {
+    fn base_now(&self, sample: u64, sample_rate: f64) -> f64 {
         if self.knobs.is_empty() {
             self.base
         } else {
-            self.base + crate::modulation::knobs_at(&self.knobs)
+            self.base + crate::modulation::knobs_at_time(&self.knobs, sample, sample_rate)
         }
     }
 
     #[inline(always)]
     pub fn at(&self, sample: u64, sample_rate: f64) -> f64 {
         match self.lfo {
-            None => self.base_now(),
-            Some(lfo) => self.base_now() + lfo.at(sample, sample_rate),
+            None => self.base_now(sample, sample_rate),
+            Some(lfo) => self.base_now(sample, sample_rate) + lfo.at(sample, sample_rate),
         }
     }
 
@@ -258,12 +258,27 @@ mod signal_tests {
     use super::*;
     use weresocool_shared::TEST_SLOT_BASE;
 
+    /// A wave a value carried onto a bus stage: the term is the wave, and
+    /// a knob in the same term scales it.
+    #[test]
+    fn a_wave_in_a_knob_term_moves_the_signal() {
+        let slot = TEST_SLOT_BASE + 4;
+        ParamTable::global().set(slot, 1.0);
+        let lfo = crate::effects::LfoDef { rate_hz: 1.0, depth: 1.0, phase: 0.25, shape: crate::effects::LfoShape::Sine };
+        let term = crate::modulation::KnobTermDef { coef: 2.0, slots: vec![(slot, 0.0)], lfos: vec![lfo] };
+        let s = Signal { base: 10.0, lfo: None, knobs: vec![term], knob_bound: 0.0 };
+        assert!((s.at(0, 48_000.0) - 12.0).abs() < 1e-9, "10 + 2 × (1 − 0) × sin at its peak");
+        assert!((s.at(24_000, 48_000.0) - 8.0).abs() < 1e-9, "half a cycle later, the trough");
+        ParamTable::global().set(slot, 0.0);
+        assert!((s.at(0, 48_000.0) - 10.0).abs() < 1e-9, "the knob at its offset: no term");
+    }
+
     #[test]
     fn a_knob_on_a_signal_is_scaled_into_its_unit_and_sizes_for_its_top() {
         let slot = TEST_SLOT_BASE + 3;
         ParamTable::global().set(slot, 0.25);
         // Written `^1/4`, scale 400: base 100, term 400 × (table − 1/4).
-        let term = crate::modulation::KnobTermDef { coef: 400.0, slots: vec![(slot, 0.25)] };
+        let term = crate::modulation::KnobTermDef { coef: 400.0, slots: vec![(slot, 0.25)], lfos: Vec::new() };
         let bound = term.bound(&[(0.0, 2.0); 256]);
         let s = Signal { base: 100.0, lfo: None, knobs: vec![term], knob_bound: bound };
         assert!(s.is_modulated());

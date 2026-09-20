@@ -113,3 +113,13 @@ Scene wild = {
     "bell.Body.decay": 8,
     "hall.Reverb.shimmer": 4/5,
 }
+
+-- The slow breath: a scene with a wave for a weight, a minute around.
+breath = Lfo { rate: 1/64, depth: 1, shape: Tri }
+
+Scene breath = {
+    "bell.Body.decay": 7,
+    "bow.Body.bright": 1,
+    "hall.Reverb.shimmer": 3/5,
+    "marimba.Body.decay": 3,
+}

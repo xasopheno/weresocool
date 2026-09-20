@@ -149,7 +149,9 @@ pub struct Defs {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct SceneDef {
     pub name: String,
-    pub slot: u32,
+    /// The weight knob the parser made; `None` when the composer defined
+    /// the weight as a value of their own.
+    pub slot: Option<u32>,
     pub targets: Vec<(String, Rational64)>,
 }
 

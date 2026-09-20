@@ -188,11 +188,22 @@ LetDef: () = {
       defs.ops.stems.extend(stems); ()
     },
 
+    // An Lfo as a value: `w = Lfo { rate: 1/32, depth: 1 }`, then `Fm 1 + w`
+    // or a scene's weight. The wave rides wherever the name goes.
+    <start: @L> <name: Name> "=" <lfo: LfoBlock> <end: @R> =>? {
+        if defs.values.contains_key(&name) {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:value `{}` is defined twice", start, name) });
+        }
+        defs.spans.insert_def(name.clone(), Span::new(start, end));
+        defs.values.insert(name, Value::lfo(lfo.0, &lfo.1, lfo.2, lfo.4));
+        Ok(())
+    },
+
     // A scene: a delta from the written surface, weighted by the value it
     // names. `Scene b = { "loop.Feedback.gain": 6/5 }`.
     <start: @L> "Scene" <name: Name> "=" "{" <entries: Comma<SceneEntry>> "}" <end: @R> =>? {
         scene_decl(defs, start, name.clone(), entries)?;
-        defs.spans.insert_def(name, Span::new(start, end));
+        defs.spans.insert_def(format!("Scene {}", name), Span::new(start, end));
         Ok(())
     },
 

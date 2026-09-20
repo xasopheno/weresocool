@@ -217,7 +217,7 @@ fn values_are_arithmetic_over_numbers_and_knobs() {
     let ctx = weresocool_ast::rand_ctx::RandCtx::from_u128(0);
     let bright = defs.values["bright"].resolve(&env, &ctx, 0).unwrap();
     assert_eq!(bright.constant, r(68, 1));
-    assert_eq!(bright.knobs, vec![KnobTerm { coef: r(30, 1), slots: vec![(0, r(2, 1))] }]);
+    assert_eq!(bright.knobs, vec![KnobTerm { coef: r(30, 1), slots: vec![(0, r(2, 1))], waves: Vec::new() }]);
     assert_eq!(defs.values["half"].resolve(&env, &ctx, 0).unwrap().knobs[0].coef, r(15, 1));
     let op = first_op(&defs, "thing");
     assert_eq!(op.filters[0].cutoff.base, r(68, 1));
@@ -609,4 +609,35 @@ fn a_scene_weights_the_knobs_it_names_and_is_a_value() {
     assert!(err.contains("no knob is named `a.Gm`"), "{err}");
     let err = parse("bar = { Lm ^16 }\nScene b = { \"bar.Lm\": 8 }\nmain = { bar }\n").unwrap_err();
     assert!(err.contains("structural"), "{err}");
+}
+
+/// An Lfo is a value: `Fm 1 + w` is the same point as `Fm Lfo { base: 1, … }`,
+/// a scene's weight may be one, and a bus stage refuses a wave it cannot
+/// read.
+#[test]
+fn an_lfo_is_a_value_and_may_weight_a_scene() {
+    let body = "w = Lfo { rate: 1/4, depth: 1/8 }\na = { Fm 1 + w }\nb = { Fm Lfo { base: 1, rate: 1/4, depth: 1/8 } }\nmain = { Overlay [a, b] }\n";
+    let defs = parse(body).unwrap();
+    assert_eq!(first_op(&defs, "a").modulations, first_op(&defs, "b").modulations, "the same terms");
+    assert!(!first_op(&defs, "a").modulations.is_empty());
+
+    let body = "breath = Lfo { rate: 1/32, depth: 1, shape: Tri }\nx = { Saw | Fm ^1 | Delay Ctl { time: 1/4, mix: 1/3 } }\nScene breath = {\n    \"x.Fm\": 2,\n    \"x.Delay.mix\": 1,\n}\nmain = { x }\n";
+    let defs = parse(body).unwrap();
+    assert!(defs.surface.find("breath").is_none(), "the weight is the composer's value, not a knob");
+    assert_eq!(defs.surface.scenes[0].slot, None);
+    let x = first_op(&defs, "x");
+    let fm_terms: Vec<_> = x.modulations.iter().filter(|t| t.target == weresocool_ast::ModTarget::Fm).collect();
+    assert!(fm_terms.iter().any(|t| t.depth == r(1, 1) && t.waves.iter().any(|w| w.shape == LfoShape::Triangle)), "fm rides the triangle at (2 − 1) × 1: {fm_terms:?}");
+    match &x.effects[0] {
+        weresocool_ast::EffectDef::Delay(d) => {
+            let mix = d.mix.as_ref().unwrap();
+            assert!(mix.knobs.iter().any(|k| k.coef == r(2, 3) && !k.waves.is_empty()), "{:?}", mix.knobs);
+        }
+        other => panic!("{other:?}"),
+    }
+
+    let err = parse("e = Lfo { rate: 1, depth: 1, shape: Env [0, 1] }\nmain = { Saw | Delay { time: 1/4 + e } }\n").unwrap_err();
+    assert!(err.contains("bus stage cannot read"), "{err}");
+    let err = parse("main = { Saw | Fm Lfo { base: 1, rate: 1/4 + Lfo { rate: 1 }, depth: 1 } }\n");
+    assert!(err.is_err(), "no Lfo on an Lfo's rate");
 }

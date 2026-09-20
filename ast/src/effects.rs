@@ -63,30 +63,56 @@ impl LfoShape {
 /// where each offset is that knob's written number. So `1 + 8 * speed`
 /// with `speed = ^2` is the constant 17 and one term `8 × (table − 2)`:
 /// zero until the knob moves.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct KnobTerm {
     pub coef: Rational64,
     pub slots: Vec<(u32, Rational64)>,
+    /// Waves in the product too: a value may carry an `Lfo`, and then a
+    /// term is `coef × Π (table − offset) × Π wave(t)`.
+    #[serde(default)]
+    pub waves: Vec<Wave>,
+}
+
+// A term without waves hashes as it did before waves existed.
+impl std::hash::Hash for KnobTerm {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.coef.hash(state);
+        self.slots.hash(state);
+        if !self.waves.is_empty() {
+            self.waves.hash(state);
+        }
+    }
 }
 
 impl KnobTerm {
     pub fn one(slot: u32, offset: Rational64) -> Self {
-        KnobTerm { coef: Rational64::new(1, 1), slots: vec![(slot, offset)] }
+        KnobTerm { coef: Rational64::new(1, 1), slots: vec![(slot, offset)], waves: Vec::new() }
     }
 
     pub fn scaled(&self, k: Rational64) -> Self {
-        KnobTerm { coef: rmul(self.coef, k), slots: self.slots.clone() }
+        KnobTerm { coef: rmul(self.coef, k), slots: self.slots.clone(), waves: self.waves.clone() }
     }
 
     pub fn times(&self, other: &KnobTerm) -> Self {
         let mut slots = self.slots.clone();
         slots.extend(other.slots.iter().cloned());
-        KnobTerm { coef: rmul(self.coef, other.coef), slots }
+        let mut waves = self.waves.clone();
+        waves.extend(other.waves.iter().cloned());
+        KnobTerm { coef: rmul(self.coef, other.coef), slots, waves }
     }
 
-    /// The knob waves of this term, for a modulation term.
+    /// The knob waves of this term and the waves it carries, for a
+    /// modulation term.
     pub fn waves(&self) -> Vec<Wave> {
-        self.slots.iter().map(|(s, o)| Wave::knob(*s, *o)).collect()
+        let mut out: Vec<Wave> = self.slots.iter().map(|(s, o)| Wave::knob(*s, *o)).collect();
+        out.extend(self.waves.iter().cloned());
+        out
+    }
+
+    /// True if every wave on this term can ride a bus stage: a built-in
+    /// shape on the piece clock.
+    pub fn bus_safe(&self) -> bool {
+        self.waves.iter().all(|w| w.shape.is_builtin() && w.clock == LfoClock::Piece)
     }
 }
 
@@ -166,6 +192,22 @@ impl Value {
 
     pub fn later(at: usize, kind: LaterKind) -> Self {
         Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: vec![Later { at, kind, coef: Value::constant(Rational64::new(1, 1)) }] }
+    }
+
+    /// `Lfo { base: 0, rate: 1/32, depth: 1 }` as a value: the base, its
+    /// knobs, and the wave as a term — `depth × wave(t)`, with a knob on
+    /// `depth` as a term of its own. Usable wherever a value is.
+    pub fn lfo(base: Rational64, lfo: &Lfo, knobs: Vec<KnobTerm>, later: Vec<Later>) -> Self {
+        let p = ModParam { base, lfo: Some(lfo.clone()), knobs: Vec::new(), later: Vec::new() };
+        let mut all = knobs;
+        for t in Term::terms_of(ModTarget::Fm, &p) {
+            all.push(KnobTerm { coef: t.depth, slots: Vec::new(), waves: t.waves });
+        }
+        Value { constant: base, knobs: all, later }
+    }
+
+    pub fn has_waves(&self) -> bool {
+        self.knobs.iter().any(|k| !k.waves.is_empty())
     }
 
     /// The part that is known now.
@@ -399,7 +441,11 @@ macro_rules! resolve_opt_fields {
         impl ResolveLater for $t {
             fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
                 let mut out = self.clone();
-                $( if let Some(p) = &self.$f { out.$f = Some(p.resolve(env, ctx, visit)?); } )*
+                $( if let Some(p) = &self.$f {
+                    let r = p.resolve(env, ctx, visit)?;
+                    r.bus_check(stringify!($t).trim_end_matches("Params"), stringify!($f))?;
+                    out.$f = Some(r);
+                } )*
                 Ok(out)
             }
         }
@@ -418,7 +464,15 @@ resolve_opt_fields!(FeedbackParams, [gain, time, damp, drive]);
 resolve_opt_fields!(CrushParams, [bits, rate, mix]);
 resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
 resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
-resolve_opt_fields!(Placement, [x, y, z]);
+impl ResolveLater for Placement {
+    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
+        let mut out = self.clone();
+        if let Some(p) = &self.x { out.x = Some(p.resolve(env, ctx, visit)?); }
+        if let Some(p) = &self.y { out.y = Some(p.resolve(env, ctx, visit)?); }
+        if let Some(p) = &self.z { out.z = Some(p.resolve(env, ctx, visit)?); }
+        Ok(out)
+    }
+}
 
 impl ResolveLater for VoiceBody {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
@@ -994,6 +1048,16 @@ impl ModParam {
         Self { base: v.constant, lfo: None, knobs: v.knobs.clone(), later: v.later.clone() }
     }
 
+    /// A bus stage has no note and reads only the built-in shapes: a wave
+    /// a value carried onto it must be one of those, on the piece clock.
+    pub fn bus_check(&self, op: &str, key: &str) -> Result<(), String> {
+        if self.knobs.iter().all(KnobTerm::bus_safe) {
+            Ok(())
+        } else {
+            Err(format!("{op} `{key}`: a value carried a wave here that a bus stage cannot read — on a bus a wave is Sine, Tri, Saw, Square, Sh or Walk, on the piece clock"))
+        }
+    }
+
     /// The parameter at this visit: cells and draws become numbers (and
     /// knobs), on the value and on the Lfo's keys.
     pub fn resolve(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<ModParam, String> {
@@ -1305,9 +1369,11 @@ pub struct ResolvedLoop {
 impl ResolveLater for LoopParams {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
         let mut out = self.clone();
-        for k in [&mut out.time, &mut out.fm, &mut out.gain, &mut out.damp, &mut out.drive, &mut out.mix] {
+        for (k, name) in [(&mut out.time, "time"), (&mut out.fm, "fm"), (&mut out.gain, "gain"), (&mut out.damp, "damp"), (&mut out.drive, "drive"), (&mut out.mix, "mix")] {
             if let Some(p) = k.as_ref() {
-                *k = Some(p.resolve(env, ctx, visit)?);
+                let r = p.resolve(env, ctx, visit)?;
+                r.bus_check("Loop", name)?;
+                *k = Some(r);
             }
         }
         Ok(out)
@@ -1760,7 +1826,7 @@ mod control_tests {
         let speed = Value::knob(3, r(2, 1));
         let v = Value::constant(r(1, 1)).add(&Value::constant(r(8, 1)).mul(&speed));
         assert_eq!(v.constant, r(17, 1));
-        assert_eq!(v.knobs, vec![KnobTerm { coef: r(8, 1), slots: vec![(3, r(2, 1))] }]);
+        assert_eq!(v.knobs, vec![KnobTerm { coef: r(8, 1), slots: vec![(3, r(2, 1))], waves: Vec::new() }]);
         // speed * speed: a product term of two knob waves.
         let sq = speed.mul(&speed);
         assert_eq!(sq.constant, r(4, 1));

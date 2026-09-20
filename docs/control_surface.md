@@ -223,12 +223,23 @@ goes further than the scene did, or the other way. Two scenes add. And
 `b` is a value, so `Fm 1 + b / 4` is legal, and a cell or a draw on it
 is too.
 
+The weight is whatever value the name has. Write none and it is a knob.
+Write one and it is that:
+
+```
+breath = Lfo { rate: 1/32, depth: 1, shape: Tri }
+Scene breath = { "bell.Body.decay": 6, "hall.Reverb.shimmer": 3/5 }
+```
+
+and the whole scene breathes on its own, no knob. `breath = 1/2` holds
+it half way; `breath = ^0 { max: 3 }` is a knob with a bigger reach.
+
 That is the whole mechanism; what it gives:
 
 - a **macro**: save a scene where twelve knobs moved, and its weight turns
   twelve knobs.
 - a **morph**: one weight from 0 to 1. Or two.
-- a sound that **evolves**: put the weight where a value can go.
+- a sound that **evolves**: make the weight an `Lfo`.
 - **extrapolation**, which no slider between two points has.
 
 The keys are control ids, the ones the panel shows on hover: `def.Op`,

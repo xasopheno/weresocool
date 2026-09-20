@@ -108,7 +108,9 @@ pub struct Group {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Scene {
     pub name: String,
-    pub slot: u32,
+    /// The weight's knob, when it is a plain knob; a weight the composer
+    /// wrote as a value of their own has none here.
+    pub slot: Option<u32>,
     pub targets: Vec<(String, f64)>,
 }
 

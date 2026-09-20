@@ -853,8 +853,10 @@ pub fn parse_file(
         Ok(init) => {
             let labeled = weresocool_ast::control::label(&mut defs, &processed_composition)
                 .map_err(|e| (e.at, e.msg))
-                .and_then(|()| check_value_names(&defs))
+                // Scenes first: a scene's weight is a value, and the names
+                // are checked once it exists.
                 .and_then(|()| weresocool_ast::control::apply_scenes(&mut defs).map_err(|e| (e.at, e.msg)))
+                .and_then(|()| check_value_names(&defs))
                 .and_then(|()| match defs.cell_tails.keys().min() {
                     Some(at) => Err((*at, "an op in a cell rides a slot: write the cell on `Fm`, `Gm`, `Lm`, … directly, not in a value def or an argument".to_string())),
                     None => Ok(()),
@@ -1209,8 +1211,8 @@ pub fn scene_decl<T>(
     name: String,
     entries: Vec<(String, Rational64)>,
 ) -> Result<(), lalrpop_util::ParseError<usize, T, String>> {
-    if defs.values.contains_key(&name) {
-        return param_error(location, format!("value `{}` is defined twice", name));
+    if defs.scenes.iter().any(|sc| sc.name == name) {
+        return param_error(location, format!("Scene `{}` is defined twice", name));
     }
     let mut seen: Vec<&str> = Vec::new();
     for (id, _) in &entries {
@@ -1228,9 +1230,14 @@ pub fn scene_decl<T>(
         style: Some(weresocool_shared::CtlStyle::Knob),
         ..Default::default()
     };
-    let slot = alloc_ctl(&mut defs.surface, location, &decl)?;
-    defs.values.insert(name.clone(), Value::knob(slot, Rational64::new(0, 1)));
-    defs.scenes.push(weresocool_ast::SceneDef { name, slot, targets: entries });
+    // The composer may define the weight as a value of their own, above or
+    // below: `wild = Lfo { rate: 1/32, depth: 1 }`. Then no knob is made.
+    // A value defined later in the file is found when the scenes are
+    // wired, after the parse; a knob made here for it would then be a
+    // second definition — so the knob is made only if the name is free
+    // by the end of the parse. See `apply_scenes`.
+    let _ = decl;
+    defs.scenes.push(weresocool_ast::SceneDef { name, slot: None, targets: entries });
     Ok(())
 }
 
@@ -1384,6 +1391,9 @@ fn num<T>(
                     location,
                     format!("{} `{}`: a knob or a cell on a bus stage's Lfo rate, depth or phase is not supported yet — put it on `{}` itself", op, key, key),
                 );
+            }
+            if let Err(e) = m.bus_check(op, key) {
+                return param_error(location, e);
             }
             Ok(Some(m))
         }
@@ -1883,6 +1893,10 @@ pub fn lfo_def<T>(
     let mut spans = LfoSpans::default();
     let mut val = |name: &str, v: Option<LfoArg>, surface: &mut weresocool_shared::Surface, span_out: &mut Option<Span>| -> Result<Option<(Rational64, Vec<weresocool_ast::KnobTerm>, Vec<weresocool_ast::Later>)>, lalrpop_util::ParseError<usize, T, String>> {
         match v {
+            Some(LfoArg::Val(v, sp)) if v.has_waves() => {
+                let _ = sp;
+                return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Lfo `{}` cannot ride a wave; a value with an Lfo in it goes on the parameter, not on an Lfo's key", location, name) });
+            }
             Some(LfoArg::Val(v, sp)) => {
                 if let Some(sp) = sp {
                     *span_out = Some(sp);

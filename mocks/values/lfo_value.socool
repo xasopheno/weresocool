@@ -1,0 +1,8 @@
+{ f: 220, l: 1, g: 1, p: 0 }
+
+-- An Lfo is a value: the wave rides wherever the name goes.
+w = Lfo { rate: 1/4, depth: 1/8 }
+
+main = { Fm 1 + w }
+
+expect = { Fm Lfo { base: 1, rate: 1/4, depth: 1/8 } }
