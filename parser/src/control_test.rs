@@ -545,3 +545,26 @@ fn a_loop_holds_bus_stages_and_nothing_that_makes_a_note() {
     let err = parse("main = { Noise | Loop [Fm 2] { fm: 1 } }\n").unwrap_err();
     assert!(err.contains("a Loop holds bus stages"), "{err}");
 }
+
+/// A send is a stage, a receive is a silent source with the line's name,
+/// and a Feedback can return a line.
+#[test]
+fn sends_and_receives_parse_to_named_lines() {
+    let body = "a = { Saw | Send \"sub\" }\nb = { Recv \"sub\" | Lm 4 | Feedback { gain: 1/2, from: \"sub\" } }\nmain = { Overlay [a, b] }\n";
+    let defs = parse(body).unwrap();
+    match &first_op(&defs, "a").effects[0] {
+        weresocool_ast::EffectDef::Send(n) => assert_eq!(n, "sub"),
+        other => panic!("{other:?}"),
+    }
+    let b = first_op(&defs, "b");
+    assert!(matches!(b.osc_type, weresocool_ast::OscType::Recv));
+    assert!(matches!(&b.effects[0], weresocool_ast::EffectDef::Recv(n) if n == "sub"));
+    match &b.effects[1] {
+        weresocool_ast::EffectDef::Feedback(p) => assert_eq!(p.from.as_deref(), Some("sub")),
+        other => panic!("{other:?}"),
+    }
+    let err = parse("main = { Saw | Feedback { from: sub } }\n").unwrap_err();
+    assert!(err.contains("name in quotes") || err.contains("Unexpected"), "{err}");
+    let err = parse("main = { Saw | Delay { time: \"sub\" } }\n").unwrap_err();
+    assert!(err.contains("wants a number"), "{err}");
+}

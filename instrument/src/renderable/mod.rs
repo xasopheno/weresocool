@@ -873,8 +873,11 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 damp: signal(&p.damp, 1.0),
                 drive: signal(&p.drive, 1.0),
                 shape: drive_shape(p.shape),
+                from: p.from.clone(),
             })
         }
+        EffectDef::Send(name) => FxKind::Send(name.clone()),
+        EffectDef::Recv(name) => FxKind::Recv(name.clone()),
         EffectDef::Loop(p) => {
             let p = p.resolved();
             FxKind::Loop(LoopDef {

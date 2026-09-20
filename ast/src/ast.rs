@@ -239,6 +239,16 @@ pub enum Op {
         chain: Vec<Term>,
         params: crate::effects::LoopParams,
     },
+    /// `Send "name"`: copies what reaches it onto a named line the whole
+    /// piece can read, and passes it on.
+    Send {
+        name: String,
+    },
+    /// `Recv "name"`: a source — the named line, a block late — with a
+    /// chain of its own after it.
+    Recv {
+        name: String,
+    },
     /// LEGACY placement sugar — see `crate::effects::Placement`.
     At {
         placement: crate::effects::Placement,
@@ -837,6 +847,8 @@ pub enum OscType {
     Strike { hard: Rational64 },
     /// Stick-slip at the note's pitch.
     Bow { pressure: Rational64, velocity: Rational64 },
+    /// Silence: the bus puts a named line here. See `Op::Recv`.
+    Recv,
     /// Kick drum - low sine with pitch envelope
     Kick { params: Option<KickParams> },
     /// Snare drum - pitched sine + noise burst

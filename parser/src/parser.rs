@@ -1285,6 +1285,22 @@ fn param_error<T, V>(location: usize, msg: String) -> Result<V, lalrpop_util::Pa
 pub enum EffectVal {
     Mod(weresocool_ast::ModParam),
     Word(&'static str),
+    /// `from: "sub"`: a name in quotes.
+    Str(String),
+}
+
+/// A quoted name, for the keys that take one.
+fn text<T>(
+    location: usize,
+    op: &str,
+    key: &str,
+    v: Option<EffectVal>,
+) -> Result<Option<String>, lalrpop_util::ParseError<usize, T, String>> {
+    match v {
+        Some(EffectVal::Str(s)) => Ok(Some(s)),
+        Some(_) => param_error(location, format!("{} `{}` is a name in quotes, like `{}: \"sub\"`", op, key, key)),
+        None => Ok(None),
+    }
 }
 
 fn take_params<T>(
@@ -1338,6 +1354,7 @@ fn num<T>(
             Ok(Some(m))
         }
         Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
+        Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` wants a number, not `\"{}\"`", op, key, w)),
         None => Ok(None),
     }
 }
@@ -1353,6 +1370,7 @@ fn word<T>(
         Some(EffectVal::Word(w)) if allowed.contains(&w) => Ok(Some(w)),
         Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` is one of {}, not `{}`", op, key, allowed.join(", "), w)),
         Some(EffectVal::Mod(_)) => param_error(location, format!("{} `{}` is one of {}, not a number", op, key, allowed.join(", "))),
+        Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` is one of {}, not `\"{}\"`", op, key, allowed.join(", "), w)),
         None => Ok(None),
     }
 }
@@ -1452,12 +1470,14 @@ pub fn fm_osc_params<T>(
             }
             Some(EffectVal::Mod(_)) => param_error(location, format!("FmOsc `{key}` is a number; `index` is the one that moves")),
             Some(EffectVal::Word(w)) => param_error(location, format!("FmOsc `{key}` wants a number, not `{w}`")),
+            Some(EffectVal::Str(w)) => param_error(location, format!("FmOsc `{key}` wants a number, not `\"{w}\"`")),
         }
     };
     let ratio = constant("ratio", v[0].take(), Rational64::new(1, 1))?;
     let index = match v[1].take() {
         Some(EffectVal::Mod(m)) => m,
         Some(EffectVal::Word(w)) => return param_error(location, format!("FmOsc `index` wants a number, not `{w}`")),
+        Some(EffectVal::Str(w)) => return param_error(location, format!("FmOsc `index` wants a number, not `\"{w}\"`")),
         None => weresocool_ast::ModParam::constant(Rational64::new(1, 1)),
     };
     let feedback = constant("feedback", v[2].take(), Rational64::new(0, 1))?;
@@ -1512,6 +1532,7 @@ pub fn voice_filter_params<T>(
     let point_num = |key: &str, v: Option<EffectVal>| match v {
         Some(EffectVal::Mod(m)) => Ok(Some(m)),
         Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", name, key, w)),
+        Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` wants a number, not `\"{}\"`", name, key, w)),
         None => Ok(None),
     };
     let cutoff = point_num("cutoff", v[0].take())?.ok_or_else(|| lalrpop_util::ParseError::User {
@@ -1537,6 +1558,7 @@ pub fn exciter_params<T>(
             Some(EffectVal::Mod(m)) if m.lfo.is_none() && m.knobs.is_empty() && m.later.is_empty() => Ok(Some(m.base)),
             Some(EffectVal::Mod(_)) => param_error(location, format!("{} `{}` is a number: the note is its clock, so no Lfo, knob or cell here yet", op, key)),
             Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
+            Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` wants a number, not `\"{}\"`", op, key, w)),
             None => Ok(None),
         })
         .collect()
@@ -1568,6 +1590,7 @@ pub fn voice_body_params<T>(
     let point_num = |key: &str, v: Option<EffectVal>, or: weresocool_ast::ModParam| match v {
         Some(EffectVal::Mod(m)) => Ok(m),
         Some(EffectVal::Word(w)) => param_error(location, format!("Body `{}` wants a number, not `{}`", key, w)),
+        Some(EffectVal::Str(w)) => param_error(location, format!("Body `{}` wants a number, not `\"{}\"`", key, w)),
         None => Ok(or),
     };
     Ok(weresocool_ast::VoiceBody {
@@ -1679,6 +1702,7 @@ pub fn feedback_params<T>(
         damp: num(location, "Feedback", "damp", v[2].take())?,
         drive: num(location, "Feedback", "drive", v[3].take())?,
         shape: shape_word(location, "Feedback", v[4].take())?,
+        from: text(location, "Feedback", "from", v[5].take())?,
     })
 }
 

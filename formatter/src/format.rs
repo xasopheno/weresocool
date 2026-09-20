@@ -1052,8 +1052,11 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
                     weresocool_ast::DriveShape::Clip => "Clip",
                 })));
             }
+            if let Some(ref n) = params.from { v.push(("from", FxPrint::Str(n))); }
             v
         }),
+        Op::Send { name } => arena.text(format!("Send \"{name}\"")),
+        Op::Recv { name } => arena.text(format!("Recv \"{name}\"")),
         Op::Loop { chain, params } => {
             let inner = format_term_list(arena, ctx, chain);
             let mut v = vec![];
@@ -1560,6 +1563,7 @@ fn format_drum_op<'a>(
 enum FxPrint<'p> {
     Mod(&'p weresocool_ast::ModParam),
     Word(&'static str),
+    Str(&'p str),
 }
 
 fn format_effect_op<'a>(
@@ -1577,6 +1581,7 @@ fn format_effect_op<'a>(
             let value = match p {
                 FxPrint::Mod(m) => format_mod_param(arena, surface, m),
                 FxPrint::Word(w) => arena.text(w),
+                FxPrint::Str(t) => arena.text(format!("\"{t}\"")),
             };
             arena.text(key).append(arena.text(": ")).append(value)
         })

@@ -152,6 +152,9 @@ fn a_voice_body_prints_only_what_was_written() {
     assert_roundtrip("Loop [Filter { cutoff: 4, res: 9/10 }, Drive { gain: 3 }] { fm: 1, gain: 1, damp: 1/3, drive: 2, shape: Fold, mix: 1 }");
     assert_roundtrip("Loop [] { fm: 1, gain: 49/50 }");
     assert_roundtrip("Loop [Ring { fm: 3/2 }]");
+    assert_roundtrip("Send \"sub\"");
+    assert_roundtrip("Recv \"sub\" | Reverb { mix: 1 }");
+    assert_roundtrip("Feedback { gain: 1/2, from: \"sub\" }");
     assert_roundtrip("Resonator { fm: 2, ratios: Marimba, strike: 1/2 }");
     assert_roundtrip("Body");
     let out = fmt_ast(&wrap("Body { modes: 12, bright: 3/4 }"));

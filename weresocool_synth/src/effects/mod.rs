@@ -219,6 +219,10 @@ pub enum FxKind {
     Resonator(ResonatorDef),
     Feedback(FeedbackDef),
     Loop(LoopDef),
+    /// Onto the named line, and on.
+    Send(String),
+    /// The named line, a block late, as this chain's source.
+    Recv(String),
     /// A `Reverb` fed with the distance law taken back out, and fully wet.
     /// Same tank; the mixer is what differs. See `bus::BusTree::add`.
     Room(ReverbDef),

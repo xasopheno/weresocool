@@ -1252,6 +1252,9 @@ pub struct FeedbackParams {
     pub damp: Option<ModParam>,
     pub drive: Option<ModParam>,
     pub shape: Option<DriveShape>,
+    /// Return a named line (a `Send`) instead of this chain's own tail.
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// `Loop [Filter { … }, Drive { … }] { fm: 1, gain: 1, damp: 1/3 }` — a loop
@@ -1359,7 +1362,7 @@ pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
 pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross", "drive", "shape"];
 pub const RESONATOR_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape", "ratios", "strike"];
-pub const FEEDBACK_KEYS: &[&str] = &["gain", "time", "damp", "drive", "shape"];
+pub const FEEDBACK_KEYS: &[&str] = &["gain", "time", "damp", "drive", "shape", "from"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix", "decay", "predelay", "low", "high", "width", "freeze", "shimmer"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain", "shape"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
@@ -1491,6 +1494,7 @@ impl FeedbackParams {
             damp: or_default(&self.damp, 1, 3),
             drive: or_default(&self.drive, 1, 1),
             shape: self.shape.unwrap_or_default(),
+            from: self.from.clone(),
         }
     }
 }
@@ -1571,6 +1575,7 @@ pub struct ResolvedFeedback {
     pub damp: ModParam,
     pub drive: ModParam,
     pub shape: DriveShape,
+    pub from: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1655,6 +1660,10 @@ pub enum EffectDef {
     Resonator(ResonatorParams),
     Feedback(FeedbackParams),
     Loop(LoopParams),
+    /// Onto the named line, and on.
+    Send(String),
+    /// The named line, a block late, as this chain's source.
+    Recv(String),
 }
 
 /// LEGACY. `At { x: 1/2, y: 0, z: 2 }` is `Xa 1/2 | Ya 0 | Za 1 | Binaural`:

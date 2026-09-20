@@ -608,6 +608,8 @@ BaseOperation: Term = {
     <start:@L> "Resonator" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Resonator { params: resonator_params(start, kv)? })) },
     <start:@L> "Loop" "[" <chain: Operations> "]" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Loop { chain, params: loop_params(start, kv)? })) },
     "Loop" "[" <chain: Operations> "]" => Term::Op(Loop { chain, params: LoopParams::default() }),
+    "Send" <name: StringLit> => Term::Op(Send { name }),
+    "Recv" <name: StringLit> => Term::Op(Recv { name }),
     "Feedback" => Term::Op(Feedback { params: FeedbackParams::default() }),
     <start:@L> "Feedback" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Feedback { params: feedback_params(start, kv)? })) },
     "Wavefolder" "(" <threshold:Rational> "," <stages:Int> <gains:("," Rational "," Rational)?> ")" => {
@@ -1151,6 +1153,7 @@ Ints = Comma<Int>;
 EffectParam: (String, EffectVal, ModSpans) = {
     <name: Name> ":" <value: ModValue> => (name, EffectVal::Mod(value.0), value.1),
     <name: Name> ":" <word: EffectWord> => (name, EffectVal::Word(word), ModSpans::default()),
+    <name: Name> ":" <s: StringLit> => (name, EffectVal::Str(s), ModSpans::default()),
 };
 
 VoiceFilterKw: weresocool_ast::FilterMode = {
