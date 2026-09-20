@@ -452,12 +452,12 @@ fn a_knob_on_the_seed_is_the_seed_and_saves_into_the_header() {
 }
 
 
-/// `Resonator` and `Feedback` parse with their keys; `Delay` and `Comb` take a
+/// `Resonator` parses with its keys; `Delay` and `Comb` take a
 /// `drive`, and without one hash exactly as they did before it existed.
 #[test]
-fn body_feedback_and_loop_drives_parse_and_old_delays_hash_as_before() {
+fn resonator_and_drives_parse_and_old_delays_hash_as_before() {
     use std::hash::{Hash, Hasher};
-    let body = "a = { Saw | Resonator { fm: 2, modes: 9, decay: 3/2, bright: 4/5, spread: 3/2 } | Feedback { gain: 6/5, time: 1/2, damp: 1/3, drive: 2 } | Comb { feedback: 11/10, drive: 1 } | Delay { feedback: 11/10, drive: 2 } }\nmain = { a }\n";
+    let body = "a = { Saw | Resonator { fm: 2, modes: 9, decay: 3/2, bright: 4/5, spread: 3/2 } | Comb { feedback: 11/10, drive: 1 } | Delay { feedback: 11/10, drive: 2 } }\nmain = { a }\n";
     let defs = parse(body).unwrap();
     let fx = &first_op(&defs, "a").effects;
     match &fx[0] {
@@ -465,10 +465,6 @@ fn body_feedback_and_loop_drives_parse_and_old_delays_hash_as_before() {
         other => panic!("{other:?}"),
     }
     match &fx[1] {
-        weresocool_ast::EffectDef::Feedback(p) => assert_eq!(p.gain.as_ref().unwrap().base, r(6, 5)),
-        other => panic!("{other:?}"),
-    }
-    match &fx[2] {
         weresocool_ast::EffectDef::Comb(p) => assert_eq!(p.drive.as_ref().unwrap().base, r(1, 1)),
         other => panic!("{other:?}"),
     }
@@ -545,25 +541,9 @@ fn a_loop_holds_bus_stages_and_nothing_that_makes_a_note() {
     assert!(err.contains("a Loop holds bus stages"), "{err}");
 }
 
-/// A send is a stage, a receive is a silent source with the line's name,
-/// and a Feedback can return a line.
+/// A word where a number goes is refused with a message that says so.
 #[test]
-fn sends_and_receives_parse_to_named_lines() {
-    let body = "a = { Saw | Send \"sub\" }\nb = { Recv \"sub\" | Lm 4 | Feedback { gain: 1/2, from: \"sub\" } }\nmain = { Overlay [a, b] }\n";
-    let defs = parse(body).unwrap();
-    match &first_op(&defs, "a").effects[0] {
-        weresocool_ast::EffectDef::Send(n) => assert_eq!(n, "sub"),
-        other => panic!("{other:?}"),
-    }
-    let b = first_op(&defs, "b");
-    assert!(matches!(b.osc_type, weresocool_ast::OscType::Recv));
-    assert!(matches!(&b.effects[0], weresocool_ast::EffectDef::Recv(n) if n == "sub"));
-    match &b.effects[1] {
-        weresocool_ast::EffectDef::Feedback(p) => assert_eq!(p.from.as_deref(), Some("sub")),
-        other => panic!("{other:?}"),
-    }
-    let err = parse("main = { Saw | Feedback { from: sub } }\n").unwrap_err();
-    assert!(err.contains("name in quotes") || err.contains("Unexpected"), "{err}");
+fn a_word_in_a_number_slot_is_refused() {
     let err = parse("main = { Saw | Delay { time: \"sub\" } }\n").unwrap_err();
     assert!(err.contains("wants a number"), "{err}");
 }

@@ -12,9 +12,7 @@ scream = {
     Saw
     | Fm Lfo { base: 1, rate: 6, depth: 1/100, shape: Sine, clock: Note }
     | AD(1/32, 1/2, 1)
-    | Filter Ctl { cutoff: 5, res: 19/20, drive: 3, mode: Ladder }
-    | Reverb Ctl { size: 2/5, mix: 1/4, decay: 3/5 }
-    | Feedback Ctl { gain: 1/2, time: 3/4, damp: 1/3, drive: 2 }
+    | Loop [Filter Ctl { cutoff: 5, res: 19/20, drive: 3, mode: Ladder }, Reverb Ctl { size: 2/5, mix: 1/4, decay: 3/5 }] Ctl { gain: 1/2, time: 3/4, damp: 1/3, drive: 2 }
 }
 
 whistle = {

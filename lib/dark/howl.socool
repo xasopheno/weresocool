@@ -15,9 +15,7 @@ tone = {
 
 feedback = {
     Kick snap | Gm 1/2
-    | Filter Ctl { cutoff: Lfo { base: 5, rate: 1/6, depth: 3, shape: Walk }, res: 9/10, drive: 2, mode: Bandpass }
-    | Reverb Ctl { size: 2/5, mix: 3/5, decay: 7/10, high: 1/2 }
-    | Feedback Ctl { gain: 21/20, time: 3/2, damp: 1/3, drive: 2 }
+    | Loop [Filter Ctl { cutoff: Lfo { base: 5, rate: 1/6, depth: 3, shape: Walk }, res: 9/10, drive: 2, mode: Bandpass }, Reverb Ctl { size: 2/5, mix: 3/5, decay: 7/10, high: 1/2 }] Ctl { gain: 21/20, time: 3/2, damp: 1/3, drive: 2 }
 }
 
 scream = {

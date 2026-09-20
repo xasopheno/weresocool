@@ -1671,21 +1671,6 @@ pub fn loop_params<T>(
     })
 }
 
-pub fn feedback_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::FeedbackParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Feedback", weresocool_ast::effects::FEEDBACK_KEYS, kv)?;
-    Ok(weresocool_ast::FeedbackParams {
-        gain: num(location, "Feedback", "gain", v[0].take())?,
-        time: num(location, "Feedback", "time", v[1].take())?,
-        damp: num(location, "Feedback", "damp", v[2].take())?,
-        drive: num(location, "Feedback", "drive", v[3].take())?,
-        shape: shape_word(location, "Feedback", v[4].take())?,
-        from: text(location, "Feedback", "from", v[5].take())?,
-    })
-}
-
 pub fn crush_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,

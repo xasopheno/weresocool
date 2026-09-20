@@ -37,12 +37,11 @@ use weresocool_ast::{
         LimitParams,
         RoomParams,
         ResonatorParams,
-        FeedbackParams,
         LoopParams,
 };
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, feedback_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind, Const};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::CtlStyle;
@@ -637,10 +636,6 @@ BaseOperation: Term = {
     <start:@L> "Resonator" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Resonator { params: resonator_params(start, kv)? })) },
     <start:@L> "Loop" "[" <chain: Operations> "]" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Loop { chain, params: loop_params(start, kv)? })) },
     "Loop" "[" <chain: Operations> "]" => Term::Op(Loop { chain, params: LoopParams::default() }),
-    "Send" <name: StringLit> => Term::Op(Send { name }),
-    "Recv" <name: StringLit> => Term::Op(Recv { name }),
-    "Feedback" => Term::Op(Feedback { params: FeedbackParams::default() }),
-    <start:@L> "Feedback" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Feedback { params: feedback_params(start, kv)? })) },
     "Wavefolder" "(" <threshold:Rational> "," <stages:Int> <gains:("," Rational "," Rational)?> ")" => {
         let (input_gain, output_gain) = gains
             .map(|(_, i, _, o)| (i, o))

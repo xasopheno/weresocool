@@ -1,4 +1,4 @@
-use super::{Resonator, Comb, Crush, Delay, Drive, Effect, Feedback, FxDef, FxKind, Granular, Limit, LoopFx, ReverbFx, Ring, Svf};
+use super::{Resonator, Comb, Crush, Delay, Drive, Effect, FxDef, FxKind, Granular, Limit, LoopFx, ReverbFx, Ring, Svf};
 use crate::StereoWaveform;
 use std::collections::HashMap;
 
@@ -15,105 +15,13 @@ pub struct BusTree {
     nodes: HashMap<Vec<u64>, Node>,
     master: StereoWaveform,
     block_len: usize,
-    /// The named lines: what every `Send "name"` wrote, for `Recv` and
-    /// `Feedback { from }` to read a block late.
-    lines: HashMap<String, Line>,
 }
-
-/// A named line on the bus. Sends sum into `pending` during a block; at
-/// the block's end it is committed to the ring, so a reader in the next
-/// block finds it. The ring is indexed back from the block's start, and
-/// counts its own samples, so a looping player's clock cannot reach it.
-#[derive(Debug)]
-pub struct Line {
-    buf: [Vec<f64>; 2],
-    /// Index of the current block's first sample.
-    head: usize,
-    pending: StereoWaveform,
-}
-
-/// How far back a line can be read, in seconds.
-pub const LINE_SECONDS: f64 = 2.0;
-
-impl Line {
-    fn new(sample_rate: f64, len: usize) -> Self {
-        let cap = (LINE_SECONDS * sample_rate) as usize + 4 * len + 8;
-        Line { buf: [vec![0.0; cap], vec![0.0; cap]], head: 0, pending: StereoWaveform::new(len) }
-    }
-
-    fn begin(&mut self, len: usize) {
-        let need = 4 * len + 8;
-        let cap = self.buf[0].len();
-        if cap < need + (self.buf[0].len() - cap) {
-            // unreachable: cap is at least LINE_SECONDS of samples
-        }
-        if need > cap {
-            for ch in 0..2 {
-                let old = &self.buf[ch];
-                let mut v = Vec::with_capacity(need);
-                for i in 0..cap {
-                    v.push(old[(self.head + i) % cap]);
-                }
-                v.resize(need, 0.0);
-                self.buf[ch] = v;
-            }
-            self.head = cap % need;
-        }
-        self.pending = StereoWaveform::new(len);
-    }
-
-    fn commit(&mut self) {
-        let cap = self.buf[0].len();
-        for i in 0..self.pending.l_buffer.len() {
-            let idx = (self.head + i) % cap;
-            self.buf[0][idx] = self.pending.l_buffer[i];
-            self.buf[1][idx] = self.pending.r_buffer[i];
-        }
-        self.head = (self.head + self.pending.l_buffer.len()) % cap;
-    }
-
-    /// How many samples back a reader may reach during a block of `len`.
-    pub fn reach(&self, len: usize) -> usize {
-        self.buf[0].len().saturating_sub(len + 4)
-    }
-
-    /// The line `back` samples before this block's first sample, linear
-    /// between the two around a fraction. Older is further back.
-    #[inline(always)]
-    pub fn at(&self, ch: usize, back: f64) -> f64 {
-        if back < 1.0 {
-            return 0.0;
-        }
-        let cap = self.buf[ch].len();
-        let b0 = back.floor();
-        let frac = back - b0;
-        let b0 = (b0 as usize).min(cap - 2);
-        let i0 = (self.head + cap - b0) % cap;
-        let i1 = (self.head + cap - b0 - 1) % cap;
-        self.buf[ch][i0] + (self.buf[ch][i1] - self.buf[ch][i0]) * frac
-    }
-
-    /// The previous block — the samples a `Recv` hears now.
-    fn read_last_into(&self, out: &mut StereoWaveform) {
-        let len = out.l_buffer.len();
-        let cap = self.buf[0].len();
-        for i in 0..len {
-            let idx = (self.head + cap - len + i) % cap;
-            out.l_buffer[i] += self.buf[0][idx];
-            out.r_buffer[i] += self.buf[1][idx];
-        }
-    }
-}
-
 
 #[derive(Debug)]
 struct Node {
     fx: FxState,
     input: StereoWaveform,
     fed_this_block: bool,
-    /// A voice enters the bus here: this node's chain is the whole chain
-    /// some op wrote, so a `Feedback` at its end returns to it.
-    is_head: bool,
     /// The note clock at this block's first sample, for a stage on the
     /// note clock; advanced by the block, reset at every mark.
     note_clock: u64,
@@ -135,21 +43,7 @@ pub(crate) enum FxState {
     Grain(Box<Granular>),
     Limit(Limit),
     Resonator(Resonator),
-    Feedback(Feedback),
     Loop(Box<LoopFx>),
-    /// Passes through; the tree copies its output onto the line.
-    Send(String, Pass),
-    /// Passes through; the tree puts the line into its input.
-    Recv(String, Pass),
-}
-
-/// A stage that does nothing to the audio: the tree does the work around it.
-#[derive(Debug, Default)]
-pub struct Pass;
-
-impl Effect for Pass {
-    fn set_kind(&mut self, _: &FxKind) {}
-    fn process(&mut self, _: &mut [f64], _: &mut [f64], _: u64, _: u64) {}
 }
 
 impl FxState {
@@ -165,10 +59,7 @@ impl FxState {
             FxKind::Grain(g) => FxState::Grain(Box::new(Granular::new(g.clone(), sample_rate))),
             FxKind::Limit(x) => FxState::Limit(Limit::new(x.clone(), sample_rate)),
             FxKind::Resonator(b) => FxState::Resonator(Resonator::new(b.clone(), sample_rate)),
-            FxKind::Feedback(f) => FxState::Feedback(Feedback::new(f.clone(), sample_rate)),
             FxKind::Loop(d) => FxState::Loop(Box::new(LoopFx::new(d.clone(), sample_rate))),
-            FxKind::Send(n) => FxState::Send(n.clone(), Pass),
-            FxKind::Recv(n) => FxState::Recv(n.clone(), Pass),
             FxKind::Room(r) => FxState::Reverb(ReverbFx::new(wet(r), sample_rate)),
         }
     }
@@ -185,9 +76,7 @@ impl FxState {
             FxState::Grain(g) => g.as_mut(),
             FxState::Limit(x) => x,
             FxState::Resonator(b) => b,
-            FxState::Feedback(f) => f,
             FxState::Loop(x) => x.as_mut(),
-            FxState::Send(_, p) | FxState::Recv(_, p) => p,
         }
     }
 }
@@ -223,15 +112,7 @@ impl BusTree {
             nodes: HashMap::new(),
             master: StereoWaveform::new_empty(),
             block_len: 0,
-            lines: HashMap::new(),
         }
-    }
-
-    /// The named line `name`, made on first use.
-    fn line(&mut self, name: &str) -> &mut Line {
-        let sr = self.sample_rate;
-        let len = self.block_len;
-        self.lines.entry(name.to_string()).or_insert_with(|| Line::new(sr, len))
     }
 
     pub fn sample_rate(&self) -> f64 {
@@ -248,9 +129,6 @@ impl BusTree {
     pub fn begin_block(&mut self, len: usize) {
         self.block_len = len;
         self.master = StereoWaveform::new(len);
-        for line in self.lines.values_mut() {
-            line.begin(len);
-        }
         for node in self.nodes.values_mut() {
             node.input = StereoWaveform::new(len);
             node.fed_this_block = false;
@@ -292,7 +170,6 @@ impl BusTree {
                 fx: FxState::new(&chain[i].kind, sr),
                 input: StereoWaveform::new(len),
                 fed_this_block: false,
-                is_head: false,
                 note_clock: 0,
                 marks: Vec::new(),
                 quiet_samples: 0,
@@ -308,7 +185,6 @@ impl BusTree {
             if i == 0 {
                 node.fx.effect().set_kind(&live_kind(&chain[0].kind));
                 node.fed_this_block = true;
-                node.is_head = true;
                 sum_into(&mut node.input, offset, wave);
             }
         }
@@ -327,47 +203,6 @@ impl BusTree {
         for key in keys {
             let mut node = self.nodes.remove(&key).expect("key came from the map");
             let mut out = std::mem::replace(&mut node.input, StereoWaveform::new_empty());
-            // A `Recv` at the head: the named line, as of the last block.
-            if let FxState::Recv(name, _) = &node.fx {
-                let name = name.clone();
-                if let Some(line) = self.lines.get(&name) {
-                    line.read_last_into(&mut out);
-                } else {
-                    self.line(&name);
-                }
-            }
-            // A loop closes here: the `Feedback` at the end of this chain
-            // returns what reached it, `time` ago, to the chain's start —
-            // or a named line, when it says `from`.
-            if node.is_head {
-                let last = &key[key.len() - 1..];
-                let mut own: Option<&mut Feedback> = None;
-                if key.len() == 1 {
-                    if let FxState::Feedback(fb) = &mut node.fx {
-                        own = Some(fb);
-                    }
-                }
-                let fb: Option<&mut Feedback> = match own {
-                    Some(fb) => Some(fb),
-                    None if key.len() > 1 => match self.nodes.get_mut(last) {
-                        Some(Node { fx: FxState::Feedback(fb), .. }) => Some(fb),
-                        _ => None,
-                    },
-                    None => None,
-                };
-                if let Some(fb) = fb {
-                    let note = node.note_clock;
-                    match fb.from().map(|n| n.to_string()) {
-                        Some(name) => {
-                            let sr = self.sample_rate;
-                            let len = self.block_len;
-                            let line = self.lines.entry(name).or_insert_with(|| Line::new(sr, len));
-                            fb.read_from(&mut out.l_buffer, &mut out.r_buffer, start_sample, note, line);
-                        }
-                        None => fb.read_into(&mut out.l_buffer, &mut out.r_buffer, start_sample, note),
-                    }
-                }
-            }
             let fed = node.fed_this_block || !is_silent(&out);
             // The block in slices, one per note that starts in it: the
             // note clock runs on from the last block until a mark, and
@@ -395,13 +230,6 @@ impl BusTree {
                 node.quiet_samples += out.l_buffer.len();
             }
 
-            // A `Send`: what left it goes onto the line, for the next block.
-            if let FxState::Send(name, _) = &node.fx {
-                let name = name.clone();
-                let line = self.line(&name);
-                sum_into(&mut line.pending, 0, &out);
-            }
-
             let parent = &key[1..];
             if parent.is_empty() {
                 sum_into(&mut self.master, 0, &out);
@@ -418,9 +246,6 @@ impl BusTree {
             if node.quiet_samples < quiet_limit {
                 self.nodes.insert(key, node);
             }
-        }
-        for line in self.lines.values_mut() {
-            line.commit();
         }
         std::mem::replace(&mut self.master, StereoWaveform::new_empty())
     }
@@ -463,80 +288,6 @@ mod tests {
                 shape: Default::default(),
             }),
         }
-    }
-
-    fn feedback(id: u64, gain: f64, time: f64) -> FxDef {
-        FxDef {
-            id,
-            per_note: false,
-            kind: FxKind::Feedback(super::super::FeedbackDef {
-                gain: Signal::constant(gain),
-                time: Signal::constant(time),
-                damp: Signal::constant(0.0),
-                drive: Signal::constant(0.0),
-                shape: Default::default(),
-                from: None,
-            }),
-        }
-    }
-
-    fn send(id: u64, name: &str) -> FxDef {
-        FxDef { id, per_note: false, kind: FxKind::Send(name.to_string()) }
-    }
-
-    fn recv(id: u64, name: &str) -> FxDef {
-        FxDef { id, per_note: false, kind: FxKind::Recv(name.to_string()) }
-    }
-
-    /// `a | Send "x"` and `Recv "x" | Delay`: the receiver hears the send
-    /// one block late, and its own chain follows.
-    #[test]
-    fn a_recv_hears_a_send_one_block_late() {
-        let mut t = BusTree::new(48_000.0);
-        let block = 16;
-        let mut out = Vec::new();
-        for b in 0..4u64 {
-            t.begin_block(block);
-            if b == 0 {
-                t.add(&[send(1, "x")], 0, &impulse(block), 0, &[]);
-            }
-            // the receiving voice is silent; its chain starts at the Recv
-            t.add(&[recv(2, "x"), delay(3, 2.0)], 0, &StereoWaveform::new(block), 0, &[]);
-            out.extend_from_slice(&t.finish_block(b * block as u64).l_buffer);
-        }
-        assert!((out[0] - 1.0).abs() < 1e-9, "the send passes through: {:?}", &out[..4]);
-        assert!((out[16 + 2] - 1.0).abs() < 1e-9, "received a block late, through its delay: {:?}", &out[16..22]);
-        assert!(out[2].abs() < 1e-12 && out[16].abs() < 1e-12);
-    }
-
-    /// `Feedback { from: "x" }` returns the named line to its own chain.
-    #[test]
-    fn a_feedback_from_a_line_returns_it_to_its_own_head() {
-        let mut t = BusTree::new(48_000.0);
-        let block = 16;
-        let mut out = Vec::new();
-        let fb = FxDef {
-            id: 9,
-            per_note: false,
-            kind: FxKind::Feedback(super::super::FeedbackDef {
-                gain: Signal::constant(0.5),
-                time: Signal::constant(20.0),
-                damp: Signal::constant(0.0),
-                drive: Signal::constant(0.0),
-                shape: Default::default(),
-                from: Some("x".to_string()),
-            }),
-        };
-        for b in 0..4u64 {
-            t.begin_block(block);
-            if b == 0 {
-                t.add(&[send(1, "x")], 0, &impulse(block), 0, &[]);
-            }
-            t.add(&[delay(4, 3.0), fb.clone()], 0, &StereoWaveform::new(block), 0, &[]);
-            out.extend_from_slice(&t.finish_block(b * block as u64).l_buffer);
-        }
-        // the impulse at 0 on the line, back 20 later into the delay of 3: at 23, gain 1/2
-        assert!((out[23] - 0.5).abs() < 1e-9, "{:?}", &out[16..32]);
     }
 
     fn impulse(n: usize) -> StereoWaveform {
@@ -673,28 +424,6 @@ mod tests {
             t.finish_block(4 + (b * block) as u64);
         }
         assert!(!t.is_ringing());
-    }
-
-    /// `x | Delay | Feedback`: the delay's output returns to the delay's
-    /// input after the loop time, so the second echo is the sum of the two
-    /// paths, and a voice that enters at the `Feedback` alone gets a bare
-    /// loop.
-    #[test]
-    fn a_feedback_at_the_end_of_a_chain_returns_to_its_head() {
-        let mut t = BusTree::new(48_000.0);
-        let block = 16;
-        let mut out = Vec::new();
-        for b in 0..8u64 {
-            t.begin_block(block);
-            if b == 0 {
-                t.add(&[delay(1, 4.0), feedback(2, 0.5, 20.0)], 0, &impulse(block), 0, &[]);
-            }
-            out.extend_from_slice(&t.finish_block(b * block as u64).l_buffer);
-        }
-        assert!((out[4] - 1.0).abs() < 1e-9, "the echo: {:?}", &out[..8]);
-        assert!((out[28] - 0.5).abs() < 1e-9, "returned at 20 + 4 through the delay again, gain 1/2: {:?}", &out[24..32]);
-        assert!((out[52] - 0.25).abs() < 1e-9, "and again: {:?}", &out[48..56]);
-        assert!(out[20].abs() < 1e-12, "the return enters the delay, not the master");
     }
 
     /// A stage on the note clock restarts with every note the voice

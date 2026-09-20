@@ -21,7 +21,6 @@ pub mod comb;
 pub mod crush;
 pub mod delay;
 pub mod drive;
-pub mod feedback;
 pub mod filter;
 pub mod grain;
 pub mod limit;
@@ -40,7 +39,6 @@ pub use crush::{Crush, CrushDef};
 pub use delay::Delay;
 pub use grain::{GrainDef, Granular};
 pub use drive::{saturate, Drive, DriveShape};
-pub use feedback::{Feedback, FeedbackDef};
 pub use filter::{FilterMode, Svf};
 pub use limit::{Limit, LimitDef};
 pub use loop_fx::{LoopDef, LoopFx};
@@ -225,12 +223,7 @@ pub enum FxKind {
     Grain(grain::GrainDef),
     Limit(limit::LimitDef),
     Resonator(ResonatorDef),
-    Feedback(FeedbackDef),
     Loop(LoopDef),
-    /// Onto the named line, and on.
-    Send(String),
-    /// The named line, a block late, as this chain's source.
-    Recv(String),
     /// A `Reverb` fed with the distance law taken back out, and fully wet.
     /// Same tank; the mixer is what differs. See `bus::BusTree::add`.
     Room(ReverbDef),
@@ -274,7 +267,6 @@ impl FxKind {
             FxKind::Grain(g) => vec![&g.size, &g.density, &g.pitch, &g.spray, &g.freeze, &g.mix],
             FxKind::Limit(x) => vec![&x.gain, &x.ceiling, &x.release],
             FxKind::Resonator(b) => vec![&b.rate_hz, &b.modes, &b.decay, &b.bright, &b.spread, &b.mix, &b.drive, &b.strike],
-            FxKind::Feedback(f) => vec![&f.gain, &f.time, &f.damp, &f.drive],
             FxKind::Loop(l) => {
                 let mut v = vec![&l.gain, &l.damp, &l.drive, &l.mix];
                 v.extend(l.time.iter());
@@ -282,7 +274,6 @@ impl FxKind {
                 v.extend(l.chain.iter().flat_map(|f| f.kind.signals()));
                 v
             }
-            FxKind::Send(_) | FxKind::Recv(_) => vec![],
         }
     }
 

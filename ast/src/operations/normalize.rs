@@ -262,18 +262,6 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Resonator(params.clone())))
             }
 
-            Op::Feedback { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Feedback(params.clone())))
-            }
-
-            Op::Send { name } => {
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Send(name.clone())))
-            }
-            Op::Recv { name } => input.fmap_mut(|op| {
-                op.osc_type = OscType::Recv;
-                op.effects.push(crate::effects::EffectDef::Recv(name.clone()));
-            }),
 
             // The stages inside are normalized on a unit point of their
             // own and their effects taken; anything else in there is a

@@ -73,7 +73,6 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
         Op::Grain { params } => opt_keys!("Grain", params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!("Limit", params, [gain, ceiling, release, lookahead]),
         Op::Resonator { params } => opt_keys!("Resonator", params, [fm, modes, decay, bright, spread, mix, drive, strike]),
-        Op::Feedback { params } => opt_keys!("Feedback", params, [gain, time, damp, drive]),
         Op::Loop { chain, params } => {
             opt_keys!("Loop", params, [time, fm, gain, damp, drive, mix]);
             for t in chain {
@@ -170,7 +169,6 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
         Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive, strike]),
-        Op::Feedback { params } => opt_keys!(params, [gain, time, damp, drive]),
         Op::Loop { chain, params } => {
             opt_keys!(params, [time, fm, gain, damp, drive, mix]);
             for t in chain {
@@ -256,7 +254,6 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
         Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive, strike]),
-        Op::Feedback { params } => opt_keys!(params, [gain, time, damp, drive]),
         Op::Loop { chain, params } => {
             opt_keys!(params, [time, fm, gain, damp, drive, mix]);
             for t in chain {

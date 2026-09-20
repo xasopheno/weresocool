@@ -451,7 +451,6 @@ resolve_opt_fields!(DriveParams, [gain, out]);
 resolve_opt_fields!(RingParams, [fm, depth]);
 resolve_opt_fields!(CombParams, [fm, feedback, damp, mix, drive]);
 resolve_opt_fields!(ResonatorParams, [fm, modes, decay, bright, spread, mix, drive, strike]);
-resolve_opt_fields!(FeedbackParams, [gain, time, damp, drive]);
 resolve_opt_fields!(CrushParams, [bits, rate, mix]);
 resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
 resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
@@ -1288,21 +1287,6 @@ pub struct ResonatorParams {
     pub strike: Option<ModParam>,
 }
 
-/// `Feedback { gain: 1/2, time: 1/4, damp: 1/3, drive: 1 }` — what reaches
-/// it goes back, `time` later, to the start of every chain that ends here.
-/// `time` is in `l` units and floors at one render block.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
-pub struct FeedbackParams {
-    pub gain: Option<ModParam>,
-    pub time: Option<ModParam>,
-    pub damp: Option<ModParam>,
-    pub drive: Option<ModParam>,
-    pub shape: Option<DriveShape>,
-    /// Return a named line (a `Send`) instead of this chain's own tail.
-    #[serde(default)]
-    pub from: Option<String>,
-}
-
 /// `Loop [Filter { … }, Drive { … }] { fm: 1, gain: 1, damp: 1/3 }` — a loop
 /// around a chain, run a sample at a time. `time` in `l` units or `fm` a
 /// pitch (one period; wins). `chain` holds the stages inside, already
@@ -1408,7 +1392,6 @@ pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
 pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
 pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross", "drive", "shape"];
 pub const RESONATOR_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape", "ratios", "strike"];
-pub const FEEDBACK_KEYS: &[&str] = &["gain", "time", "damp", "drive", "shape", "from"];
 pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix", "decay", "predelay", "low", "high", "width", "freeze", "shimmer"];
 pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain", "shape"];
 pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
@@ -1531,20 +1514,6 @@ impl ResonatorParams {
     }
 }
 
-impl FeedbackParams {
-    /// `gain 1/2, time 1/4, damp 1/3, drive 1`.
-    pub fn resolved(&self) -> ResolvedFeedback {
-        ResolvedFeedback {
-            gain: or_default(&self.gain, 1, 2),
-            time: or_default(&self.time, 1, 4),
-            damp: or_default(&self.damp, 1, 3),
-            drive: or_default(&self.drive, 1, 1),
-            shape: self.shape.unwrap_or_default(),
-            from: self.from.clone(),
-        }
-    }
-}
-
 impl CrushParams {
     /// `bits 8, rate 0 (off), mix 1`.
     pub fn resolved(&self) -> ResolvedCrush {
@@ -1612,16 +1581,6 @@ pub struct ResolvedResonator {
     pub shape: DriveShape,
     pub ratios: ModeSet,
     pub strike: ModParam,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
-pub struct ResolvedFeedback {
-    pub gain: ModParam,
-    pub time: ModParam,
-    pub damp: ModParam,
-    pub drive: ModParam,
-    pub shape: DriveShape,
-    pub from: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
@@ -1704,12 +1663,7 @@ pub enum EffectDef {
     /// The room the listener is in. See [`RoomParams`].
     Room(RoomParams),
     Resonator(ResonatorParams),
-    Feedback(FeedbackParams),
     Loop(LoopParams),
-    /// Onto the named line, and on.
-    Send(String),
-    /// The named line, a block late, as this chain's source.
-    Recv(String),
 }
 
 /// LEGACY. `At { x: 1/2, y: 0, z: 2 }` is `Xa 1/2 | Ya 0 | Za 1 | Binaural`:

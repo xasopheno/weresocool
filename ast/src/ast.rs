@@ -234,25 +234,11 @@ pub enum Op {
     Resonator {
         params: crate::effects::ResonatorParams,
     },
-    /// Closes a loop back to the start of the chain — see `crate::effects`.
-    Feedback {
-        params: crate::effects::FeedbackParams,
-    },
     /// A loop around a chain of bus stages, run a sample at a time — see
     /// `crate::effects::LoopParams`. `chain` holds the stages as written.
     Loop {
         chain: Vec<Term>,
         params: crate::effects::LoopParams,
-    },
-    /// `Send "name"`: copies what reaches it onto a named line the whole
-    /// piece can read, and passes it on.
-    Send {
-        name: String,
-    },
-    /// `Recv "name"`: a source — the named line, a block late — with a
-    /// chain of its own after it.
-    Recv {
-        name: String,
     },
     /// LEGACY placement sugar — see `crate::effects::Placement`.
     At {
@@ -856,8 +842,6 @@ pub enum OscType {
     Strike { hard: Rational64 },
     /// Stick-slip at the note's pitch.
     Bow { pressure: Rational64, velocity: Rational64 },
-    /// Silence: the bus puts a named line here. See `Op::Recv`.
-    Recv,
     /// Kick drum - low sine with pitch envelope
     Kick { params: Option<KickParams> },
     /// Snare drum - pitched sine + noise burst

@@ -1096,24 +1096,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.strike { v.push(("strike", FxPrint::Mod(p))); }
             v
         }),
-        Op::Feedback { params } => format_effect_op(arena, &ctx.defs.surface, "Feedback", {
-            let mut v = vec![];
-            if let Some(ref p) = params.gain { v.push(("gain", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.time { v.push(("time", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
-            if let Some(sh) = params.shape {
-                v.push(("shape", FxPrint::Word(match sh {
-                    weresocool_ast::DriveShape::Tanh => "Tanh",
-                    weresocool_ast::DriveShape::Fold => "Fold",
-                    weresocool_ast::DriveShape::Clip => "Clip",
-                })));
-            }
-            if let Some(ref n) = params.from { v.push(("from", FxPrint::Str(n))); }
-            v
-        }),
-        Op::Send { name } => arena.text(format!("Send \"{name}\"")),
-        Op::Recv { name } => arena.text(format!("Recv \"{name}\"")),
         Op::Loop { chain, params } => {
             let inner = format_term_list(arena, ctx, chain);
             let mut v = vec![];

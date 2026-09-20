@@ -81,7 +81,7 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `toms` | `roto` · `timbale` · `taiko` · `rack` · `floor` · `bongo` |
 | `latin` | `clave` · `cabasa` · `guiro` · `agogo` · `shekere` · `conga` · `slap` |
 | `glitch` | `tick` · `zap` · `bit` · `grain` · `blip` · `crackle` |
-| `dub` | a kit with its own sends: `kick` `snare` `rim` `hat`, the `spring` and `tape` they go to, and `mix` |
+| `dub` | a kit with its rooms: `kick` `snare` `rim` `hat`, the `spring` and `tape` they are sent to, and `mix` |
 | `physical` | all loops: `block` · `bottle` · `spring_hit` · `ping` · `hollow` |
 
 ## fx

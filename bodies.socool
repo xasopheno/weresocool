@@ -8,7 +8,6 @@ mallet = {
     | Gm [1, 0, 3/5, 0, 0, 4/5, 0, Rc(0, 0, 1)]
     | Lm 1/2 | Repeat 16 | FitLength bar
     | Resonator Ctl { fm: 3, modes: 11, decay: 3/2, bright: 4/5, spread: 3/2, mix: 9/10 }
-    | Send "hall"
 }
 
 -- A string: a hard strike into a loop one period long with a lowpass in
@@ -21,12 +20,9 @@ string = {
     | Repeat 16 | FitLength bar
 }
 
--- The hall: what the mallet and the marimba send, a big shimmering
--- room of its own, on its own fader.
-hall = {
-    Recv "hall" | Lm 1 | FitLength bar
-    | Reverb Ctl { mix: 1, size: 9/10, decay: 19/20, shimmer: 2/5, low: 3/5 }
-}
+-- The hall: a big shimmering room the mallet and the marimba are sent
+-- to, on its own fader in main.
+hall = { Reverb Ctl { mix: 1, size: 9/10, decay: 19/20, shimmer: 2/5, low: 3/5 } }
 
 -- A string under a bow: noise swelling into a Body that follows the
 -- note, so one line is four strings, each tail ringing under the next.
@@ -46,7 +42,6 @@ marimba = {
     | Fm [2, 9/4, 5/2, 3, 10/3, 4, 10/3, 3] | Gm [1, 0, 1, 1, 0, 1, 0, 1]
     | Lm 1/2 | Body Ctl { ratios: Marimba, modes: 6, decay: 3/2, bright: 4/5, mix: 1, strike: [1/2, 1/5, 1/3] }
     | Repeat 16 | FitLength bar
-    | Send "hall"
 }
 
 -- A bell, bowed: the hum, the prime, the tierce, all under the hair.
@@ -74,9 +69,7 @@ loop = {
     Kick snap | Gm 1/2
     | Gm [1, 0, 0, 0, 0, 1, 0, 0]
     | Lm 1/2 | Repeat 16 | FitLength bar
-    | Filter Ctl { cutoff: Lfo { base: 5, rate: 1/8, depth: 3, shape: Walk }, res: 9/10, drive: 2, mode: Bandpass }
-    | Reverb Ctl { size: 2/5, mix: 3/5, decay: 7/10, high: 1/2 }
-    | Feedback Ctl { gain: 21/20, time: 3/2, damp: 1/3, drive: 2 }
+    | Loop [Filter Ctl { cutoff: Lfo { base: 5, rate: 1/8, depth: 3, shape: Walk }, res: 9/10, drive: 2, mode: Bandpass }, Reverb Ctl { size: 2/5, mix: 3/5, decay: 7/10, high: 1/2 }] Ctl { gain: 21/20, time: 3/2, damp: 1/3, drive: 2 }
 }
 
 -- A whisper into a filter past lossless: the filter is the oscillator.
@@ -95,7 +88,7 @@ main = {
         marimba | Gm 2,
         bell,
         string | Gm 2,
-        hall | Gm 1/2,
+        Overlay [mallet | Gm 5/2, marimba | Gm 2] | Gm 1/2 | hall,
         pluck | Gm 3/4,
         loop | Gm 3/4,
         howl,

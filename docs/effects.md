@@ -53,10 +53,7 @@ wavetable morph, no new op needed.
 | `Limit { … }` | `gain`, `ceiling` (fraction of full scale), `release` (in `l`), `lookahead` (in `l`) | `1, 49/50, 1/16, 1/64` |
 | `Room { … }` | `size`, `damp` — a `Reverb` fed with the distance law undone, fully wet; see *The room* | `3/4, 1/2` |
 | `Resonator { … }` | `fm` (the first mode as a ratio of `f`), `modes` (1..32), `decay` (60 dB time of the first mode, in `l`), `bright` (each mode's level against the one below, 0..1), `spread` (mode `k` sits at `k^spread`: 1 harmonic, 1.05 a stiff string, 2 a bar), `mix`, `drive` (into the saturator on the wet: 1 the plain bound, more a gong), `shape`, `ratios: Free\|Bar\|Marimba\|Bell\|Drum` (where the modes sit; `Free` is `k^spread`, a table is stretched by `spread`), `strike` (0..1 along the thing: at 1/2 the even modes are nodes; 0 weights nothing) | `1, 12, 1, 3/4, 1, 1/2, 1, Tanh, Free, 0` |
-| `Feedback { … }` | `gain` (loop gain; past 1 the loop takes off), `time` (in `l`; floors at one render block), `damp`, `drive` (into the saturator that bounds the loop; 0 = none, and then `gain` caps below 1), `shape`, `from: "name"` (return a named line instead of this chain's own tail) | `1/2, 1/4, 1/3, 1, Tanh, –` |
 | `Loop [ … ] { … }` | a loop around a chain of bus stages, run a sample at a time: `time` (in `l`, one sample at the least) or `fm` (a pitch: one period; wins), `gain` (past 1 it takes off), `damp`, `drive` (into the saturator on the return; 0 = none, and then `gain` caps below 1), `shape`, `mix` (1 = the loop alone) | `–, –, 1/2, 1/3, 1, Tanh, 1` |
-| `Send "name"` | copies what reaches it onto a named line and passes it on | |
-| `Recv "name"` | a source: the named line, one render block late, with a chain of its own after it (`Recv "sub" \| Lm 8 \| Reverb { … }`) | |
 
 The per-voice filters are blocks like everything else:
 
@@ -167,28 +164,17 @@ The stages inside are ordinary bus stages fed one sample per call, so a
 `Reverb` or `Grain` in a loop works and costs what you would expect; a
 `Loop` in a `Loop` is allowed. Nothing that makes a note goes in there.
 
-`Send "name"` and `Recv "name"` are the sends. A `Send` copies what
-reaches it onto a named line the whole piece can read and passes it on;
-a `Recv` is a source — a voice of its own, with `Lm` for its length and
-a chain after it — that plays the line back one render block late (a
-quarter second in a print at the default settings, the audio buffer in
-the ui). `bass = { Saw | Fm 1/2 | Send "sub" }` and `hall = { Recv "sub"
-| Lm 16 | Reverb { mix: 1, size: 9/10 } }` is a reverb send; two voices
-can `Send` to one name and their sum is on it. `Feedback { from: "sub" }`
-returns the named line into its own chain instead of its own tail, so a
-loop can run across voices: the bass into the pad's filter, the pad back
-into the bass.
+A send is a copy at a gain into a shared stage, which is what `Overlay`
+already says: `Overlay [snare, snare | Gm 1/2 | spring]` with `spring =
+{ Reverb { … } }`. Every voice that writes `| spring` goes through the
+one instance, so what the spring hears is the sum of the sends. Nothing
+on the bus is addressed by name.
 
-`Feedback` closes a loop. Wherever it stands on a chain, what reaches it is
-sent back, `time` later, into the start of every chain that ends there:
-`x | Filter { .. } | Reverb { .. } | Feedback { gain: 6/5, damp: 1/2 }`
-feeds the reverb's tail back into the filter, and past unity gain the
-loop takes off and the `tanh` holds it — no-input mixing, on a bus. The
-signal itself passes through untouched; the loop is a second path. The
-bus runs a block at a time, so the return is read from what earlier
-blocks wrote: a `time` shorter than the block floors at it (a quarter
-second in a print at the default settings, the audio buffer in the ui),
-so a loop is a long loop; the short ones are `Comb` and `Delay`.
+`Loop` is also the long loop. `x | Loop [Filter { … }, Reverb { … }] {
+gain: 6/5, time: 1, drive: 2 }` feeds the reverb's tail back into the
+filter a beat later, and past unity gain the loop takes off and the
+saturator holds it: no-input mixing, on a bus. The strings, the combs and
+the howling halls are one op with one rule.
 
 An unknown key is a parse error that names the valid keys, and so is a
 word where a number belongs (`cutoff: Bandpass`) or the reverse.
