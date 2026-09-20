@@ -20,11 +20,13 @@ pub struct UiPrefs {
     pub loop_enabled: bool,
     #[serde(default = "one")]
     pub volume: f32,
+    #[serde(default)]
+    pub scenes: Vec<crate::Scene>,
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { window: None, collapsed: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0 }
+        Self { window: None, collapsed: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0, scenes: Vec::new() }
     }
 }
 

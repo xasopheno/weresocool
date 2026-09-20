@@ -194,3 +194,28 @@ they came through — though a `#tag` is matched the same way, and a
 group whose def has a `Gm` knob is muted through that knob instead. A
 voice is muted whole: if one voice plays `Seq [a, b]`, muting `a` takes
 `b` with it.
+
+## Meters
+
+Every group's header carries a level bar, and the transport carries the
+master's: the loudest sample since the last frame, falling at 36 dB a
+second, with a mark that holds the peak for a moment. The last dB before
+the top is red. A group's level is the peak of every voice that carries a
+point from its def, however it was mixed. Hover a bar for the numbers.
+
+## Scenes and the morph
+
+A scene is every knob's value, saved by the control's id, so it survives
+a reload and a knob that moved in the file. The row above the groups has
+one button per scene and a `+`:
+
+- `+` saves the knobs as they are, as a new scene (`A`, `B`, `C` …).
+- click a scene to recall it; ⇧click to overwrite it with the knobs as
+  they are; ⌥click to delete it.
+- with two or more scenes, pick a target after the `→` and drag the
+  slider: every knob walks from the scene last recalled toward the target.
+  Let go anywhere; the knobs stay, and `Save to source` writes them.
+
+Structural knobs (the ones that rewrite the file on a turn) stay out of
+scenes: a scene is a sound, not an edit. Scenes live beside the piece in
+`<piece>.ui.json`, with the window size and the loop.

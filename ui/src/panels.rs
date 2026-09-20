@@ -65,6 +65,8 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
     let any_solo = state.groups.iter().any(|g| g.soloed);
 
     state.widget_rects.clear();
+    crate::scene_row(ui, state, actions);
+    ui.add_space(4.0);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let group_names: Vec<String> = state.surface.groups.iter().map(|g| g.name.clone()).collect();
         for gname in group_names {
