@@ -584,3 +584,28 @@ fn an_lfo_is_a_value() {
     assert!(err.is_err(), "no Lfo on an Lfo's rate");
 }
 
+
+#[test]
+fn the_mic_is_three_values_on_reserved_slots() {
+    use weresocool_shared::{MIC_F, MIC_G, MIC_ON};
+    let body = "horn = { Saw | Fm Mic.f | Gm Mic.g | Trigger Mic.on }\nmain = { horn }\n";
+    let defs = parse(body).unwrap();
+    assert!(defs.surface.controls.is_empty(), "the mic is not a knob on the surface");
+    let op = first_op(&defs, "horn");
+    assert_eq!(op.trigger, Some(MIC_ON));
+    let slots: Vec<u32> = op.modulations.iter().flat_map(|t| t.waves.iter().filter_map(|w| match w.shape { LfoShape::Ctl { slot, .. } => Some(slot), _ => None })).collect();
+    assert!(slots.contains(&MIC_F) && slots.contains(&MIC_G), "Fm and Gm ride the mic's slots: {slots:?}");
+    // Written 1: `Fm Mic.f` is `f` times the ratio, so the point is not a rest.
+    assert_eq!(op.fm, r(1, 1));
+    assert_eq!(op.g, r(1, 1));
+}
+
+#[test]
+fn a_trigger_listens_to_one_knob() {
+    let defs = parse("hit = { Strike { hard: 1/2 } | Trigger ^0 { name: \"hit\" } }\nmain = { hit }\n").unwrap();
+    let c = &defs.surface.controls[0];
+    assert_eq!((c.id.as_str(), c.style), ("hit", CtlStyle::Toggle));
+    assert_eq!(first_op(&defs, "hit").trigger, Some(c.slot));
+    let err = parse("hit = { Sine | Trigger 1 }\nmain = { hit }\n").unwrap_err();
+    assert!(err.contains("Trigger listens to one knob"), "{err}");
+}

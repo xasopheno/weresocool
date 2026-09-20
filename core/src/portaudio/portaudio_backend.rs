@@ -8,12 +8,11 @@ use crate::{
     manager::RenderManager,
     write::{new_write_output_buffer, write_mixed_output_buffer, write_output_buffer},
 };
-use weresocool_analyze::{Analyze, DetectionResult};
+use weresocool_analyze::PitchTracker;
 use weresocool_error::Error;
 use weresocool_instrument::{Offset, StereoWaveform};
 use weresocool_portaudio as pa;
-use weresocool_ring_buffer::RingBuffer;
-use weresocool_shared::Settings;
+use weresocool_shared::{ParamTable, Settings, MIC_F, MIC_G, MIC_ON};
 use std::sync::{Arc, Mutex};
 
 /// Blocks the audio thread had to play as silence because none was rendered in time.
@@ -285,10 +284,7 @@ impl PortAudioBackend {
         // Get stream_active flag for fast-path check in callback
         let stream_active = render_manager.lock().unwrap().stream_active();
 
-        let mut input_buffer: RingBuffer<f32> =
-            RingBuffer::<f32>::new(Settings::global().yin_buffer_size);
-        let mut freq_ring = RingBuffer::<f32>::new(3);
-        let mut gain_ring = RingBuffer::<f32>::new(3);
+        let mut tracker = PitchTracker::new(Settings::global().sample_rate as f32);
 
         let stream = self.pa.open_non_blocking_stream(duplex_settings, move |args| {
             // Fast path: if stream inactive, just zero buffer - NO locks, NO processing
@@ -299,22 +295,10 @@ impl PortAudioBackend {
                 return pa::Continue;
             }
 
-            // Capture mic input
-            input_buffer.push_vec(args.in_buffer.to_vec());
-
-            // Detect pitch and gain using YIN algorithm
-            let mut detection_result: DetectionResult = input_buffer.to_vec().analyze(
-                Settings::global().sample_rate as f32,
-                Settings::global().probability_threshold,
-            );
-
-            let (freq, gain) = Self::process_detection_result(&mut detection_result);
-            // Smooth the pitch/gain stream with a short non-zero average
-            // (holds a note through brief confidence dropouts, releases when
-            // the ring is mostly silent). Same pattern as mic_to_writer::Processor.
-            freq_ring.push(freq as f32);
-            gain_ring.push(gain as f32);
-            let (freq, gain) = (freq_ring.avg_frequency() as f64, gain_ring.avg_frequency() as f64);
+            // The mic, into its slots: `Mic.f`, `Mic.g`, `Mic.on`. The pitch
+            // and level go on to the recorder too.
+            let mg = f32::from_bits(mic_gain.load(Ordering::Relaxed)) as f64;
+            let (freq, gain) = Self::hear(&mut tracker, args.in_buffer, f_basis, mg);
 
             // Render audio with detected frequency/gain as offset
             // Handle lock failure gracefully - output silence instead of panicking
@@ -324,18 +308,7 @@ impl PortAudioBackend {
                     // Check for VisReady or timeout before rendering
                     rm.check_vis_ready();
 
-                    let mg = f32::from_bits(mic_gain.load(Ordering::Relaxed)) as f64;
-                    let b = rm.read(
-                        buffer_size,
-                        Offset {
-                            freq: freq / f_basis,
-                            // Map the (often quiet) detected mic gain up by the
-                            // live mic-sensitivity knob and clamp. A `Follow`
-                            // voice SETS its gain from this; the 4.0 ceiling lets
-                            // it go well past unity (louder than the base sound).
-                            gain: (gain * mg).min(2.0),
-                        },
-                    );
+                    let b = rm.read(buffer_size, Offset { freq: freq / f_basis, gain });
                     playhead = rm.samples_processed() as u64;
                     b
                 },
@@ -415,11 +388,8 @@ impl PortAudioBackend {
             Arc::clone(&stream_active),
         );
 
-        let mut input_buffer: RingBuffer<f32> =
-            RingBuffer::<f32>::new(Settings::global().yin_buffer_size);
+        let mut tracker = PitchTracker::new(Settings::global().sample_rate as f32);
         let mut last_playhead: u64 = 0;
-        let mut freq_ring = RingBuffer::<f32>::new(3);
-        let mut gain_ring = RingBuffer::<f32>::new(3);
 
         let stream = self.pa.open_non_blocking_stream(duplex_settings, move |args| {
             if !stream_active.load(Ordering::Relaxed) {
@@ -429,19 +399,10 @@ impl PortAudioBackend {
                 return pa::Continue;
             }
 
-            // Mic → YIN → offset (drives the live monitor + is captured verbatim).
-            input_buffer.push_vec(args.in_buffer.to_vec());
-            let mut detection_result: DetectionResult = input_buffer.to_vec().analyze(
-                Settings::global().sample_rate as f32,
-                Settings::global().probability_threshold,
-            );
-            let (freq, gain) = Self::process_detection_result(&mut detection_result);
-            // Smooth the pitch/gain stream with a short non-zero average
-            // (holds a note through brief confidence dropouts, releases when
-            // the ring is mostly silent). Same pattern as mic_to_writer::Processor.
-            freq_ring.push(freq as f32);
-            gain_ring.push(gain as f32);
-            let (freq, gain) = (freq_ring.avg_frequency() as f64, gain_ring.avg_frequency() as f64);
+            // The mic, into its slots (drives the monitor and the main comp
+            // alike; captured verbatim by the recorder).
+            let mg = f32::from_bits(mic_gain.load(Ordering::Relaxed)) as f64;
+            let (freq, gain) = Self::hear(&mut tracker, args.in_buffer, f_basis, mg);
 
             // Path A — the pre-rendered comp + frozen layers. Lock-free pop; the
             // buffer carries its composition position (stamped at render time),
@@ -465,8 +426,7 @@ impl PortAudioBackend {
             // thread, so this lock is uncontended.
             let mon_part = match rm_mon.lock() {
                 Ok(mut rm) => {
-                    let mg = f32::from_bits(mic_gain.load(Ordering::Relaxed)) as f64;
-                    let offset = Offset { freq: freq / f_basis, gain: (gain * mg).min(2.0) };
+                    let offset = Offset { freq: freq / f_basis, gain };
                     // Same offset feeds rm_main's background renderer.
                     main_live_offset.set(offset.freq, offset.gain);
                     rm.read(buffer_size, offset).map(|(w, r, _)| (w, r))
@@ -565,32 +525,22 @@ impl PortAudioBackend {
         Ok(duplex_settings)
     }
 
-    /// Filter noise from pitch detection results
+    /// One block into the tracker and the mic's slots. Returns the pitch
+    /// in Hz (0 while nothing pitched is heard) and the level after the
+    /// sensitivity knob, for the recorder.
     ///
-    /// Filters out:
-    /// - Very quiet sounds (gain < 0.001)
-    /// - Frequencies outside human vocal/instrument range (< 60Hz or > 2000Hz)
-    /// Minimum YIN confidence (`1 - normalized_difference`) to sound a note.
-    /// The detector's own `probability_threshold` only requires the difference to
-    /// dip *below* it, so any accepted pitch has probability > 0.8 — including
-    /// the marginal ones. At a note's onset/offset the ring buffer is half
-    /// silence, so YIN finds a barely-confident LOW-frequency period and (before
-    /// this gate) sounded it as a spurious low note. A sustained tone sits far
-    /// under threshold (probability ≈ 0.95+), so requiring high confidence drops
-    /// the transient garbage without swallowing real notes.
-    const MIN_PITCH_CONFIDENCE: f32 = 0.90;
-
-    fn process_detection_result(result: &mut DetectionResult) -> (f64, f64) {
-        if result.gain < 0.001
-            || result.frequency > 2000.0
-            || result.frequency < 60.0
-            || result.probability < Self::MIN_PITCH_CONFIDENCE
-        {
-            result.frequency = 0.0;
-            result.gain = 0.0;
-        }
-
-        (result.frequency as f64, (result.gain * 10.0) as f64)
+    /// `Mic.f` holds the last pitch through a breath so a voice on it does
+    /// not fall to nothing between notes; `Mic.g` is the level envelope,
+    /// which does; `Mic.on` is the gate, and drops for one block at a new
+    /// note inside a held one so a `Trigger` sees the rise.
+    fn hear(tracker: &mut PitchTracker, block: &[f32], f_basis: f64, mic_gain: f64) -> (f64, f64) {
+        let t = tracker.push(block);
+        let level = (t.level as f64 * mic_gain).min(2.0);
+        let table = ParamTable::global();
+        table.set(MIC_F, if f_basis > 0.0 { t.hz as f64 / f_basis } else { 0.0 });
+        table.set(MIC_G, level);
+        table.set(MIC_ON, if t.voiced { 1.0 } else { 0.0 });
+        (if t.voiced { t.hz as f64 } else { 0.0 }, level)
     }
 }
 

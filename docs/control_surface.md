@@ -202,3 +202,55 @@ master's: the loudest sample since the last frame, falling at 36 dB a
 second, with a mark that holds the peak for a moment. The last dB before
 the top is red. A group's level is the peak of every voice that carries a
 point from its def, however it was mixed. Hover a bar for the numbers.
+
+## Live input
+
+```
+weresocool ui sax.socool --mic --buffer 256
+```
+
+`--mic` opens the default input. What comes in is tracked, and the piece
+reads the tracking as three values, on slots past every knob:
+
+| | is | written |
+|---|---|---|
+| `Mic.f` | the pitch heard, as a ratio of the header's `f` | 1 |
+| `Mic.g` | the level: an RMS envelope, 2 ms up and 80 ms down, near 1 for a moderate instrument | 1 |
+| `Mic.on` | 1 while a pitch is heard above the gate, else 0 | 0 |
+
+They are values like any other: `Fm Mic.f` plays what is played, `Fm 3/2 *
+Mic.f` a fifth above it, `Gm Mic.g` breathes with it, `Filter { cutoff: 2 +
+6 * Mic.g }` opens with it. `Mic.f` and `Mic.g` are written 1, so a point
+on them is not a rest and a print of the piece renders it silent: no one
+is playing in a print. `Mic.f` holds the last pitch through a breath, so a
+voice on it does not fall to nothing between notes; `Mic.g` does.
+
+`Trigger` makes a value a note. `Trigger Mic.on` on a voice restarts its
+note at every rise past 1/2: the exciter (`Strike`, `Bow`), `AD`, every
+`Env` on the note clock, a `Body`'s bank at the pitch now, a drum. A
+tongued repeat and a slur are both rises: the gate drops for one block at
+a new note inside a held one. `Trigger ^0 { name: "hit" }` is the same
+thing on a switch. A bus stage on the note clock does not restart from a
+trigger; it restarts at the op.
+
+```
+horn  = { Fm Mic.f | Gm Mic.g }
+bells = { Fm Mic.f | Trigger Mic.on | bell.tone }
+```
+
+The tracker is McLeod's normalized square difference over an FFT
+autocorrelation, with the first peak within 7% of the highest taken as
+the period, so a strong second harmonic is not the octave and a missing
+fundamental is still the fundamental; the peak is interpolated to a
+fraction of a cent. It looks between 70 and 1600 Hz. A short window (two
+and a half periods of a tenor saxophone's low Bb, 21 ms) is read first
+and a long one (36 ms, down to 70 Hz) only when the short one is unclear,
+so a note is found about four 256-sample blocks after it starts. A block
+costs 25 µs. With `--mic` the render happens in the audio callback, so
+the round trip is the input block, the tracking, and the output block:
+about 30 ms at a block of 256, and the smaller the block the shorter.
+Level is gated at −38 dBFS; a note inside a note is a level 2.2× above
+where it had settled, or a pitch move past 80 cents.
+
+The DAW's monitor (`kintaro`) is the same thing written for it: the armed
+sound with `Fm Mic.f | Gm Mic.g`.

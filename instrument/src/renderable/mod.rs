@@ -6,7 +6,7 @@ use num_traits::CheckedMul;
 pub use render_voice::{renderables_to_render_voices, RenderVoice};
 use serde::{Deserialize, Serialize};
 use weresocool_ast::{
-    follow::evaluate::EvaluateAction, follow::types::FollowNF, NormalForm, Normalize, OscType,
+    NormalForm, Normalize, OscType,
     PointOp, ASR, Distortion,
     Defs,
 };
@@ -53,6 +53,9 @@ pub struct RenderOp {
     /// The defs this op came through; the mixer mutes and solos by them.
     #[serde(default)]
     pub groups: Vec<String>,
+    /// A knob slot whose rise restarts the note. See `weresocool_ast::Op::Trigger`.
+    #[serde(default)]
+    pub trigger: Option<u32>,
     pub distortions: Vec<DistortionDef>,
     /// Bus effect chain in signal order — NOT rendered by the voice. The
     /// mixer routes this op's audio through shared instances keyed by the
@@ -75,7 +78,6 @@ pub struct RenderOp {
     #[serde(default)]
     pub binaural: bool,
     pub next_out: bool,
-    pub follows: Vec<FollowNF>,
     /// Scalar gain (pre-pan), derived from g * basis.g
     pub gain_scalar: f64,
     /// The extension registry (visual + midi payloads) in render space.
@@ -233,12 +235,12 @@ impl RenderOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Vec::new(),
+            trigger: None,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
             binaural: false,
-            follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
             initial_phase: None,
@@ -273,12 +275,12 @@ impl RenderOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Vec::new(),
+            trigger: None,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
             binaural: false,
-            follows: Vec::new(),
             gain_scalar: 1.0,
             ext: RenderExt::init(),
             initial_phase: None,
@@ -312,12 +314,12 @@ impl RenderOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Vec::new(),
+            trigger: None,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
             placement: None,
             binaural: false,
-            follows: Vec::new(),
             gain_scalar: 0.0,
             ext: RenderExt::init(),
             initial_phase: None,
@@ -358,12 +360,12 @@ impl RenderOp {
             filters,
             bodies: Vec::new(),
             groups: Vec::new(),
+            trigger: None,
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
             placement: None,
             binaural: false,
-            follows: vec![],
             gain_scalar: 0.0,
             ext: RenderExt::init(),
             initial_phase: None,
@@ -387,37 +389,19 @@ impl RenderOp {
     pub fn render_with_send(
         &mut self,
         oscillator: &mut Oscillator,
-        offset: Option<&Offset>,
+        _offset: Option<&Offset>,
     ) -> weresocool_synth::oscillator::Rendered {
-        let o = match offset {
-            Some(o) if !self.follows.is_empty() => {
-                let (f, g) = self.follows.eval_value(o.freq as f32, o.gain as f32);
-                Offset { freq: f as f64, gain: g as f64 }
-            }
-            _ => Offset::default(),
-        };
+        // The mic reaches a voice through its slots (`Mic.f`, `Mic.g`), not
+        // through an offset: every voice plays as written.
+        let o = Offset::default();
         oscillator.update(self, &o);
         oscillator.generate_with_send(self, &o)
     }
 }
 
 impl Renderable<RenderOp> for RenderOp {
-    fn render(&mut self, oscillator: &mut Oscillator, offset: Option<&Offset>) -> StereoWaveform {
-        // Only voices that author `Follow` respond to the external (mic)
-        // offset — everyone else plays as written. (An empty follow chain's
-        // `eval_value` passes the offset straight through, which would make
-        // the mic modulate the whole piece, so guard on non-empty.)
-        let o = match offset {
-            Some(o) if !self.follows.is_empty() => {
-                let (f, g) = self.follows.eval_value(o.freq as f32, o.gain as f32);
-                Offset {
-                    freq: f as f64,
-                    gain: g as f64,
-                }
-            }
-            _ => Offset::default(),
-        };
-
+    fn render(&mut self, oscillator: &mut Oscillator, _offset: Option<&Offset>) -> StereoWaveform {
+        let o = Offset::default();
         oscillator.update(self, &o);
         oscillator.generate(self, &o)
     }
@@ -427,7 +411,7 @@ impl Renderable<Vec<RenderOp>> for Vec<RenderOp> {
         let mut result: StereoWaveform = StereoWaveform::new(0);
 
         // `iter_mut` + direct call avoids a deep `RenderOp::clone()` per op per buffer.
-        // `render` only reads `self.follows` and forwards `&Op` into the oscillator, so the
+        // `render` only forwards `&Op` into the oscillator, so the
         // clone was never necessary — it existed to satisfy the `&mut self` receiver.
         for op in self.iter_mut() {
             if op.samples > 0 {
@@ -480,6 +464,11 @@ impl weresocool_synth::SynthOp for RenderOp {
     #[inline(always)]
     fn bodies(&self) -> &[VoiceBodyDef] {
         &self.bodies
+    }
+
+    #[inline(always)]
+    fn trigger(&self) -> Option<u32> {
+        self.trigger
     }
 
     #[inline(always)]
@@ -671,6 +660,7 @@ fn pointop_to_renderop(
         filters: point_op.filters.iter().map(|f| voice_filter_to_def(f, basis)).collect(),
         bodies: point_op.bodies.iter().map(|b| voice_body_to_def(b, basis)).collect(),
         groups: point_op.groups.0.to_vec(),
+        trigger: point_op.trigger,
         distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op
             .effects
@@ -686,7 +676,6 @@ fn pointop_to_renderop(
         placement: if point_op.placed { Some(placement_to_def(point_op, basis)) } else { None },
         binaural: point_op.binaural,
         next_out,
-        follows: point_op.follows.clone(),
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
         ext: RenderExt::from_point_op(point_op, color_map, layer_opacity),
         initial_phase: point_op.phase.map(r_to_f64),
@@ -1277,7 +1266,6 @@ fn is_send_arm_of(dry: &RenderOp, arm: &RenderOp, k: &mut Option<f64>) -> bool {
         && same_mods(&dry.modulations, &arm.modulations)
         && dry.placement == arm.placement
         && dry.binaural == arm.binaural
-        && dry.follows == arm.follows
         && dry.initial_phase == arm.initial_phase
         && dry.note_clock_offset == arm.note_clock_offset;
     if !same {

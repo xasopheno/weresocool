@@ -42,7 +42,7 @@ pub struct LayerInjection {
 const FIT_ANCHOR: &str = "__daw_len";
 
 /// Build the injection from the store: a `Perform` voice per non-muted layer,
-/// plus a live `Follow` monitor for the armed palette sound (if any). The layers
+/// plus a live mic monitor (`Fm Mic.f | Gm Mic.g`) for the armed palette sound (if any). The layers
 /// keep their NATURAL timing (loop-aligned by leading silence); the monitor is
 /// one long note spanning the loop via `FitLength __daw_len`. All are collected
 /// into the `<slot>` overlay def that the user places in `main`.
@@ -100,7 +100,7 @@ pub fn build_layer_injection(store: &DawStore, slot: &str) -> LayerInjection {
             // be picked back out of `__monitor_main` (main evaluated with the
             // slot bound to the monitor) — provenance for the two-path split.
             body: format!(
-                "{{ {sound} | Follow {{ _ -> {{F, G}} }} | FitLength {FIT_ANCHOR} | #{MONITOR_TAG} }}"
+                "{{ {sound} | Fm Mic.f | Gm Mic.g | FitLength {FIT_ANCHOR} | #{MONITOR_TAG} }}"
             ),
         });
     }

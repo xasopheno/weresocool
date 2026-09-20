@@ -101,7 +101,7 @@ pub struct Manifest {
     pub recordings: Vec<Recording>,
     #[serde(default)]
     pub layers: Vec<Layer>,
-    /// Palette sound currently armed for live monitoring (a `Follow`-wrapped
+    /// Palette sound currently armed for live monitoring (a mic-following
     /// voice of this sound is overlaid so you hear/see your mic through it
     /// before recording). `None` = no monitor.
     #[serde(default)]

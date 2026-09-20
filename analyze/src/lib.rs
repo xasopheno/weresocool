@@ -1,4 +1,7 @@
 pub mod fourier;
+pub mod pitch;
+
+pub use pitch::{PitchTracker, Track};
 
 use ebur128::{EbuR128, Mode};
 

@@ -248,6 +248,8 @@ pub struct PointOp {
     pub bodies: Vec<crate::effects::VoiceBody>,
     /// The defs this point came through — see [`Groups`]. Not identity.
     pub groups: Groups,
+    /// A knob slot whose rise restarts the note. See `Op::Trigger`.
+    pub trigger: Option<u32>,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
     /// Bus effects (delay, reverb) in signal order. Unlike everything else on
@@ -280,7 +282,6 @@ pub struct PointOp {
     pub placed: bool,
     /// Should fade out to nothing
     pub is_out: bool,
-    pub follows: Vec<crate::follow::types::FollowNF>,
     /// The EXTENSION REGISTRY — non-audio payloads riding this point
     /// (kintaro visual extension, MIDI side-channel). See `ext.rs` for the
     /// invariant: nothing in here may parameterize synthesis.
@@ -361,6 +362,7 @@ impl Default for PointOp {
             filters: vec![],
             bodies: vec![],
             groups: Groups::default(),
+            trigger: None,
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -374,7 +376,6 @@ impl Default for PointOp {
             binaural: false,
             placed: false,
             is_out: false,
-            follows: vec![],
             ext: Ext::default(),
             phase: None,
         }
@@ -573,6 +574,7 @@ impl Mul<PointOp> for PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
+            trigger: other.trigger.or(self.trigger),
             distortions: self
                 .distortions
                 .iter()
@@ -596,12 +598,6 @@ impl Mul<PointOp> for PointOp {
             binaural: self.binaural || other.binaural,
             placed: self.placed || other.placed,
             is_out: other.is_out,
-            follows: self
-                .follows
-                .iter()
-                .cloned()
-                .chain(other.follows.iter().cloned())
-                .collect(),
             ext: self.ext.compose(&other.ext),
             phase: other.phase.or(self.phase),
         }
@@ -651,6 +647,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
+            trigger: other.trigger.or(self.trigger),
             distortions: self
                 .distortions
                 .iter()
@@ -674,12 +671,6 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
             binaural: self.binaural || other.binaural,
             placed: self.placed || other.placed,
             is_out: other.is_out,
-            follows: self
-                .follows
-                .iter()
-                .cloned()
-                .chain(other.follows.iter().cloned())
-                .collect(),
             ext: self.ext.compose(&other.ext),
             phase: other.phase.or(self.phase),
         }
@@ -727,6 +718,7 @@ impl MulAssign for PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
+            trigger: other.trigger.or(self.trigger),
             distortions: self
                 .distortions
                 .iter()
@@ -750,12 +742,6 @@ impl MulAssign for PointOp {
             binaural: self.binaural || other.binaural,
             placed: self.placed || other.placed,
             is_out: other.is_out,
-            follows: self
-                .follows
-                .iter()
-                .cloned()
-                .chain(other.follows.iter().cloned())
-                .collect(),
             ext: self.ext.compose(&other.ext),
             phase: other.phase.or(self.phase),
         }
@@ -826,6 +812,7 @@ impl PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
+            trigger: other.trigger.or(self.trigger),
             distortions: self
                 .distortions
                 .iter()
@@ -849,12 +836,6 @@ impl PointOp {
             binaural: self.binaural || other.binaural,
             placed: self.placed || other.placed,
             is_out: other.is_out,
-            follows: self
-                .follows
-                .iter()
-                .cloned()
-                .chain(other.follows.iter().cloned())
-                .collect(),
             ext: self.ext.compose(&other.ext),
             phase: other.phase.or(self.phase),
         }

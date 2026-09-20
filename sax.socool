@@ -1,0 +1,35 @@
+import lib/tones/bell.socool
+
+{ f: 233, l: 1, g: 1, p: 0 }
+
+-- sax: play into the mic. `--mic` opens it, and the render happens in
+-- the audio callback, so keep the block small:
+--
+--   weresocool ui sax.socool --mic --buffer 256
+--
+-- `Mic.f` is the pitch heard, as a ratio of `f` (about Bb3: a tenor's
+-- written C), `Mic.g` the level, `Mic.on` the gate. A voice on them is the horn
+-- again, in another sound; `Trigger Mic.on` strikes on every note. In a
+-- print no one is playing and all of this is silent.
+
+horn = { Fm Mic.f | Gm Mic.g }
+
+-- The horn as it is, in a saw, through a filter the breath opens.
+double = { Saw | horn | Filter { cutoff: 2 + 6 * Mic.g, res: 1/4 } | Gm 1/2 }
+
+-- A fifth up and an octave down, quiet: a section.
+section = {
+    Overlay [
+        Saw | horn | Fm 3/2 | Gm 1/4,
+        Tri | horn | Fm 1/2 | Gm 1/2,
+    ]
+}
+
+-- Every note strikes a bell at the pitch played, and the bell rings on.
+bells = { Fm Mic.f | Trigger Mic.on | bell.tone | Gm 2/3 }
+
+main = {
+    Overlay [double, section, bells]
+    | Lm 64
+    | Reverb { mix: 1/4, size: 3/4 }
+}

@@ -250,9 +250,18 @@ impl VoiceBody {
             if control && fed {
                 b.read(piece_at, note_at, sr);
                 if hz > 0.0 {
-                    if let Some(c) = b.current.as_mut() {
-                        c.hz = hz;
-                        c.retune(hz * b.fm, b.modes, b.decay, b.bright, b.spread, b.def.ratios, b.strike, sr);
+                    match b.current.as_mut() {
+                        Some(c) => {
+                            c.hz = hz;
+                            c.retune(hz * b.fm, b.modes, b.decay, b.bright, b.spread, b.def.ratios, b.strike, sr);
+                        }
+                        // A note that began at no pitch — a mic before
+                        // anyone played — gets its bank when the pitch comes.
+                        None => {
+                            let mut bank = Bank::new(hz);
+                            bank.retune(hz * b.fm, b.modes, b.decay, b.bright, b.spread, b.def.ratios, b.strike, sr);
+                            b.current = Some(bank);
+                        }
                     }
                 }
             }

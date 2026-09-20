@@ -119,6 +119,7 @@ pub fn eeg_datum_to_point_op(
         filters: vec![],
         bodies: vec![],
         groups: Default::default(),
+        trigger: None,
         distortions: vec![],
         effects: vec![],
         modulations: vec![],
@@ -132,7 +133,6 @@ pub fn eeg_datum_to_point_op(
         binaural: false,
         placed: false,
         is_out: false,
-        follows: vec![],
         ext: Default::default(),
         phase: None,
     }

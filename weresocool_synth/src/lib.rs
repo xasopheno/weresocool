@@ -77,6 +77,11 @@ pub trait SynthOp: Send + Sync {
         &[]
     }
 
+    /// A knob slot whose rise past 1/2 restarts the note, live.
+    fn trigger(&self) -> Option<u32> {
+        None
+    }
+
     /// Attack envelope duration in samples
     fn envelope_attack(&self) -> f64;
 

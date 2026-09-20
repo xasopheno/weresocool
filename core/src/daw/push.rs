@@ -135,11 +135,11 @@ fn is_ident_byte(c: u8) -> bool {
 
 // ── Source scanning ────────────────────────────────────────────────────────
 
-/// The first voice whose def body references `Follow`.
+/// The first voice whose def body listens to the mic (`Mic.f`, `Mic.g`, `Mic.on`).
 pub fn follow_target(source: &str) -> Option<String> {
     voice_names(source)
         .into_iter()
-        .find(|name| def_body(source, name).map_or(false, |b| b.contains("Follow")))
+        .find(|name| def_body(source, name).map_or(false, |b| b.contains("Mic.")))
 }
 
 /// Top-level audio voice def names (`name = { … }`), excluding `main`, DSL
@@ -249,7 +249,7 @@ main = { Overlay [thing1, thing2] }
 { f: 311, l: 1, g: 1, p: 0 }
 thing1 = { Fm 1 }
 thing2 = { Fm 1/2 }
-thing3 = { Fm 1 | Follow { _ -> {F, G}, } | FitLength thing1 }
+thing3 = { Fm Mic.f | Gm Mic.g | FitLength thing1 }
 main = { Overlay [thing1, thing2, thing3] }
 ";
         assert_eq!(follow_target(src), Some("thing3".to_string()));

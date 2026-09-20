@@ -598,19 +598,30 @@ pub struct LivePrepared {
     pub defs: Defs,
     pub surface: Surface,
     pub total_samples: usize,
+    /// The header's `f`, in Hz: what `Mic.f` is a ratio of.
+    pub f_basis: f64,
 }
 
 pub fn prepare_live(input: InputType<'_>, working_path: Option<PathBuf>) -> Result<LivePrepared, Error> {
-    let (voices, defs) = prepare_render_outside(input, working_path)?;
+    let (voices, defs, f_basis) = prepare_render_with_basis(input, working_path)?;
     let total_samples = voices.first().map(|v| v.ops.iter().map(|op| op.samples).sum()).unwrap_or(0);
     let surface = defs.surface.clone();
-    Ok(LivePrepared { voices, defs, surface, total_samples })
+    Ok(LivePrepared { voices, defs, surface, total_samples, f_basis })
 }
 
 pub fn prepare_render_outside(
     input: InputType<'_>,
     working_path: Option<PathBuf>,
 ) -> Result<(Vec<RenderVoice>, Defs), Error> {
+    let (voices, defs, _) = prepare_render_with_basis(input, working_path)?;
+    Ok((voices, defs))
+}
+
+/// As `prepare_render_outside`, with the header's `f` in Hz.
+pub fn prepare_render_with_basis(
+    input: InputType<'_>,
+    working_path: Option<PathBuf>,
+) -> Result<(Vec<RenderVoice>, Defs, f64), Error> {
     let (nf, basis, mut table) = match input.make(RenderType::NfBasisAndTable, working_path)? {
         RenderReturn::NfBasisAndTable(nf, basis, table) => (nf, basis, table),
         _ => return Err(Error::with_msg("Failed Parse/Render")),
@@ -618,8 +629,9 @@ pub fn prepare_render_outside(
     let renderables = nf_to_vec_renderable(&nf, &mut table, &basis)?;
 
     let render_voices = renderables_to_render_voices(renderables);
+    let f_basis = *basis.f.numer() as f64 / *basis.f.denom() as f64;
 
-    Ok((render_voices, table))
+    Ok((render_voices, table, f_basis))
 }
 
 #[cfg(test)]

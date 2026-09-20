@@ -77,6 +77,11 @@ into number positions, made it a sort.
 6. **Bus-stage Lfo keys take no knob.** The bus `LfoDef` is the old fixed
    struct; the point slots' `Wave` grew knob polynomials, the bus one did
    not. Mechanical to add.
+7. **The mic is three values, not a sort.** `Mic.f`, `Mic.g`, `Mic.on`
+   are knobs on reserved slots a tracker writes (see the control surface
+   doc, "Live input"). They ride the polynomial like any knob, so nothing
+   downstream knows they are live. What is odd is that `Mic.f` is written
+   1 so a print of a mic piece is silent rather than a rest.
 
 ## If the sorts were taken seriously
 

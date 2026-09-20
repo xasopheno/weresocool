@@ -3709,6 +3709,7 @@ name = "weresocool_analyze"
 version = "2.0.0"
 dependencies = [
  "ebur128",
+ "realfft",
  "weresocool_shared",
 ]
 

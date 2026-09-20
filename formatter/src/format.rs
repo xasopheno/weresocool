@@ -986,6 +986,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Ym { m } => format_const_op(arena, ctx, "Ym", m),
         Op::Zm { m } => format_const_op(arena, ctx, "Zm", m),
         Op::Ry { a } => format_mod_op(arena, &ctx.defs.surface, "Ry", a),
+        Op::Trigger { knob } => format_mod_op(arena, &ctx.defs.surface, "Trigger", knob),
         Op::Binaural => arena.text("Binaural"),
 
         Op::Reverb { params } => format_effect_op(arena, &ctx.defs.surface, "Reverb", {
@@ -1509,8 +1510,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
                 .append(op_doc)
         }
 
-        // Follow - complex, just placeholder for now
-        Op::Follow(_) => arena.text("Follow { ... }"),
     }
 }
 
@@ -1682,6 +1681,9 @@ fn format_knob<'a>(
     slot: u32,
     value: &Rational64,
 ) -> DocBuilder<'a, Arena<'a>> {
+    if let Some(name) = weresocool_ast::control::mic_slot_name(slot) {
+        return arena.text(name);
+    }
     let mut parts = vec![];
     if let Some(c) = surface.controls.get(slot as usize) {
         let num = |v: f64| arena.text(weresocool_ast::control::rational_text(v, None));

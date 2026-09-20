@@ -42,6 +42,11 @@ pub struct Voice {
     /// `crate::voice_body`. `None` until an op carries a `Body`; kept after,
     /// so the tails ring through the rests and notes that follow.
     pub body: Option<crate::VoiceBody>,
+    /// The live trigger: whether its knob was up at the last sample, and the
+    /// absolute sample of the last rise. While a rise is in force the note
+    /// clock counts from it instead of from the op.
+    pub trigger_up: bool,
+    pub trigger_at: Option<u64>,
     pub filter_crossfade_index: usize,
     pub osc_crossfade_index: usize,
     pub smoothed_gain: f64,  // Exponentially smoothed gain for click-free transitions
@@ -136,6 +141,8 @@ impl Voice {
             filter_defs: Vec::new(),
             filters_modulated: false,
             body: None,
+            trigger_up: false,
+            trigger_at: None,
             filter_crossfade_index: 0,
             osc_crossfade_index: 0,
             smoothed_gain: 0.0,
@@ -280,6 +287,15 @@ impl Voice {
         let has_old_filters = self.old_filters.is_some();
         let op_has_body = !op.bodies().is_empty();
         let has_body = self.body.is_some();
+        // The live trigger. A new op is a new note: it forgets a rise from
+        // the op before it.
+        let trigger_slot = op.trigger();
+        if trigger_slot.is_none() || op_sample_index == 0 {
+            self.trigger_at = None;
+        }
+        // The body follows a pitch that moves under the note — a live
+        // `Fm Mic.f`, a written vibrato — at the control grid.
+        let f_moves = op.modulations().iter().any(|m| m.target == crate::modulation::ModTarget::Frequency);
         let has_old_osc = self.old_osc_type.is_some();
         let filter_branch_active = has_filters || has_old_filters;
 
@@ -342,6 +358,27 @@ impl Voice {
             // Inlined `calculate_frequency` so the per-sample call doesn't
             // re-read `self.sound_to_silence()` / `self.silence_to_sound()`
             // each iteration (those bools are loop-invariant).
+            // The trigger's rise: the note starts again here — the exciter,
+            // every envelope on the note clock, the drum, the body's bank.
+            let mut restrike = false;
+            if let Some(slot) = trigger_slot {
+                let up = weresocool_shared::ParamTable::global().get(slot) >= 0.5;
+                if up && !self.trigger_up {
+                    self.trigger_at = Some(mod_start + index as u64);
+                    restrike = true;
+                    if is_drum {
+                        self.drum_state.reset();
+                    }
+                }
+                self.trigger_up = up;
+            }
+            let (note_i, env_i) = match self.trigger_at {
+                Some(t) => {
+                    let n = (mod_start + index as u64).saturating_sub(t);
+                    (n, n as usize)
+                }
+                None => (note_base + index as u64, op_sample_index + index),
+            };
             let frequency = if sound_to_silence {
                 f_past
             } else if index < portamento_length && !silence_to_sound {
@@ -375,7 +412,7 @@ impl Voice {
                 gain_factor
             } else {
                 // Sustained tones: the envelope itself, at this sample.
-                env_at(op_sample_index + index) * loudness * offset.gain
+                env_at(env_i) * loudness * offset.gain
             };
 
             // Per-voice modulation, read off the piece clock so two voices
@@ -389,7 +426,7 @@ impl Voice {
                     &mut self.mod_cache,
                     self.index,
                     mod_start + index as u64,
-                    note_base + index as u64,
+                    note_i,
                     sample_rate,
                     if term_only { 0.0 } else { 1.0 },
                     &mut f,
@@ -408,7 +445,7 @@ impl Voice {
                 gain,
                 fm_index,
                 cycles: self.cycles,
-                sample_index: sample_index_base + index,
+                sample_index: if self.trigger_at.is_some() { env_i } else { sample_index_base + index },
                 total_samples: total_samples_for_info,
                 sample_rate,
             };
@@ -489,7 +526,7 @@ impl Voice {
                 if let Some(fs) = self.filters.as_mut() {
                     for (f, d) in fs.iter_mut().zip(&self.filter_defs) {
                         if d.is_modulated() {
-                            let (a, b) = d.coefs(mod_start + index as u64, note_base + index as u64, sample_rate);
+                            let (a, b) = d.coefs(mod_start + index as u64, note_i, sample_rate);
                             f.set_coefs(a, b);
                         }
                     }
@@ -521,8 +558,18 @@ impl Voice {
                     // The bank follows a glide the composer wrote; the
                     // default portamento is a click guard on the oscillator
                     // and the struck bank must not chirp through it.
-                    let body_hz = if portamento_length > DEFAULT_PORTAMENTO && !sound_to_silence { frequency } else { f_target };
-                    new_sample = b.tick(new_sample, body_hz, mod_start + index as u64, note_base + index as u64, op_has_body);
+                    let body_hz = if f_moves {
+                        frequency
+                    } else if portamento_length > DEFAULT_PORTAMENTO && !sound_to_silence {
+                        frequency
+                    } else {
+                        f_target
+                    };
+                    if restrike {
+                        b.release();
+                        b.note_on(body_hz, mod_start + index as u64, 0);
+                    }
+                    new_sample = b.tick(new_sample, body_hz, mod_start + index as u64, note_i, op_has_body);
                 }
             }
 
@@ -546,7 +593,7 @@ impl Voice {
                     def,
                     self.index,
                     mod_start + index as u64,
-                    note_base + index as u64,
+                    note_i,
                     new_sample,
                 );
             }

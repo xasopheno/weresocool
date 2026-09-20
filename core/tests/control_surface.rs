@@ -377,3 +377,69 @@ fn a_density_knob_in_an_fn_gate_is_heard_live() {
     assert!(full > 1e-2, "density 1: everything sounds ({full})");
     assert!(half > silent && half < full, "density 1/2: some of it ({half})");
 }
+
+/// A live run: `blocks` of 1024, with `turn` applied to the table before
+/// block `at`. The left channel.
+fn live(src: &str, blocks: usize, at: usize, turn: &[(u32, f64)]) -> Vec<f64> {
+    let mut rm = RenderManager::init(None, None, false, None);
+    let p = prepare_live(InputType::Language(src), None).expect("parses");
+    rm.adopt_surface(p.surface.clone());
+    rm.push_render(p.voices, false);
+    let mut out = Vec::new();
+    for block in 0..blocks {
+        if block == at {
+            for &(slot, v) in turn {
+                ParamTable::global().set(slot, v);
+            }
+        }
+        let (sw, _, _) = rm.read(1024, weresocool_instrument::Offset::default()).expect("audio");
+        out.extend_from_slice(&sw.l_buffer);
+    }
+    out
+}
+
+fn rms(x: &[f64]) -> f64 {
+    (x.iter().map(|v| v * v).sum::<f64>() / x.len().max(1) as f64).sqrt()
+}
+
+#[test]
+fn a_voice_on_the_mic_is_silent_until_something_is_heard() {
+    use weresocool_shared::{MIC_F, MIC_G, MIC_ON};
+    let _serial = serial();
+    Settings::init(48_000.0, 1024);
+    let src = format!("{HEAD}horn = {{ Saw | Fm Mic.f | Gm Mic.g | Lm 4 }}\nmain = {{ horn }}\n");
+    for slot in [MIC_F, MIC_G, MIC_ON] {
+        ParamTable::global().set(slot, 0.0);
+    }
+    // A fifth above f, at a level of 1.
+    let out = live(&src, 40, 20, &[(MIC_F, 1.5), (MIC_G, 1.0), (MIC_ON, 1.0)]);
+    assert_eq!(rms(&out[..20 * 1024]), 0.0, "nothing heard, nothing played");
+    let heard = &out[22 * 1024..40 * 1024];
+    assert!(rms(heard) > 0.02, "the horn sounds once the mic does: {}", rms(heard));
+    // Zero crossings say the pitch: 330 Hz over 18 blocks of 1024 at 48k.
+    let crossings = heard.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count() as f64;
+    let hz = crossings / 2.0 / (heard.len() as f64 / 48_000.0);
+    assert!((hz - 330.0).abs() < 20.0, "a saw at 330 Hz, not {hz}");
+    for slot in [MIC_F, MIC_G, MIC_ON] {
+        ParamTable::global().set(slot, 0.0);
+    }
+}
+
+#[test]
+fn a_trigger_strikes_the_note_again() {
+    let _serial = serial();
+    Settings::init(48_000.0, 1024);
+    let src = format!("{HEAD}bell = {{ Strike {{ hard: 1/2 }} | Body {{ ratios: Bell, modes: 6, decay: 1, mix: 1 }} | Trigger ^0 {{ name: \"hit\" }} | Lm 4 }}\nmain = {{ bell }}\n");
+    let p = prepare_live(InputType::Language(&src), None).expect("parses");
+    let slot = p.surface.find("hit").unwrap().slot;
+    ParamTable::global().set(slot, 0.0);
+    let plain = live(&src, 40, 20, &[]);
+    let struck = live(&src, 40, 20, &[(slot, 1.0)]);
+    ParamTable::global().set(slot, 0.0);
+    assert_eq!(plain[..20 * 1024], struck[..20 * 1024], "nothing changes before the rise");
+    // By block 20 the first strike has died down; the rise strikes again.
+    let before = rms(&plain[20 * 1024..24 * 1024]);
+    let after = rms(&struck[20 * 1024..24 * 1024]);
+    assert!(after > before * 3.0, "the bell rings again: {after} vs {before}");
+    assert!(rms(&struck[20 * 1024..24 * 1024]) > 0.5 * rms(&plain[..4 * 1024]), "as loud as the first strike, near enough");
+}

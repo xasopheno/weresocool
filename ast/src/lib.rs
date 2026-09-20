@@ -7,7 +7,6 @@ pub mod datagen;
 pub mod drum_presets;
 pub mod effects;
 pub mod fn_expr;
-pub mod follow;
 pub mod nameset;
 pub mod operations;
 pub mod rand_ctx;

@@ -40,9 +40,6 @@ use weresocool_ast::{
         FeedbackParams,
         LoopParams,
 };
-use weresocool_ast::follow::types::{
-  Follow, FollowRule, FollowCondition, FollowAction, FollowVariable, FollowExpr, FollowComparison, FollowSimpleCondition, FollowAndCondition
-};
 use weresocool_ast::color::*;
 use weresocool_ast::color_set;
 use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, feedback_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
@@ -255,6 +252,13 @@ ValueLit: (Value, Option<Span>) = {
         let slot = alloc_ctl(&mut defs.surface, start, &decl)?;
         Ok((Value::knob(slot, n), None))
     },
+    // What the mic hears, live: the pitch as a ratio of the piece's `f`,
+    // the level, and the gate. Each is a wave on a slot the tracker writes.
+    // `Mic.f` and `Mic.g` are written 1 so `Fm Mic.f` is `f` times the
+    // ratio; in a print, where no one is playing, they read 0.
+    "Mic.f" => (Value::knob(weresocool_shared::MIC_F, Rational64::new(1, 1)), None),
+    "Mic.g" => (Value::knob(weresocool_shared::MIC_G, Rational64::new(1, 1)), None),
+    "Mic.on" => (Value::knob(weresocool_shared::MIC_ON, Rational64::new(0, 1)), None),
     // What is not known until the visit. A cell `[a, b, c]` steps through
     // its list, one element per time around (`Repeat`, a `Seq` child, an
     // `Accum` step). `Rr(lo..hi)` and `Rc(a, b, c)` draw, fresh per visit,
@@ -371,7 +375,6 @@ BaseOperation: Term = {
     r"\\|Lambda" <input_name: Parenthesized<Name>?> "{" <term: Operation> "}" => Term::Op(Lambda { term: Box::new(term),
         input_name, scope: uuid::Uuid::new_v4().to_string()}),
     "(" <o: Operation> ")" => o,
-    <follow: Follow> => Term::Op(Follow(follow)),
     // A number, or a number that varies in time. `Fm Lfo { base: 3/2, … }` is
     // `Fm 3/2` wobbled; the slot it lands in becomes a polynomial. `Pm` and
     // `Lm` stay constants: a pan multiplier is not something anyone has asked
@@ -392,6 +395,19 @@ BaseOperation: Term = {
     "Ym" <m:Const> => const_cell(defs, "Ym", m, &|m| Ym {m}),
     "Zm" <m:Const> => const_cell(defs, "Zm", m, &|m| Zm {m}),
     "Ry" <a:ModValue> => slot_cell(defs, a.0, &|a| Ry {a}),
+    // A live trigger: the knob's rise past 1/2 restarts the note.
+    <start:@L> "Trigger" <a:ModValue> =>? {
+        let knob = a.0;
+        let slots: Vec<u32> = knob.knobs.iter().filter(|k| k.slots.len() == 1).map(|k| k.slots[0].0).collect();
+        if slots.len() != 1 || knob.lfo.is_some() || !knob.later.is_empty() {
+            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Trigger listens to one knob: `Trigger ^0 {{ name: \"hit\" }}` or `Trigger Mic.on`", start) });
+        }
+        // A trigger reads as a switch.
+        if let Some(c) = defs.surface.controls.get_mut(slots[0] as usize) {
+            c.style = CtlStyle::Toggle;
+        }
+        Ok(Term::Op(Trigger { knob }))
+    },
     "Binaural" => Term::Op(Binaural),
     <start:@L> <mode: VoiceFilterKw> <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? {
         let kv = knob_all(&mut defs.surface, start, all.is_some(), false, kv)?;
@@ -767,50 +783,6 @@ Lets<T>: Vec<T> = {
 };
 Overtones = Comma<Overtone>;
 Operations = Comma<Operation>;
-
-Follow: Follow = {
-    "Follow {" <rules: Comma<FollowRule>> "}" => Follow { rules }
-};
-
-FollowRule: FollowRule = {
-    <cond: FollowCondition> "->" <act: FollowAction> => FollowRule::Conditional { condition: cond, action: act },
-    "_" "->" <act: FollowAction> => FollowRule::Default(act),
-};
-
-FollowCondition: FollowCondition = {
-    <left: FollowCondition> "||" <right: FollowAndCondition> => FollowCondition::Or(Box::new(left), Box::new(right)),
-    <and: FollowAndCondition> => FollowCondition::And(and),
-};
-
-FollowAndCondition: FollowAndCondition = {
-    <left: FollowAndCondition> "&&" <right: FollowSimpleCondition> => FollowAndCondition::And(Box::new(left), Box::new(right)),
-    <simple: FollowSimpleCondition> => FollowAndCondition::Simple(simple),
-};
-
-FollowSimpleCondition: FollowSimpleCondition = {
-    <comp: FollowComparison> => FollowSimpleCondition::Comparison(comp),
-    "(" <cond: FollowCondition> ")" => FollowSimpleCondition::Nested(Box::new(cond)),
-};
-
-FollowComparison: FollowComparison = {
-    <var: FollowVariable> ">" <value: Rational> => FollowComparison::GreaterThan(var, value),
-    <var: FollowVariable> "<" <value: Rational> => FollowComparison::LessThan(var, value),
-    <var: FollowVariable> "==" <value: Rational> => FollowComparison::EqualTo(var, value),
-};
-
-FollowVariable: FollowVariable = {
-    "F" => FollowVariable::F,
-    "G" => FollowVariable::G,
-};
-
-FollowAction: FollowAction = {
-    "{" <expr_f: FollowExpr> "," <expr_g: FollowExpr> "}" => FollowAction { expr_f, expr_g },
-};
-
-FollowExpr: FollowExpr = {
-    <value: Rational> => FollowExpr::Value(value),
-    <var: FollowVariable> => FollowExpr::Variable(var),
-};
 
 ColorValue: Term = {
     //"ColorGrad[" <colors: Comma<CssOrHex>> "]" => todo!(),

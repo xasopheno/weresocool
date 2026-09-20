@@ -70,6 +70,12 @@ pub fn app() -> clap::Command {
                         .value_parser(clap::value_parser!(usize))
                         .default_value("2")
                         .help("Blocks rendered ahead of the audio device"),
+                )
+                .arg(
+                    Arg::new("mic")
+                        .long("mic")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Open the mic: the piece reads it through Mic.f, Mic.g and Mic.on, rendered in the audio callback (try --buffer 256)"),
                 ),
         )
         .subcommand(Command::new("demo").about("Hear a cool sound"))

@@ -24,15 +24,33 @@ pub const MAX_CONTROLS: usize = 256;
 /// in one process never read each other's values.
 pub const TEST_SLOT_BASE: u32 = 200;
 
+/// The mic's slots, past every knob: the tracker writes what it hears
+/// here and `Mic.f`, `Mic.g`, `Mic.on` read it. The pitch as a ratio of
+/// the piece's `f`, the level, and the gate.
+pub const MIC_F: u32 = MAX_CONTROLS as u32;
+pub const MIC_G: u32 = MIC_F + 1;
+pub const MIC_ON: u32 = MIC_F + 2;
+const MIC_SLOTS: usize = 3;
+
+/// How a mic slot is written in a piece.
+pub fn mic_slot_name(slot: u32) -> Option<&'static str> {
+    match slot {
+        MIC_F => Some("Mic.f"),
+        MIC_G => Some("Mic.g"),
+        MIC_ON => Some("Mic.on"),
+        _ => None,
+    }
+}
+
 static PARAMS: ParamTable = ParamTable::new();
 
 pub struct ParamTable {
-    slots: [AtomicU64; MAX_CONTROLS],
+    slots: [AtomicU64; MAX_CONTROLS + MIC_SLOTS],
 }
 
 impl ParamTable {
     pub const fn new() -> Self {
-        Self { slots: [const { AtomicU64::new(0) }; MAX_CONTROLS] }
+        Self { slots: [const { AtomicU64::new(0) }; MAX_CONTROLS + MIC_SLOTS] }
     }
 
     /// The process's table.

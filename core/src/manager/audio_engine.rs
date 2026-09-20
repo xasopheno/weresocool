@@ -4,7 +4,6 @@
 
 use crate::generation::{sum_all_waveforms, Normalizer};
 use crate::manager::resizeable_2d_vec::Resizeable2DVec;
-use weresocool_ast::follow::evaluate::EvaluateAction;
 use weresocool_instrument::{Offset, RenderOp, StereoWaveform};
 use weresocool_instrument::renderable::render_voice::{render_segments, RenderVoice, Segment};
 use weresocool_instrument::renderable::Renderable;
@@ -691,21 +690,6 @@ fn render_one_voice(
                 hash < vis_threshold
             })
             .cloned()
-            .map(|mut op| {
-                // Match the audio path: only Follow voices track the mic offset
-                // (empty follows would otherwise pass it through, shifting the
-                // whole piece's visuals).
-                if !op.follows.is_empty() {
-                    let follow_offset =
-                        op.follows.eval_value(offset.freq as f32, offset.gain as f32);
-                    op.f *= follow_offset.0 as f64;
-                    op.g = (
-                        op.g.0 * follow_offset.1 as f64,
-                        op.g.1 * follow_offset.1 as f64,
-                    );
-                }
-                op
-            })
             .collect()
     } else {
         Vec::new()

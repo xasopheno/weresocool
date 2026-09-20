@@ -101,6 +101,7 @@ fn run() -> Result<(), Error> {
                 cwd,
                 *sub_matches.get_one::<usize>("buffer").unwrap(),
                 *sub_matches.get_one::<usize>("lookahead").unwrap(),
+                sub_matches.get_flag("mic"),
             )?;
             #[cfg(not(feature = "ui"))]
             {

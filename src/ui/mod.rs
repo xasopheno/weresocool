@@ -17,7 +17,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use weresocool::manager::{prepare_live, RenderManager};
-use weresocool::portaudio::create_portaudio_stream;
+use weresocool::portaudio::{create_portaudio_duplex_stream, create_portaudio_stream};
 use weresocool::interpretable::InputType::Filename;
 use weresocool_ast::control::write_back;
 use weresocool_shared::{ParamTable, Settings};
@@ -27,9 +27,15 @@ use weresocool_ui::{control_surface, hotkeys, rebind_values, ReloadNote, UiActio
 use prefs::PrefsStore;
 use reload::{ParseJob, ReloadMsg};
 
-type Stream = weresocool_portaudio::Stream<weresocool_portaudio::NonBlocking, weresocool_portaudio::Output<f32>>;
+/// The device: output only, or the mic in and the piece out of one
+/// callback (`--mic`), where the render happens in the callback so a note
+/// played is heard a block later.
+enum Stream {
+    Out(weresocool_portaudio::Stream<weresocool_portaudio::NonBlocking, weresocool_portaudio::Output<f32>>),
+    Mic(weresocool_portaudio::Stream<weresocool_portaudio::NonBlocking, weresocool_portaudio::Duplex<f32, f32>>),
+}
 
-pub fn run(filename: &str, cwd: PathBuf, buffer_size: usize, lookahead: usize) -> Result<(), Error> {
+pub fn run(filename: &str, cwd: PathBuf, buffer_size: usize, lookahead: usize, mic: bool) -> Result<(), Error> {
     Settings::init_low_latency(buffer_size.max(64), lookahead.max(1));
     // A surface loops its piece: when the render ends the stream would
     // deactivate and nothing could bring it back but a reload. A loop has
@@ -39,7 +45,7 @@ pub fn run(filename: &str, cwd: PathBuf, buffer_size: usize, lookahead: usize) -
     looping.loop_play = true;
     looping.pad_end = false;
     looping.set();
-    let (mut app, options) = build_app(filename, cwd, true)?;
+    let (mut app, options) = build_app(filename, cwd, true, mic)?;
     let title = app.state.title.clone();
     app.apply_initial();
     eframe::run_native(&title, options, Box::new(move |_cc| Ok(Box::new(app)))).map_err(|e| Error::Message(e.to_string()))
@@ -47,7 +53,7 @@ pub fn run(filename: &str, cwd: PathBuf, buffer_size: usize, lookahead: usize) -
 
 /// Everything but the window. `with_audio` opens the device; a test runs
 /// the same host without one.
-fn build_app(filename: &str, cwd: PathBuf, with_audio: bool) -> Result<(App, eframe::NativeOptions), Error> {
+fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Result<(App, eframe::NativeOptions), Error> {
     let rm = Arc::new(Mutex::new(RenderManager::init(None, None, false, None)));
     let prepared = prepare_live(Filename(filename), Some(cwd.clone()))?;
     let source_path = cwd.join(filename);
@@ -56,10 +62,14 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool) -> Result<(App, efr
         m.adopt_surface(prepared.surface.clone());
         m.push_render(prepared.voices, false);
     }
-    let stream = if with_audio {
+    let stream = if with_audio && mic {
+        let mut stream = create_portaudio_duplex_stream(rm.clone(), prepared.f_basis)?;
+        stream.start()?;
+        Some(Stream::Mic(stream))
+    } else if with_audio {
         let mut stream = create_portaudio_stream(rm.clone())?;
         stream.start()?;
-        Some(stream)
+        Some(Stream::Out(stream))
     } else {
         None
     };
@@ -444,7 +454,7 @@ mod tests {
             s.loop_play = true;
             s.pad_end = pad;
             s.set();
-            let (app, _) = build_app("mouths_synth.socool", cwd.clone(), false).expect("loads");
+            let (app, _) = build_app("mouths_synth.socool", cwd.clone(), false, false).expect("loads");
             app.state.scrub.total_samples.unwrap() as f64
         };
         let with_pad = total(true);
@@ -458,7 +468,7 @@ mod tests {
     fn a_dragged_slider_holds_its_value_in_the_host() {
         Settings::init_test();
         let cwd = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let (mut app, _) = build_app("knobs.socool", cwd, false).expect("loads");
+        let (mut app, _) = build_app("knobs.socool", cwd, false, false).expect("loads");
         app.apply_initial();
         let ctx = egui::Context::default();
         // Tall enough that no group scrolls out of reach.

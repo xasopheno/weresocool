@@ -38,7 +38,7 @@ mod write_back;
 pub use defaults::default_range;
 pub use label::{label, visit_params, visit_values, Site, ValueSite};
 pub use write_back::write_back;
-pub use weresocool_shared::{rational_text, Control, CtlKey, CtlPath, CtlStyle, Group, Surface};
+pub use weresocool_shared::{mic_slot_name, rational_text, Control, CtlKey, CtlPath, CtlStyle, Group, Surface, MIC_F, MIC_G, MIC_ON};
 
 use crate::Span;
 use num_rational::Rational64;

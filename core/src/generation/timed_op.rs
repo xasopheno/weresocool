@@ -91,6 +91,7 @@ impl TimedOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Default::default(),
+            trigger: None,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -105,7 +106,6 @@ impl TimedOp {
             placed: false,
             //TODO
             is_out: false,
-            follows: vec![],
             ext: self.ext.clone(),
             phase: None,
         }
