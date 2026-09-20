@@ -1,0 +1,41 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- organ: drawbars, a table, a pipe. `tone` is a drawbar organ with a
+-- slow rotor; `pipe` a breathy flue with chiff; `wurli` an electric
+-- piano.
+--
+--   import lib/tones/organ.socool
+--   Fm 1 | organ.tone
+
+tone = {
+    Fn `sin(tau * x) + sin(2 * tau * x) / 2 + sin(3 * tau * x) / 3 + sin(4 * tau * x) / 5 + sin(6 * tau * x) / 8`
+    | Gm Lfo { base: 1, rate: 3/2, depth: 1/5, shape: Sine }
+    | Fm Lfo { base: 1, rate: 3/2, depth: 1/400, shape: Sine }
+    | AD(1/64, 1/32, 1)
+}
+
+pipe = {
+    Overlay [
+        Fn `sin(tau * x) + sin(3 * tau * x) / 6`,
+        Noise | Gm 1/12 | AD(1/128, 1/12, 1) | Bandpass { cutoff: 8, q: 3 },
+    ]
+    | Fm Lfo { base: 1, rate: 4, depth: 1/400, shape: Sine, clock: Note }
+    | AD(1/24, 1/4, 1)
+}
+
+wurli = {
+    FmOsc Ctl { ratio: 1, index: Lfo { base: 1/4, rate: 1, depth: 3/2, shape: Env [1, 1/4, 0], clock: Note }, feedback: 0 }
+    | AD(1/128, 3/2, 1)
+    | Gm Lfo { base: 1, rate: 5, depth: 1/6, shape: Sine }
+    | Lowpass Ctl { cutoff: 10, q: 1 }
+}
+
+main = {
+    Overlay [
+        Seq [Fm 1 | Lm 4, Fm 4/3 | Lm 4] | tone | Gm 1/2 | Lm 1 | Repeat 2,
+        Seq [Fm 2, Fm 5/2, Fm 3, Fm 4 | Lm 5] | pipe | Gm 1/2 | Lm 1 | Repeat 2,
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | Gm [1, 1, 0, 1, 1, 0, 1, 0] | wurli | Gm 3/4 | Lm 1/2 | Repeat 16,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/5, size: 1/2 }
+}

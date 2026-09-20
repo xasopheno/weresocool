@@ -1,0 +1,63 @@
+# lib
+
+Sounds and effects to import. Every file runs on its own — `weresocool ui
+lib/tones/bell.socool` loops an audition phrase — and imports into a
+piece:
+
+```
+import lib/tones/bell.socool
+import lib/fx/space.socool as space
+
+main = { Fm [1, 5/4, 3/2] | bell.tone | Lm 2 | Repeat 4 | space.hall }
+```
+
+A def named `tone` (or the sound's own name) is the timbre: put it after
+the pitch and before the length. An effect goes after the phrase. Every
+file's header is its own; the importing piece's `f` and `l` win, and the
+sounds are written relative to them — `Fm 1` is your pitch, `cutoff` is a
+ratio of your `f`, `time` is in your `l`. Keys worth turning carry `Ctl`,
+so they show in the ui under `file.def`. Library files use `^` and inline
+`Lfo`, never a named value: values do not import.
+
+## tones
+
+| file | defs |
+|---|---|
+| `bell` | `tone` struck church bell · `bowed` |
+| `glass` | `tone` struck wineglass · `rub` a finger on the rim |
+| `marimba` | `tone` · `vibes` with tremolo · `kalimba` |
+| `string` | `pluck` Karplus with a lowpass in the string · `bowed` · `cello` |
+| `brass` | `tone` FM horn that blooms · `muted` · `stab` |
+| `reed` | `tone` clarinet · `oboe` · `harmonica` |
+| `organ` | `tone` drawbars with a rotor · `pipe` with chiff · `wurli` |
+| `pad` | `tone` three detuned saws breathing · `choir` · `sub` |
+
+## dark
+
+| file | defs |
+|---|---|
+| `drone` | `tone` saws into a ladder past its edge · `throat` folded · `swarm` nine detuned |
+| `howl` | `tone` a filter singing on its own · `feedback` a room past unity · `scream` a folded loop |
+| `rust` | `tone` iron bar with a fold · `wire` a comb that will not die · `grind` crush + ladder |
+| `abyss` | `tone` sub with a resonator far above · `tape` granular drift · `pulse` a kick held as a note |
+| `ghost` | `tone` a walking sine in a shimmering hall · `breath` · `whistle` |
+
+## drums
+
+| file | defs |
+|---|---|
+| `kick` | `sub` · `punch` · `boom` on a bar of metal · `click` |
+| `snare` | `tight` · `fat` · `rim` · `brush` |
+| `hat` | `closed` · `open` · `shaker` · `ride` |
+| `perc` | `tom` with a pitch fall · `conga` · `wood` · `gong` |
+| `kit` | `kick(p)` `snare(p)` `hat(p)` `open(p)` — each takes its `Gm` cell |
+
+## fx
+
+| file | defs |
+|---|---|
+| `space` | `hall` · `room` · `plate` · `shimmer` · `frozen` |
+| `delay` | `dub` · `pingpong` · `tape` · `infinite` (past unity, folded) |
+| `color` | `warm` · `fold` · `crush` · `ladder` · `telephone` |
+| `motion` | `chorus` · `tremolo` · `autopan` · `wah` · `stutter` |
+| `loops` | `karplus` · `howl` · `resonate` · `hall_loop` |

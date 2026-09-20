@@ -1,0 +1,34 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- string: plucked and bowed. `pluck` is a click into a loop one period
+-- long with a lowpass in the string; `bowed` is a bow on a harmonic
+-- body; `cello` is the bow on a stiffer, darker one.
+--
+--   import lib/tones/string.socool
+--   Fm 1 | string.pluck
+
+pluck = {
+    Strike { hard: 1 } | Gm 1
+    | Loop [Filter { cutoff: 20, mode: Lowpass, res: 1/5 }] Ctl { fm: 1, gain: 97/100, damp: 1/5 }
+}
+
+bowed = {
+    Bow { pressure: 1/2, velocity: 1/2 } | Gm 1/3
+    | Body Ctl { ratios: Free, modes: 20, decay: 2, bright: 9/10, spread: 1, mix: 9/10 }
+}
+
+cello = {
+    Bow { pressure: 3/5, velocity: 2/5 } | Gm 1/3
+    | Body Ctl { ratios: Free, modes: 24, decay: 3, bright: 17/20, spread: 101/100, mix: 9/10 }
+    | Lowpass Ctl { cutoff: 12, q: 3/2 }
+}
+
+main = {
+    Overlay [
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | pluck | Lm 1/2 | Repeat 12,
+        Fm [1/2, 2/3 | Lm 2] | cello | Gm 2 | Lm 4 | Repeat 2,
+        Fm [1, 3/2 | Lm 2] | bowed | Gm 3/2 | Lm 4 | Repeat 2,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/4, size: 3/5 }
+}

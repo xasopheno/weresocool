@@ -1,0 +1,34 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- color: what changes a sound's grain. `warm` a gentle tanh with the
+-- top rolled off, `fold` a wavefolder, `crush` bits and a sample-hold
+-- that sweeps, `ladder` a resonant ladder with a walk, `telephone` a
+-- narrow band.
+--
+--   import lib/fx/color.socool
+--   x | color.warm
+
+warm = { Drive Ctl { gain: 3/2, out: 4/5, shape: Tanh } | Filter Ctl { cutoff: 20, res: 1/5, drive: 0, mode: Lowpass } }
+
+fold = { Drive Ctl { gain: 4, out: 1/2, shape: Fold } }
+
+crush = { Crush Ctl { bits: 6, rate: Lfo { base: 12, rate: 1/4, depth: 8, shape: Sh }, mix: 1 } }
+
+ladder = { Filter Ctl { cutoff: Lfo { base: 6, rate: 1/6, depth: 4, shape: Walk }, res: 9/10, drive: 2, mode: Ladder } }
+
+telephone = { Filter Ctl { cutoff: 6, res: 3/5, mode: Bandpass } | Filter Ctl { cutoff: 4, res: 1/2, mode: Highpass } }
+
+phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2, Fm 2 | Lm 3, Silence 2] | Saw | AD(1/32, 1/2, 1) | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase,
+        phrase | warm,
+        phrase | fold,
+        phrase | crush,
+        phrase | ladder,
+        phrase | telephone,
+    ]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}

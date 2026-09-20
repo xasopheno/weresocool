@@ -1,0 +1,40 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- reed: a pulse through a resonant lowpass with the breath on it.
+-- `tone` is a clarinet-ish square; `oboe` a narrower pulse, brighter;
+-- `harmonica` a saw with a bandpass and a shake.
+--
+--   import lib/tones/reed.socool
+--   Fm 1 | reed.tone
+
+tone = {
+    Square 1/2
+    | Fm Lfo { base: 1, rate: 5, depth: 1/200, shape: Sine, clock: Note }
+    | AD(1/12, 1/3, 1)
+    | Lowpass Ctl { cutoff: Lfo { base: 3, rate: 1, depth: 3, shape: Env [1/2, 1, 1, 1/2], clock: Note }, q: 3 }
+}
+
+oboe = {
+    Square 1/8
+    | Fm Lfo { base: 1, rate: 6, depth: 1/300, shape: Sine, clock: Note }
+    | AD(1/16, 1/3, 1)
+    | Bandpass Ctl { cutoff: 5, q: 2 }
+    | Lowpass Ctl { cutoff: 12, q: 1 }
+}
+
+harmonica = {
+    Saw
+    | Gm Lfo { base: 1, rate: 5, depth: 1/4, shape: Sine, clock: Note }
+    | AD(1/24, 1/4, 1)
+    | Bandpass Ctl { cutoff: 4, q: 3/2 }
+}
+
+main = {
+    Overlay [
+        Seq [Fm 1, Fm 9/8, Fm 5/4, Fm 3/2 | Lm 3] | tone | Lm 1 | Repeat 2,
+        Seq [Fm 2 | Lm 2, Fm 5/2 | Lm 2, Fm 3 | Lm 2] | oboe | Gm 3/4 | Lm 1 | Repeat 2,
+        Seq [Fm 1/2 | Lm 6] | harmonica | Gm 1/2 | Lm 1 | Repeat 2,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/4, size: 1/2 }
+}

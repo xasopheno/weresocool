@@ -1,0 +1,32 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- motion: things that move. `chorus` a short wobbling delay beside the
+-- dry, `tremolo` a slow ring, `autopan` a pan on a sine, `wah` a
+-- bandpass on a triangle, `stutter` a granular hold in eighths.
+--
+--   import lib/fx/motion.socool
+--   x | motion.chorus
+
+chorus = { Delay Ctl { time: Lfo { base: 1/40, rate: 1/2, depth: 1/120, shape: Sine }, feedback: 0, mix: 1/2, damp: 0 } }
+
+tremolo = { Ring Ctl { fm: 1/40, depth: 3/4 } }
+
+autopan = { Pa Lfo { base: 0, rate: 1/2, depth: 4/5, shape: Sine } }
+
+wah = { Filter Ctl { cutoff: Lfo { base: 5, rate: 1/2, depth: 4, shape: Tri }, res: 4/5, mode: Bandpass } }
+
+stutter = { Grain Ctl { size: 1/8, density: 8, pitch: 1, spray: 0, freeze: Lfo { base: 0, rate: 1/4, depth: 1, shape: Square }, mix: 1 } }
+
+phrase = { Seq [Fm 1 | Lm 4, Fm 4/3 | Lm 4] | Saw | AD(1/16, 1, 1) | Lowpass { cutoff: 10, q: 1 } | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | chorus,
+        phrase | tremolo,
+        phrase | autopan,
+        phrase | wah,
+        phrase | stutter,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/6 }
+}

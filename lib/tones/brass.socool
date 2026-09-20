@@ -1,0 +1,35 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- brass: two-operator FM with the index on a note envelope, so every
+-- note blooms. `tone` is the horn; `muted` is the same horn behind a
+-- bandpass; `stab` is short and hard.
+--
+--   import lib/tones/brass.socool
+--   Fm 1 | brass.tone
+
+tone = {
+    FmOsc Ctl { ratio: 1, index: Lfo { base: 1, rate: 1, depth: 4, shape: Env [1, 1/3, 0, 0], clock: Note }, feedback: 1/5 }
+    | AD(1/16, 1/2, 1)
+    | Lowpass Ctl { cutoff: 16, q: 1 }
+}
+
+muted = {
+    FmOsc Ctl { ratio: 1, index: Lfo { base: 1, rate: 1, depth: 3, shape: Env [1, 0, 0], clock: Note }, feedback: 1/4 }
+    | AD(1/16, 1/2, 1)
+    | Bandpass Ctl { cutoff: 6, q: 4 }
+}
+
+stab = {
+    FmOsc Ctl { ratio: 2, index: Lfo { base: 2, rate: 1, depth: 8, shape: Env [1, 0, 0, 0], clock: Note }, feedback: 1/3 }
+    | AD(1/64, 1/8, 1)
+}
+
+main = {
+    Overlay [
+        Seq [Fm 1, Fm 5/4, Fm 3/2 | Lm 2, Fm 4/3 | Lm 2] | tone | Lm 1 | Repeat 2,
+        Seq [Fm 1/2 | Lm 4, Fm 2/3 | Lm 4] | muted | Gm 1/2 | Lm 1 | Repeat 2,
+        Fm [2, 2, 5/2, 3] | Gm [1, 0, 1, 0, 0, 1, 0, 1] | stab | Gm 1/2 | Lm 1/2 | Repeat 16,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/4, size: 3/5 }
+}

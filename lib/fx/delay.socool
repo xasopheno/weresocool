@@ -1,0 +1,29 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- delay: `dub` is a dark feedback delay a dotted eighth long, `pingpong`
+-- bounces, `tape` wobbles and darkens with every lap, `infinite` is a
+-- delay past unity held by a fold — every repeat snarls a little more.
+--
+--   import lib/fx/delay.socool
+--   x | delay.dub
+
+dub = { Delay Ctl { time: 3/8, feedback: 3/5, mix: 1/3, damp: 3/5 } }
+
+pingpong = { Delay Ctl { time: 1/4, feedback: 1/2, mix: 1/3, cross: 1, damp: 1/3 } }
+
+tape = { Delay Ctl { time: Lfo { base: 3/8, rate: 1/3, depth: 1/64, shape: Sine }, feedback: 2/3, mix: 1/3, damp: 4/5 } }
+
+infinite = { Delay Ctl { time: 1/2, feedback: 11/10, mix: 1/2, damp: 1/2, drive: 2, shape: Fold } }
+
+phrase = { Seq [Fm 1, Fm 3/2, Silence 6] | Strike { hard: 3/5 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | dub,
+        phrase | pingpong,
+        phrase | tape,
+        phrase | Gm 1/2 | infinite | Lm 3/2,
+    ]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}

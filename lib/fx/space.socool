@@ -1,0 +1,31 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- space: rooms. `hall` is big and slow, `room` small and bright,
+-- `plate` dense and short with the lows cut, `shimmer` a hall whose
+-- tail climbs an octave, `frozen` a hall that holds whatever it heard.
+--
+--   import lib/fx/space.socool
+--   x | space.hall
+
+hall = { Reverb Ctl { size: 9/10, decay: 9/10, mix: 1/3, low: 2/5, predelay: 1/8 } }
+
+room = { Reverb Ctl { size: 3/10, decay: 1/2, mix: 1/4, high: 1/5 } }
+
+plate = { Reverb Ctl { size: 1/2, decay: 2/3, mix: 1/3, low: 3/5, width: 1 } }
+
+shimmer = { Reverb Ctl { size: 4/5, decay: 19/20, mix: 2/5, shimmer: 3/5, low: 1/2 } }
+
+frozen = { Reverb Ctl { size: 4/5, decay: 1, mix: 3/5, freeze: 1 } }
+
+phrase = { Seq [Fm 1, Fm 5/4, Fm 3/2 | Lm 2, Silence 4] | Strike { hard: 1/2 } | Body { ratios: Marimba, modes: 6, decay: 1, mix: 1 } | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | hall,
+        phrase | room,
+        phrase | plate,
+        phrase | shimmer,
+        phrase | Gm 3/2 | frozen,
+    ]
+    | Repeat 2
+}

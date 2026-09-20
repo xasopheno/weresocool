@@ -1,0 +1,40 @@
+{ f: 110, l: 1/4, g: 1, p: 0 }
+
+-- perc: things to hit that are not a kit. `tom` a drum body with a
+-- pitch fall, `conga` a membrane struck off-center, `wood` a block,
+-- `gong` a bell body driven so it swells.
+--
+--   import lib/drums/perc.socool
+--   Fm [1, 3/2, 2] | perc.tom | Lm 1/2 | Repeat 8
+
+tom = {
+    Strike { hard: 1/2 } | Gm 1
+    | Fm Lfo { base: 1, rate: 1, depth: 1/3, shape: Env [1, 0, 0], clock: Note }
+    | Body Ctl { ratios: Drum, modes: 6, decay: 3/4, bright: 3/5, fm: 2, mix: 1, strike: 1/3 }
+}
+
+conga = {
+    Strike { hard: 7/10 } | Gm 1
+    | Body Ctl { ratios: Drum, modes: 8, decay: 1/2, bright: 4/5, fm: 3, mix: 1, strike: 1/5 }
+}
+
+wood = {
+    Strike { hard: 4/5 } | Gm 1
+    | Body Ctl { ratios: Bar, modes: 3, decay: 1/10, bright: 1/2, fm: 6, mix: 1, strike: 1/3 }
+}
+
+gong = {
+    Strike { hard: 1/5 } | Gm 1
+    | Body Ctl { ratios: Bell, modes: 12, decay: 6, bright: 9/10, fm: 1, mix: 1, strike: 1/9, drive: 6 }
+}
+
+main = {
+    Seq [
+        Fm [1, 1, 3/2, 2, 3/2, 1, 4/3, 1] | Gm [1, 1/2, 1, 1, 0, 1, 1/2, 1] | tom | Lm 1/2 | Repeat 16,
+        Fm [1, 1, 5/4, 1] | Gm [1, 1/2, 1, 0, 1, 1, 0, 1/2] | conga | Lm 1/4 | Repeat 32,
+        Fm [2, 3, 2, 5/2] | Gm [1, 0, 1, 1, 0, 1, 0, 1] | wood | Lm 1/4 | Repeat 32,
+        Gm [1, 0, 0, 0, 0, 0, 0, 0] | gong | Lm 1/2 | Repeat 16,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/5, size: 1/2 }
+}

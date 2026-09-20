@@ -1,0 +1,34 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- ghost: things that are barely there. `tone` is a sine with a walk in
+-- its pitch through a long shimmering room; `breath` is filtered noise
+-- opening and closing; `whistle` is a bell body under a very light bow.
+--
+--   import lib/dark/ghost.socool
+--   Fm 2 | ghost.tone | Lm 8
+
+tone = {
+    Sine | Gm 1/2
+    | Fm Lfo { base: 1, rate: 1/3, depth: 1/24, shape: Walk }
+    | AD(1, 2, 1)
+    | Reverb Ctl { size: 9/10, mix: 4/5, decay: 19/20, shimmer: 3/5, low: 1/2 }
+}
+
+breath = {
+    Noise | Gm 1/4
+    | AD(1, 1, 1)
+    | Bandpass Ctl { cutoff: Lfo { base: 6, rate: 1/6, depth: 5, shape: Sine }, q: 6 }
+}
+
+whistle = {
+    Bow { pressure: 1/5, velocity: 1/4 } | Gm 1/3
+    | Body Ctl { ratios: Bell, modes: 7, decay: 8, bright: 9/10, mix: 1 }
+}
+
+main = {
+    Overlay [
+        Seq [Fm 2 | Lm 8, Fm 3 | Lm 8] | tone | Lm 1 | Repeat 2,
+        Seq [Fm 1 | Lm 16] | breath | Gm 3/4 | Lm 1 | Repeat 2,
+        Seq [Silence 4, Fm 4 | Lm 12] | whistle | Gm 3/2 | Lm 1 | Repeat 2,
+    ]
+}

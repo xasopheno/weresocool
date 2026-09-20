@@ -1,0 +1,38 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- hat: `closed` a click on a short bar, `open` the same bar ringing,
+-- `shaker` noise in a tiny envelope, `ride` a bell body up high.
+--
+--   import lib/drums/hat.socool
+--   Gm [1, 1/2, 3/4, 1/2] | hat.closed | Lm 1/4 | Repeat 16
+
+closed = {
+    Strike { hard: 1 } | Gm 1/6
+    | Body Ctl { ratios: Bar, modes: 5, decay: 1/12, bright: 9/10, fm: 12, mix: 1 }
+}
+
+open = {
+    Strike { hard: 1 } | Gm 1/6
+    | Body Ctl { ratios: Bar, modes: 6, decay: 3/4, bright: 9/10, fm: 12, mix: 1 }
+}
+
+shaker = {
+    Noise | Gm 1/6
+    | AD(1/64, 1/16, 1)
+    | Highpass Ctl { cutoff: 24, q: 1 }
+}
+
+ride = {
+    Strike { hard: 3/5 } | Gm 1/6
+    | Body Ctl { ratios: Bell, modes: 9, decay: 3, bright: 4/5, fm: 8, mix: 1, strike: 1/7 }
+}
+
+main = {
+    Seq [
+        Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 1/2] | closed | Lm 1/4 | Repeat 32,
+        Gm [1, 0, 0, 0, 0, 0, 1, 0] | open | Lm 1/4 | Repeat 32,
+        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 3/4] | shaker | Lm 1/4 | Repeat 32,
+        Gm [1, 0, 1/2, 0, 1, 0, 1/2, 1/2] | ride | Lm 1/2 | Repeat 16,
+    ]
+    | Repeat 2
+}

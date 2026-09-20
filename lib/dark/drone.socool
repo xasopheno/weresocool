@@ -1,0 +1,44 @@
+{ f: 55, l: 1/2, g: 1, p: 0 }
+
+-- drone: a low thing that never settles. `tone` is two saws a fifth
+-- apart into a ladder past its edge, with a walk on the cutoff;
+-- `throat` is the same through a fold; `swarm` is nine slightly
+-- different pitches at once.
+--
+--   import lib/dark/drone.socool
+--   Fm 1 | drone.tone | Lm 32
+
+tone = {
+    Overlay [Saw | Fm 1, Saw | Fm 3/2 | Gm 2/3, Saw | Fm 1/2]
+    | Gm 1/3
+    | AD(2, 4, 1)
+    | Filter Ctl { cutoff: Lfo { base: 5, rate: 1/16, depth: 3, shape: Walk }, res: 21/20, drive: 2, mode: Ladder }
+}
+
+throat = {
+    Overlay [Saw | Fm 1, Square 1/3 | Fm 3/2 | Gm 1/2]
+    | Gm 1/3
+    | AD(2, 4, 1)
+    | Filter Ctl { cutoff: Lfo { base: 4, rate: 1/12, depth: 3, shape: Sine }, res: 4/5, drive: 3, mode: Lowpass, shape: Fold }
+}
+
+swarm = {
+    Overlay [
+        Saw | Fm 1, Saw | Fm 1 + Rr(-1/40..1/40), Saw | Fm 1 + Rr(-1/40..1/40),
+        Saw | Fm 3/2 + Rr(-1/40..1/40), Saw | Fm 3/2 + Rr(-1/40..1/40),
+        Saw | Fm 2 + Rr(-1/30..1/30), Saw | Fm 2 + Rr(-1/30..1/30),
+        Saw | Fm 1/2, Saw | Fm 1/2 + Rr(-1/60..1/60),
+    ]
+    | Gm 1/9
+    | AD(3, 4, 1)
+    | Lowpass Ctl { cutoff: 8, q: 1 }
+}
+
+main = {
+    Overlay [
+        Seq [Fm 1 | Lm 16, Fm 4/5 | Lm 16] | tone | Lm 1 | Repeat 2,
+        Seq [Fm 2 | Lm 32] | swarm | Gm 1/2 | Lm 1 | Repeat 2,
+        Seq [Silence 16, Fm 1 | Lm 16] | throat | Gm 1/2 | Lm 1 | Repeat 2,
+    ]
+    | Reverb { mix: 1/3, size: 9/10, decay: 9/10, low: 1/2 }
+}
