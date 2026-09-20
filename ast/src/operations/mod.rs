@@ -250,6 +250,8 @@ pub struct PointOp {
     pub groups: Groups,
     /// A knob slot whose rise restarts the note. See `Op::Trigger`.
     pub trigger: Option<u32>,
+    /// How late this point hears the world, in `l`. See `Op::Late`.
+    pub late: Rational64,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
     /// Bus effects (delay, reverb) in signal order. Unlike everything else on
@@ -363,6 +365,7 @@ impl Default for PointOp {
             bodies: vec![],
             groups: Groups::default(),
             trigger: None,
+            late: Rational64::new(0, 1),
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -575,6 +578,7 @@ impl Mul<PointOp> for PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             trigger: other.trigger.or(self.trigger),
+            late: self.late + other.late,
             distortions: self
                 .distortions
                 .iter()
@@ -648,6 +652,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             trigger: other.trigger.or(self.trigger),
+            late: self.late + other.late,
             distortions: self
                 .distortions
                 .iter()
@@ -719,6 +724,7 @@ impl MulAssign for PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             trigger: other.trigger.or(self.trigger),
+            late: self.late + other.late,
             distortions: self
                 .distortions
                 .iter()
@@ -813,6 +819,7 @@ impl PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             trigger: other.trigger.or(self.trigger),
+            late: self.late + other.late,
             distortions: self
                 .distortions
                 .iter()

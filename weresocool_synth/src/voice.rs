@@ -188,6 +188,9 @@ impl Voice {
         mut send: Option<&mut Vec<f64>>,
     ) -> Vec<f64> {
         let mut buffer: Vec<f64> = vec![0.0; op.duration_samples()];
+        // Everything this note reads — the mic, the knobs, the piece's
+        // waves — is read this far back while it renders.
+        let _late = crate::modulation::LateGuard::set(op.late() as u64);
         if let Some(s) = send.as_deref_mut() {
             s.clear();
             s.resize(op.duration_samples(), 0.0);
@@ -362,7 +365,7 @@ impl Voice {
             // every envelope on the note clock, the drum, the body's bank.
             let mut restrike = false;
             if let Some(slot) = trigger_slot {
-                let up = weresocool_shared::ParamTable::global().get(slot) >= 0.5;
+                let up = crate::modulation::read_slot(slot, mod_start + index as u64, op.late() as u64) >= 0.5;
                 if up && !self.trigger_up {
                     self.trigger_at = Some(mod_start + index as u64);
                     restrike = true;

@@ -146,7 +146,7 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
     match op {
         Op::TransposeM { m } | Op::Gain { m } => f(ValueSite::Param(m)),
         Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } | Op::Trigger { knob: a } => f(ValueSite::Param(a)),
-        Op::Length { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, f),
+        Op::Length { m } | Op::Late { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, f),
         Op::ValueArg(v) => f(ValueSite::Value(v)),
         Op::FmOsc2 { index, .. } => f(ValueSite::Param(index)),
         Op::VoiceFilter { filter: VoiceFilter { cutoff, q, gain, .. } } => {
@@ -232,7 +232,7 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
     match op {
         Op::TransposeM { m } | Op::Gain { m } => m.rekey_draws(next),
         Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } | Op::Trigger { knob: a } => a.rekey_draws(next),
-        Op::Length { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, next),
+        Op::Length { m } | Op::Late { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, next),
         Op::ValueArg(v) => v.rekey_draws(next),
         Op::FmOsc2 { index, .. } => index.rekey_draws(next),
         Op::VoiceFilter { filter: VoiceFilter { cutoff, q, gain, .. } } => {

@@ -187,6 +187,12 @@ pub enum Op {
     Length {
         m: crate::effects::Const,
     },
+    /// `Late 1`: the point hears the world one `l` late — the mic, every
+    /// knob, every wave on the piece clock — so a voice on `Mic.f | Late 1`
+    /// plays what was played a beat ago. Additive: `Late 1 | Late 2` is 3.
+    Late {
+        m: crate::effects::Const,
+    },
     /// Bus reverb — see `crate::effects`. `Reverb 1` is sugar for
     /// `Reverb { mix: 1 }`.
     Reverb {

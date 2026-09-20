@@ -158,11 +158,12 @@ impl Wave {
 
     #[inline(always)]
     pub fn at(&self, piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
+        let late = late_now();
         if let WaveShape::Ctl { slot, offset } = self.shape {
-            return ParamTable::global().get(slot) - offset;
+            return read_slot(slot, piece_at, late) - offset;
         }
         let sample = match self.clock {
-            Clock::Piece => piece_at,
+            Clock::Piece => piece_at.saturating_sub(late),
             Clock::Note => note_at,
         };
         match &self.shape {
@@ -266,7 +267,46 @@ pub const FAST_HZ: f64 = 100.0;
 /// and across a seek. 32 samples is 1500 Hz at 48 kHz — a 5 Hz vibrato
 /// sampled there and drawn straight between points is off by parts in
 /// 10⁵, and a `step` in an `Fn` becomes a 0.7 ms ramp, which is a mercy.
-pub const CONTROL_GRID: u64 = 32;
+pub const CONTROL_GRID: u64 = weresocool_shared::history::CONTROL_GRID;
+
+thread_local! {
+    /// How late the note being rendered on this thread hears the world,
+    /// in samples. Set by the voice for the length of its render — see
+    /// `LateGuard` — and zero everywhere else, so a bus stage reads now.
+    static LATE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The lateness of the note being rendered on this thread.
+#[inline(always)]
+pub fn late_now() -> u64 {
+    LATE.with(|l| l.get())
+}
+
+/// A slot as the note hears it: now, or `late` samples back through the
+/// history the engine keeps.
+#[inline(always)]
+pub fn read_slot(slot: u32, piece_at: u64, late: u64) -> f64 {
+    if late == 0 {
+        ParamTable::global().get(slot)
+    } else {
+        weresocool_shared::History::global().read(slot, piece_at, late)
+    }
+}
+
+/// Sets this thread's lateness for a render and clears it after.
+pub struct LateGuard(u64);
+
+impl LateGuard {
+    pub fn set(late: u64) -> Self {
+        LateGuard(LATE.with(|l| l.replace(late)))
+    }
+}
+
+impl Drop for LateGuard {
+    fn drop(&mut self) {
+        LATE.with(|l| l.set(self.0));
+    }
+}
 
 impl ModDef {
     /// A knob's delta term: knob waves only, worth nothing until a knob is

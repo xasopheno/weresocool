@@ -56,6 +56,9 @@ pub struct RenderOp {
     /// A knob slot whose rise restarts the note. See `weresocool_ast::Op::Trigger`.
     #[serde(default)]
     pub trigger: Option<u32>,
+    /// How late this point hears the world, in samples. See `weresocool_ast::Op::Late`.
+    #[serde(default)]
+    pub late: usize,
     pub distortions: Vec<DistortionDef>,
     /// Bus effect chain in signal order — NOT rendered by the voice. The
     /// mixer routes this op's audio through shared instances keyed by the
@@ -236,6 +239,7 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             trigger: None,
+            late: 0,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -276,6 +280,7 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             trigger: None,
+            late: 0,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -315,6 +320,7 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             trigger: None,
+            late: 0,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -361,6 +367,7 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             trigger: None,
+            late: 0,
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -469,6 +476,11 @@ impl weresocool_synth::SynthOp for RenderOp {
     #[inline(always)]
     fn trigger(&self) -> Option<u32> {
         self.trigger
+    }
+
+    #[inline(always)]
+    fn late(&self) -> usize {
+        self.late
     }
 
     #[inline(always)]
@@ -661,6 +673,7 @@ fn pointop_to_renderop(
         bodies: point_op.bodies.iter().map(|b| voice_body_to_def(b, basis)).collect(),
         groups: point_op.groups.0.to_vec(),
         trigger: point_op.trigger,
+        late: (r_to_f64(point_op.late * basis.l) * sample_rate).round() as usize,
         distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op
             .effects
@@ -1231,6 +1244,28 @@ pub fn nf_to_vec_renderable_with(
     let mut result = result;
     if fuse {
         fuse_room_sends(&mut result);
+    }
+    // A point that hears the world late needs the world's past kept: every
+    // knob the piece has, and the mic.
+    let latest = result.iter().flatten().map(|op| op.late).max().unwrap_or(0);
+    if latest > 0 {
+        let reach = weresocool_shared::History::reach();
+        if latest as u64 > reach {
+            let l = r_to_f64(basis.l);
+            return Err(Error::with_msg(format!(
+                "Late reaches back at most {:.1} seconds ({:.2} l); this piece asks for {:.1}",
+                reach as f64 / Settings::global().sample_rate,
+                reach as f64 / Settings::global().sample_rate / l,
+                latest as f64 / Settings::global().sample_rate
+            )));
+        }
+        let history = weresocool_shared::History::global();
+        for slot in 0..defs.surface.controls.len() as u32 {
+            history.track(slot);
+        }
+        for slot in [weresocool_shared::MIC_F, weresocool_shared::MIC_G, weresocool_shared::MIC_ON] {
+            history.track(slot);
+        }
     }
     Ok(result)
 }

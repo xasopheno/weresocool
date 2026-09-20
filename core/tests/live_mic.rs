@@ -106,3 +106,78 @@ fn a_filter_cutoff_and_a_level_ride_the_mic() {
     assert!(rms(&a[4 * 1024..]) > 0.001, "noise through the filter sounds");
     assert!(hz(&b[4 * 1024..]) > hz(&a[4 * 1024..]) * 1.3, "a higher note is a higher colour: {} vs {}", hz(&b[4 * 1024..]), hz(&a[4 * 1024..]));
 }
+
+/// `blocks` of 1024, the mic hearing `ratio` from block `at` on.
+fn hear_from(body: &str, ratio: f64, blocks: usize, at: usize) -> Vec<f64> {
+    Settings::init(48_000.0, 1024);
+    let src = format!("{HEAD}{body}");
+    let mut rm = RenderManager::init(None, None, false, None);
+    let p = prepare_live(InputType::Language(&src), None).expect("parses");
+    rm.adopt_surface(p.surface.clone());
+    let t = ParamTable::global();
+    for s in [MIC_F, MIC_G, MIC_ON] {
+        t.set(s, 0.0);
+    }
+    rm.push_render(p.voices, false);
+    let mut out = Vec::new();
+    for block in 0..blocks {
+        if block == at {
+            t.set(MIC_F, ratio);
+            t.set(MIC_G, 1.0);
+            t.set(MIC_ON, 1.0);
+        }
+        let (sw, _, _) = rm.read(1024, weresocool_instrument::Offset::default()).expect("audio");
+        out.extend_from_slice(&sw.l_buffer);
+    }
+    for s in [MIC_F, MIC_G, MIC_ON] {
+        t.set(s, 0.0);
+    }
+    out
+}
+
+#[test]
+fn a_late_point_hears_the_mic_that_much_later() {
+    let _serial = serial();
+    // A note that hears the mic 1/4 l late: 12000 samples, near 12 blocks.
+    let body = "main = { Saw | Fm Mic.f | Gm Mic.g | Late 1/4 | Lm 2 }\n";
+    let out = hear_from(body, 1.5, 40, 10);
+    let block = |i: usize| &out[i * 1024..(i + 1) * 1024];
+    let plain = hear_from("main = { Saw | Fm Mic.f | Gm Mic.g | Lm 2 }\n", 1.5, 40, 10);
+    assert!(rms(&plain[10 * 1024..11 * 1024]) > 0.0, "the plain voice sounds as soon as the mic does");
+    assert_eq!(rms(&out[..21 * 1024]), 0.0, "the late one is silent for 1/4 l after");
+    let first = (10..40).find(|&i| rms(block(i)) > 0.0).unwrap();
+    assert!((21..=22).contains(&first), "it starts 1/4 l after the mic did: block {first}");
+    near(hz(&out[24 * 1024..40 * 1024]), 330.0, "at the pitch heard");
+    // And from then on it is the plain voice: the mic it hears is the mic
+    // of a beat ago, but its envelope is its own, on its own clock, so the
+    // two are at the same level at the same time.
+    for i in 24..40 {
+        let a = rms(block(i));
+        let b = rms(&plain[i * 1024..(i + 1) * 1024]);
+        assert!((a - b).abs() < b * 0.1, "block {i}: late {a} vs plain {b}");
+    }
+}
+
+#[test]
+fn a_print_hears_the_mic_hold_f_and_late_is_the_same_note() {
+    use weresocool_core::generation::{RenderReturn, RenderType};
+    use weresocool_core::interpretable::Interpretable;
+    let _serial = serial();
+    Settings::init(48_000.0, 1024);
+    let print = |body: &str| {
+        let src = format!("{HEAD}{body}");
+        match InputType::Language(&src).make(RenderType::StereoWaveform, None).expect("parses") {
+            RenderReturn::StereoWaveform(sw) => sw.l_buffer,
+            _ => unreachable!(),
+        }
+    };
+    // In a print the mic holds f at a level of 1.
+    let mic = print("main = { Saw | Fm Mic.f | Gm Mic.g | Lm 1 }\n");
+    let written = print("main = { Saw | Fm 1 | Gm 1 | Lm 1 }\n");
+    let differ = |a: &[f64], b: &[f64]| a.len() != b.len() || a.iter().zip(b).any(|(x, y)| x != y);
+    assert!(!differ(&mic, &written), "a print of a mic piece is the piece at f");
+    // And nothing changes when it is heard late: the past is the present.
+    let late = print("main = { Saw | Fm Mic.f | Gm Mic.g | Late 1/2 | Lm 1 }\n");
+    let n = late.iter().zip(&written).filter(|(x, y)| x != y).count();
+    assert!(!differ(&late, &written), "a print of a late mic piece is the same: {n} of {} samples differ", written.len());
+}

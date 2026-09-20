@@ -153,6 +153,11 @@ pub fn parsed_to_render(
     // keeps a knob's live value across a reload.
     if !matches!(return_type, RenderType::NfBasisAndTable) {
         parsed_composition.defs.surface.seed(weresocool_shared::ParamTable::global());
+        // In a print no one is playing: the mic holds `f` at a level of 1,
+        // gate open — a knob at its written number, like every other knob.
+        for slot in [weresocool_shared::MIC_F, weresocool_shared::MIC_G, weresocool_shared::MIC_ON] {
+            weresocool_shared::ParamTable::global().set(slot, 1.0);
+        }
     }
 
     match return_type {
@@ -357,7 +362,11 @@ pub fn render_from_voices(mut voices: Vec<weresocool_instrument::renderable::Ren
     }
 
     let mut result = StereoWaveform::new(0);
+    let mut at = 0u64;
+    weresocool_shared::History::global().reset();
     loop {
+        weresocool_shared::History::global().record(at, buffer_size);
+        at += buffer_size as u64;
         #[cfg(feature = "app")]
         let iter = voices.par_iter_mut();
         #[cfg(feature = "wasm")]
@@ -394,7 +403,11 @@ fn render_from_voices_through_bus(
     let tail_cap = (MAX_TAIL_SECONDS * sample_rate) as usize;
     let mut tail_rendered = 0usize;
 
+    let mut at = 0u64;
+    weresocool_shared::History::global().reset();
     loop {
+        weresocool_shared::History::global().record(at, buffer_size);
+        at += buffer_size as u64;
         #[cfg(feature = "app")]
         let iter = voices.par_iter_mut();
         #[cfg(feature = "wasm")]

@@ -7,23 +7,21 @@ import lib/fx/space.socool
 
 -- canon: three players behind you. A flute a fifth up, one beat behind; a
 -- muted brass an octave up, two beats behind; an oboe an octave down,
--- four beats behind. Each is the horn transposed and then delayed whole,
--- so what it plays is what you played, that long ago. Play a line that
--- fits itself.
+-- four beats behind. `Late t` is the point hearing the world `t` late:
+-- the pitch you played then, the breath you had then. Not an echo of
+-- the audio — a note, in its own sound, that can still be shaped now.
+-- Play a line that fits itself.
 --
 --   weresocool ui live/canon.socool --mic --buffer 256
 
 horn = { Fm Mic.f | Gm Mic.g }
 
--- What you play, `t` beats later.
-later(t) = { Delay { time: t, feedback: 0, mix: 1 } }
-
 main = {
     Overlay [
         reed.tone | horn | Gm 1/2,
-        flute.tone | horn | Fm 3/2 | Gm 1/2 | later(1) | Pa 1/2,
-        brass.muted | horn | Fm 2 | Gm 1/3 | later(2) | Pa -1/2,
-        reed.oboe | horn | Fm 1/2 | Gm 1/2 | later(4),
+        flute.tone | horn | Fm 3/2 | Gm 1/2 | Late 1 | Pa 1/2,
+        brass.muted | horn | Fm 2 | Gm 1/3 | Late 2 | Pa -1/2,
+        reed.oboe | horn | Fm 1/2 | Gm 1/2 | Late 4,
     ]
     | Lm 32
     | space.plate

@@ -15,7 +15,7 @@ until you are.
 | `choir` | five mouths on your note: the chord that follows |
 | `kit` | tongue below f for a kick, around f a snare, a fifth up a hat; a sub under |
 | `bells` | every note strikes a marimba, a glass, a church bell and a glock at once |
-| `canon` | three players behind you, a beat, two and four late, transposed |
+| `canon` | three players behind you, `Late 1`, `2` and `4`, transposed: notes, not echoes |
 | `storm` | the same horn in two weathers and a knob between them |
 | `ghost` | a bowed bell two octaves under you, frozen grains, a swarm, a whistle on your breath |
 

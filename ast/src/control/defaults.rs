@@ -28,7 +28,7 @@ fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
         ("value", _) => (0.0, 1.0, ""),
         // Structural: the number is rewritten into the source on a turn.
         ("rand_seed", _) => (0.0, 999.0, ""),
-        ("Lm" | "Silence", _) => (0.0, 4.0, "l"),
+        ("Lm" | "Silence" | "Late", _) => (0.0, 4.0, "l"),
         ("Pm" | "Xm" | "Ym" | "Zm" | "Portamento", _) => (0.0, 4.0, "×"),
         ("const", _) => (0.0, 1.0, ""),
         ("Gm", _) => (0.0, 4.0, "×"),

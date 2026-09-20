@@ -220,6 +220,12 @@ impl AudioEngine {
         while remaining_buffer_size > 0 {
             // Compute next_exists before mutable borrow
             let next_exists = self.exists_next_render();
+            // What the knobs and the mic hold now, kept for the notes that
+            // hear the world late. Before any voice of this block renders.
+            {
+                let loop_play = !next_exists && Settings::global().loop_play;
+                weresocool_shared::History::global().record(self.piece_clock(loop_play), remaining_buffer_size);
+            }
 
             // Start mutable borrow scope
             let (samples_processed, render_finished) = {

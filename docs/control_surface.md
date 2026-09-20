@@ -221,9 +221,22 @@ reads the tracking as three values, on slots past every knob:
 They are values like any other: `Fm Mic.f` plays what is played, `Fm 3/2 *
 Mic.f` a fifth above it, `Gm Mic.g` breathes with it, `Filter { cutoff: 2 +
 6 * Mic.g }` opens with it. `Mic.f` and `Mic.g` are written 1, so a point
-on them is not a rest and a print of the piece renders it silent: no one
-is playing in a print. `Mic.f` holds the last pitch through a breath, so a
+on them is not a rest, and a print reads the mic at its written numbers
+like every other knob: in a print someone holds `f` at a level of 1 with
+the gate open, so a mic piece prints as the piece on one note. `Mic.f` holds the last pitch through a breath, so a
 voice on it does not fall to nothing between notes; `Mic.g` does.
+
+`Late t` displaces what a point hears. `horn | Fm 3/2 | Late 1` is the
+horn a fifth up, hearing the mic one `l` late: it plays what you played a
+beat ago, at the breath you had then, a canon. Everything the point reads
+is that late: the mic, every knob, every wave on the piece clock. Its own
+note clock is its own, so its envelope and its exciter are not. `Late` is
+additive under `|`. It is not an echo: a late voice is a note in its own
+sound, still shaped by everything written on it, and it costs a ring of
+what the table held rather than a delay line of audio. It reaches back
+five and a half seconds at 48 kHz. Where the language displaces a point
+in time with `Seq [Silence t, …]`, `Late t` displaces the world the point
+hears; both are ops, and they compose.
 
 `Trigger` makes a value a note. `Trigger Mic.on` on a voice restarts its
 note at every rise past 1/2: the exciter (`Strike`, `Bow`), `AD`, every
