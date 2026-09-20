@@ -1,4 +1,4 @@
-{ f: 110, l: 1/4, g: 1, p: 0 }
+{ f: 110, l: 1/2, g: 1, p: 0 }
 
 -- perc: things to hit that are not a kit. `tom` a drum body with a
 -- pitch fall, `conga` a membrane struck off-center, `wood` a block,
@@ -24,8 +24,8 @@ wood = {
 }
 
 gong = {
-    Strike { hard: 1/5 } | Gm 1
-    | Body Ctl { ratios: Bell, modes: 12, decay: 6, bright: 9/10, fm: 1, mix: 1, strike: 1/9, drive: 6 }
+    Strike { hard: 1/5 } | Gm 1/3
+    | Body Ctl { ratios: Bell, modes: 12, decay: 6, bright: 9/10, fm: 1, mix: 1, strike: 1/9, drive: 2 }
 }
 
 main = {
@@ -35,6 +35,8 @@ main = {
         Fm [2, 3, 2, 5/2] | Gm [1, 0, 1, 1, 0, 1, 0, 1] | wood | Gm 3/4 | Lm 1/4 | Repeat 32,
         Gm [1, 0, 0, 0, 0, 0, 0, 0] | gong | Gm 3/4 | Lm 1/2 | Repeat 16,
     ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 4
     | Reverb { mix: 1/5, size: 1/2 }
 }

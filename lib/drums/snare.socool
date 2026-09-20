@@ -1,38 +1,38 @@
-{ f: 220, l: 1/4, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0 }
 
--- snare: `tight` is a 909 with a little body, `fat` an 808 with a
--- room, `rim` a click on a bar, `brush` noise with a slow swell.
+-- snare: six snares. `tight` the 909, `fat` the 808 in a small room,
+-- `crack` the trap's, `brush` a brush on the head, `ghost` a soft one
+-- with the wires up, `rim` a rimshot. A snare keeps its own register:
+-- `Fm` moves it a little, not to a tom.
 --
 --   import lib/drums/snare.socool
 --   Gm [0, 0, 1, 0] | snare.tight | Lm 1/2 | Repeat 8
 
-tight = {
-    Overlay [Snare 909 | Gm 1, Strike { hard: 1/2 } | Gm 1/30 | Body { ratios: Drum, modes: 6, decay: 1/8, fm: 1, mix: 1 }]
-    | Gm 1
-}
+tight = { Snare 909 | Gm 1 }
 
 fat = {
-    Snare 808 | Gm 1
+    Snare 808 | Gm 3/2
     | Reverb Ctl { size: 1/3, mix: 1/4, decay: 1/2, high: 1/2 }
 }
 
-rim = {
-    Strike { hard: 1 } | Gm 1/12
-    | Body Ctl { ratios: Bar, modes: 5, decay: 1/6, bright: 9/10, fm: 6, mix: 1, strike: 1/10 }
-}
+crack = { Snare trap | Gm 1 }
 
-brush = {
-    Noise | Gm 1/3
-    | Gm Lfo { base: 0, rate: 1, depth: 1, shape: Env [0, 1, 1/2, 0], clock: Note }
-    | Bandpass Ctl { cutoff: 8, q: 1 }
-}
+brush = { Snare brush | Gm 1 }
+
+ghost = { Snare { attack: 0, wires: 1 } | Gm 1/3 }
+
+rim = { Rimshot 808 | Gm 1/2 }
 
 main = {
     Overlay [
-        Gm [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1/2, 1, 0] | tight | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] | fat | Lm 1/2 | Repeat 16,
-        Gm [1, 0, 1/2, 1, 0, 1, 0, 1/2] | rim | Gm 3/4 | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 0, 0, 1, 0, 0, 0] | brush | Gm 3/4 | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | tight | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/2] | fat | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1] | crack | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] | brush | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1] | ghost | Lm 1/4 | Repeat 32,
+        Gm [1, 0, 0, 1, 0, 0, 1, 0] | rim | Lm 1/4 | Repeat 32,
     ]
-    | Repeat 4
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^1 { min: 1/4, max: 4, name: "speed" }
+    | Repeat 2
 }

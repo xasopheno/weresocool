@@ -67,19 +67,19 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | file | defs |
 |---|---|
 | `kick` | `sub` · `punch` · `boom` on a bar of metal · `click` |
-| `snare` | `tight` · `fat` · `rim` · `brush` |
-| `hat` | `closed` · `open` · `shaker` · `ride` |
+| `snare` | `tight` 909 · `fat` 808 in a room · `crack` trap · `brush` · `ghost` · `rim` |
+| `hat` | `closed` · `open` · `tight` · `dark` · `ride` · `crash` · `shaker` |
 | `perc` | `tom` with a pitch fall · `conga` · `wood` · `gong` |
-| `kit` | `kick(p)` `snare(p)` `hat(p)` `open(p)` — each takes its `Gm` cell |
-| `electro` | sines and noise, no presets: `kick` · `snare` · `hat` · `clap` · `cowbell` |
+| `kit` | the 909s: `kick(p)` `snare(p)` `hat(p)` `open(p)` `clap(p)` `ride(p)` — each takes its `Gm` cell |
+| `electro` | the 808s: `kick` · `snare` · `hat` · `open` · `clap` · `cowbell` |
 | `metal` | a gamelan: `gong` · `kenong` · `saron` · `anvil` · `cymbal` |
 | `hand` | `tabla` bending · `djembe` · `udu` · `frame` |
-| `acoustic` | skins and metal, no presets: `kick` · `snare` with wires · `tom` · `floor` · `ride` · `crash` |
-| `trap` | `boom` an 808 that slides · `snare` · `rim` · `hat` · `roll` · `openhat` |
+| `acoustic` | the acoustic presets in a room: `kick` · `snare` · `tom` · `floor` · `ride` · `crash` |
+| `trap` | `boom` an 808 that slides · `snare` · `rim` · `hat` · `openhat` · `roll` |
 | `breaks` | a dusty kit: `kick` · `snare` · `ghost` · `hat` · `vinyl` · the `dust` chain itself |
-| `industrial` | `kick` folded · `slam` a sheet of metal · `hiss` · `pipe` · `stomp` a loop past unity |
+| `industrial` | `kick` folded · `snare` crushed · `slam` a sheet of metal · `hiss` · `pipe` · `stomp` a loop past unity |
 | `toms` | `roto` · `timbale` · `taiko` · `rack` · `floor` · `bongo` |
-| `latin` | `clave` · `cabasa` · `guiro` · `agogo` · `shekere` · `conga` · `slap` |
+| `latin` | `clave` · `cowbell` · `agogo` · `conga` · `slap` · `bongo` · `timbale` · `cabasa` · `shaker` · `guiro` |
 | `glitch` | `tick` · `zap` · `bit` · `grain` · `blip` · `crackle` |
 | `dub` | a kit with its rooms: `kick` `snare` `rim` `hat`, the `spring` and `tape` they are sent to, and `mix` |
 | `physical` | all loops: `block` · `bottle` · `spring_hit` · `ping` · `hollow` |

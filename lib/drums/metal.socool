@@ -1,4 +1,4 @@
-{ f: 220, l: 1/4, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0 }
 
 -- metal: a gamelan. `gong` a big bell body driven so it swells,
 -- `kenong` a pot, `saron` a bar struck at its edge, `anvil` a short
@@ -9,17 +9,17 @@
 --   Fm [1, 9/8, 5/4] | metal.saron | Lm 1/2 | Repeat 8
 
 gong = {
-    Strike { hard: 1/4 } | Gm 1
-    | Body Ctl { ratios: Bell, modes: 14, decay: 10, bright: 9/10, fm: 1/2, mix: 1, strike: 1/11, drive: 5 }
+    Strike { hard: 1/4 } | Gm 1/3
+    | Body Ctl { ratios: Bell, modes: 14, decay: 10, bright: 9/10, fm: 1/2, mix: 1, strike: 1/11, drive: 2 }
 }
 
 kenong = {
-    Strike { hard: 1/2 } | Gm 1
+    Strike { hard: 1/2 } | Gm 3/2
     | Body Ctl { ratios: Drum, modes: 7, decay: 3, bright: 3/5, fm: 1, mix: 1, strike: 1/4 }
 }
 
 saron = {
-    Strike { hard: 4/5 } | Gm 1
+    Strike { hard: 4/5 } | Gm 2
     | Body Ctl { ratios: Bar, modes: 6, decay: 3/2, bright: 4/5, fm: 2, mix: 1, strike: 1/9 }
 }
 
@@ -29,7 +29,7 @@ anvil = {
 }
 
 cymbal = {
-    Noise | Gm 1/3 | AD(1/128, 1/32, 1)
+    Noise | Gm 4/3 | AD(1/128, 1/32, 1)
     | Body Ctl { ratios: Bar, modes: 12, decay: 4, bright: 19/20, fm: 6, spread: 11/10, mix: 1, strike: 1/17 }
 }
 
@@ -41,6 +41,8 @@ main = {
         Gm [0, 0, 1, 0, 0, 0, 1, 0] | anvil | Gm 1/2 | Lm 1/4 | Repeat 32,
         Gm [0, 0, 0, 0, 0, 0, 0, 1] | cymbal | Lm 1/2 | Repeat 16,
     ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
     | Reverb { mix: 1/4, size: 3/5 }
 }

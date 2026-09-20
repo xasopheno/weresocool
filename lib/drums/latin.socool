@@ -1,65 +1,59 @@
-{ f: 220, l: 1/4, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0 }
 
--- latin: the small loud things. `clave` a block of two modes, `cabasa`
--- a burst of sample-held noise, `guiro` a scrape (grains of a click),
--- `agogo` two bells a fourth apart, `shekere` beads, `conga` open and
--- slap as a pair.
+-- latin: a percussion section. Clave, cowbell, agogo, congas and a
+-- bongo, timbales, cabasa and a shaker, a guiro on the note. At 120,
+-- son clave under it all.
 --
 --   import lib/drums/latin.socool
---   Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0] | latin.clave | Lm 1/4 | Repeat 4
+--   Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0] | latin.clave | Lm 1/4 | Repeat 16
 
 clave = {
-    Strike { hard: 1 } | Gm 1
+    Strike { hard: 1 } | Gm 3/2
     | Body Ctl { ratios: Bar, modes: 2, decay: 1/8, bright: 3/5, fm: 8, mix: 1, strike: 1/3 }
 }
 
-cabasa = {
-    Noise | Gm 1/3
-    | Gm Lfo { base: 1/2, rate: 60, depth: 1/2, shape: Sh }
-    | AD(1/128, 1/16, 1)
-    | Highpass Ctl { cutoff: 30, q: 1 }
-}
-
-guiro = {
-    Strike { hard: 1 } | Gm 1/2
-    | Grain Ctl { size: 1/64, density: 64, pitch: Lfo { base: 1, rate: 1, depth: -1/2, shape: Env [0, 1], clock: Note }, spray: 1/32, mix: 1 }
-    | Bandpass Ctl { cutoff: 20, q: 2 }
-}
+cowbell = { Cowbell acoustic | Gm 1 }
 
 agogo = {
-    Strike { hard: 4/5 } | Gm 1
+    Strike { hard: 4/5 } | Gm 3/2
     | Body Ctl { ratios: Bell, modes: 6, decay: 1/2, bright: 4/5, fm: 8, mix: 1, strike: 1/9 }
 }
 
-shekere = {
-    Seq [
-        Noise | AD(1/256, 1/64, 1) | Lm 1/3,
-        Noise | AD(1/256, 1/64, 1) | Gm 3/5 | Lm 1/3,
-        Noise | AD(1/256, 1/32, 1) | Gm 2/5 | Lm 1/3,
-    ]
-    | Gm 1/3
-    | Bandpass Ctl { cutoff: 40, q: 1 }
+conga = { Tom conga | Fm 1/2 | Gm 1 }
+
+slap = { Tom conga | Fm 1/2 | Gm 1 | Highpass Ctl { cutoff: 4, q: 1 } }
+
+bongo = { Tom conga | Gm 3/4 }
+
+timbale = {
+    Strike { hard: 4/5 } | Gm 1
+    | Body Ctl { ratios: Drum, modes: 8, decay: 1/3, bright: 4/5, fm: 3/2, mix: 1, strike: 1/6 }
 }
 
-conga = {
-    Strike { hard: 3/5 } | Gm 1
-    | Body Ctl { ratios: Drum, modes: 8, decay: 1/2, bright: 3/4, fm: 3/2, mix: 1, strike: 1/5 }
-}
+cabasa = { Shaker cabasa | Gm 1 }
 
-slap = {
-    Strike { hard: 1 } | Gm 1
-    | Body Ctl { ratios: Drum, modes: 8, decay: 1/8, bright: 9/10, fm: 3/2, mix: 1, strike: 1/15 }
+shaker = { Shaker maraca | Gm 3/4 }
+
+guiro = {
+    Strike { hard: 1 } | Gm 4
+    | Grain Ctl { size: 1/64, density: 64, pitch: Lfo { base: 1, rate: 1, depth: -1/2, shape: Env [0, 1], clock: Note }, spray: 1/32, mix: 1 }
+    | Bandpass Ctl { cutoff: 20, q: 2 }
 }
 
 main = {
     Overlay [
         Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0] | clave | Lm 1/4 | Repeat 32,
-        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2] | cabasa | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0] | guiro | Lm 1/2 | Repeat 16,
-        Gm [1, 0, 1, 0, 0, 1, 0, 0] | Fm [1, 4/3] | agogo | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0] | shekere | Lm 1/2 | Repeat 16,
-        Seq [conga, conga | Gm 1/2, slap, Silence 1, conga | Fm 5/4, slap, conga, slap | Gm 1/2] | Lm 1/4 | Repeat 8,
+        Gm [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1] | cowbell | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0] | Fm [1, 4/3] | agogo | Lm 1/4 | Repeat 32,
+        Seq [conga, conga | Gm 1/2, slap, Silence 1, conga | Fm 5/4, slap, conga, slap | Gm 1/2] | Lm 1/4 | Repeat 16,
+        Gm [0, 1, 0, 1, 0, 1, 1, 0] | Fm [1, 5/4] | bongo | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1] | Fm [1, 1, 3/4, 3/4] | timbale | Lm 1/4 | Repeat 32,
+        Gm [1, 1/2, 1, 1/2] | cabasa | Lm 1/4 | Repeat 32,
+        Gm [0, 1, 0, 1] | shaker | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0] | guiro | Lm 1/4 | Repeat 32,
     ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
     | Reverb { mix: 1/6, size: 1/3 }
 }

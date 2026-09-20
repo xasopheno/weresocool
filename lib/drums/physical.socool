@@ -1,4 +1,4 @@
-{ f: 220, l: 1/4, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0 }
 
 -- physical: percussion that is all loops — a click into a short
 -- delay with something in the string. `block` a wood block, two loops,
@@ -20,18 +20,18 @@ bottle = {
 }
 
 spring_hit = {
-    Strike { hard: 1 } | Gm 1/2
+    Strike { hard: 1 } | Gm 3/2
     | Loop [Filter { cutoff: 30, mode: Highshelf, gain: 1/2 }, Ring { fm: 1/9, depth: 1/3 }] Ctl { time: 1/96, gain: 96/100, damp: 1/8 }
 }
 
 ping = {
-    Strike { hard: 1 } | Gm 1/2
+    Strike { hard: 1 } | Gm 3/2
     | Fm Lfo { base: 1, rate: 1, depth: 1/2, shape: Env [1, 0, 0], clock: Note }
     | Loop [Filter { cutoff: 16, mode: Lowpass, res: 1/4 }] Ctl { fm: 4, gain: 95/100, damp: 1/3 }
 }
 
 hollow = {
-    Strike { hard: 1/2 } | Gm 1/2
+    Strike { hard: 1/2 } | Gm 3/2
     | Loop [Filter { cutoff: 4, mode: Lowpass, res: 2/5 }, Drive { gain: 3/2, shape: Tanh }] Ctl { fm: 1/2, gain: 9/10, damp: 3/5 }
 }
 
@@ -43,6 +43,8 @@ main = {
         Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] | ping | Lm 1/2 | Repeat 16,
         Gm [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] | hollow | Lm 1/2 | Repeat 16,
     ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
     | Reverb { mix: 1/6, size: 2/5 }
 }
