@@ -1,0 +1,68 @@
+{ f: 55, l: 1/4, g: 1, p: 0 }
+
+-- trap: the 808 family. `boom` a long sub with a slide that is also
+-- the bass, `snare` a snappy one with a pitch, `rim` a short click,
+-- `roll` a hat that plays a roll every time it is hit, `openhat` long.
+--
+--   import lib/drums/trap.socool
+--   Fm [1, 1, 3/4, 1] | Gm [1, 0, 0, 1] | trap.boom | Lm 1 | Repeat 4
+
+boom = {
+    Sine
+    | Fm Lfo { base: 1, rate: 1, depth: 3, shape: Env [1, 0, 0, 0, 0, 0, 0, 0], clock: Note }
+    | AD(1/128, 4, 1)
+    | Drive Ctl { gain: 2, out: 4/5, shape: Tanh }
+    | Lowpass Ctl { cutoff: 8, q: 1 }
+}
+
+snare = {
+    Overlay [
+        Sine | Fm 4 | Fm Lfo { base: 1, rate: 1, depth: 1, shape: Env [1, 0, 0], clock: Note } | AD(1/256, 1/12, 1),
+        Noise | Gm 3/4 | AD(1/256, 1/5, 1) | Bandpass { cutoff: 80, q: 1/2 } | Highpass { cutoff: 20, q: 1 },
+    ]
+    | Gm 1
+}
+
+rim = {
+    Overlay [
+        Sine | Fm 16 | AD(1/512, 1/64, 1),
+        Strike { hard: 1 } | Gm 1/30 | Body { ratios: Bar, modes: 2, decay: 1/32, fm: 20, mix: 1 },
+    ]
+    | Gm 1
+}
+
+roll = {
+    Seq [
+        Noise | AD(1/512, 1/48, 1) | Lm 1/4,
+        Noise | AD(1/512, 1/48, 1) | Gm 4/5 | Lm 1/4,
+        Noise | AD(1/512, 1/48, 1) | Gm 3/5 | Lm 1/4,
+        Noise | AD(1/512, 1/48, 1) | Gm 2/5 | Lm 1/4,
+    ]
+    | Gm 1/3
+    | Bandpass Ctl { cutoff: 200, q: 2 }
+}
+
+hat = {
+    Noise | Gm 1/3
+    | AD(1/512, 1/40, 1)
+    | Bandpass Ctl { cutoff: 220, q: 2 }
+}
+
+openhat = {
+    Noise | Gm 1/3
+    | AD(1/256, 1/3, 1)
+    | Bandpass Ctl { cutoff: 200, q: 3/2 }
+}
+
+main = {
+    Overlay [
+        Fm [1, 1, 3/4, 1, 1, 2/3, 1, 1] | Gm [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0] | boom | Lm 1/2 | Repeat 16,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/3] | snare | Lm 1/2 | Repeat 16,
+        Gm [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1] | Gm [1, 1/2] | hat | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0] | roll | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 0, 1] | openhat | Lm 1/2 | Repeat 16,
+        Gm [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0] | rim | Lm 1/2 | Repeat 16,
+    ]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}

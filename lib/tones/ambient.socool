@@ -1,0 +1,43 @@
+{ f: 110, l: 1/2, g: 1, p: 0 }
+
+-- ambient: sounds that are places. `sea` noise under a slow lowpass
+-- that breathes in waves, `rain` grains of a click, `glass_drone` a
+-- struck glass held forever in a frozen hall, `evolve` a pad whose
+-- body brightens and dims over a minute.
+--
+--   import lib/tones/ambient.socool
+--   Fm 1 | ambient.sea | Lm 32
+
+sea = {
+    Noise | Gm 1/3
+    | AD(2, 4, 1)
+    | Filter Ctl { cutoff: Lfo { base: 2, rate: 1/12, depth: 3/2, shape: Sine }, res: 1/2, mode: Lowpass }
+    | Filter Ctl { cutoff: Lfo { base: 5, rate: 1/7, depth: 3, shape: Walk }, res: 3/5, mode: Bandpass }
+}
+
+rain = {
+    Strike { hard: 1 } | Gm 1/3
+    | Grain Ctl { size: 1/64, density: 30, pitch: Lfo { base: 1, rate: 1/3, depth: 1/2, shape: Walk }, spray: 4, mix: 1 }
+    | Highpass Ctl { cutoff: 20, q: 1 }
+}
+
+glass_drone = {
+    Strike { hard: 1/2 } | Gm 1 | Lm 1/8 | Seq [AsIs, Silence 63]
+    | Body { ratios: Free, modes: 8, decay: 3, bright: 3/5, spread: 21/20, mix: 1 }
+    | Reverb Ctl { size: 1, decay: 1, mix: 1, freeze: 1, shimmer: 1/5 }
+}
+
+evolve = {
+    Bow { pressure: 1/3, velocity: 1/3 } | Gm 1/3
+    | Body Ctl { ratios: Free, modes: 16, decay: 4, bright: Lfo { base: 3/5, rate: 1/32, depth: 2/5, shape: Tri }, spread: 1, mix: 9/10 }
+    | Reverb Ctl { size: 4/5, decay: 9/10, mix: 2/5 }
+}
+
+main = {
+    Overlay [
+        Fm 1 | sea | Lm 32 | Repeat 1,
+        Seq [Silence 8, Fm 4 | Lm 24] | rain | Gm 1/2 | Lm 1 | Repeat 1,
+        Fm [3, 15/4] | glass_drone | Gm 1/2 | Lm 16 | Repeat 2,
+        Fm [1, 3/2, 5/4, 2] | evolve | Lm 8 | Repeat 4,
+    ]
+}

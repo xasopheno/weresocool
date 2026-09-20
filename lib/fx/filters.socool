@@ -1,0 +1,33 @@
+{ f: 220, l: 1/4, g: 1, p: 0 }
+
+-- filters: colored holes. `formant` a mouth on a triangle, `phaser` a
+-- short delay wobbling beside the dry, `comb_sweep` a comb whose pitch
+-- walks, `notch_sweep` a notch on a sine, `resonant` a lowpass at the
+-- edge with a sample-hold stepping it.
+--
+--   import lib/fx/filters.socool
+--   x | filters.formant
+
+formant = { Filter Ctl { cutoff: Lfo { base: 3, rate: 1/4, depth: 2, shape: Tri }, res: 9/10, mode: Bandpass } | Filter Ctl { cutoff: Lfo { base: 9, rate: 1/4, depth: 5, shape: Tri, phase: 1/2 }, res: 9/10, mode: Peak, gain: 3 } }
+
+phaser = { Delay Ctl { time: Lfo { base: 1/200, rate: 1/3, depth: 1/300, shape: Sine }, feedback: 3/5, mix: 1/2, damp: 0 } }
+
+comb_sweep = { Comb Ctl { fm: Lfo { base: 2, rate: 1/5, depth: 3/2, shape: Walk }, feedback: 9/10, damp: 1/4, mix: 3/4 } }
+
+notch_sweep = { Filter Ctl { cutoff: Lfo { base: 6, rate: 1/6, depth: 5, shape: Sine }, res: 4/5, mode: Notch } | Filter Ctl { cutoff: Lfo { base: 12, rate: 1/6, depth: 10, shape: Sine, phase: 1/3 }, res: 4/5, mode: Notch } }
+
+resonant = { Filter Ctl { cutoff: Lfo { base: 4, rate: 2, depth: 3, shape: Sh }, res: 19/20, drive: 2, mode: Lowpass } }
+
+phrase = { Seq [Fm 1 | Lm 4, Fm 4/3 | Lm 4] | Saw | AD(1/16, 1, 1) | Lm 1/2 }
+
+main = {
+    Seq [
+        phrase | formant,
+        phrase | phaser,
+        phrase | comb_sweep,
+        phrase | notch_sweep,
+        phrase | resonant,
+    ]
+    | Repeat 2
+    | Limit { ceiling: 9/10 }
+}

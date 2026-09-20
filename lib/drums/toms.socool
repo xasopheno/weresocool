@@ -1,0 +1,56 @@
+{ f: 110, l: 1/4, g: 1, p: 0 }
+
+-- toms: skins with pitch. `roto` sweeps down a fifth, `timbale` a
+-- shallow shell, bright and short, `taiko` a huge skin with a slow
+-- boom, `rack` and `floor` a pair tuned a fourth apart, `bongo` tiny.
+--
+--   import lib/drums/toms.socool
+--   Fm [1, 3/4, 1, 2/3] | toms.roto | Lm 1/2 | Repeat 8
+
+roto = {
+    Strike { hard: 1/2 } | Gm 1
+    | Fm Lfo { base: 1, rate: 1, depth: 1/2, shape: Env [1, 0, 0, 0, 0], clock: Note }
+    | Body Ctl { ratios: Drum, modes: 6, decay: 3/4, bright: 3/5, fm: 3/2, mix: 1, strike: 1/3 }
+}
+
+timbale = {
+    Strike { hard: 4/5 } | Gm 1
+    | Body Ctl { ratios: Drum, modes: 8, decay: 1/3, bright: 4/5, fm: 3, mix: 1, strike: 1/6 }
+    | Highpass Ctl { cutoff: 2, q: 1 }
+}
+
+taiko = {
+    Strike { hard: 1/4 } | Gm 1
+    | Fm Lfo { base: 1, rate: 1, depth: 1/6, shape: Env [1, 0, 0], clock: Note }
+    | Body Ctl { ratios: Drum, modes: 7, decay: 2, bright: 1/3, fm: 1/2, mix: 1, strike: 1/3 }
+    | Drive Ctl { gain: 3/2, out: 1, shape: Tanh }
+}
+
+rack = {
+    Strike { hard: 2/5 } | Gm 1
+    | Fm Lfo { base: 1, rate: 1, depth: 1/5, shape: Env [1, 0, 0, 0], clock: Note }
+    | Body Ctl { ratios: Drum, modes: 6, decay: 1/2, bright: 1/2, fm: 2, mix: 1, strike: 1/3 }
+}
+
+floor = {
+    Strike { hard: 2/5 } | Gm 1
+    | Fm Lfo { base: 1, rate: 1, depth: 1/5, shape: Env [1, 0, 0, 0], clock: Note }
+    | Body Ctl { ratios: Drum, modes: 6, decay: 3/4, bright: 2/5, fm: 3/2, mix: 1, strike: 1/3 }
+}
+
+bongo = {
+    Strike { hard: 4/5 } | Gm 1
+    | Body Ctl { ratios: Drum, modes: 5, decay: 1/4, bright: 4/5, fm: 6, mix: 1, strike: 1/4 }
+}
+
+main = {
+    Seq [
+        Fm [1, 3/4, 1, 2/3, 1, 3/4, 1/2, 1] | roto | Lm 1/2 | Repeat 8,
+        Fm [1, 1, 5/4, 1, 1, 3/2, 1, 5/4] | Gm [1, 1/2, 1, 1/2, 1, 3/4, 1/2, 1] | timbale | Lm 1/4 | Repeat 16,
+        Gm [1, 0, 0, 0, 0, 0, 1/2, 0, 1, 0, 0, 0, 0, 0, 0, 0] | taiko | Lm 1/2 | Repeat 16,
+        Seq [rack, rack, floor, floor, rack, floor, rack | Gm 1/2, floor] | Lm 1/2 | Repeat 4,
+        Fm [1, 1, 4/3, 1, 1, 1, 4/3, 4/3] | Gm [1, 1/2, 1, 1/2, 1, 1, 1/2, 1] | bongo | Lm 1/4 | Repeat 16,
+    ]
+    | Repeat 2
+    | Reverb { mix: 1/5, size: 2/5 }
+}

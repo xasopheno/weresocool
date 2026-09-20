@@ -36,6 +36,10 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `voice` | `ah` `oo` `ee` formant banks · `throat` |
 | `flute` | `tone` with chiff · `shaku` · `pan` · `whistle` |
 | `synth` | `acid` · `supersaw` · `pwm` · `sync` |
+| `mallets` | `xylo` · `glock` · `celesta` · `tubular` · `music_box` |
+| `bass` | `sub` · `reese` · `fm` · `pluck` · `wobble` |
+| `lead` | `scream` ladder into a feeding room · `whistle` · `brassy` · `square` |
+| `ambient` | `sea` · `rain` · `glass_drone` frozen · `evolve` a body brightening over a minute |
 
 ## dark
 
@@ -50,6 +54,8 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `insects` | `chirp` · `cicada` · `swarm` granular · `cricket` |
 | `broken` | `stutter` frozen grains on a square · `glitch` · `tape` · `static` |
 | `chant` | `tone` a walking mouth · `overtone` · `choir` · `bell_room` |
+| `signal` | `sonar` · `radio` · `morse` · `numbers` |
+| `ritual` | `drum` · `throat` · `bell` · `breath` |
 
 ## drums
 
@@ -63,6 +69,13 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `electro` | sines and noise, no presets: `kick` · `snare` · `hat` · `clap` · `cowbell` |
 | `metal` | a gamelan: `gong` · `kenong` · `saron` · `anvil` · `cymbal` |
 | `hand` | `tabla` bending · `djembe` · `udu` · `frame` |
+| `acoustic` | skins and metal, no presets: `kick` · `snare` with wires · `tom` · `floor` · `ride` · `crash` |
+| `trap` | `boom` an 808 that slides · `snare` · `rim` · `hat` · `roll` · `openhat` |
+| `breaks` | a dusty kit: `kick` · `snare` · `ghost` · `hat` · `vinyl` · the `dust` chain itself |
+| `industrial` | `kick` folded · `slam` a sheet of metal · `hiss` · `pipe` · `stomp` a loop past unity |
+| `toms` | `roto` · `timbale` · `taiko` · `rack` · `floor` · `bongo` |
+| `latin` | `clave` · `cabasa` · `guiro` · `agogo` · `shekere` · `conga` · `slap` |
+| `glitch` | `tick` · `zap` · `bit` · `grain` · `blip` · `crackle` |
 
 ## fx
 
@@ -76,3 +89,5 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 | `granular` | `cloud` · `freeze` · `octave` · `reverse` · `scatter` |
 | `weird` | `bell_ring` · `robot` · `metallize` · `wreck` · `ghost` |
 | `stereo` | `wide` · `haas` · `spin` · `place` binaural · `narrow` |
+| `filters` | `formant` · `phaser` · `comb_sweep` · `notch_sweep` · `resonant` |
+| `retro` | `lofi` · `tape_sat` · `radio` · `am` · `dictaphone` |
