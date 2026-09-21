@@ -126,6 +126,8 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Resul
         in_flight: None,
         source_path,
         prefs,
+        edited: None,
+        pending_save: false,
         last_frame: Instant::now(),
         gains_pending: 0,
         expect_own_save: false,
@@ -158,6 +160,11 @@ struct App {
     /// The bytes of the piece as last queued for a parse: a save that
     /// changed nothing is not a reload.
     last_source: Option<Vec<u8>>,
+    /// The piece with the surface's structural turns in it, before a save.
+    /// `None` when the surface and the file agree.
+    edited: Option<String>,
+    /// A save asked for while a reparse was running.
+    pending_save: bool,
 }
 
 impl App {
@@ -217,7 +224,7 @@ impl App {
     fn queue_reload(&mut self) {
         self.reload_gen += 1;
         self.in_flight = Some(self.reload_gen);
-        let _ = self.job_tx.send(ParseJob { generation: self.reload_gen });
+        let _ = self.job_tx.send(ParseJob { generation: self.reload_gen, source: self.edited.clone() });
     }
 
     fn apply_reload(&mut self, msg: ReloadMsg) {
@@ -226,6 +233,7 @@ impl App {
         }
         self.in_flight = None;
         let own = std::mem::take(&mut self.expect_own_save);
+        let pending = std::mem::take(&mut self.pending_save);
         let when = chrono_free_now();
         match msg.result {
             Err(e) => self.state.last_reload = Some(ReloadNote::Error(e)),
@@ -269,19 +277,32 @@ impl App {
                 // The new voices become current a block later, at unity.
                 self.gains_pending = 30;
                 self.state.last_reload = Some(ReloadNote::Ok { when: if own { format!("{when} (saved)") } else { when } });
+                if pending {
+                    self.save();
+                }
             }
         }
     }
 
     /// Write the turned knobs into the file: every one, or just `only`.
-    fn save(&mut self) {
-        self.save_controls(None);
+    /// The piece as it stands: the surface's own edits if it has any,
+    /// otherwise what is on disk. Nothing the surface does reaches the
+    /// file until the composer saves.
+    fn current_source(&self) -> Option<String> {
+        match &self.edited {
+            Some(t) => Some(t.clone()),
+            None => std::fs::read_to_string(&self.source_path).ok(),
+        }
     }
 
-    fn save_controls(&mut self, only: Option<usize>) {
-        let Ok(source) = std::fs::read_to_string(&self.source_path) else {
-            self.state.last_reload = Some(ReloadNote::Error("cannot read the file to save into".into()));
-            return;
+    /// The source with the knobs written into it. `only` writes one
+    /// control and leaves the rest at their written numbers, which is what
+    /// a structural knob needs: a turn on one number must not bake every
+    /// live knob into the file behind it.
+    fn rewritten(&mut self, only: Option<usize>) -> Option<String> {
+        let Some(source) = self.current_source() else {
+            self.state.last_reload = Some(ReloadNote::Error("cannot read the piece".into()));
+            return None;
         };
         let n = self.state.surface.controls.iter().map(|c| c.slot as usize + 1).max().unwrap_or(0);
         let mut by_slot = vec![0.0; n];
@@ -292,15 +313,46 @@ impl App {
             };
         }
         match write_back(&source, &self.state.surface, &by_slot) {
-            Ok(out) => {
-                let tmp = self.source_path.with_extension("socool.tmp");
-                let written = std::fs::write(&tmp, out).and_then(|_| std::fs::rename(&tmp, &self.source_path));
-                match written {
-                    Ok(()) => self.expect_own_save = true,
-                    Err(e) => self.state.last_reload = Some(ReloadNote::Error(format!("save failed: {e}"))),
-                }
+            Ok(out) => Some(out),
+            Err(e) => {
+                self.state.last_reload = Some(ReloadNote::Error(e.msg));
+                None
             }
-            Err(e) => self.state.last_reload = Some(ReloadNote::Error(e.msg)),
+        }
+    }
+
+    /// A structural knob was let go. Its number is read at parse, so the
+    /// piece has to be parsed again — but from the text in hand, not from
+    /// the file. The file is the composer's, and only a save writes it.
+    fn turn_structural(&mut self, index: usize) {
+        let Some(out) = self.rewritten(Some(index)) else { return };
+        self.edited = Some(out);
+        self.state.unsaved = true;
+        self.queue_reload();
+    }
+
+    /// ⌘S: the piece as the surface has it, onto the disk, once. A save
+    /// asked for while a reparse is still running waits for it: the
+    /// surface's spans belong to the text it was parsed from, and saving
+    /// against the older one is what `write_back` refuses.
+    fn save(&mut self) {
+        if self.in_flight.is_some() {
+            self.pending_save = true;
+            return;
+        }
+        let Some(out) = self.rewritten(None) else { return };
+        let tmp = self.source_path.with_extension("socool.tmp");
+        match std::fs::write(&tmp, &out).and_then(|_| std::fs::rename(&tmp, &self.source_path)) {
+            Ok(()) => {
+                self.expect_own_save = true;
+                self.last_source = Some(out.clone().into_bytes());
+                self.edited = None;
+                self.state.unsaved = false;
+                // The values are the written numbers now; reparse so the
+                // surface agrees with the file.
+                self.queue_reload();
+            }
+            Err(e) => self.state.last_reload = Some(ReloadNote::Error(format!("save failed: {e}"))),
         }
     }
 
@@ -315,7 +367,7 @@ impl App {
         for action in actions {
             match action {
                 UiAction::ParamChanged { index, .. } | UiAction::Reset(index) => self.write_param(index),
-                UiAction::Released { index } => self.save_controls(Some(index)),
+                UiAction::Released { index } => self.turn_structural(index),
                 UiAction::Save => self.save(),
                 UiAction::ToggleCollapsed(_) => {
                     let collapsed: Vec<String> = self.state.collapsed.iter().cloned().collect();
@@ -399,7 +451,14 @@ impl App {
             if now.is_some() && now == self.last_source {
                 self.expect_own_save = false;
             } else {
+                // The file moved under us. It wins: an editor's version of
+                // the piece is the piece, and knob turns that were never
+                // saved go with the old text.
                 self.last_source = now;
+                if self.edited.take().is_some() {
+                    self.state.unsaved = false;
+                    self.state.last_reload = Some(ReloadNote::Error("the file changed; unsaved knob turns dropped".into()));
+                }
                 self.queue_reload();
             }
         }
@@ -496,6 +555,46 @@ mod tests {
         assert!((without - music).abs() < 64.0, "no pad: {without} vs the music's {music}");
         assert!((with_pad - music - pad).abs() < 64.0, "the offline pad is one second: {with_pad} vs {music} + {pad}");
         Settings::init_test();
+    }
+
+    /// Turning a structural knob changes the piece the surface plays and
+    /// leaves the file alone: the edit lives in memory until a save.
+    #[test]
+    fn a_structural_turn_does_not_touch_the_file_until_saved() {
+        Settings::init_test();
+        let dir = std::env::temp_dir().join(format!("wsc_ui_save_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let piece = dir.join("t.socool");
+        let src = "{ f: 220, l: 1, g: 1, p: 0 }\n\npad = { Saw | Lm ^2 { max: 4 } }\nmain = { pad }\n";
+        std::fs::write(&piece, src).unwrap();
+        let (mut app, _) = build_app(piece.to_str().unwrap(), dir.clone(), false, false).expect("loads");
+        app.apply_initial();
+        let index = app.state.surface.controls.iter().position(|c| c.structural).expect("a structural knob");
+
+        app.state.values[index] = 3.0;
+        app.turn_structural(index);
+        assert!(app.state.unsaved, "the surface knows it is ahead of the file");
+        assert!(app.edited.as_deref().is_some_and(|t| t.contains("Lm ^3")), "the edit is in hand: {:?}", app.edited);
+        assert_eq!(std::fs::read_to_string(&piece).unwrap(), src, "the file is untouched");
+
+        // The reparse runs off-thread; a save waits for it.
+        let ctx = egui::Context::default();
+        let mut frame = |app: &mut App| {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 1200.0))), ..Default::default() };
+            let _ = ctx.run(input, |ctx| app.frame(ctx));
+        };
+        app.save();
+        for _ in 0..200 {
+            frame(&mut app);
+            if !app.state.unsaved {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!app.state.unsaved, "{:?}", app.state.last_reload);
+        assert!(app.edited.is_none());
+        assert!(std::fs::read_to_string(&piece).unwrap().contains("Lm ^3"), "the save wrote it");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

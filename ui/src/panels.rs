@@ -130,7 +130,12 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
         ui.separator();
         ui.horizontal(|ui| {
             let n = state.dirty_count();
-            if ui.add_enabled(n > 0, egui::Button::new(format!("Save to source ({n})"))).on_hover_text("write the turned knobs into the .socool file  [⌘S]").clicked() {
+            // A structural turn is already in the piece the surface is
+            // playing, but not yet in the file, so it counts as unsaved
+            // even though its value now equals its written number.
+            let any = n > 0 || state.unsaved;
+            let label = if n > 0 { format!("Save to source ({n})") } else { "Save to source".to_string() };
+            if ui.add_enabled(any, egui::Button::new(label)).on_hover_text("write the turned knobs into the .socool file  [⌘S]").clicked() {
                 actions.push(UiAction::Save);
             }
             if ui.add_enabled(n > 0, egui::Button::new("Reset all")).clicked() {

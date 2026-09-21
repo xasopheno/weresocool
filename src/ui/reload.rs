@@ -5,7 +5,7 @@
 use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{sync_channel, Receiver, Sender, SyncSender, TryRecvError};
-use weresocool::interpretable::InputType::Filename;
+use weresocool::interpretable::InputType::{Filename, Language};
 use weresocool::manager::{prepare_live, LivePrepared};
 
 /// Watch the piece; every save sends one `()`, bursts coalesced.
@@ -63,6 +63,9 @@ pub fn watch_file(path: &Path) -> Receiver<()> {
 
 pub struct ParseJob {
     pub generation: u64,
+    /// The text to parse. `None` reads the file; `Some` is the piece as
+    /// the surface has edited it, which has not been written to disk.
+    pub source: Option<String>,
 }
 
 pub struct ReloadMsg {
@@ -80,14 +83,22 @@ pub fn parse_worker(filename: String, cwd: PathBuf) -> (Sender<ParseJob>, Receiv
             while let Ok(job) = job_rx.recv() {
                 // Only the newest request matters.
                 let mut generation = job.generation;
+                let mut source = job.source;
                 loop {
                     match job_rx.try_recv() {
-                        Ok(j) => generation = j.generation,
+                        Ok(j) => {
+                            generation = j.generation;
+                            source = j.source;
+                        }
                         Err(TryRecvError::Empty) => break,
                         Err(TryRecvError::Disconnected) => return,
                     }
                 }
-                let result = prepare_live(Filename(&filename), Some(cwd.clone())).map_err(|e| e.to_string());
+                let result = match &source {
+                    Some(text) => prepare_live(Language(text), Some(cwd.clone())),
+                    None => prepare_live(Filename(&filename), Some(cwd.clone())),
+                }
+                .map_err(|e| e.to_string());
                 if done_tx.send(ReloadMsg { generation, result }).is_err() {
                     return;
                 }

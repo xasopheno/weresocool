@@ -87,6 +87,8 @@ pub struct UiState {
     pub collapsed: HashSet<String>,
     /// The piece's name, for the title row.
     pub title: String,
+    /// A structural knob has been turned and not yet written to the file.
+    pub unsaved: bool,
     /// Where each control's widget landed this frame, by control index —
     /// for tests that drive the panel with a pointer.
     pub widget_rects: Vec<(usize, egui::Rect)>,

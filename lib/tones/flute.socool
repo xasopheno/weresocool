@@ -11,7 +11,7 @@ tone = {
     Overlay [
         Fn `sin(tau * x) + sin(2 * tau * x) / 8 + sin(3 * tau * x) / 12`,
         Noise | Gm 1/10 | Bandpass Ctl { cutoff: 1, q: 12 },
-        Noise | Gm 1/6 | AD(1/128, 1/24, 1) | Bandpass { cutoff: 6, q: 2 },
+        -- Noise | Gm 1/6 | AD(1/128, 1/24, 1) | Bandpass { cutoff: 6, q: 2 },
     ]
     | Fm Lfo { base: 1, rate: 5, depth: 1/120, shape: Sine, clock: Note }
     | AD(1/16, 1/3, 1)
@@ -50,5 +50,6 @@ main = {
         Fm [2, 9/4, 5/2, 3, 5/2, 9/4, 2 | Lm 2] | Gm [1, 0, 1, 0, 1, 1, 0] | whistle | Gm 1/2 | Lm 1/2 | Repeat 14,
     ]
     | Repeat 4
+    | Lm 2/1
     | Reverb { mix: 1/4, size: 3/5 }
 }
