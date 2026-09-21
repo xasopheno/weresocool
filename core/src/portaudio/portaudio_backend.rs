@@ -270,7 +270,7 @@ impl PortAudioBackend {
         render_manager: Arc<Mutex<RenderManager>>,
         f_basis: f64,
     ) -> Result<pa::Stream<pa::NonBlocking, pa::Duplex<f32, f32>>, Error> {
-        let mic_gain = Arc::new(AtomicU32::new(8.0_f32.to_bits()));
+        let mic_gain = Arc::new(AtomicU32::new(1.0_f32.to_bits()));
         self.create_duplex_stream_with_capture(render_manager, f_basis, None, mic_gain)
     }
 

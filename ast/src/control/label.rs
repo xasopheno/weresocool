@@ -501,6 +501,54 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
             finish(c);
         }
     }
+    mark_reachable(defs, source);
     defs.surface.regroup();
     Ok(())
+}
+
+/// A knob belongs to this piece only if `main` can reach the def that
+/// wrote it. An `import` brings a file's whole surface with it —
+/// including the library's own audition `main` — and none of that is the
+/// piece's unless the piece uses it.
+///
+/// Reachability is read off the source: within a def's own text, any word
+/// that names another def is a reference. It is a superset (a name in a
+/// comment counts) and errs toward showing a knob rather than hiding one.
+fn mark_reachable(defs: &mut Defs, source: &str) {
+    use std::collections::{HashMap, HashSet};
+    let mut names: HashSet<String> = global_names(defs).into_iter().collect();
+    names.extend(defs.values.keys().cloned());
+    if !names.contains("main") {
+        return;
+    }
+    // What each def mentions.
+    let mut refs: HashMap<String, Vec<String>> = HashMap::new();
+    for name in &names {
+        let Some(span) = defs.spans.get_def(name) else { continue };
+        let Some(text) = source.get(span.start..span.end) else { continue };
+        let mut out = Vec::new();
+        for line in text.lines() {
+            let code = line.split("--").next().unwrap_or("");
+            for word in code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.')) {
+                if word != name && names.contains(word) {
+                    out.push(word.to_string());
+                }
+            }
+        }
+        refs.insert(name.clone(), out);
+    }
+    // Everything `main` reaches, transitively.
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut stack = vec!["main".to_string()];
+    while let Some(n) = stack.pop() {
+        if !seen.insert(n.clone()) {
+            continue;
+        }
+        for r in refs.get(&n).into_iter().flatten() {
+            stack.push(r.clone());
+        }
+    }
+    for c in defs.surface.controls.iter_mut() {
+        c.used = c.group.is_empty() || seen.contains(&c.group);
+    }
 }

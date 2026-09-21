@@ -1196,6 +1196,7 @@ pub fn alloc_ctl<T>(
         def_offset: None,
         file: None,
         structural: false,
+        used: true,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }

@@ -24,11 +24,14 @@ pub struct UiPrefs {
     /// have already tuned for stays tuned.
     #[serde(default)]
     pub mic_sensitivity: Option<f32>,
+    /// What the mic's level read as last time.
+    #[serde(default)]
+    pub mic_level: Option<f32>,
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { window: None, collapsed: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0, mic_sensitivity: None }
+        Self { window: None, collapsed: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0, mic_sensitivity: None, mic_level: None }
     }
 }
 

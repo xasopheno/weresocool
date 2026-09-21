@@ -72,6 +72,10 @@ const SLEW_CENTS: f32 = 120.0;
 const OCTAVE_CENTS: f32 = 60.0;
 /// Frames a jump — a slew or an octave — must agree before it is taken.
 const CONFIRM_FRAMES: u32 = 2;
+/// What the level over the room is multiplied by so a moderate
+/// instrument reads near 1. A horn into a decent interface sits around
+/// 0.1 RMS; the mic slider moves it from there.
+const LEVEL_SCALE: f32 = 10.0;
 
 /// One frame of what the mic hears.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -81,7 +85,9 @@ pub struct Track {
     pub hz: f32,
     /// The NSDF peak that gave it, 0..1.
     pub clarity: f32,
-    /// Level: an RMS envelope scaled so a moderate instrument reads near 1.
+    /// Level: how far the envelope stands *over the room*, scaled so a
+    /// moderate instrument reads near 1. Zero in the room, and zero while
+    /// the gate is shut, so a piece on it goes properly silent.
     pub level: f32,
     /// Pitched and above the gate.
     pub voiced: bool,
@@ -258,7 +264,11 @@ impl PitchTracker {
             self.pending_n = 0;
         }
 
-        Track { hz: self.hz, clarity, level: self.env * 4.5, voiced: self.voiced }
+        // Over the room, not absolute: the room reads 0 rather than a
+        // constant hum a voice on `Mic.g` would drone forever.
+        let level = if self.gate { (self.env - floor).max(0.0) * LEVEL_SCALE } else { 0.0 };
+
+        Track { hz: self.hz, clarity, level, voiced: self.voiced }
     }
 
     /// Take a frame's candidate, or don't. A move inside a step is taken

@@ -202,6 +202,15 @@ the table (call it before `push_render` / `swap_current_render`);
 multi-pass safe. Unit tests that touch the table use slots at or above
 `TEST_SLOT_BASE` (200).
 
+## What the surface shows
+
+A piece's surface is what the piece uses. An `import` brings a whole
+file's knobs with it, including the library's own audition `main`, and
+none of that is yours unless you reach it: a knob is drawn only when
+`main` can get to the def that wrote it, transitively. An unused import
+costs nothing on the panel. The knob still exists, still holds its
+written number and still seeds a print; it is only not shown.
+
 ## Mute and solo
 
 Every def that `main` reaches is a group in the panel, and its header has
@@ -281,9 +290,12 @@ about 30 ms at a block of 256, and the smaller the block the shorter.
 The gate is set against the room, not against a number. The tracker
 keeps the quietest level it has heard lately, which is your room, and
 opens a margin above it; the margin only moves while nothing pitched is
-being heard, so a held note cannot drag it up behind itself. The `mic`
-slider in the transport moves that margin — left hears more of the room,
-right hears less — and it is remembered per piece. The release is slow,
+being heard, so a held note cannot drag it up behind itself. Two sliders
+in the transport set it and are remembered per piece: `gate` moves that
+margin, left hearing more of the room and right less, and `mic` is how
+loud what it hears reads as `Mic.g`. `Mic.g` is measured *over* the room
+and is zero while the gate is shut, so a piece on it goes properly
+silent when you stop rather than droning on the room. The release is slow,
 so the gate holds through the gaps in a phrase rather than chattering,
 which is what a follower wants and what makes it useless as an onset.
 

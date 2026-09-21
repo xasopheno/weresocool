@@ -94,12 +94,21 @@ pub struct Control {
     /// source, and the reload is the change.
     #[serde(default)]
     pub structural: bool,
+    /// Whether `main` reaches the def this knob was written in. False for
+    /// an imported def the piece never uses. See `Surface::regroup`.
+    #[serde(default = "yes")]
+    pub used: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub name: String,
     pub controls: Vec<u32>,
+}
+
+/// A control is used unless the labeller says otherwise.
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -151,10 +160,14 @@ impl Surface {
         self.controls.iter().map(|c| (c.min, c.max)).collect()
     }
 
-    /// Rebuild `groups` from the controls' `group` fields, in first-seen order.
+    /// Rebuild `groups` from the controls' `group` fields, in first-seen
+    /// order. A control the piece cannot reach is left out: an import
+    /// carries a knob for every def in the file, and a piece's surface is
+    /// what the piece uses. The control keeps its slot and its init, so
+    /// indexing and seeding are untouched — it is only not shown.
     pub fn regroup(&mut self) {
         self.groups.clear();
-        for c in &self.controls {
+        for c in self.controls.iter().filter(|c| c.used) {
             match self.groups.iter_mut().find(|g| g.name == c.group) {
                 Some(g) => g.controls.push(c.slot),
                 None => self.groups.push(Group { name: c.group.clone(), controls: vec![c.slot] }),

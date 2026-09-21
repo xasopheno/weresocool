@@ -628,3 +628,25 @@ fn a_drum_knob_writes_its_number_back() {
     let again = parse_src(&out).unwrap();
     assert_eq!(again.surface.find("snare.Snare.attack").unwrap().init, 0.75);
 }
+
+/// An import brings a whole file's knobs, and a piece's surface is what
+/// the piece uses: an unused import shows nothing, a used one shows the
+/// defs it reaches and not the library's own audition `main`.
+#[test]
+fn an_import_puts_only_what_the_piece_uses_on_the_surface() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let groups = |src: &str| -> Vec<String> {
+        let defs = parse_file(language_to_vec_string(src), None, Some(root.clone()), None).map(|p| p.defs).unwrap();
+        defs.surface.groups.iter().map(|g| g.name.clone()).collect()
+    };
+    let head = "import lib/drums/kit.socool\n\n{ f: 110, l: 1/2, g: 1, p: 0 }\n\n";
+    assert_eq!(
+        groups(&format!("{head}main = {{ Saw | Gm ^1/2 {{ name: \"mine\" }} }}\n")),
+        vec!["main".to_string()],
+        "an import the piece never uses brings nothing"
+    );
+    let used = groups(&format!("{head}beat = {{ kit.snare([1, 0]) }}\nmain = {{ beat | Gm ^1/2 {{ name: \"mine\" }} }}\n"));
+    assert!(used.contains(&"kit.snare".to_string()), "what it uses is there: {used:?}");
+    assert!(!used.contains(&"kit.main".to_string()), "the library's own main is not: {used:?}");
+    assert!(!used.contains(&"kit.ride".to_string()), "nor a def it does not touch: {used:?}");
+}

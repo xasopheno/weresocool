@@ -31,6 +31,8 @@ pub struct MicStats {
     /// How far above the room the gate sits. 1 is the default; below it
     /// hears more of the room, above it hears less.
     pub sensitivity: f32,
+    /// What the level is multiplied by before it reaches `Mic.g`.
+    pub level_gain: f32,
     /// The room the tracker has settled on, as a level.
     pub floor: f32,
     /// `Mic.g`: the level after the sensitivity, near 1 for a moderate instrument.
@@ -102,10 +104,18 @@ pub fn transport(
                 .on_hover_text(format!("Mic.f: {:.1} Hz, held through a breath", mic.hz));
             crate::meter(ui, crate::Level::at(crate::meters::to_db(mic.level)), egui::vec2(70.0, 12.0))
                 .on_hover_text(format!("Mic.g: {:.2}   room {:.1} dB", mic.level, crate::meters::to_db(mic.floor)));
+            let mut lvl = mic.level_gain;
+            if ui
+                .add(egui::Slider::new(&mut lvl, 0.1..=10.0).logarithmic(true).show_value(false).text("mic"))
+                .on_hover_text("how loud what the mic hears reads as `Mic.g`")
+                .changed()
+            {
+                actions.push(UiAction::MicLevel(lvl));
+            }
             let mut sens = mic.sensitivity;
             if ui
-                .add(egui::Slider::new(&mut sens, 0.25..=8.0).logarithmic(true).show_value(false).text("mic"))
-                .on_hover_text("how far over the room the gate sits: left hears more, right hears less")
+                .add(egui::Slider::new(&mut sens, 0.25..=8.0).logarithmic(true).show_value(false).text("gate"))
+                .on_hover_text("how far over the room the gate sits: left hears more of the room, right hears less")
                 .changed()
             {
                 actions.push(UiAction::MicSensitivity(sens));

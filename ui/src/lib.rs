@@ -49,6 +49,8 @@ pub enum UiAction {
     Volume(f32),
     /// How far above the room the mic's gate sits; 1 is the default.
     MicSensitivity(f32),
+    /// What the mic's level is multiplied by before it reaches `Mic.g`.
+    MicLevel(f32),
     Mute { group: String, on: bool },
     Solo { group: String, on: bool },
     /// `index` into `Surface::controls`; the host writes the slot.

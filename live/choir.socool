@@ -10,34 +10,16 @@ import lib/fx/space.socool
 --
 --   weresocool ui live/choir.socool --mic --buffer 256
 
-horn = { Fm Mic.f | Fm 4 | Gm Mic.g }
-
--- A part: the horn at `k`, placed at `p`.
-part(k, p) = { horn | Fm k | Pa p }
-
-bowed = {
-    Bow { pressure: 2/5, velocity: 2/5 } | Gm 1/3
-    | Body Ctl { ratios: Bell, modes: 11, decay: 5, bright: 3/4, mix: 9/10 }
-}
-
 hall = { Reverb { size: 1/4, damp: 1/12, mix: 1/2 } }
-
-throw = { Delay { time: 1, feedback: 9/10, mix: 4/5, damp: 1/2, cross: 1 } }
 
 main = {
     Overlay [
         Fm Mic.f
-        | Filter { cutoff: 8, res: 2/5, drive: 2 }
+        | Filter { cutoff: ^8, res: ^2/5, drive: ^2 }
         | Square
-        | Overlay [
-            Fm 3/2, Pa Lfo { rate: 12, depth: 1 },
-            Pa Lfo { rate: 8, depth: 1 }
-        ]
-        | Fm 2
-        | Gm 1.2
-        | Gm 2
+        | Fm 1/2
         | Gm Mic.g
-        | hall
+        -- | hall
         -- | throw
         -- Fm 3/2 | Gm 1/2,
         -- voice.ah | part(1, 0),
