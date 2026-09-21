@@ -278,9 +278,25 @@ so a note is found about four 256-sample blocks after it starts. A block
 costs 25 µs. With `--mic` the render happens in the audio callback, so
 the round trip is the input block, the tracking, and the output block:
 about 30 ms at a block of 256, and the smaller the block the shorter.
-Level is gated at −38 dBFS with a slow release, so the gate holds
-through the gaps in a phrase rather than chattering — which is what a
-follower wants, and what makes it useless as an onset.
+The gate is set against the room, not against a number. The tracker
+keeps the quietest level it has heard lately, which is your room, and
+opens a margin above it; the margin only moves while nothing pitched is
+being heard, so a held note cannot drag it up behind itself. The `mic`
+slider in the transport moves that margin — left hears more of the room,
+right hears less — and it is remembered per piece. The release is slow,
+so the gate holds through the gaps in a phrase rather than chattering,
+which is what a follower wants and what makes it useless as an onset.
+
+One frame's pitch is one guess, and a single bad guess is an octave you
+hear. Four rules keep the line honest: a median of the last five frames
+in cents, so a stray frame is outvoted rather than averaged in; a limit
+of a whole tone on what one frame can move the pitch; an octave guard,
+so a reading near twice or half the held pitch keeps the held octave;
+and a higher clarity bar to start a note than to hold one. A move larger
+than the limit is taken as soon as two frames agree, which is about ten
+milliseconds, so a slur still lands. These are the cheap approximation
+of what pYIN does with a hidden Markov model over several candidates per
+frame, which is where to go if this is still not steady enough.
 
 With `--mic` the transport shows what the tracker hears: a dot for the
 gate, the nearest note and the cents from it, a bar for the level. The

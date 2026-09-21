@@ -28,6 +28,11 @@ impl Default for Stats {
 pub struct MicStats {
     /// The pitch heard, in Hz; 0 before anything was.
     pub hz: f64,
+    /// How far above the room the gate sits. 1 is the default; below it
+    /// hears more of the room, above it hears less.
+    pub sensitivity: f32,
+    /// The room the tracker has settled on, as a level.
+    pub floor: f32,
     /// `Mic.g`: the level after the sensitivity, near 1 for a moderate instrument.
     pub level: f32,
     /// `Mic.on`.
@@ -95,7 +100,16 @@ pub fn transport(
             ui.label(egui::RichText::new("●").color(col)).on_hover_text("Mic.on: a pitch is heard above the gate");
             ui.label(egui::RichText::new(format!("{name:>3} {cents:+3}¢")).monospace().color(col))
                 .on_hover_text(format!("Mic.f: {:.1} Hz, held through a breath", mic.hz));
-            crate::meter(ui, crate::Level::at(crate::meters::to_db(mic.level)), egui::vec2(70.0, 12.0)).on_hover_text(format!("Mic.g: {:.2}", mic.level));
+            crate::meter(ui, crate::Level::at(crate::meters::to_db(mic.level)), egui::vec2(70.0, 12.0))
+                .on_hover_text(format!("Mic.g: {:.2}   room {:.1} dB", mic.level, crate::meters::to_db(mic.floor)));
+            let mut sens = mic.sensitivity;
+            if ui
+                .add(egui::Slider::new(&mut sens, 0.25..=8.0).logarithmic(true).show_value(false).text("mic"))
+                .on_hover_text("how far over the room the gate sits: left hears more, right hears less")
+                .changed()
+            {
+                actions.push(UiAction::MicSensitivity(sens));
+            }
         }
         ui.separator();
         let sr = stats.sample_rate.max(1.0);

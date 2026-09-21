@@ -12,8 +12,17 @@ use weresocool_analyze::PitchTracker;
 use weresocool_error::Error;
 use weresocool_instrument::{Offset, StereoWaveform};
 use weresocool_portaudio as pa;
-use weresocool_shared::{ParamTable, Settings, MIC_F, MIC_G, MIC_ON};
+use weresocool_shared::{mic_level, mic_sensitivity, ParamTable, Settings, MIC_F, MIC_G, MIC_ON};
 use std::sync::{Arc, Mutex};
+
+/// The room the mic's tracker has settled on, as a level, published for
+/// the surface to show. See `PitchTracker::noise_floor`.
+static MIC_FLOOR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The room the tracker has settled on, as a level.
+pub fn mic_floor() -> f32 {
+    f32::from_bits(MIC_FLOOR.load(std::sync::atomic::Ordering::Relaxed))
+}
 
 /// Blocks the audio thread had to play as silence because none was rendered in time.
 pub static UNDERRUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -534,8 +543,10 @@ impl PortAudioBackend {
     /// which does; `Mic.on` is the gate, and holds through the gaps in a
     /// phrase so a voice following the mic has no holes in it.
     fn hear(tracker: &mut PitchTracker, block: &[f32], f_basis: f64, mic_gain: f64) -> (f64, f64) {
+        tracker.set_sensitivity(mic_sensitivity() as f32);
         let t = tracker.push(block);
-        let level = (t.level as f64 * mic_gain).min(2.0);
+        MIC_FLOOR.store(tracker.noise_floor().to_bits(), Ordering::Relaxed);
+        let level = (t.level as f64 * mic_gain * mic_level()).min(2.0);
         let table = ParamTable::global();
         table.set(MIC_F, if f_basis > 0.0 { t.hz as f64 / f_basis } else { 0.0 });
         table.set(MIC_G, level);

@@ -93,7 +93,9 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Resul
         (settings.buffer_size * settings.lookahead_buffers) as f32 / settings.sample_rate as f32 * 1000.0
     };
     if mic {
-        state.stats.mic = Some(MicStats::default());
+        let sensitivity = prefs.prefs.mic_sensitivity.unwrap_or(1.0);
+        weresocool_shared::set_mic_sensitivity(sensitivity as f64);
+        state.stats.mic = Some(MicStats { sensitivity, ..Default::default() });
     }
     state.stats.playing = true;
     state.set_surface(prepared.surface, &ParamTable::global().snapshot(256));
@@ -353,6 +355,10 @@ impl App {
                     rm.as_mut().unwrap().pause();
                     self.state.stats.playing = false;
                 }
+                UiAction::MicSensitivity(v) => {
+                    weresocool_shared::set_mic_sensitivity(v as f64);
+                    self.prefs.prefs.mic_sensitivity = Some(v);
+                }
                 UiAction::Volume(v) => {
                     rm.as_mut().unwrap().update_volume(v);
                     self.state.stats.volume = v;
@@ -419,6 +425,8 @@ impl App {
             m.hz = t.get(weresocool_shared::MIC_F) * self.f_basis;
             m.level = t.get(weresocool_shared::MIC_G) as f32;
             m.on = t.get(weresocool_shared::MIC_ON) >= 0.5;
+            m.sensitivity = weresocool_shared::mic_sensitivity() as f32;
+            m.floor = weresocool::portaudio::portaudio_backend::mic_floor();
         }
 
         control_surface(ctx, &mut self.state, &mut self.actions);

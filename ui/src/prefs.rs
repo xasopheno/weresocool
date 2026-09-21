@@ -20,11 +20,15 @@ pub struct UiPrefs {
     pub loop_enabled: bool,
     #[serde(default = "one")]
     pub volume: f32,
+    /// How far over the room the mic's gate sat last time, so a room you
+    /// have already tuned for stays tuned.
+    #[serde(default)]
+    pub mic_sensitivity: Option<f32>,
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { window: None, collapsed: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0 }
+        Self { window: None, collapsed: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0, mic_sensitivity: None }
     }
 }
 

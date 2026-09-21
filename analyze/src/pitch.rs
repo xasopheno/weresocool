@@ -10,12 +10,29 @@
 //! two and a half periods of the lowest pitch tracked, read only when the
 //! short one finds nothing clear.
 //!
-//! Level is an RMS envelope, fast up and slow down, and the gate is that
-//! envelope against a threshold. The release is slow on purpose: a voice
-//! that follows the mic wants no holes in it, so the gate holds through
-//! the gaps between tongued notes rather than chattering. That also means
-//! the gate is not an onset: telling one note from the next needs real
-//! onset detection, which this does not do.
+//! Level is an RMS envelope, fast up and slow down. The gate is that
+//! envelope against the room rather than against a number: the running
+//! minimum of the envelope over a few seconds IS the room, and the gate
+//! opens a margin above it, so it follows a quiet room and a loud one
+//! without being told which it is. `sensitivity` moves that margin. The
+//! release is slow on purpose — a voice that follows the mic wants no
+//! holes in it, so the gate holds through the gaps between tongued notes
+//! rather than chattering. That also means the gate is not an onset:
+//! telling one note from the next needs real onset detection, which this
+//! does not do.
+//!
+//! What the NSDF gives per frame is one candidate, and a single bad frame
+//! is an octave jump you hear. Four rules keep the track honest, all of
+//! them the cheap approximation of what pYIN does with a hidden Markov
+//! model over several candidates:
+//!
+//! - a **median** of the last few frames, in cents, so one wrong frame is
+//!   outvoted rather than averaged in;
+//! - a **slew limit**, so a move larger than a step needs two frames to
+//!   agree before it is taken — vibrato passes, a jump does not;
+//! - an **octave guard**, so a candidate near twice or half the held pitch
+//!   keeps the held octave unless it is clearly better for several frames;
+//! - **clarity hysteresis**, a higher bar to start a note than to hold one.
 
 use realfft::num_complex::Complex;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
@@ -29,13 +46,32 @@ pub const MAX_HZ: f32 = 1600.0;
 const SHORT_MIN_HZ: f32 = 117.0;
 /// A peak this close to the highest peak, and earlier, is the pitch.
 const PEAK_KEEP: f32 = 0.93;
-/// The NSDF clarity a frame needs to count as pitched.
-const CLARITY: f32 = 0.80;
-/// RMS that opens the level gate, and the lower one that closes it.
-const GATE_OPEN: f32 = 0.012;
-const GATE_CLOSE: f32 = 0.005;
+/// The NSDF clarity to start a note, and the lower one to hold it.
+const CLARITY_OPEN: f32 = 0.88;
+const CLARITY_HOLD: f32 = 0.65;
 /// Frames the tracker holds a pitch through an unpitched frame.
 const HOLD_FRAMES: u32 = 3;
+/// How far above the room the gate opens, and closes, in dB. The room is
+/// the running minimum of the level envelope — see `noise_floor`.
+const OPEN_OVER_FLOOR_DB: f32 = 12.0;
+const CLOSE_OVER_FLOOR_DB: f32 = 6.0;
+/// A level this quiet is silence whatever the room is doing: the floor
+/// cannot chase itself down forever.
+const ABSOLUTE_FLOOR: f32 = 0.0005;
+/// How fast the floor climbs toward a louder room, in dB a second. It
+/// climbs only while nothing pitched is heard, and never above the level
+/// it is hearing, so a held note cannot drag it up behind itself.
+const FLOOR_RISE_DB: f32 = 24.0;
+/// Frames in the pitch median. Odd, and short enough to stay live.
+const MEDIAN_FRAMES: usize = 5;
+/// The largest move taken on one frame's word alone, in cents. Vibrato is
+/// ±50 at 5 Hz, so it passes; an octave does not.
+const SLEW_CENTS: f32 = 120.0;
+/// A candidate this close to twice or half the held pitch is read as an
+/// octave error, in cents.
+const OCTAVE_CENTS: f32 = 60.0;
+/// Frames a jump — a slew or an octave — must agree before it is taken.
+const CONFIRM_FRAMES: u32 = 2;
 
 /// One frame of what the mic hears.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,6 +101,20 @@ pub struct PitchTracker {
     unpitched: u32,
     env: f32,
     gate: bool,
+    /// How far above the room the gate sits, as a factor on the margin. 1
+    /// is the written default; smaller hears more, larger hears less.
+    sensitivity: f32,
+    /// The room: the quietest the envelope has been. It falls to meet a
+    /// quiet moment at once and climbs toward a louder room slowly, and
+    /// only while the gate is shut, so a held note cannot drag it up.
+    floor: f32,
+    /// The last few accepted pitches, in cents, for the median.
+    recent: [f32; MEDIAN_FRAMES],
+    recent_n: usize,
+    /// A candidate the track has not taken yet, and how many frames it has
+    /// held it: a jump is taken only once it agrees with itself.
+    pending: f32,
+    pending_n: u32,
 }
 
 /// The NSDF over one window length and the periods it looks for.
@@ -126,7 +176,25 @@ impl PitchTracker {
             unpitched: 0,
             env: 0.0,
             gate: false,
+            sensitivity: 1.0,
+            floor: ABSOLUTE_FLOOR,
+            recent: [0.0; MEDIAN_FRAMES],
+            recent_n: 0,
+            pending: 0.0,
+            pending_n: 0,
         }
+    }
+
+    /// How far above the room the gate sits. 1 is the written default;
+    /// below 1 hears more of the room, above 1 hears less. Live.
+    pub fn set_sensitivity(&mut self, s: f32) {
+        self.sensitivity = s.clamp(0.05, 20.0);
+    }
+
+    /// The room, as the tracker currently estimates it: the quietest the
+    /// envelope has been in the last few seconds.
+    pub fn noise_floor(&self) -> f32 {
+        self.floor
     }
 
     /// The short and the long analysis window, in samples.
@@ -152,19 +220,94 @@ impl PitchTracker {
         let (up, down) = (1.0 - (-dt / 0.002).exp(), 1.0 - (-dt / 0.08).exp());
         self.env += (rms - self.env) * if rms > self.env { up } else { down };
 
-        let (hz_now, clarity) = self.estimate();
-        let pitched = clarity >= CLARITY && hz_now > 0.0;
+        // The room. It drops to a quiet moment at once, and climbs toward
+        // a louder one while nothing pitched is being heard — never past
+        // the level it is hearing, so it settles on the room rather than
+        // chasing it. A held note is pitched, so it cannot drag the floor
+        // up behind itself; a rest lifts the floor a little and the next
+        // quiet moment puts it back.
+        let db = |x: f32| 10f32.powf(x / 20.0);
+        if self.env < self.floor {
+            self.floor = self.env;
+        } else if !self.voiced {
+            self.floor = (self.floor * db(FLOOR_RISE_DB * dt)).min(self.env);
+        }
+        self.floor = self.floor.max(ABSOLUTE_FLOOR);
+        let floor = self.floor;
+        let open = floor * db(OPEN_OVER_FLOOR_DB) * self.sensitivity;
+        let close = floor * db(CLOSE_OVER_FLOOR_DB) * self.sensitivity;
+        self.gate = if self.gate { self.env > close } else { self.env > open };
 
-        self.gate = if self.gate { self.env > GATE_CLOSE } else { self.env > GATE_OPEN };
+        let (hz_now, clarity) = self.estimate();
+        // A higher bar to start a note than to hold one.
+        let bar = if self.voiced { CLARITY_HOLD } else { CLARITY_OPEN };
+        let pitched = clarity >= bar && hz_now > 0.0;
+
         if pitched {
-            self.hz = hz_now;
+            self.take(hz_now);
             self.unpitched = 0;
         } else {
             self.unpitched = self.unpitched.saturating_add(1);
+            self.pending_n = 0;
         }
         self.voiced = self.gate && (pitched || (self.voiced && self.unpitched <= HOLD_FRAMES));
+        if !self.gate {
+            // Between phrases the track starts clean rather than dragging
+            // the last note's median into the next one.
+            self.recent_n = 0;
+            self.pending_n = 0;
+        }
 
         Track { hz: self.hz, clarity, level: self.env * 4.5, voiced: self.voiced }
+    }
+
+    /// Take a frame's candidate, or don't. A move inside a step is taken
+    /// at once; a larger one, and anything an octave away, has to say the
+    /// same thing `CONFIRM_FRAMES` times running. What is taken goes into
+    /// the median, and the median is the pitch.
+    fn take(&mut self, hz: f32) {
+        if self.hz <= 0.0 || self.recent_n == 0 {
+            self.set_track(hz);
+            return;
+        }
+        let d = cents(hz, self.hz).abs();
+        let octave = (cents(hz, self.hz * 2.0).abs() < OCTAVE_CENTS)
+            || (cents(hz, self.hz / 2.0).abs() < OCTAVE_CENTS);
+        if d <= SLEW_CENTS && !octave {
+            self.pending_n = 0;
+            self.set_track(hz);
+            return;
+        }
+        // A jump: believe it only once it repeats.
+        if self.pending_n > 0 && cents(hz, self.pending).abs() < SLEW_CENTS / 2.0 {
+            self.pending_n += 1;
+        } else {
+            self.pending = hz;
+            self.pending_n = 1;
+        }
+        if self.pending_n >= CONFIRM_FRAMES {
+            self.pending_n = 0;
+            self.recent_n = 0;
+            self.set_track(hz);
+        }
+    }
+
+    /// Push an accepted candidate through the median. Cents, so the
+    /// middle of three pitches is the middle musically.
+    fn set_track(&mut self, hz: f32) {
+        let c = 1200.0 * (hz / 440.0).log2();
+        if self.recent_n == 0 {
+            self.recent = [c; MEDIAN_FRAMES];
+            self.recent_n = 1;
+        } else {
+            self.recent.rotate_right(1);
+            self.recent[0] = c;
+            self.recent_n = (self.recent_n + 1).min(MEDIAN_FRAMES);
+        }
+        let n = self.recent_n;
+        let mut w = self.recent[..n].to_vec();
+        w.sort_by(f32::total_cmp);
+        self.hz = 440.0 * (w[n / 2] / 1200.0).exp2();
     }
 
     /// The short window's key maximum if it is clear, else the long
@@ -175,7 +318,7 @@ impl PitchTracker {
             return (0.0, 0.0);
         }
         let s = self.short.run(&self.ring, self.ring_pos, sr);
-        if s.1 >= CLARITY || self.filled < self.long.w {
+        if s.1 >= CLARITY_OPEN || self.filled < self.long.w {
             return s;
         }
         let l = self.long.run(&self.ring, self.ring_pos, sr);
@@ -334,6 +477,65 @@ mod tests {
             println!("{hz:7.1} Hz -> {:7.2} Hz  {:+5.1} cents  clarity {:.3}  voiced after {:?} blocks of 256", tr.hz, cents(tr.hz, hz), tr.clarity, first);
         }
         println!("{:.1} us per 256-sample block", cost.as_secs_f64() * 1e6 / blocks as f64);
+    }
+
+    /// The floor is the room, not a number: quiet room noise never opens
+    /// the gate however long it runs, and a note over it does at once.
+    #[test]
+    fn the_gate_learns_the_room_and_opens_over_it() {
+        let sr = 48_000.0;
+        for room in [0.002f32, 0.02] {
+            let mut t = PitchTracker::new(sr);
+            let mut seed = 1u32;
+            let mut noise = || {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 8) as f32 / 8_388_608.0 - 1.0
+            };
+            let hiss: Vec<f32> = (0..96_000).map(|_| noise() * room).collect();
+            let mut open = 0;
+            for b in hiss.chunks(256) {
+                if t.push(b).voiced {
+                    open += 1;
+                }
+            }
+            assert_eq!(open, 0, "room at {room} never opens the gate");
+            assert!(t.noise_floor() > room / 8.0, "the floor found the room: {} vs {room}", t.noise_floor());
+            // A note twenty decibels over it speaks.
+            let note = tone(233.1, sr, 24_000, SAX, room * 10.0);
+            let last = note.chunks(256).map(|b| t.push(b)).last().unwrap();
+            assert!(last.voiced, "a note over the room is heard: {last:?}");
+            assert!(cents(last.hz, 233.1).abs() < 10.0, "{last:?}");
+        }
+    }
+
+    /// One frame that reads an octave off is outvoted, and a real move is
+    /// taken once it says the same thing twice.
+    #[test]
+    fn a_stray_frame_is_outvoted_and_a_real_move_is_taken() {
+        let mut t = PitchTracker::new(48_000.0);
+        for _ in 0..8 {
+            t.take(233.1);
+        }
+        assert!(cents(t.hz, 233.1).abs() < 1.0);
+        // An octave error, once.
+        t.take(466.2);
+        assert!(cents(t.hz, 233.1).abs() < 1.0, "the octave is not taken: {}", t.hz);
+        t.take(233.1);
+        assert!(cents(t.hz, 233.1).abs() < 1.0);
+        // Vibrato, ±50 cents, is taken as it comes.
+        for k in 0..8 {
+            let d = if k % 2 == 0 { 50.0 } else { -50.0 };
+            t.take(233.1 * (d / 1200.0f32).exp2());
+        }
+        assert!(cents(t.hz, 233.1).abs() < 60.0, "vibrato passes: {}", t.hz);
+        // A slur to a fourth up: held, then taken.
+        t.take(311.1);
+        assert!(cents(t.hz, 311.1).abs() > 100.0, "not on one frame's word");
+        t.take(311.1);
+        for _ in 0..4 {
+            t.take(311.1);
+        }
+        assert!(cents(t.hz, 311.1).abs() < 5.0, "taken once it repeats: {}", t.hz);
     }
 
     #[test]

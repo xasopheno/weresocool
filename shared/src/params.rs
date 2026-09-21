@@ -32,6 +32,36 @@ pub const MIC_G: u32 = MIC_F + 1;
 pub const MIC_ON: u32 = MIC_F + 2;
 const MIC_SLOTS: usize = 3;
 
+/// How far above the room the mic's gate sits, and how loud what it
+/// hears reads. Both live outside the knob table because they are the
+/// device, not the piece: a surface turns them, a print never sees them.
+static MIC_SENSITIVITY: AtomicU64 = AtomicU64::new(0);
+static MIC_LEVEL: AtomicU64 = AtomicU64::new(0);
+
+/// The gate's margin over the room. 1 is the written default.
+pub fn mic_sensitivity() -> f64 {
+    match MIC_SENSITIVITY.load(Ordering::Relaxed) {
+        0 => 1.0,
+        b => f64::from_bits(b),
+    }
+}
+
+pub fn set_mic_sensitivity(v: f64) {
+    MIC_SENSITIVITY.store(v.clamp(0.05, 20.0).to_bits(), Ordering::Relaxed);
+}
+
+/// What the tracker's level is multiplied by before it reaches `Mic.g`.
+pub fn mic_level() -> f64 {
+    match MIC_LEVEL.load(Ordering::Relaxed) {
+        0 => 1.0,
+        b => f64::from_bits(b),
+    }
+}
+
+pub fn set_mic_level(v: f64) {
+    MIC_LEVEL.store(v.clamp(0.05, 20.0).to_bits(), Ordering::Relaxed);
+}
+
 /// How a mic slot is written in a piece.
 pub fn mic_slot_name(slot: u32) -> Option<&'static str> {
     match slot {
