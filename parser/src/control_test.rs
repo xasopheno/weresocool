@@ -650,3 +650,25 @@ fn an_import_puts_only_what_the_piece_uses_on_the_surface() {
     assert!(!used.contains(&"kit.main".to_string()), "the library's own main is not: {used:?}");
     assert!(!used.contains(&"kit.ride".to_string()), "nor a def it does not touch: {used:?}");
 }
+
+/// A shape on its own is the wave: one cycle per `l`, its own numbers as
+/// the value, and the clock the shape is for. It is exactly the `Lfo`
+/// block it stands for, and prints back as itself.
+#[test]
+fn a_shape_on_its_own_is_the_wave() {
+    use weresocool_ast::{LfoClock, LfoShape};
+    let defs = parse("pad = { Saw | Gm Env [0, 1, 0] | Fm Table [1, 3/2] }\nmain = { pad }\n").unwrap();
+    let op = first_op(&defs, "pad");
+    let waves: Vec<_> = op.modulations.iter().flat_map(|t| t.waves.iter()).collect();
+    assert_eq!(waves.len(), 2, "{waves:?}");
+    // `Env` is a one shot, so it reads the note's clock; `Table` repeats
+    // on the piece's, which is the language's default.
+    let env = waves.iter().find(|w| matches!(w.shape, LfoShape::Env(_))).expect("the Env");
+    assert_eq!(env.clock, LfoClock::Note);
+    assert_eq!((env.rate, env.phase), (r(1, 1), r(0, 1)));
+    let table = waves.iter().find(|w| matches!(w.shape, LfoShape::Table(_))).expect("the Table");
+    assert_eq!(table.clock, LfoClock::Piece);
+    // Written long, it is the same point.
+    let long = parse("pad = { Saw | Gm Lfo { rate: 1, depth: 1, shape: Env [0, 1, 0], clock: Note } | Fm Lfo { rate: 1, depth: 1, shape: Table [1, 3/2] } }\nmain = { pad }\n").unwrap();
+    assert_eq!(first_op(&long, "pad"), op);
+}

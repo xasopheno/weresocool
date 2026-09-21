@@ -1196,6 +1196,10 @@ EffectWord: &'static str = {
 // `weresocool_ast::control`.
 ModValue: (ModParam, ModSpans) = {
     <v: ValueExpr> => (ModParam::from_value(&v.0), ModSpans { value: v.1, ..Default::default() }),
+    // A shape on its own is the wave: one cycle per `l`, its own numbers
+    // as the value, no `Lfo { }` around it. `Env` is a one shot, so it
+    // reads the note's clock; the rest take the piece's, as always.
+    <shape: BareShape> => (ModParam { base: Rational64::new(0, 1), lfo: Some(shape), knobs: Vec::new(), later: Vec::new() }, ModSpans::default()),
     <lfo: LfoBlock> => (ModParam { base: lfo.0, lfo: Some(lfo.1), knobs: lfo.2, later: lfo.4 }, ModSpans { value: None, lfo: lfo.3 }),
     <start:@L> <v: ValueExpr> "~" <lfo: LfoBlock> =>? {
         let v = v.0;
@@ -1227,11 +1231,26 @@ LfoClockTok: LfoClock = {
     "Note" => LfoClock::Note,
 };
 
-LfoShapeTok: LfoShape = {
+// A shape written where a value goes: `Gm Env [0, 1, 0]`. Only the four
+// that carry their own data — a bare `Sine` or `Sh` is a word an effect
+// block already uses for something else, and says nothing here that
+// `Lfo { rate: …, depth: … }` does not say better.
+BareShape: Lfo = {
+    <shape: DataShape> => {
+        let clock = if matches!(shape, LfoShape::Env(_)) { LfoClock::Note } else { LfoClock::Piece };
+        Lfo { rate: Rational64::new(1, 1), depth: Rational64::new(1, 1), shape, phase: Rational64::new(0, 1), clock, ctl: Default::default() }
+    },
+};
+
+DataShape: LfoShape = {
     "Env" "[" <points: Comma<Rational>> "]" => LfoShape::Env(points),
     "Table" "[" <points: Comma<Rational>> "]" => LfoShape::Table(points),
     "Steps" "[" <points: Comma<Rational>> "]" => LfoShape::Steps(points),
     "Fn" <src: Expr> => LfoShape::Fn(src.trim_matches('`').to_string()),
+};
+
+LfoShapeTok: LfoShape = {
+    <s: DataShape> => s,
     "Sine" => LfoShape::Sine,
     r"Triangle|Tri" => LfoShape::Triangle,
     r"Saw" => LfoShape::Saw,

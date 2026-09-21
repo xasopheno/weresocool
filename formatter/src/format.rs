@@ -1703,6 +1703,27 @@ fn format_mod_param<'a>(
         format_full_value(arena, surface, &weresocool_ast::Value { constant: p.base, knobs: p.knobs.clone(), later: p.later.clone() })
     };
     let Some(lfo) = &p.lfo else { return base };
+    // A shape with nothing written around it prints as itself. See the
+    // grammar's `BareShape`: one cycle per `l`, its own numbers as the
+    // value, and the clock each shape is for.
+    if is_bare_shape(p, lfo) {
+        use weresocool_ast::LfoShape;
+        let points = |name: &'static str, pts: &[Rational64]| {
+            let items: Vec<_> = pts.iter().map(|v| format_rational(arena, v)).collect();
+            arena
+                .text(name)
+                .append(arena.text(" ["))
+                .append(arena.intersperse(items, arena.text(", ")))
+                .append(arena.text("]"))
+        };
+        return match &lfo.shape {
+            LfoShape::Env(pts) => points("Env", pts),
+            LfoShape::Table(pts) => points("Table", pts),
+            LfoShape::Steps(pts) => points("Steps", pts),
+            LfoShape::Fn(src) => arena.text("Fn `").append(arena.text(src.clone())).append(arena.text("`")),
+            _ => unreachable!("is_bare_shape allows only the data shapes"),
+        };
+    }
     // `Lfo { base: …, … }`, not `… ~ Lfo { … }`. A modulated parameter is an
     // ordinary block like everything else; the old infix spelling still parses
     // but nothing prints it any more. A zero base is left out, the same way an
@@ -1986,3 +2007,21 @@ fn format_color_value<'a>(arena: &'a Arena<'a>, color: &ColorValue) -> DocBuilde
     }
 }
 
+
+/// A `ModParam` that is exactly a shape written on its own.
+fn is_bare_shape(p: &weresocool_ast::ModParam, lfo: &weresocool_ast::Lfo) -> bool {
+    use weresocool_ast::{LfoClock, LfoShape};
+    let one = Rational64::new(1, 1);
+    let zero = Rational64::new(0, 1);
+    let data = matches!(lfo.shape, LfoShape::Env(_) | LfoShape::Table(_) | LfoShape::Steps(_) | LfoShape::Fn(_));
+    let want = if matches!(lfo.shape, LfoShape::Env(_)) { LfoClock::Note } else { LfoClock::Piece };
+    data
+        && lfo.clock == want
+        && lfo.rate == one
+        && lfo.depth == one
+        && lfo.phase == zero
+        && lfo.ctl.is_empty()
+        && p.base == zero
+        && p.knobs.is_empty()
+        && p.later.is_empty()
+}

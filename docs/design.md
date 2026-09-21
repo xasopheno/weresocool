@@ -67,6 +67,15 @@ shape: Steps [1, -1, -1, 1]            -- periodic and held: a step sequencer
 shape: Fn `sin(tau * x) * exp(-3 * x)` -- a function of the phase x, seconds t, cycles k
 ```
 
+A shape carrying its own data needs nothing written around it: in a
+slot, `Gm Env [0, 1, 0]` is the wave. One cycle per `l`, the shape's own
+numbers as the value, and the clock the shape is for — `Env` is a one
+shot so it reads the note's, the rest read the piece's. It is exactly
+the `Lfo { rate: 1, depth: 1, shape: …, clock: … }` it stands for and
+prints back as itself; write the block when you want another rate, a
+depth, a phase or a base. The bare word shapes stay inside the block,
+where a word is already what an effect's key takes.
+
 `Env` on the note clock is an envelope, and because a rest continues the
 note's clock it stays where it ended — the one-shot `AD` could only
 approximate. What a wave may not be is stateful: nothing reads history, so
