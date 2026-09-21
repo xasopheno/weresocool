@@ -1,38 +1,35 @@
-import lib/drums/kick.socool
-import lib/drums/snare.socool
-import lib/drums/hat.socool
 import lib/tones/bass.socool
 
 { f: 233, l: 1, g: 1, p: 0 }
 
--- kit: the horn is a drum machine. Every note you tongue is a hit; which
--- drum is where the note is. Below f a kick, around f a snare, a fifth
--- above and higher a hat. A sub bass an octave under you all the while.
+-- skins: the horn as a set of drums. Your breath drives three drum bodies
+-- and where you play picks which one speaks: below f a floor tom, around f
+-- a snare-ish skin, a fifth above and higher a small tight one. Not hits —
+-- the mic gives no note starts — but the skins ring at your pitch and
+-- breathe with you, so a line reads as a part.
 --
 --   weresocool ui live/kit.socool --mic --buffer 256
 
 pitch = Mic.f
 
--- Gates on the pitch: 1 in the band, 0 out of it (a −1 wave under a gain
--- of 1), read at the control grid.
+-- Gates on the pitch: 1 in the band, 0 out of it, read at the control grid.
 low = { Gm Lfo { base: 1, rate: 1, depth: 1, shape: Fn `step(pitch, 5/6) - 1` } }
 
 mid = { Gm Lfo { base: 1, rate: 1, depth: 1, shape: Fn `step(5/6, pitch) * step(pitch, 3/2) - 1` } }
 
 high = { Gm Lfo { base: 1, rate: 1, depth: 1, shape: Fn `step(3/2, pitch) - 1` } }
 
-hits = {
-    Overlay [
-        kick.punch | low,
-        snare.tight | mid,
-        hat.closed | high | Gm 2,
-    ]
-    | Trigger Mic.on
-    | Gm Mic.g
-}
+breath = { Noise | Gm Mic.g | Gm Mic.on }
+
+skin(k, n, d, b) = { breath | Fm k * Mic.f | Body { ratios: Drum, modes: n, decay: d, bright: b, mix: 1 } }
 
 main = {
-    Overlay [hits, bass.sub | Fm Mic.f / 2 | Gm Mic.g | Gm 1/2]
+    Overlay [
+        skin(1/2, 6, 3/4, 2/5) | low | Gm 1/2,
+        skin(1, 7, 1/4, 3/5) | mid | Gm 1/3,
+        skin(2, 5, 1/8, 9/10) | high | Gm 1/4,
+        bass.sub | Fm Mic.f / 2 | Gm Mic.g | Gm 1/2,
+    ]
     | Lm 32
     | Reverb { mix: 1/6, size: 1/2 }
 }

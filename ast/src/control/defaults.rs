@@ -43,8 +43,6 @@ fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
         ("Pa", _) => (-1.0, 1.0, ""),
         ("Xa" | "Ya" | "Za", _) => (-2.0, 2.0, ""),
         ("Ry", _) => (-0.5, 0.5, "turns"),
-        // A trigger: 0 or 1; the rise past 1/2 is the hit.
-        ("Trigger", _) => (0.0, 1.0, ""),
         ("Lowpass" | "Highpass" | "Bandpass" | "Notch" | "Peak" | "Lowshelf" | "Highshelf" | "Filter", "cutoff") => (1.0, 100.0, "× f"),
         ("Lowpass" | "Highpass" | "Bandpass" | "Notch" | "Peak" | "Lowshelf" | "Highshelf", "q") => (0.1, 20.0, ""),
         ("Lowpass" | "Highpass" | "Bandpass" | "Notch" | "Peak" | "Lowshelf" | "Highshelf" | "Filter", "gain") => (0.0, 4.0, "×"),

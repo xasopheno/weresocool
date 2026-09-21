@@ -424,22 +424,3 @@ fn a_voice_on_the_mic_is_silent_until_something_is_heard() {
         ParamTable::global().set(slot, 0.0);
     }
 }
-
-#[test]
-fn a_trigger_strikes_the_note_again() {
-    let _serial = serial();
-    Settings::init(48_000.0, 1024);
-    let src = format!("{HEAD}bell = {{ Strike {{ hard: 1/2 }} | Body {{ ratios: Bell, modes: 6, decay: 1, mix: 1 }} | Trigger ^0 {{ name: \"hit\" }} | Lm 4 }}\nmain = {{ bell }}\n");
-    let p = prepare_live(InputType::Language(&src), None).expect("parses");
-    let slot = p.surface.find("hit").unwrap().slot;
-    ParamTable::global().set(slot, 0.0);
-    let plain = live(&src, 40, 20, &[]);
-    let struck = live(&src, 40, 20, &[(slot, 1.0)]);
-    ParamTable::global().set(slot, 0.0);
-    assert_eq!(plain[..20 * 1024], struck[..20 * 1024], "nothing changes before the rise");
-    // By block 20 the first strike has died down; the rise strikes again.
-    let before = rms(&plain[20 * 1024..24 * 1024]);
-    let after = rms(&struck[20 * 1024..24 * 1024]);
-    assert!(after > before * 3.0, "the bell rings again: {after} vs {before}");
-    assert!(rms(&struck[20 * 1024..24 * 1024]) > 0.5 * rms(&plain[..4 * 1024]), "as loud as the first strike, near enough");
-}

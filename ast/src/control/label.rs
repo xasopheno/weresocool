@@ -42,7 +42,6 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
         Op::Ya { a } => f(Site { op: "Ya", index: site("Ya", counts), key: None }, a),
         Op::Za { a } => f(Site { op: "Za", index: site("Za", counts), key: None }, a),
         Op::Ry { a } => f(Site { op: "Ry", index: site("Ry", counts), key: None }, a),
-        Op::Trigger { knob } => f(Site { op: "Trigger", index: site("Trigger", counts), key: None }, knob),
         Op::FmOsc2 { index, .. } => f(Site { op: "FmOsc", index: site("FmOsc", counts), key: Some("index") }, index),
         Op::VoiceFilter { filter: VoiceFilter { mode, cutoff, q, gain } } => {
             let op: &'static str = mode.name();
@@ -144,7 +143,7 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
     }
     match op {
         Op::TransposeM { m } | Op::Gain { m } => f(ValueSite::Param(m)),
-        Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } | Op::Trigger { knob: a } => f(ValueSite::Param(a)),
+        Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } => f(ValueSite::Param(a)),
         Op::Length { m } | Op::Lag { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, f),
         Op::ValueArg(v) => f(ValueSite::Value(v)),
         Op::FmOsc2 { index, .. } => f(ValueSite::Param(index)),
@@ -229,7 +228,7 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
     }
     match op {
         Op::TransposeM { m } | Op::Gain { m } => m.rekey_draws(next),
-        Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } | Op::Trigger { knob: a } => a.rekey_draws(next),
+        Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } => a.rekey_draws(next),
         Op::Length { m } | Op::Lag { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, next),
         Op::ValueArg(v) => v.rekey_draws(next),
         Op::FmOsc2 { index, .. } => index.rekey_draws(next),

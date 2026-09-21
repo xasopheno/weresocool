@@ -53,9 +53,6 @@ pub struct RenderOp {
     /// The defs this op came through; the mixer mutes and solos by them.
     #[serde(default)]
     pub groups: Vec<String>,
-    /// A knob slot whose rise restarts the note. See `weresocool_ast::Op::Trigger`.
-    #[serde(default)]
-    pub trigger: Option<u32>,
     /// How far behind the world this point hears, in samples. See `weresocool_ast::Op::Lag`.
     #[serde(default)]
     pub lag: usize,
@@ -238,7 +235,6 @@ impl RenderOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Vec::new(),
-            trigger: None,
             lag: 0,
             distortions: Vec::new(),
             effects: Vec::new(),
@@ -279,7 +275,6 @@ impl RenderOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Vec::new(),
-            trigger: None,
             lag: 0,
             distortions: Vec::new(),
             effects: Vec::new(),
@@ -319,7 +314,6 @@ impl RenderOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Vec::new(),
-            trigger: None,
             lag: 0,
             distortions: Vec::new(),
             effects: Vec::new(),
@@ -366,7 +360,6 @@ impl RenderOp {
             filters,
             bodies: Vec::new(),
             groups: Vec::new(),
-            trigger: None,
             lag: 0,
             distortions: vec![],
             effects: vec![],
@@ -471,11 +464,6 @@ impl weresocool_synth::SynthOp for RenderOp {
     #[inline(always)]
     fn bodies(&self) -> &[VoiceBodyDef] {
         &self.bodies
-    }
-
-    #[inline(always)]
-    fn trigger(&self) -> Option<u32> {
-        self.trigger
     }
 
     #[inline(always)]
@@ -672,7 +660,6 @@ fn pointop_to_renderop(
         filters: point_op.filters.iter().map(|f| voice_filter_to_def(f, basis)).collect(),
         bodies: point_op.bodies.iter().map(|b| voice_body_to_def(b, basis)).collect(),
         groups: point_op.groups.0.to_vec(),
-        trigger: point_op.trigger,
         lag: (r_to_f64(point_op.lag * basis.l) * sample_rate).round() as usize,
         distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op

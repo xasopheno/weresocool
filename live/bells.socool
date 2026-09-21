@@ -1,26 +1,26 @@
-import lib/tones/bell.socool
-import lib/tones/glass.socool
-import lib/tones/marimba.socool
-import lib/tones/mallets.socool
 import lib/fx/delay.socool
 
 { f: 233, l: 1, g: 1, p: 0 }
 
--- bells: every note you play strikes four things at once, at the pitch
--- you played. A marimba on it, a glass an octave up, a church bell an
--- octave down, a glockenspiel a twelfth up through a ping-pong delay. A
--- slur strikes as much as a tongue does. They ring on when you stop.
+-- bodies: four things resonating at the pitch you play, blown rather than
+-- struck. Your breath is the noise going in and your pitch tunes the bank,
+-- so a bend bends the whole body with it. A marimba on your note, a bar an
+-- octave up, a bell two octaves down, a small bar a twelfth up through a
+-- ping-pong delay.
 --
 --   weresocool ui live/bells.socool --mic --buffer 256
 
-hit = { Fm Mic.f | Trigger Mic.on }
+-- What the mic puts into a body: the breath, gated, at the level played.
+breath = { Noise | Gm Mic.g | Gm Mic.on | Gm 1/3 }
+
+body(k, r, n, d) = { breath | Fm k * Mic.f | Body { ratios: r, modes: n, decay: d, mix: 1 } }
 
 main = {
     Overlay [
-        marimba.tone | hit,
-        glass.tone | hit | Fm 2 | Gm 1/2 | Pa 1/2,
-        bell.tone | hit | Fm 1/2 | Gm 1/3 | Pa -1/2,
-        mallets.glock | hit | Fm 3 | Gm 1/4 | delay.pingpong,
+        body(1, Marimba, 6, 1),
+        body(2, Bar, 8, 2) | Gm 1/2 | Pa 1/2,
+        body(1/4, Bell, 11, 6) | Gm 1/3 | Pa -1/2,
+        body(3, Bar, 5, 1/2) | Gm 1/4 | delay.pingpong,
     ]
     | Lm 32
     | Reverb { mix: 1/3, size: 4/5 }

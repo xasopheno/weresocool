@@ -987,7 +987,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Ym { m } => format_const_op(arena, ctx, "Ym", m),
         Op::Zm { m } => format_const_op(arena, ctx, "Zm", m),
         Op::Ry { a } => format_mod_op(arena, &ctx.defs.surface, "Ry", a),
-        Op::Trigger { knob } => format_mod_op(arena, &ctx.defs.surface, "Trigger", knob),
         Op::Binaural => arena.text("Binaural"),
 
         Op::Reverb { params } => format_effect_op(arena, &ctx.defs.surface, "Reverb", {

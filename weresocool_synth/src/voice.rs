@@ -46,11 +46,6 @@ pub struct Voice {
     /// `crate::voice_body`. `None` until an op carries a `Body`; kept after,
     /// so the tails ring through the rests and notes that follow.
     pub body: Option<crate::VoiceBody>,
-    /// The live trigger: whether its knob was up at the last sample, and the
-    /// absolute sample of the last rise. While a rise is in force the note
-    /// clock counts from it instead of from the op.
-    pub trigger_up: bool,
-    pub trigger_at: Option<u64>,
     pub filter_crossfade_index: usize,
     pub osc_crossfade_index: usize,
     pub smoothed_gain: f64,  // Exponentially smoothed gain for click-free transitions
@@ -146,8 +141,6 @@ impl Voice {
             filter_defs: Vec::new(),
             filters_modulated: false,
             body: None,
-            trigger_up: false,
-            trigger_at: None,
             filter_crossfade_index: 0,
             osc_crossfade_index: 0,
             smoothed_gain: 0.0,
@@ -293,12 +286,6 @@ impl Voice {
         let has_old_filters = self.old_filters.is_some();
         let op_has_body = !op.bodies().is_empty();
         let has_body = self.body.is_some();
-        // The live trigger. A new op is a new note: it forgets a rise from
-        // the op before it.
-        let trigger_slot = op.trigger();
-        if trigger_slot.is_none() || op_sample_index == 0 {
-            self.trigger_at = None;
-        }
         // The body follows a pitch that moves under the note — a live
         // `Fm Mic.f`, a written vibrato — at the control grid.
         let f_moves = op.modulations().iter().any(|m| m.target == crate::modulation::ModTarget::Frequency);
@@ -364,27 +351,8 @@ impl Voice {
             // Inlined `calculate_frequency` so the per-sample call doesn't
             // re-read `self.sound_to_silence()` / `self.silence_to_sound()`
             // each iteration (those bools are loop-invariant).
-            // The trigger's rise: the note starts again here — the exciter,
-            // every envelope on the note clock, the drum, the body's bank.
-            let mut restrike = false;
-            if let Some(slot) = trigger_slot {
-                let up = crate::modulation::read_slot(slot, mod_start + index as u64, op.lag() as u64) >= 0.5;
-                if up && !self.trigger_up {
-                    self.trigger_at = Some(mod_start + index as u64);
-                    restrike = true;
-                    if is_drum {
-                        self.drum_state.reset();
-                    }
-                }
-                self.trigger_up = up;
-            }
-            let (note_i, env_i) = match self.trigger_at {
-                Some(t) => {
-                    let n = (mod_start + index as u64).saturating_sub(t);
-                    (n, n as usize)
-                }
-                None => (note_base + index as u64, op_sample_index + index),
-            };
+            let note_i = note_base + index as u64;
+            let env_i = op_sample_index + index;
             let frequency = if sound_to_silence { f_past } else { f_target };
             // The glide, on the op clock, applied to the modulated frequency
             // below: from where the last note ended to where this one is.
@@ -458,7 +426,7 @@ impl Voice {
                 gain,
                 fm_index,
                 cycles: self.cycles,
-                sample_index: if self.trigger_at.is_some() { env_i } else { sample_index_base + index },
+                sample_index: sample_index_base + index,
                 total_samples: total_samples_for_info,
                 sample_rate,
             };
@@ -588,10 +556,6 @@ impl Voice {
                     } else {
                         f_target
                     };
-                    if restrike {
-                        b.release();
-                        b.note_on(body_hz, mod_start + index as u64, 0);
-                    }
                     new_sample = b.tick(new_sample, body_hz, mod_start + index as u64, note_i, op_has_body);
                 }
             }

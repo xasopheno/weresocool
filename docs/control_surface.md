@@ -242,7 +242,16 @@ Mic.f` a fifth above it, `Gm Mic.g` breathes with it, `Filter { cutoff: 2 +
 on them is not a rest, and a print reads the mic at its written numbers
 like every other knob: in a print someone holds `f` at a level of 1 with
 the gate open, so a mic piece prints as the piece on one note. `Mic.f` holds the last pitch through a breath, so a
-voice on it does not fall to nothing between notes; `Mic.g` does.
+voice on it does not fall to nothing between notes; `Mic.g` does, and
+`Mic.on` holds through the gaps in a phrase so a voice following the mic
+has no holes in it.
+
+What the mic gives is continuous: a pitch, a level and a gate, each of
+them a value that moves while you play. It does not give note starts.
+Telling one tongued note from the next is onset detection, which the
+tracker does not do, so there is no way to write "strike a bell on every
+note I play". A bell on the mic is a bell that follows: blown rather
+than struck, bending where you bend.
 
 `Lag t` displaces what a point hears. `horn | Fm 3/2 | Lag 1` is the
 horn a fifth up, hearing the mic one `l` behind: it plays what you
@@ -258,19 +267,6 @@ five and a half seconds at 48 kHz. Where the language displaces a point
 in time with `Seq [Silence t, …]`, `Lag t` displaces the world the point
 hears; both are ops, and they compose.
 
-`Trigger` makes a value a note. `Trigger Mic.on` on a voice restarts its
-note at every rise past 1/2: the exciter (`Strike`, `Bow`), `AD`, every
-`Env` on the note clock, a `Body`'s bank at the pitch now, a drum. A
-tongued repeat and a slur are both rises: the gate drops for one block at
-a new note inside a held one. `Trigger ^0 { name: "hit" }` is the same
-thing on a switch. A bus stage on the note clock does not restart from a
-trigger; it restarts at the op.
-
-```
-horn  = { Fm Mic.f | Gm Mic.g }
-bells = { Fm Mic.f | Trigger Mic.on | bell.tone }
-```
-
 The tracker is McLeod's normalized square difference over an FFT
 autocorrelation, with the first peak within 7% of the highest taken as
 the period, so a strong second harmonic is not the octave and a missing
@@ -282,8 +278,9 @@ so a note is found about four 256-sample blocks after it starts. A block
 costs 25 µs. With `--mic` the render happens in the audio callback, so
 the round trip is the input block, the tracking, and the output block:
 about 30 ms at a block of 256, and the smaller the block the shorter.
-Level is gated at −38 dBFS; a note inside a note is a level 2.2× above
-where it had settled, or a pitch move past 80 cents.
+Level is gated at −38 dBFS with a slow release, so the gate holds
+through the gaps in a phrase rather than chattering — which is what a
+follower wants, and what makes it useless as an onset.
 
 With `--mic` the transport shows what the tracker hears: a dot for the
 gate, the nearest note and the cents from it, a bar for the level. The

@@ -394,19 +394,6 @@ BaseOperation: Term = {
     "Ym" <m:Const> => const_cell(defs, "Ym", m, &|m| Ym {m}),
     "Zm" <m:Const> => const_cell(defs, "Zm", m, &|m| Zm {m}),
     "Ry" <a:ModValue> => slot_cell(defs, a.0, &|a| Ry {a}),
-    // A live trigger: the knob's rise past 1/2 restarts the note.
-    <start:@L> "Trigger" <a:ModValue> =>? {
-        let knob = a.0;
-        let slots: Vec<u32> = knob.knobs.iter().filter(|k| k.slots.len() == 1).map(|k| k.slots[0].0).collect();
-        if slots.len() != 1 || knob.lfo.is_some() || !knob.later.is_empty() {
-            return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Trigger listens to one knob: `Trigger ^0 {{ name: \"hit\" }}` or `Trigger Mic.on`", start) });
-        }
-        // A trigger reads as a switch.
-        if let Some(c) = defs.surface.controls.get_mut(slots[0] as usize) {
-            c.style = CtlStyle::Toggle;
-        }
-        Ok(Term::Op(Trigger { knob }))
-    },
     "Binaural" => Term::Op(Binaural),
     <start:@L> <mode: VoiceFilterKw> <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? {
         let kv = knob_all(&mut defs.surface, start, all.is_some(), false, kv)?;

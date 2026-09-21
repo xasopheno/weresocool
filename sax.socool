@@ -8,9 +8,9 @@ import lib/tones/bell.socool
 --   weresocool ui sax.socool --mic --buffer 256
 --
 -- `Mic.f` is the pitch heard, as a ratio of `f` (about Bb3: a tenor's
--- written C), `Mic.g` the level, `Mic.on` the gate. A voice on them is the horn
--- again, in another sound; `Trigger Mic.on` strikes on every note. In a
--- print no one is playing and all of this is silent.
+-- written C), `Mic.g` the level, `Mic.on` the gate. A voice on them is the
+-- horn again, in another sound. In a print nobody is playing, so the mic
+-- reads its written numbers and this is one note at `f`.
 
 horn = { Fm Mic.f | Gm Mic.g }
 
@@ -25,8 +25,9 @@ section = {
     ]
 }
 
--- Every note strikes a bell at the pitch played, and the bell rings on.
-bells = { Fm Mic.f | Trigger Mic.on | bell.tone | Gm 2/3 }
+-- A bell under the bow, at the pitch played: the bank follows you, so the
+-- hum and the tierce bend where you bend.
+bells = { horn | bell.bowed | Gm 2/3 }
 
 main = {
     Overlay [double, section, bells]

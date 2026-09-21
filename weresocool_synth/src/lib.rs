@@ -77,11 +77,6 @@ pub trait SynthOp: Send + Sync {
         &[]
     }
 
-    /// A knob slot whose rise past 1/2 restarts the note, live.
-    fn trigger(&self) -> Option<u32> {
-        None
-    }
-
     /// How far behind the world this note hears, in samples: the knobs, the mic
     /// and every wave on the piece clock are read this far back.
     fn lag(&self) -> usize {

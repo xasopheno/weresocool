@@ -252,8 +252,6 @@ pub struct PointOp {
     pub bodies: Vec<crate::effects::VoiceBody>,
     /// The defs this point came through — see [`Groups`]. Not identity.
     pub groups: Groups,
-    /// A knob slot whose rise restarts the note. See `Op::Trigger`.
-    pub trigger: Option<u32>,
     /// How far behind the world this point hears, in `l`. See `Op::Lag`.
     pub lag: Rational64,
     /// Distortion effects (wavefolder, etc.)
@@ -368,7 +366,6 @@ impl Default for PointOp {
             filters: vec![],
             bodies: vec![],
             groups: Groups::default(),
-            trigger: None,
             lag: Rational64::new(0, 1),
             distortions: vec![],
             effects: vec![],
@@ -581,7 +578,6 @@ impl Mul<PointOp> for PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
-            trigger: other.trigger.or(self.trigger),
             lag: self.lag + other.lag,
             distortions: self
                 .distortions
@@ -655,7 +651,6 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
-            trigger: other.trigger.or(self.trigger),
             lag: self.lag + other.lag,
             distortions: self
                 .distortions
@@ -727,7 +722,6 @@ impl MulAssign for PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
-            trigger: other.trigger.or(self.trigger),
             lag: self.lag + other.lag,
             distortions: self
                 .distortions
@@ -822,7 +816,6 @@ impl PointOp {
                 .cloned()
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
-            trigger: other.trigger.or(self.trigger),
             lag: self.lag + other.lag,
             distortions: self
                 .distortions

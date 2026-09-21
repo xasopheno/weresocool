@@ -257,10 +257,6 @@ pub enum Op {
     /// as `R(ry) · (offset ⊙ scale) + basis`, so it commutes with `Xa` on
     /// the pipe even though rotation and translation do not in geometry.
     Ry { a: crate::effects::ModParam },
-    /// `Trigger ^0 { name: "hit" }`: a knob whose rise past 1/2 restarts the
-    /// note — the note clock, the exciter, every envelope on it, the body's
-    /// bank — so a live hand or a tracker can play a voice note by note.
-    Trigger { knob: crate::effects::ModParam },
     /// Render this point's position for a head: interaural delay, shadow,
     /// pinna notch, distance. Explicit, because the reference position is
     /// not an identity and kintaro wants `Xa` with no ears at all.

@@ -10,10 +10,12 @@
 //! two and a half periods of the lowest pitch tracked, read only when the
 //! short one finds nothing clear.
 //!
-//! Level is an RMS envelope, fast up and slow down. A note starts when
-//! the level gate opens, when the level jumps well above where it had
-//! settled (a tongued repeat), or when the pitch moves more than a
-//! semitone (a slur).
+//! Level is an RMS envelope, fast up and slow down, and the gate is that
+//! envelope against a threshold. The release is slow on purpose: a voice
+//! that follows the mic wants no holes in it, so the gate holds through
+//! the gaps between tongued notes rather than chattering. That also means
+//! the gate is not an onset: telling one note from the next needs real
+//! onset detection, which this does not do.
 
 use realfft::num_complex::Complex;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
@@ -32,10 +34,6 @@ const CLARITY: f32 = 0.80;
 /// RMS that opens the level gate, and the lower one that closes it.
 const GATE_OPEN: f32 = 0.012;
 const GATE_CLOSE: f32 = 0.005;
-/// A level this many times the settled level, inside a note, is a new note.
-const REARTICULATE: f32 = 2.2;
-/// A pitch move past this, inside a note, is a new note. In cents.
-const SLUR_CENTS: f32 = 80.0;
 /// Frames the tracker holds a pitch through an unpitched frame.
 const HOLD_FRAMES: u32 = 3;
 
@@ -51,8 +49,6 @@ pub struct Track {
     pub level: f32,
     /// Pitched and above the gate.
     pub voiced: bool,
-    /// A note started in this frame.
-    pub onset: bool,
 }
 
 pub struct PitchTracker {
@@ -68,9 +64,7 @@ pub struct PitchTracker {
     voiced: bool,
     unpitched: u32,
     env: f32,
-    settled: f32,
     gate: bool,
-    onset_pending: bool,
 }
 
 /// The NSDF over one window length and the periods it looks for.
@@ -131,9 +125,7 @@ impl PitchTracker {
             voiced: false,
             unpitched: 0,
             env: 0.0,
-            settled: 0.0,
             gate: false,
-            onset_pending: false,
         }
     }
 
@@ -163,28 +155,8 @@ impl PitchTracker {
         let (hz_now, clarity) = self.estimate();
         let pitched = clarity >= CLARITY && hz_now > 0.0;
 
-        let mut onset = false;
-        let was_gate = self.gate;
         self.gate = if self.gate { self.env > GATE_CLOSE } else { self.env > GATE_OPEN };
-        if self.gate && !was_gate {
-            onset = true;
-            self.settled = self.env;
-        }
-        if self.gate {
-            // Where the level has settled: it follows the envelope down
-            // freely and up slowly, so a swell is not a new note but an
-            // accent on top of a held one is.
-            self.settled = if self.env < self.settled { self.env } else { self.settled + (self.env - self.settled) * down };
-            if self.env > self.settled * REARTICULATE && self.settled > GATE_CLOSE {
-                onset = true;
-                self.settled = self.env;
-            }
-        }
-
         if pitched {
-            if self.gate && self.hz > 0.0 && cents(hz_now, self.hz).abs() > SLUR_CENTS && self.voiced {
-                onset = true;
-            }
             self.hz = hz_now;
             self.unpitched = 0;
         } else {
@@ -192,17 +164,7 @@ impl PitchTracker {
         }
         self.voiced = self.gate && (pitched || (self.voiced && self.unpitched <= HOLD_FRAMES));
 
-        // A note inside a note: the gate drops for one frame so a rise can
-        // be seen, and comes back on the next.
-        let on = if onset && was_gate && self.onset_pending == false && self.voiced {
-            self.onset_pending = true;
-            false
-        } else {
-            self.onset_pending = false;
-            self.voiced
-        };
-
-        Track { hz: self.hz, clarity, level: self.env * 4.5, voiced: on, onset }
+        Track { hz: self.hz, clarity, level: self.env * 4.5, voiced: self.voiced }
     }
 
     /// The short window's key maximum if it is clear, else the long
@@ -381,50 +343,56 @@ mod tests {
     }
 
     #[test]
-    fn silence_is_unvoiced_and_a_note_is_an_onset_once() {
+    fn silence_is_unvoiced_and_a_note_speaks_within_the_window() {
         let sr = 48_000.0;
         let mut t = PitchTracker::new(sr);
         let quiet = vec![0.0f32; 4096];
-        let mut last = Track { hz: 0.0, clarity: 0.0, level: 0.0, voiced: true, onset: false };
+        let mut last = Track { hz: 0.0, clarity: 0.0, level: 0.0, voiced: true };
         for b in quiet.chunks(256) {
             last = t.push(b);
         }
         assert!(!last.voiced && last.hz == 0.0);
         let sig = tone(233.1, sr, 9600, SAX, 0.1);
-        let mut onsets = 0;
         let mut voiced_at = None;
         for (i, b) in sig.chunks(256).enumerate() {
-            let tr = t.push(b);
-            if tr.onset {
-                onsets += 1;
-            }
-            if tr.voiced && voiced_at.is_none() {
+            if t.push(b).voiced && voiced_at.is_none() {
                 voiced_at = Some(i);
             }
         }
-        assert_eq!(onsets, 1, "one note, one onset");
         assert!(voiced_at.unwrap() <= 4, "voiced within the short window: {voiced_at:?}");
     }
 
+    /// The gate holds through a slur and through a swell: a follower wants
+    /// one unbroken voice, not a hole wherever the player moves.
     #[test]
-    fn a_slur_is_a_new_note_and_a_swell_is_not() {
+    fn the_gate_holds_through_a_slur_and_a_swell() {
         let sr = 48_000.0;
         let mut t = PitchTracker::new(sr);
         let mut sig = tone(233.1, sr, 9600, SAX, 0.1);
         sig.extend(tone(349.2, sr, 9600, SAX, 0.1));
-        let mut onsets = Vec::new();
+        let mut drops = 0;
+        let mut was = false;
         for (i, b) in sig.chunks(256).enumerate() {
-            if t.push(b).onset {
-                onsets.push(i);
+            let on = t.push(b).voiced;
+            if was && !on && i > 4 {
+                drops += 1;
             }
+            was = on;
         }
-        assert_eq!(onsets.len(), 2, "the start and the slur: {onsets:?}");
-        assert!(onsets[1] >= 9600 / 256 && onsets[1] <= 9600 / 256 + 8, "{onsets:?}");
+        assert_eq!(drops, 0, "the slur does not break the gate");
 
         let mut t = PitchTracker::new(sr);
         let n = 19200;
         let swell: Vec<f32> = tone(233.1, sr, n, SAX, 0.1).iter().enumerate().map(|(i, x)| x * (0.3 + 0.7 * i as f32 / n as f32)).collect();
-        let onsets = swell.chunks(256).filter(|b| t.push(b).onset).count();
-        assert_eq!(onsets, 1, "a swell is one note");
+        let mut drops = 0;
+        let mut was = false;
+        for (i, b) in swell.chunks(256).enumerate() {
+            let on = t.push(b).voiced;
+            if was && !on && i > 4 {
+                drops += 1;
+            }
+            was = on;
+        }
+        assert_eq!(drops, 0, "a swell does not break the gate");
     }
 }

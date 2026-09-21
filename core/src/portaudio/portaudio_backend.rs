@@ -531,8 +531,8 @@ impl PortAudioBackend {
     ///
     /// `Mic.f` holds the last pitch through a breath so a voice on it does
     /// not fall to nothing between notes; `Mic.g` is the level envelope,
-    /// which does; `Mic.on` is the gate, and drops for one block at a new
-    /// note inside a held one so a `Trigger` sees the rise.
+    /// which does; `Mic.on` is the gate, and holds through the gaps in a
+    /// phrase so a voice following the mic has no holes in it.
     fn hear(tracker: &mut PitchTracker, block: &[f32], f_basis: f64, mic_gain: f64) -> (f64, f64) {
         let t = tracker.push(block);
         let level = (t.level as f64 * mic_gain).min(2.0);

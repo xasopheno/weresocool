@@ -568,26 +568,21 @@ fn an_lfo_is_a_value() {
 #[test]
 fn the_mic_is_three_values_on_reserved_slots() {
     use weresocool_shared::{MIC_F, MIC_G, MIC_ON};
-    let body = "horn = { Saw | Fm Mic.f | Gm Mic.g | Trigger Mic.on }\nmain = { horn }\n";
+    let body = "horn = { Saw | Fm Mic.f | Gm Mic.g }\ngate = { Saw | Gm Mic.on }\nmain = { Overlay [horn, gate] }\n";
     let defs = parse(body).unwrap();
     assert!(defs.surface.controls.is_empty(), "the mic is not a knob on the surface");
-    let op = first_op(&defs, "horn");
-    assert_eq!(op.trigger, Some(MIC_ON));
-    let slots: Vec<u32> = op.modulations.iter().flat_map(|t| t.waves.iter().filter_map(|w| match w.shape { LfoShape::Ctl { slot, .. } => Some(slot), _ => None })).collect();
-    assert!(slots.contains(&MIC_F) && slots.contains(&MIC_G), "Fm and Gm ride the mic's slots: {slots:?}");
-    // Written 1: `Fm Mic.f` is `f` times the ratio, so the point is not a rest.
-    assert_eq!(op.fm, r(1, 1));
-    assert_eq!(op.g, r(1, 1));
-}
-
-#[test]
-fn a_trigger_listens_to_one_knob() {
-    let defs = parse("hit = { Strike { hard: 1/2 } | Trigger ^0 { name: \"hit\" } }\nmain = { hit }\n").unwrap();
-    let c = &defs.surface.controls[0];
-    assert_eq!((c.id.as_str(), c.style), ("hit", CtlStyle::Toggle));
-    assert_eq!(first_op(&defs, "hit").trigger, Some(c.slot));
-    let err = parse("hit = { Sine | Trigger 1 }\nmain = { hit }\n").unwrap_err();
-    assert!(err.contains("Trigger listens to one knob"), "{err}");
+    let slots = |name: &str| -> Vec<u32> {
+        first_op(&defs, name).modulations.iter().flat_map(|t| t.waves.iter().filter_map(|w| match w.shape { LfoShape::Ctl { slot, .. } => Some(slot), _ => None })).collect()
+    };
+    assert!(slots("horn").contains(&MIC_F) && slots("horn").contains(&MIC_G), "{:?}", slots("horn"));
+    assert!(slots("gate").contains(&MIC_ON), "{:?}", slots("gate"));
+    // `Mic.f` and `Mic.g` are written 1, so a point on them is not a rest
+    // and a print renders the piece at `f`.
+    let horn = first_op(&defs, "horn");
+    assert_eq!((horn.fm, horn.g), (r(1, 1), r(1, 1)));
+    // `Mic.on` is written 0: a gated point is silent where it is written,
+    // and the gate is its whole gain.
+    assert_eq!(first_op(&defs, "gate").g, r(0, 1));
 }
 
 /// A drum's numbers are read at parse, so a knob on one is structural, and

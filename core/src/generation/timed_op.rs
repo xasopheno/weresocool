@@ -91,7 +91,6 @@ impl TimedOp {
             filters: Vec::new(),
             bodies: Vec::new(),
             groups: Default::default(),
-            trigger: None,
             lag: Default::default(),
             distortions: Vec::new(),
             effects: Vec::new(),

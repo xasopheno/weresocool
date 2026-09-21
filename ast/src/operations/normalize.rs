@@ -297,13 +297,6 @@ impl Normalize for Op {
                 let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| { op.placed = true; op.za += a.base; op.add_slot(crate::effects::ModTarget::Za, a); })
             }
-            Op::Trigger { knob } => {
-                let slot = knob.knobs.iter().find_map(|k| (k.slots.len() == 1).then(|| k.slots[0].0));
-                let Some(slot) = slot else {
-                    return Err(Error::with_msg("Trigger listens to a knob: `Trigger ^0 { name: \"hit\" }` or `Trigger Mic.on`"));
-                };
-                input.fmap_mut(|op| op.trigger = Some(slot));
-            }
             Op::Ry { a } => {
                 let a = &a.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| { op.placed = true; op.ry += a.base; op.add_slot(crate::effects::ModTarget::Ry, a); })
