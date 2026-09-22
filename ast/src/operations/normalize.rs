@@ -410,7 +410,17 @@ impl Normalize for Op {
             Op::Saw => input.fmap_mut(|op| op.osc_type = OscType::Saw),
 
             Op::Square { width } => {
-                input.fmap_mut(|op| op.osc_type = OscType::Square { width: *width })
+                let width = match width {
+                    Some(w) => Some(w.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?),
+                    None => None,
+                };
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Square { width: width.as_ref().map(|w| w.base) };
+                    op.modulations.retain(|t| t.target != crate::effects::ModTarget::Width);
+                    if let Some(w) = &width {
+                        op.add_slot(crate::effects::ModTarget::Width, w);
+                    }
+                })
             }
 
             Op::Noise => input.fmap_mut(|op| op.osc_type = OscType::Noise),

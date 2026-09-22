@@ -960,7 +960,11 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         // Sine, Triangle, Square with optional parameters
         Op::Sine { pow } => format_osc_op(arena, "Sine", pow),
         Op::Triangle { pow } => format_osc_op(arena, "Tri", pow),
-        Op::Square { width } => format_osc_op(arena, "Square", width),
+        Op::Square { width } => match width {
+            // The width is a slot like any other, so it prints like one.
+            Some(w) => arena.text("Square ").append(format_mod_param(arena, &ctx.defs.surface, w)),
+            None => arena.text("Square"),
+        },
 
         // Single rational parameter ops
         // NOTE: Syntax preservation will be implemented in Phase 4 using FormatTree

@@ -672,3 +672,21 @@ fn a_shape_on_its_own_is_the_wave() {
     let long = parse("pad = { Saw | Gm Lfo { rate: 1, depth: 1, shape: Env [0, 1, 0], clock: Note } | Fm Lfo { rate: 1, depth: 1, shape: Table [1, 3/2] } }\nmain = { pad }\n").unwrap();
     assert_eq!(first_op(&long, "pad"), op);
 }
+
+/// A pulse width is a slot like any other, so it takes a wave and a
+/// pulse can sweep.
+#[test]
+fn a_pulse_width_takes_a_wave() {
+    use weresocool_ast::{LfoShape, ModTarget, OscType};
+    let defs = parse("p = { Square Lfo { base: 1/4, rate: 1/3, depth: 4/5, shape: Tri } }\nmain = { p }\n").unwrap();
+    let op = first_op(&defs, "p");
+    assert!(matches!(op.osc_type, OscType::Square { width: Some(w) } if w == r(1, 4)), "{:?}", op.osc_type);
+    let w: Vec<_> = op.modulations.iter().filter(|t| t.target == ModTarget::Width).collect();
+    assert_eq!(w.len(), 1, "the wave rides the width slot: {:?}", op.modulations);
+    assert!(matches!(w[0].waves[0].shape, LfoShape::Triangle));
+    // A written number alone is still a written number.
+    let plain = parse("p = { Square 1/2 }\nmain = { p }\n").unwrap();
+    let op = first_op(&plain, "p");
+    assert!(matches!(op.osc_type, OscType::Square { width: Some(w) } if w == r(1, 2)));
+    assert!(op.modulations.iter().all(|t| t.target != ModTarget::Width));
+}

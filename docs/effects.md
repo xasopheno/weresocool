@@ -23,6 +23,15 @@ main = {
 
 ## Waveforms
 
+`Square` takes its pulse width as a slot, so the width is a value like
+any other and a pulse can sweep: `Square Lfo { base: 0, rate: 1/3,
+depth: 4/5, shape: Tri }` is the classic PWM pad. `Square` alone is a
+square, `Square 1/2` a narrower pulse. `Saw` and `Square` are
+band-limited, so they stay on their own harmonics where a naive one
+would fold most of its energy somewhere else above a kilohertz or two.
+`Noise` is broadband air, not a pitch: its spectrum does not follow the
+note.
+
 Beside `Sine`, `Saw`, `Tri`, `Square`, `Noise`:
 
 | op | what |

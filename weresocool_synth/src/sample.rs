@@ -956,7 +956,10 @@ impl Waveform for OscType {
                 // `asin(w)`, up half a turn later. Both get a BLEP, so the
                 // pulse is what it says it is instead of a cycle's worth of
                 // broadband error folded back under Nyquist.
-                let w = width.map_or(0.0, r_to_f64).clamp(-0.999, 0.999);
+                // The written width plus whatever rides it, so a pulse can
+                // sweep: `Square Lfo { base: 0, rate: 1/4, depth: 4/5 }`.
+                let _ = width;
+                let w = info.width.clamp(-0.999, 0.999);
                 let naive = if phase.sin() > w { -1. } else { 1. };
                 let t = phase / TAU;
                 let dt = info.frequency / info.sample_rate;

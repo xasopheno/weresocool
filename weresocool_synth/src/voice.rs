@@ -79,6 +79,8 @@ pub struct SampleInfo {
     /// `FmOsc { }`'s modulation index at this sample: the written constant
     /// plus its terms.
     pub fm_index: f64,
+    /// A `Square`'s pulse width at this sample, the same way.
+    pub width: f64,
     /// Unwrapped cycles since the note began, for waveforms that need more
     /// than a wrapped phase (`Fn`, `Table`, `FmOsc { }`).
     pub cycles: f64,
@@ -196,6 +198,10 @@ impl Voice {
         let is_drum = self.osc_type.is_drum();
         let base_fm_index = match &self.osc_type {
             OscType::Fm2 { index, .. } => weresocool_shared::helpers::r_to_f64(*index),
+            _ => 0.0,
+        };
+        let base_width = match &self.osc_type {
+            OscType::Square { width: Some(w) } => weresocool_shared::helpers::r_to_f64(*w),
             _ => 0.0,
         };
         let silence_now = self.silence_now();
@@ -394,10 +400,10 @@ impl Voice {
 
             // Per-voice modulation, read off the piece clock so two voices
             // carrying the same `Mod` agree and `phase` is what separates them.
-            let (frequency, gain, fm_index) = if mods.is_empty() {
-                (frequency, ramp_gain, base_fm_index)
+            let (frequency, gain, fm_index, width) = if mods.is_empty() {
+                (frequency, ramp_gain, base_fm_index, base_width)
             } else {
-                let (mut f, mut g, mut i) = (frequency, ramp_gain, base_fm_index);
+                let (mut f, mut g, mut i, mut w) = (frequency, ramp_gain, base_fm_index, base_width);
                 crate::modulation::apply_cached(
                     mods,
                     &mut self.mod_cache,
@@ -409,8 +415,9 @@ impl Voice {
                     &mut f,
                     &mut g,
                     &mut i,
+                    &mut w,
                 );
-                (f, g, i)
+                (f, g, i, w)
             };
             let frequency = match glide {
                 Some(w) => self.glide_from + w * (frequency - self.glide_from),
@@ -425,6 +432,7 @@ impl Voice {
                 frequency,
                 gain,
                 fm_index,
+                width,
                 cycles: self.cycles,
                 sample_index: sample_index_base + index,
                 total_samples: total_samples_for_info,

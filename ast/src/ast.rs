@@ -130,7 +130,8 @@ pub enum Op {
         pow: Option<Rational64>,
     },
     Square {
-        width: Option<Rational64>,
+        /// The written width. A wave on it rides `ModTarget::Width`.
+        width: Option<crate::effects::ModParam>,
     },
     /// Kick drum - low frequency with pitch envelope
     Kick { params: Option<KickParams> },

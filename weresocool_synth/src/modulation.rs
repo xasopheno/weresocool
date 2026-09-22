@@ -32,6 +32,8 @@ pub enum ModTarget {
     Pan,
     /// Added to an `FmOsc { }`'s modulation index.
     Index,
+    /// Added to a `Square`'s pulse width, so a pulse can sweep.
+    Width,
 }
 
 /// Which clock a wave reads.
@@ -322,6 +324,7 @@ pub fn apply_cached(
     frequency: &mut f64,
     gain: &mut f64,
     index: &mut f64,
+    width: &mut f64,
 ) {
     let k = piece_at / CONTROL_GRID;
     let off = piece_at - k * CONTROL_GRID;
@@ -350,6 +353,7 @@ pub fn apply_cached(
             ModTarget::Gain => dg += v,
             ModTarget::Pan => dp += v,
             ModTarget::Index => *index += v,
+            ModTarget::Width => *width += v,
         }
     }
     if dg != 0.0 || base_mult != 1.0 {
@@ -390,7 +394,8 @@ pub fn apply(
             ModTarget::Gain => dg += v,
             ModTarget::Pan => dp += v,
         
-            ModTarget::Index => {}}
+            ModTarget::Index | ModTarget::Width => {}
+        }
     }
     if dg != 0.0 {
         *gain *= (1.0 + dg).max(0.0);

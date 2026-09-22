@@ -465,8 +465,8 @@ BaseOperation: Term = {
     r"Saw" => {
       Term::Op(Saw)
     },
-    r"Square|Pulse" <width: Rational?> => {
-      Term::Op(Square { width })
+    r"Square|Pulse" <width: ModValue?> => {
+      Term::Op(Square { width: width.map(|w| w.0) })
     },
     "Noise" => Term::Op(Noise {}),
     // Drum synthesis — with optional named preset and/or param overrides:

@@ -1374,6 +1374,9 @@ pub enum ModTarget {
     /// `FmOsc { index: … }`: the modulation index, additive, read by the
     /// oscillator per sample.
     Index,
+    /// `Square <value>`: the pulse width, additive, read by the oscillator
+    /// per sample — so a width can be a wave and a pulse can sweep.
+    Width,
 }
 
 impl ModTarget {

@@ -1095,6 +1095,7 @@ fn term_to_def(t: &ModTerm, basis: &Basis, point_op: &PointOp) -> ModDef {
         }
         weresocool_ast::ModTarget::Pa => (ModTarget::Pan, r_to_f64(point_op.pm)),
         weresocool_ast::ModTarget::Index => (ModTarget::Index, 1.0),
+        weresocool_ast::ModTarget::Width => (ModTarget::Width, 1.0),
         t if t.is_position() => unreachable!("position terms are rendered by the placement, not the voice"),
         _ => unreachable!(),
     };
