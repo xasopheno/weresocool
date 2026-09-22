@@ -1,51 +1,98 @@
 { f: 110, l: 1/4, g: 1, p: 0 }
 
--- synth: the classics. `acid` a saw into a resonant lowpass that
--- snaps open on every note, `supersaw` seven saws spread wide,
--- `pwm` a pulse whose width sweeps, `sync` a two-operator scream
--- that opens and closes.
+-- synth: the classics, written the way they are built. Every one of
+-- these is a filter or an index moving under the note — the gesture that
+-- makes a synth a synth — rather than a static timbre with an amplitude
+-- envelope on it.
 --
 --   import lib/tones/synth.socool
 --   Fm [1, 1, 3/2, 1] | synth.acid
 
-acid = {
-    Saw
-    | AD(1/64, 1/8, 1)
-    | Lowpass Ctl { cutoff: Lfo { base: 2, rate: 1, depth: 12, shape: Env [1, 0, 0], clock: Note }, q: 6 }
-    | Drive Ctl { gain: 2, out: 3/4, shape: Tanh }
+-- A Minimoog bass: three oscillators, two of them a hair apart so they
+-- beat, the third an octave down, into a ladder that opens on the
+-- attack and settles a third of the way down. The drive is the ladder
+-- being asked for more than it has.
+moog = {
+    Overlay [
+        Saw,
+        Saw | Fm 1 + 1/700 | Gm 4/5,
+        Saw | Fm 1/2 | Gm 3/5,
+    ]
+    | Gm 1/3
+    | Filter Ctl { cutoff: Lfo { base: 2, rate: 6, depth: 9, shape: Env [1, 1/3, 1/4], clock: Note }, res: 3/5, drive: 2, mode: Ladder }
+    | AD(1/64, 1/2, 1)
 }
 
+-- A 303: one saw, a ladder near where it sings, and an envelope that
+-- slams open and is gone. The shorter the note the more it squelches.
+acid = {
+    Saw | Gm 1/2
+    | Filter Ctl { cutoff: Lfo { base: 1, rate: 14, depth: 18, shape: Env [1, 0, 0], clock: Note }, res: 19/20, drive: 3, mode: Ladder }
+    | AD(1/128, 1/6, 1)
+}
+
+-- A Juno pad: a saw, a square an octave under it, two more saws either
+-- side by a five-hundredth, a slow filter, and the chorus that made the
+-- thing — a delay of a few milliseconds whose time wobbles.
+juno = {
+    Overlay [
+        Saw,
+        Square 0 | Fm 1/2 | Gm 3/5,
+        Saw | Fm 1 + 1/500 | Gm 4/5 | Pa 1/2,
+        Saw | Fm 1 - 1/500 | Gm 4/5 | Pa -1/2,
+    ]
+    | Gm 1/2
+    | Filter Ctl { cutoff: Lfo { base: 3, rate: 1/8, depth: 5/2, shape: Sine }, res: 2/5, mode: Ladder }
+    | AD(1/3, 1, 2)
+    | Delay Ctl { time: Lfo { base: 1/128, rate: 1/3, depth: 1/400, shape: Sine }, feedback: 0, mix: 1/2, cross: 1 }
+}
+
+-- A supersaw: seven saws spread across the stereo field, each one
+-- drifting on its own slow walk so they never lock into one beat.
 supersaw = {
     Overlay [
-        Saw | Fm 1,
-        Saw | Fm 1 + 1/80 | Pa 1/3, Saw | Fm 1 - 1/80 | Pa -1/3,
-        Saw | Fm 1 + 1/45 | Pa 2/3, Saw | Fm 1 - 1/45 | Pa -2/3,
-        Saw | Fm 1 + 1/30 | Pa 1, Saw | Fm 1 - 1/30 | Pa -1,
+        Saw | Fm Lfo { base: 1, rate: 1/11, depth: 1/800, shape: Walk },
+        Saw | Fm Lfo { base: 1 + 1/90, rate: 1/13, depth: 1/800, shape: Walk } | Pa 1/3,
+        Saw | Fm Lfo { base: 1 - 1/90, rate: 1/17, depth: 1/800, shape: Walk } | Pa -1/3,
+        Saw | Fm Lfo { base: 1 + 1/45, rate: 1/19, depth: 1/800, shape: Walk } | Pa 2/3,
+        Saw | Fm Lfo { base: 1 - 1/45, rate: 1/23, depth: 1/800, shape: Walk } | Pa -2/3,
+        Saw | Fm Lfo { base: 1 + 1/30, rate: 1/29, depth: 1/800, shape: Walk } | Pa 1,
+        Saw | Fm Lfo { base: 1 - 1/30, rate: 1/31, depth: 1/800, shape: Walk } | Pa -1,
     ]
-    | Gm 1/5
-    | AD(1/8, 1/2, 1)
-    | Lowpass Ctl { cutoff: 12, q: 1 }
+    | Gm 1/6
+    | Filter Ctl { cutoff: Lfo { base: 4, rate: 1, depth: 8, shape: Env [1, 1/2, 1/2], clock: Note }, res: 1/4, mode: Ladder }
+    | AD(1/8, 1/2, 2)
 }
 
+-- A pulse whose width sweeps, which is the whole point of a pulse: one
+-- oscillator that sounds like two detuned ones.
 pwm = {
     Square Lfo { base: 0, rate: 1/3, depth: 4/5, shape: Tri }
     | Gm 1/2
-    | AD(1/16, 1/4, 1)
-    | Lowpass Ctl { cutoff: 16, q: 1 }
+    | AD(1/16, 1/2, 2)
+    | Lowpass Ctl { cutoff: 12, q: 1 }
 }
 
-sync = {
-    FmOsc Ctl { ratio: 1, index: Lfo { base: 0, rate: 1, depth: 12, shape: Env [0, 1, 1, 0], clock: Note }, feedback: 1/2 }
-    | AD(1/16, 1/2, 1)
-    | Lowpass Ctl { cutoff: 20, q: 1 }
+-- A DX electric piano: a carrier for the body, and a second operator
+-- fourteen times up whose index falls away over a tenth of a second —
+-- that decay is the tine, and the whole sound is in it.
+dx = {
+    Overlay [
+        FmOsc Ctl { ratio: 1, index: Lfo { base: 0, rate: 1, depth: 5/2, shape: Env [1, 1/3, 0], clock: Note }, feedback: 0 },
+        FmOsc Ctl { ratio: 14, index: Lfo { base: 0, rate: 4, depth: 5, shape: Env [1, 0, 0], clock: Note }, feedback: 0 } | Gm 2/5,
+    ]
+    | Gm 1/2
+    | AD(1/256, 1, 2)
 }
 
 main = {
     Overlay [
         Fm [1, 1, 3/2, 1, 2, 1, 3/2, 4/3] | Gm [1, 3/5, 1, 3/5, 1, 3/5, 1, 3/5] | acid | Lm 1/4 | Repeat 32,
+        Fm [1/2, 1/2, 2/3, 1/2] | moog | Gm 3/4 | Lm 1 | Repeat 8,
         Fm [1 | Lm 4, 4/3 | Lm 4] | supersaw | Gm 3/4 | Lm 1 | Repeat 2,
-        Fm [1/2 | Lm 4, 2/3 | Lm 4] | pwm | Gm 3/4 | Lm 1 | Repeat 2,
-        Fm [2, 3, 5/2, 2] | Gm [0, 0, 1, 0, 0, 0, 1, 0] | sync | Gm 1/2 | Lm 1/2 | Repeat 16,
+        Fm [2 | Lm 4, 8/3 | Lm 4] | juno | Gm 3/4 | Lm 1 | Repeat 2,
+        Fm [4, 9/2, 5, 6] | Gm [0, 0, 1, 0, 0, 0, 1, 0] | dx | Gm 1/2 | Lm 1/2 | Repeat 16,
+        Fm [2/3 | Lm 8] | pwm | Gm 1/2 | Lm 1 | Repeat 1,
     ]
     | Repeat 4
     | Reverb { mix: 1/6, size: 2/5 }

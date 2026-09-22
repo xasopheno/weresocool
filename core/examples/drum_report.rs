@@ -103,6 +103,25 @@ fn report(name: &str, x: &[f64]) {
     // loudest legitimate partial could do in one sample: over 1 is a
     // discontinuity, a click.
     let jump = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f64, f64::max);
+    // How far the centroid travels over the note, in frames of 21 ms,
+    // while there is still something to hear. A static timbre barely
+    // moves; a filter or an index falling under the note is a wide span.
+    let mut lo_c = f64::MAX;
+    let mut hi_c = 0.0f64;
+    for (i, frame) in x.chunks(1024).enumerate() {
+        if frame.len() < 1024 || i > 200 {
+            break;
+        }
+        if rms(frame) < peak * 0.02 {
+            continue;
+        }
+        let c = centroid(&spectrum(frame, 12_000.0), 1024);
+        if c > 0.0 {
+            lo_c = lo_c.min(c);
+            hi_c = hi_c.max(c);
+        }
+    }
+    let span = if lo_c < hi_c { hi_c / lo_c } else { 1.0 };
     // How much of the energy sits where no harmonic of `f0` is: what a
     // naive oscillator folds back over Nyquist, and what an aliased
     // sound is made of.
@@ -129,8 +148,8 @@ fn report(name: &str, x: &[f64]) {
     }
     let alias = 100.0 * off / tot.max(1e-18);
     println!(
-        "{name:28} peak {:5.1} dB  len {:4.0} ms  f0 {:5.0} Hz  centroid {:5.0}/{:5.0}/{:5.0} Hz  hi/lo {:+5.1} dB  jump {:.3}  off-harmonic {:4.1}%",
-        db(peak), dur_ms, f0, at(5.0), at(30.0), at(100.0), 10.0 * (hi / lo.max(1e-12)).log10(), jump, alias
+        "{name:28} peak {:5.1} dB  len {:4.0} ms  f0 {:5.0} Hz  centroid {:5.0}..{:5.0} Hz  span {:4.1}x  hi/lo {:+5.1} dB  jump {:.3}  off-harmonic {:4.1}%",
+        db(peak), dur_ms, f0, lo_c.min(hi_c), hi_c, span, 10.0 * (hi / lo.max(1e-12)).log10(), jump, alias
     );
 }
 
