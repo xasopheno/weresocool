@@ -3,87 +3,34 @@ import lib/fx/space.socool
 
 { f: 440, l: 1/2, g: 1, p: 0 }
 
--- hands: the shakuhachi line from flute.socool over a deep hand-drum
--- groove. Sixteenths, two bars around, eight times around.
+-- hands: the shakuhachi line from flute.socool over a bass drum and a
+-- snare. Sixteenths at eighty, two bars around, eight times around.
 --
 --   weresocool ui hands.socool
 --
--- Every drum is a hand on a skin — `Strike` for the hand, `Body { ratios:
--- Drum }` for the head — so `size` retunes the whole kit from one knob
--- and `push` opens the tone and shortens its ring. The flute is the
--- library's `shaku`, breathing over the top.
+-- Two drums, and both of them are the engine's: the macros on a `Ctl`
+-- block are read at each hit, so `attack`, `body`, `tone` and the rest
+-- are live on the surface and the piece never reloads while you tune
+-- them. The flute is the library's `shaku`, breathing over the top.
 
-size = ^1 { min: 1/2, max: 2, name: "size" }
+-- The bass drum: an 808 an octave under the piece, long enough to still
+-- be there when the snare lands.
+doum = { Kick 808 Ctl { attack: 2/5, body: 3/4, tone: 2/5, length: 3/4 } | Fm 1/8 | Gm 3/2 }
 
-push = ^1/2 { min: 0, max: 1, name: "push" }
+-- The snare: wires up, not too tight, sitting where a hand would put it.
+crack = { Snare 909 Ctl { attack: 3/5, wires: 3/5, tone: 1/2, length: 2/5 } | Fm 1/4 | Gm 1 }
 
--- The bass: a palm in the middle of a big head, dropping a fourth as it
--- speaks. The low end of the groove and the thing everything sits on.
-doum = {
-    Strike { hard: 1/5 } | Gm 1/11
-    | Fm Lfo { base: 1, rate: 8, depth: 1/3, shape: Env [1, 0, 0], clock: Note }
-    | Fm size / 8
-    | Body Ctl { ratios: Drum, modes: 6, decay: 1, bright: 2/5, mix: 1, strike: 1/4 }
-}
-
--- The open tone: fingers at the edge, the head ringing where it is tuned.
-tone = {
-    Strike { hard: 1/2 } | Gm 1/10
-    | Fm size / 4
-    | Body Ctl { ratios: Drum, modes: 7, decay: 1/3 - push / 6, bright: 1/2 + push / 3, mix: 1, strike: 1/6 }
-}
-
--- The slap: the hand stopped on the head, all crack and no ring. Kept
--- under the tone, because a slap that cuts through is a stick.
-slap = {
-    Strike { hard: 4/5 } | Gm 1/4
-    | Fm 5/8 * size
-    | Body Ctl { ratios: Drum, modes: 5, decay: 1/12, bright: 3/4, mix: 1, strike: 1/10 }
-}
-
--- Ghost strokes: the fingers never leaving the skin. Quiet, and the
--- reason the groove moves at all.
-ghost = {
-    Strike { hard: 3/5 } | Gm 1/25
-    | Fm 3/8 * size
-    | Body { ratios: Drum, modes: 5, decay: 1/12, bright: 3/5, mix: 1, strike: 1/9 }
-}
-
--- The heel of the hand leaning on a big head and bending it up, the way
--- a bayan does. One a bar, under everything.
-bend = {
-    Strike { hard: 1/6 } | Gm 1/14
-    | Fm Lfo { base: 1, rate: 2, depth: 1/2, shape: Env [1, 3/2, 3/2], clock: Note }
-    | Fm size / 8
-    | Body Ctl { ratios: Drum, modes: 6, decay: 3/2, bright: 1/3, mix: 1, strike: 1/5 }
-}
-
--- Each part is its own line through one grid. The `Repeat` is written
--- into the line rather than hidden in a def: a cell steps once for each
--- time around, and it only counts the times around it can see.
+-- Two bars of sixteenths at eighty. The `Repeat` is written into each
+-- line rather than hidden in a def: a cell steps once for each time
+-- around, and it only counts the times around it can see.
 lows = {
-    Gm [1, 0, 0, 0, 0, 0, 3/5, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 1, 0, 0, 3/5, 0, 0]
-    | doum | Lm 1/4 | Repeat 32
+    Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/2, 0, 0]
+    | doum | Lm 3/8 | Repeat 32
 }
 
-tones = {
-    Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 2/5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 3/5, 0]
-    | tone | Lm 1/4 | Repeat 32
-}
-
-slaps = {
-    Gm [0, 0, 1/2, 0, 0, 0, 0, 0, 0, 0, 1/2, 0, 0, 0, 1/3, 0, 0, 0, 1/2, 0, 0, 0, 0, 0, 0, 1/2, 0, 0, 0, 0, 1/2, 0]
-    | slap | Lm 1/4 | Repeat 32
-}
-
-ghosts = {
-    Gm [0, 1/2, 0, 1/2, 0, 1/2, 3/4, 1/2]
-    | ghost | Lm 1/4 | Repeat 32
-}
-
-bends = {
-    Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 0, 0, 0, 0]
-    | bend | Lm 1/4 | Repeat 32
+cracks = {
+    Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 2/5]
+    | crack | Lm 3/8 | Repeat 32
 }
 
 -- The melody, as written in flute.socool: the shakuhachi with its own
@@ -107,9 +54,9 @@ line = {
     | Seq [AsIs, Fm 9/8]
 }
 
--- The drums: five lines through one grid, all of them playing. Eight
--- times around is the loop the melody rides on.
-drums = { Overlay [lows, ghosts, tones, slaps, bends] | Repeat 8 }
+-- The drums: two lines through one grid. Eight times around is the loop
+-- the melody rides on.
+drums = { Overlay [lows, cracks] | Repeat 8 }
 
 main = {
     Overlay [drums, line | FitLength drums]
