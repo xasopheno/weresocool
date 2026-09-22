@@ -95,9 +95,13 @@ fn report(name: &str, x: &[f64]) {
     let hz = SR / n1 as f64;
     let hi: f64 = s1.iter().enumerate().filter(|(k, _)| *k as f64 * hz > 1000.0).map(|(_, m)| m * m).sum();
     let lo: f64 = s1.iter().enumerate().filter(|(k, _)| *k as f64 * hz < 500.0).map(|(_, m)| m * m).sum();
+    // The biggest step between neighbouring samples, against what the
+    // loudest legitimate partial could do in one sample: over 1 is a
+    // discontinuity, a click.
+    let jump = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f64, f64::max);
     println!(
-        "{name:28} peak {:5.1} dB  len {:4.0} ms  f0 {:5.0} Hz  centroid {:5.0}/{:5.0}/{:5.0} Hz  hi/lo {:+5.1} dB",
-        db(peak), dur_ms, f0, at(5.0), at(30.0), at(100.0), 10.0 * (hi / lo.max(1e-12)).log10()
+        "{name:28} peak {:5.1} dB  len {:4.0} ms  f0 {:5.0} Hz  centroid {:5.0}/{:5.0}/{:5.0} Hz  hi/lo {:+5.1} dB  jump {:.3}",
+        db(peak), dur_ms, f0, at(5.0), at(30.0), at(100.0), 10.0 * (hi / lo.max(1e-12)).log10(), jump
     );
 }
 
