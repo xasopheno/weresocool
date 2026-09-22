@@ -115,11 +115,6 @@ fn fast_noise(index: usize, seed: u64) -> f64 {
     ((x as i64) as f64) / (i64::MAX as f64)
 }
 
-/// Deterministic noise in range [-0.5, 0.5] for phase modulation
-#[inline]
-fn noise_offset(index: usize) -> f64 {
-    fast_noise(index, 0x9E3779B97F4A7C15) * 0.5
-}
 
 /// Soft clipper that adds odd harmonics - mimics membrane nonlinearity during decay.
 /// drive > 1.0 increases saturation, drive = 1.0 is nearly linear.
@@ -897,18 +892,11 @@ impl DrumState {
 
 impl Voice {
     #[inline]
-    pub fn calculate_current_phase(info: &SampleInfo, osc_type: &OscType, prev_phase: f64) -> f64 {
-        let rand = if *osc_type == OscType::Noise {
-            noise_offset(info.sample_index)
-        } else {
-            0.0
-        };
-
+    pub fn calculate_current_phase(info: &SampleInfo, _osc_type: &OscType, prev_phase: f64) -> f64 {
         if info.gain == 0.0 {
             0.0
         } else {
-            ((TAU / info.sample_rate).mul_add(info.frequency, prev_phase) + rand)
-                % TAU
+            (TAU / info.sample_rate).mul_add(info.frequency, prev_phase) % TAU
         }
     }
 }
@@ -990,7 +978,12 @@ impl Waveform for OscType {
                 let t = phase / TAU;
                 (2.0 * t - 1.0 - poly_blep(t, info.frequency / info.sample_rate)) * info.gain
             }
-            OscType::Noise => phase.sin() * info.gain,
+            // Air, not a pitch. This used to be a sine whose phase took a
+            // random nudge each sample, which is a warble centred on the
+            // note — its spectrum followed `Fm`, so every breath, hiss and
+            // cymbal in the library was a narrow band near the fundamental
+            // rather than the broadband it was written as.
+            OscType::Noise => fast_noise(info.sample_index, 0x5EED_1A9E_D00D_F00D) * info.gain,
             // Two operators and feedback, on the unwrapped cycle count so a
             // non-integer ratio never jumps at the carrier's wrap.
             OscType::Fm2 { ratio, feedback, .. } => {

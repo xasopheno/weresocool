@@ -84,9 +84,7 @@ fn report(name: &str, x: &[f64]) {
         Some(v) => v,
         None => f0_bin as f64 * SR / n0 as f64,
     };
-    // Past the attack, where the envelope is not spreading the spectrum.
-    let skip = (0.25 * SR) as usize;
-    let x = if x.len() > skip + 16_384 { &x[skip..] } else { x };
+
     // Centroid at 5, 30 and 100 ms, 1024-sample frames, to 12 kHz.
     let at = |ms: f64| {
         let i = (ms / 1000.0 * SR) as usize;
@@ -108,8 +106,12 @@ fn report(name: &str, x: &[f64]) {
     // How much of the energy sits where no harmonic of `f0` is: what a
     // naive oscillator folds back over Nyquist, and what an aliased
     // sound is made of.
-    let n2 = 8192.min(x.len());
-    let s2 = spectrum(&x[..n2], 20_000.0);
+    // Past the attack, where the envelope would spread the spectrum and
+    // read as energy off the harmonics.
+    let skip = (0.25 * SR) as usize;
+    let steady = if x.len() > skip + 8192 { &x[skip..] } else { x };
+    let n2 = 8192.min(steady.len());
+    let s2 = spectrum(&steady[..n2], 20_000.0);
     let hz2 = SR / n2 as f64;
     let (mut off, mut tot) = (0.0, 0.0);
     for (k, m) in s2.iter().enumerate().skip(1) {
