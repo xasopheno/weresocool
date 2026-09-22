@@ -3,8 +3,8 @@ import lib/fx/space.socool
 
 { f: 110, l: 1/2, g: 1, p: 0 }
 
--- hands: a shakuhachi over a deep hand-drum groove. Sixteenths, two bars
--- around, built up over eight times around.
+-- hands: the shakuhachi line from flute.socool over a deep hand-drum
+-- groove. Sixteenths, two bars around, eight times around.
 --
 --   weresocool ui hands.socool
 --
@@ -16,9 +16,6 @@ import lib/fx/space.socool
 size = ^1 { min: 1/2, max: 2, name: "size" }
 
 push = ^1/2 { min: 0, max: 1, name: "push" }
-
--- One time around: two bars of sixteenths. Everything is fitted to it.
-cycle = { Lm 8 }
 
 -- The bass: a palm in the middle of a big head, dropping a fourth as it
 -- speaks. The low end of the groove and the thing everything sits on.
@@ -89,39 +86,33 @@ bends = {
     | bend | Lm 1/4 | Repeat 32
 }
 
--- The shakuhachi, a minor pentatonic two octaves over the drums, its
--- phrase fitted to one time around so it breathes with the cycle.
+-- The melody, as written in flute.socool: the shakuhachi with its own
+-- overtones, a sixteen-note line in fifths and thirds over a long-short
+-- rhythm, said twice with the second a tone up. `Fm 4` is the only
+-- change — that piece is written at 440 and the drums are at 110.
 line = {
-    flute.shaku | Gm 5/2
-    | Fm [4, 24/5, 16/3, 6, 16/3]
-    | Lm [4, 2, 4, 3, 3]
-    | Repeat 5
-    | FitLength cycle
-}
-
--- A low drone under the flute, the way a shruti box sits under a raga.
-drone = {
-    flute.shaku | Gm 1
-    | Fm [1, 3/2]
-    | Lm 4
-    | Repeat 2
-    | FitLength cycle
-}
-
--- The build: each part gets its own way in across the eight times
--- around, one step of its cell each time. The `Repeat` goes on the part
--- and not on the `Overlay`, because a cell inside an overlaid voice
--- counts which voice it is, not which time around.
-main = {
-    Overlay [
-        lows | Gm [1/2, 3/4, 1, 1, 1, 1, 1, 1] | Repeat 8,
-        ghosts | Gm [0, 1/2, 3/4, 1, 1, 1, 1, 1] | Repeat 8,
-        tones | Gm [0, 0, 1/2, 3/4, 1, 1, 1, 1] | Repeat 8,
-        slaps | Gm [0, 0, 0, 1/3, 2/3, 1, 1, 1] | Repeat 8,
-        bends | Gm [0, 0, 0, 0, 1/2, 1, 1, 1] | Repeat 8,
-        drone | Gm [0, 0, 1/3, 2/3, 1, 1, 1, 1] | Repeat 8,
-        line | Gm [0, 0, 0, 0, 1/2, 3/4, 1, 1] | Repeat 8,
+    flute.shaku | Gm 1/2
+    | Overlay [
+        { 1, 3, 1, -1 },
+        { 1, 0, 1, 1 },
+        { 3/4, 2, 1/2, -1/2 },
+        { 2/3, 0, 1/2, 1/2 },
+        { 1/4, 1, 1/4, -1/5 },
+        { 1/4, 0, 1/4, 1/5 },
     ]
+    | Fm 4
+    | Fm [3/5, 2/3, 9/8, 5/4, 3/4, 1/2, 3/2, 9/8, 3/5, 2/3, 5/4, 5/3, 1/2, 3/4, 5/3, 2 | Lm 4]
+    | Lm [7/3, 2/3]
+    | Repeat 16
+    | Seq [AsIs, Fm 9/8]
+}
+
+-- The drums: five lines through one grid, all of them playing. Eight
+-- times around is the loop the melody rides on.
+drums = { Overlay [lows, ghosts, tones, slaps, bends] | Repeat 8 }
+
+main = {
+    Overlay [drums, line | FitLength drums]
     | space.room
     | Limit { ceiling: 9/10 }
 }
