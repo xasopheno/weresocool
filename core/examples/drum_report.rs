@@ -80,7 +80,13 @@ fn report(name: &str, x: &[f64]) {
     let n0 = 4096.min(x.len());
     let s0 = spectrum(&x[..n0], 600.0);
     let f0_bin = (1..s0.len()).max_by(|&a, &b| s0[a].total_cmp(&s0[b])).unwrap_or(0);
-    let f0 = f0_bin as f64 * SR / n0 as f64;
+    let f0 = match std::env::var("WSC_F0").ok().and_then(|v| v.parse::<f64>().ok()) {
+        Some(v) => v,
+        None => f0_bin as f64 * SR / n0 as f64,
+    };
+    // Past the attack, where the envelope is not spreading the spectrum.
+    let skip = (0.25 * SR) as usize;
+    let x = if x.len() > skip + 16_384 { &x[skip..] } else { x };
     // Centroid at 5, 30 and 100 ms, 1024-sample frames, to 12 kHz.
     let at = |ms: f64| {
         let i = (ms / 1000.0 * SR) as usize;
@@ -99,9 +105,30 @@ fn report(name: &str, x: &[f64]) {
     // loudest legitimate partial could do in one sample: over 1 is a
     // discontinuity, a click.
     let jump = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f64, f64::max);
+    // How much of the energy sits where no harmonic of `f0` is: what a
+    // naive oscillator folds back over Nyquist, and what an aliased
+    // sound is made of.
+    let n2 = 8192.min(x.len());
+    let s2 = spectrum(&x[..n2], 20_000.0);
+    let hz2 = SR / n2 as f64;
+    let (mut off, mut tot) = (0.0, 0.0);
+    for (k, m) in s2.iter().enumerate().skip(1) {
+        let f = k as f64 * hz2;
+        let e = m * m;
+        tot += e;
+        if f0 > 1.0 {
+            let n = (f / f0).round().max(1.0);
+            // A Hann window spreads a partial over about three bins, so
+            // anything nearer than that to a harmonic is that harmonic.
+            if (f - n * f0).abs() > (0.04 * f0).max(3.0 * hz2) {
+                off += e;
+            }
+        }
+    }
+    let alias = 100.0 * off / tot.max(1e-18);
     println!(
-        "{name:28} peak {:5.1} dB  len {:4.0} ms  f0 {:5.0} Hz  centroid {:5.0}/{:5.0}/{:5.0} Hz  hi/lo {:+5.1} dB  jump {:.3}",
-        db(peak), dur_ms, f0, at(5.0), at(30.0), at(100.0), 10.0 * (hi / lo.max(1e-12)).log10(), jump
+        "{name:28} peak {:5.1} dB  len {:4.0} ms  f0 {:5.0} Hz  centroid {:5.0}/{:5.0}/{:5.0} Hz  hi/lo {:+5.1} dB  jump {:.3}  off-harmonic {:4.1}%",
+        db(peak), dur_ms, f0, at(5.0), at(30.0), at(100.0), 10.0 * (hi / lo.max(1e-12)).log10(), jump, alias
     );
 }
 
