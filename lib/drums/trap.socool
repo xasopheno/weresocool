@@ -7,17 +7,17 @@
 --   Fm [1, 3/4] | Gm [1, 0, 0, 1] | trap.boom | Lm 1/2 | Repeat 8
 
 boom = {
-    Kick 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 2
+    Kick 808 Ctl { attack: 17/50, body: 39/250, tone: 27/40, length: 3/25 } | Gm 2
     | Fm Lfo { base: 1, rate: 1, depth: 1/4, shape: Env [1, 1, 0, 0, 0, 0, 0, 0], clock: Note }
 }
 
-snare = { Snare trap Ctl { attack: 7/10, wires: 1/2, tone: 7/10, length: 23/100 } | Gm 1 }
+snare = { Snare trap Ctl { attack: 681/1000, wires: 301/1000, tone: 233/250, length: 207/250 } | Gm 1 }
 
-rim = { Rimshot 808 Ctl { tone: 1/2, length: 1/2 } | Gm 3/4 }
+rim = { Rimshot 808 Ctl { tone: 743/1000, length: 1 } | Gm 3/4 }
 
-hat = { HiHat trap Ctl { attack: 7/10, metal: 1/2, length: 1/2 } | Gm 3/4 }
+hat = { HiHat trap Ctl { attack: 29/40, metal: 609/1000, length: 951/1000 } | Gm 3/4 }
 
-openhat = { OpenHat trap Ctl { attack: 7/10, metal: 1/2, length: 1/2 } | Gm 3/4 }
+openhat = { OpenHat trap Ctl { attack: 683/1000, metal: 763/1000, length: 87/100 } | Gm 3/4 }
 
 roll = { Seq [hat, hat | Gm 4/5, hat | Gm 3/5, hat | Gm 2/5] | Lm 1/4 }
 
@@ -31,7 +31,7 @@ main = {
         Gm [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0] | rim | Lm 1/4 | Repeat 32,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
-    | Lm ^197/100 { min: 1/4, max: 4, name: "speed" }
+    | Lm ^547/200 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
     | Limit { ceiling: 9/10 }
 }
