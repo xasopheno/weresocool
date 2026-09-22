@@ -1,31 +1,42 @@
 { f: 220, l: 1/4, g: 1, p: 0 }
 
--- glass: a struck wineglass. Odd partials on a slow attack, ringing.
--- `tone` for notes, `rub` for a finger around the rim.
+-- glass: things that ring. `tone` is a struck wineglass — a flash of
+-- bright partials that are gone in a moment, leaving a nearly pure tone
+-- underneath, which is what makes glass sound like glass. `rub` is a
+-- wet finger on the rim, where the noise is the finger and the glass is
+-- what answers it.
 --
 --   import lib/tones/glass.socool
---   Fm 2 | glass.tone
+--   Fm [1, 5/4, 3/2] | glass.tone
+
+-- The high partials of a struck glass: inharmonic, and short.
+flash = Lfo { base: 0, rate: 8, depth: 1, shape: Env [1, 0, 0], clock: Note }
+
+shimmer = Lfo { base: 0, rate: 5, depth: 1/400, shape: Sine, clock: Note }
 
 tone = {
-    Fn `sin(tau * x) + sin(3 * tau * x) / 4 + sin(5.3 * tau * x) / 9`
-    | Fm Lfo { base: 1, rate: 5, depth: 1/300, shape: Sine, clock: Note }
-    | AD(1/40, 1, 1)
-    | Lowpass Ctl { cutoff: 14, q: 3/2 }
+    Overlay [
+        Fn `sin(tau * x)`,
+        Fn `sin(tau * x)` | Fm 53/10 | Gm 2/5 * flash,
+        Fn `sin(tau * x)` | Fm 92/10 | Gm 1/4 * flash,
+        Noise | Gm 1/3 * flash | Bandpass { cutoff: 16, q: 3 },
+    ]
+    | Gm 2
+    | Fm 1 + shimmer
+    | AD(1/128, 3/2, 2)
 }
 
 rub = {
-    Noise | Gm 1/6
+    Noise | Gm 3/2
     | Gm Lfo { base: 1/2, rate: 1/2, depth: 1/2, shape: Env [0, 1, 1, 0], clock: Note }
     | Body Ctl { ratios: Free, modes: 8, decay: 3, bright: 3/5, spread: 21/20, mix: 1 }
 }
 
 main = {
     Overlay [
-        Fm [2, 5/2, 3, 4, 3, 5/2] | Gm [1, 0, 1, 0, 1, 1, 0, 1] | tone | Lm 1/2 | Repeat 16,
-        Fm [1, 3/2] | rub | Gm 3 | Lm 8 | Repeat 2,
-        Fm [4, 6, 5, 8] | Gm [0, 1, 0, 0, 1, 0, 0, 1] | tone | Gm 1/2 | Lm 1/2 | Repeat 16,
-        Fm 3 | rub | Gm 2 | Lm 16 | Repeat 1,
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | Gm [1, 0, 1, 1, 0, 1] | tone | Lm 1/2 | Repeat 12,
+        Fm [1/2, 2/3] | rub | Gm 3/4 | Lm 4 | Repeat 2,
     ]
-    | Repeat 4
-    | Reverb { mix: 1/3, size: 7/10 }
+    | Repeat 3
+    | Reverb { mix: 1/3, size: 4/5, decay: 4/5 }
 }

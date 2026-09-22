@@ -1,41 +1,66 @@
 { f: 220, l: 1/4, g: 1, p: 0 }
 
--- reed: a pulse through a resonant lowpass with the breath on it.
--- `tone` is a clarinet-ish square; `oboe` a narrower pulse, brighter;
--- `harmonica` a saw with a bandpass and a shake.
+-- reed: a column of air with something buzzing at one end. What a reed
+-- does that a filter does not is open with pressure — the harder it is
+-- blown the brighter it gets — so every one of these has the breath in
+-- the attack and a filter that opens with it and settles back.
 --
 --   import lib/tones/reed.socool
---   Fm 1 | reed.tone
+--   Fm [1, 9/8, 5/4] | reed.tone
 
+-- Vibrato that arrives rather than being there: the wobble times an
+-- envelope that is nothing at first.
+wobble = Lfo { base: 0, rate: 5, depth: 1/200, shape: Sine, clock: Note }
+
+quiver = Lfo { base: 0, rate: 6, depth: 1/250, shape: Sine, clock: Note }
+
+late = Lfo { base: 0, rate: 1/2, depth: 1, shape: Env [0, 0, 1], clock: Note }
+
+soon = Lfo { base: 0, rate: 3/4, depth: 1, shape: Env [0, 1, 1], clock: Note }
+
+-- The chiff: air before the reed catches, at the start of every note.
+chiff(g) = { Noise | Gm g | Gm Lfo { base: 0, rate: 12, depth: 1, shape: Env [1, 0, 0], clock: Note } }
+
+-- A clarinet: a closed pipe, so the even harmonics are missing, and a
+-- lowpass that opens as the note is leaned on and falls back.
 tone = {
-    Square 1/2
-    | Fm Lfo { base: 1, rate: 5, depth: 1/200, shape: Sine, clock: Note }
-    | AD(1/12, 1/3, 1)
-    | Lowpass Ctl { cutoff: Lfo { base: 3, rate: 1, depth: 3, shape: Env [1/2, 1, 1, 1/2], clock: Note }, q: 3 }
+    Overlay [Square 1/2, chiff(1/5)]
+    | Fm 1 + wobble * late
+    | Filter Ctl { cutoff: Lfo { base: 3/2, rate: 1, depth: 9, shape: Env [0, 1, 3/5, 1/2], clock: Note }, res: 2/5, mode: Ladder }
+    | Gm 3/2
+    | AD(1/12, 1/3, 2)
 }
 
+-- An oboe: a narrow pulse, a hard formant where the bore resonates, and
+-- a brighter opening than the clarinet's.
 oboe = {
-    Square 1/8
-    | Fm Lfo { base: 1, rate: 6, depth: 1/300, shape: Sine, clock: Note }
-    | AD(1/16, 1/3, 1)
-    | Bandpass Ctl { cutoff: 5, q: 2 }
-    | Lowpass Ctl { cutoff: 12, q: 1 }
+    Overlay [Square 7/10, chiff(1/4)]
+    | Fm 1 + quiver * soon
+    | Bandpass Ctl { cutoff: Lfo { base: 4, rate: 1, depth: 4, shape: Env [1/2, 1, 4/5], clock: Note }, q: 5/2 }
+    | Filter Ctl { cutoff: Lfo { base: 4, rate: 1, depth: 10, shape: Env [0, 1, 3/4], clock: Note }, res: 1/3, mode: Ladder }
+    | Gm 5/2
+    | AD(1/16, 1/3, 2)
 }
 
+-- A harmonica: two reeds a hair apart so they beat, through the cupped
+-- hands that open and close.
 harmonica = {
-    Saw
-    | Gm Lfo { base: 1, rate: 5, depth: 1/4, shape: Sine, clock: Note }
-    | AD(1/24, 1/4, 1)
-    | Bandpass Ctl { cutoff: 4, q: 3/2 }
+    Overlay [
+        Saw,
+        Saw | Fm 1 + 1/250 | Gm 4/5,
+        chiff(1/3),
+    ]
+    | Bandpass Ctl { cutoff: Lfo { base: 3, rate: 1/2, depth: 3/4, shape: Sine, clock: Note }, q: 2 }
+    | Gm 2/3
+    | AD(1/24, 1/4, 2)
 }
 
 main = {
     Overlay [
-        Fm [1, 9/8, 5/4, 3/2 | Lm 3] | tone | Lm 1 | Repeat 8,
-        Fm [2, 5/2, 3 | Lm 2] | Gm [1, 0, 1, 1] | oboe | Gm 3/4 | Lm 1 | Repeat 8,
-        Fm [1/2 | Lm 6, 2/3 | Lm 2] | harmonica | Gm 1/2 | Lm 1 | Repeat 2,
-        Fm [4, 3, 4, 5] | Gm [0, 1, 0, 0, 1, 0, 1, 0] | oboe | Gm 1/2 | Lm 1/2 | Repeat 16,
+        Fm [1, 9/8, 5/4, 3/2, 5/4, 9/8, 1 | Lm 2] | tone | Lm 1/2 | Repeat 14,
+        Fm [2, 5/2, 3, 5/2] | Gm [1, 0, 1, 0, 1, 1] | oboe | Gm 2/3 | Lm 1 | Repeat 6,
+        Fm [1/2, 2/3, 3/4, 1] | Gm [1, 1, 0, 1] | harmonica | Gm 1/2 | Lm 1 | Repeat 6,
     ]
-    | Repeat 4
-    | Reverb { mix: 1/4, size: 1/2 }
+    | Repeat 3
+    | Reverb { mix: 1/5, size: 3/5 }
 }

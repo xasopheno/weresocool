@@ -1,42 +1,75 @@
 { f: 220, l: 1/4, g: 1, p: 0 }
 
--- organ: drawbars, a table, a pipe. `tone` is a drawbar organ with a
--- slow rotor; `pipe` a breathy flue with chiff; `wurli` an electric
--- piano.
+-- organ: drawbars, and the cabinet they come out of. An organ's tone
+-- does not change while a key is held — that is what an organ is — so
+-- everything that moves is the room: a Leslie, whose horn and drum turn
+-- at slightly different speeds, throwing the highs around and bending
+-- them as they come toward you and away.
 --
 --   import lib/tones/organ.socool
---   Fm 1 | organ.tone
+--   Fm [1, 5/4, 3/2] | organ.tone
+
+-- The horn: fast, and it carries the top. Amplitude and pitch together,
+-- which is what a rotating speaker does to a note.
+horn = Lfo { base: 0, rate: 27/4, depth: 1/4, shape: Sine }
+
+horn_bend = Lfo { base: 0, rate: 27/4, depth: 1/300, shape: Sine }
+
+-- The drum: slower, and it carries the bottom.
+rotor = Lfo { base: 0, rate: 23/4, depth: 1/6, shape: Sine }
+
+-- The click of the key contacts, before the tone: every Hammond has it
+-- and it is half of why one sounds like one.
+click = { Noise | Gm 3 | Gm Lfo { base: 0, rate: 64, depth: 1, shape: Env [1, 0, 0], clock: Note } | Highpass { cutoff: 12, q: 1 } }
 
 tone = {
-    Fn `sin(tau * x) + sin(2 * tau * x) / 2 + sin(3 * tau * x) / 3 + sin(4 * tau * x) / 5 + sin(6 * tau * x) / 8`
-    | Gm Lfo { base: 1, rate: 3/2, depth: 1/5, shape: Sine }
-    | Fm Lfo { base: 1, rate: 3/2, depth: 1/400, shape: Sine }
-    | AD(1/64, 1/32, 1)
+    Overlay [
+        Fn `sin(tau * x) + sin(2 * tau * x) / 2 + sin(3 * tau * x) / 3 + sin(4 * tau * x) / 5 + sin(6 * tau * x) / 8 + sin(8 * tau * x) / 12`
+        | Gm 1 + rotor
+        | Fm 1 + horn_bend
+        | Highpass Ctl { cutoff: 1/2, q: 1 },
+        click,
+    ]
+    | Gm 1 + horn / 2
+    | Gm 1/2
+    | AD(1/128, 1/64, 2)
 }
 
+-- The pipe's vibrato, arriving after the note has spoken.
+breathe = Lfo { base: 0, rate: 4, depth: 1/400, shape: Sine, clock: Note }
+
+after = Lfo { base: 0, rate: 1/2, depth: 1, shape: Env [0, 1, 1], clock: Note }
+
+-- The amplifier's tremolo, which never stops.
+trem = Lfo { base: 0, rate: 5, depth: 1/5, shape: Sine }
+
+-- A pipe: air finding the edge, then the note. The chiff is the whole
+-- attack and the pipe itself barely moves.
 pipe = {
     Overlay [
-        Fn `sin(tau * x) + sin(3 * tau * x) / 6`,
-        Noise | Gm 1/12 | AD(1/128, 1/12, 1) | Bandpass { cutoff: 8, q: 3 },
+        Fn `sin(tau * x) + sin(3 * tau * x) / 6 + sin(5 * tau * x) / 14`,
+        Noise | Gm 1 | Gm Lfo { base: 0, rate: 10, depth: 1, shape: Env [1, 0, 0], clock: Note } | Bandpass { cutoff: 7, q: 3 },
     ]
-    | Fm Lfo { base: 1, rate: 4, depth: 1/400, shape: Sine, clock: Note }
-    | AD(1/24, 1/4, 1)
+    | Fm 1 + breathe * after
+    | Gm 2
+    | AD(1/24, 1/4, 2)
 }
 
+-- A Wurlitzer: a reed struck, so the index falls away and the bark with
+-- it, and the tremolo the amplifier put on everything.
 wurli = {
-    FmOsc Ctl { ratio: 1, index: Lfo { base: 1/4, rate: 1, depth: 3/2, shape: Env [1, 1/4, 0], clock: Note }, feedback: 0 }
-    | AD(1/128, 3/2, 1)
-    | Gm Lfo { base: 1, rate: 5, depth: 1/6, shape: Sine }
+    FmOsc Ctl { ratio: 1, index: Lfo { base: 1/4, rate: 1, depth: 2, shape: Env [1, 1/4, 0], clock: Note }, feedback: 0 }
+    | AD(1/128, 3/2, 2)
+    | Gm 1 + trem
     | Lowpass Ctl { cutoff: 10, q: 1 }
 }
 
 main = {
     Overlay [
-        Fm [1 | Lm 4, 4/3 | Lm 4] | tone | Gm 1/2 | Lm 1 | Repeat 2,
-        Fm [2, 5/2, 3, 4 | Lm 5] | pipe | Gm 1/2 | Lm 1 | Repeat 2,
-        Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | Gm [1, 1, 0, 1, 1, 0, 1, 0] | wurli | Gm 3/4 | Lm 1/2 | Repeat 16,
-        Fm [1/2, 2/3] | tone | Gm 1/2 | Lm 8 | Repeat 2,
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4] | Gm [1, 3/4, 1, 3/4] | tone | Lm 1/2 | Repeat 12,
+        Fm [2, 5/2, 3] | Gm [1, 0, 1] | pipe | Gm 2/3 | Lm 1 | Repeat 6,
+        Fm [1/2, 5/8, 3/4, 1] | wurli | Gm 3/4 | Lm 1 | Repeat 4,
     ]
-    | Repeat 4
+    | Repeat 3
     | Reverb { mix: 1/5, size: 1/2 }
 }

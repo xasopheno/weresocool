@@ -1,43 +1,66 @@
 { f: 220, l: 1/4, g: 1, p: 0 }
 
--- keys: things with keys. `piano` is a hammer on a stiff string with
--- a soundboard, `harpsichord` a quill on a bright loop, `clav` a pluck
--- through a wah and a bit of drive, `toy` a tiny bar, three modes.
+-- keys: things with hammers and plectra. What all of them share is that
+-- the attack is a different sound from the note — a hammer on felt, a
+-- quill letting go — and it is bright and it is over in a moment. The
+-- note underneath is what is left.
 --
 --   import lib/tones/keys.socool
 --   Fm [1, 5/4, 3/2] | keys.piano
 
+-- The hammer, the quill, the tine: noise that is gone before the note
+-- has settled, and the brightness that goes with it.
+knock = Lfo { base: 0, rate: 40, depth: 1, shape: Env [1, 0, 0], clock: Note }
+
+-- How the top of a struck string falls away faster than the bottom.
+dull = Lfo { base: 0, rate: 1/2, depth: 22, shape: Env [1, 1/4, 1/8, 1/8], clock: Note }
+
 piano = {
-    Strike { hard: 1/2 } | Gm 1
-    | Body Ctl { ratios: Free, modes: 12, decay: 3, bright: 7/10, spread: 51/50, mix: 1, strike: 1/7 }
-    | Lowpass Ctl { cutoff: 20, q: 1/2 }
+    Overlay [
+        Strike { hard: 1/2 } | Gm 1
+        | Body Ctl { ratios: Free, modes: 12, decay: 3, bright: 4/5, spread: 51/50, mix: 1, strike: 1/7 },
+        Noise | Gm 2 * knock | Bandpass { cutoff: 9, q: 2 },
+    ]
+    | Lowpass Ctl { cutoff: 2 + dull, q: 1/2 }
     | Resonator Ctl { fm: 1/4, modes: 6, decay: 1/2, bright: 3/5, spread: 3/2, mix: 1/6 }
+    | Gm 1/2
 }
 
 harpsichord = {
-    Strike { hard: 1 } | Gm 1
-    | Loop [Filter { cutoff: 40, mode: Highshelf, gain: 4/5 }] Ctl { fm: 1, gain: 97/100, damp: 1/10 }
+    Overlay [
+        Strike { hard: 1 } | Gm 1
+        | Loop [Filter { cutoff: 40, mode: Highshelf, gain: 4/5 }] Ctl { fm: 1, gain: 97/100, damp: 1/10 },
+        Noise | Gm 3/2 * knock | Highpass { cutoff: 20, q: 1 },
+    ]
+    | Gm 1/4
 }
 
 clav = {
     Strike { hard: 1 } | Gm 1
     | Loop [Filter { cutoff: 12, mode: Lowpass, res: 1/2 }] Ctl { fm: 1, gain: 96/100, damp: 1/4 }
-    | Bandpass Ctl { cutoff: Lfo { base: 8, rate: 1, depth: 6, shape: Env [1, 0, 0], clock: Note }, q: 2 }
+    | Bandpass Ctl { cutoff: Lfo { base: 6, rate: 3/2, depth: 14, shape: Env [1, 1/5, 0], clock: Note }, q: 5/2 }
     | Drive Ctl { gain: 2, out: 3/4, shape: Tanh }
+    | Gm 1/2
 }
 
+-- A music box: a plucked comb tooth, all attack and a long thin ring.
 toy = {
-    Strike { hard: 7/10 } | Gm 1
-    | Body Ctl { ratios: Bar, modes: 3, decay: 3/4, bright: 3/5, mix: 1, strike: 1/4 }
+    Overlay [
+        Strike { hard: 7/10 } | Gm 1
+        | Body Ctl { ratios: Bar, modes: 5, decay: 5/4, bright: 1/2, mix: 1, strike: 1/6 },
+        Noise | Gm 1 * knock | Bandpass { cutoff: 24, q: 4 },
+    ]
+    | Lowpass Ctl { cutoff: 4 + dull, q: 1 }
+    | Gm 1/4
 }
 
 main = {
     Overlay [
-        Fm [1, 5/4, 3/2, 2, 3/2, 5/4, 1, 3/4] | Gm [1, 3/5, 4/5, 1, 3/5, 4/5, 1, 1/2] | piano | Lm 1/2 | Repeat 16,
-        Fm [2, 9/4, 5/2, 3, 5/2, 9/4, 2, 3/2] | Gm [0, 1, 0, 1, 0, 1, 0, 1] | harpsichord | Gm 3/4 | Lm 1/4 | Repeat 32,
-        Fm [1/2, 1/2, 3/4, 1/2, 2/3, 1/2, 3/4, 9/16] | Gm [1, 0, 1, 1, 0, 1, 0, 1] | clav | Gm 3/4 | Lm 1/4 | Repeat 32,
-        Fm [4, 5, 6, 8, 6, 5, 4, 3] | Gm [1, 0, 0, 0, 1, 0, 0, 0] | toy | Gm 1/2 | Lm 1/2 | Repeat 16,
+        Fm [1, 5/4, 3/2, 2, 3/2, 5/4, 1 | Lm 2] | piano | Lm 1/2 | Repeat 14,
+        Fm [2, 5/2, 3, 4] | Gm [1, 0, 1, 0, 1, 1] | harpsichord | Gm 1/2 | Lm 1/2 | Repeat 12,
+        Fm [1/2, 2/3, 3/4] | Gm [1, 0, 1] | clav | Gm 1/2 | Lm 1/2 | Repeat 12,
+        Fm [4, 9/2, 5, 6] | Gm [0, 1, 0, 0, 1, 0, 0, 1] | toy | Gm 1/2 | Lm 1/4 | Repeat 24,
     ]
-    | Repeat 4
-    | Reverb { mix: 1/5, size: 1/2 }
+    | Repeat 3
+    | Reverb { mix: 1/4, size: 3/5 }
 }

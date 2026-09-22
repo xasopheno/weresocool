@@ -1,60 +1,62 @@
 { f: 220, l: 1/4, g: 1, p: 0 }
 
--- voice: vowels. A saw through three formant bands summed, one file per
--- mouth: `ah`, `oo`, `ee`, and `throat`, a low drone with a fold and a
--- walk in its formants.
+-- voice: vowels. Three formants on a buzzing source, the first two
+-- placing the vowel and the third the throat. What makes it a voice
+-- rather than a filter bank is what happens at the start: a breath
+-- before the tone, the formants settling as the jaw does, and vibrato
+-- that arrives late rather than being there from the first sample.
 --
 --   import lib/tones/voice.socool
 --   Fm [1, 9/8, 5/4] | voice.ah
 
-ah = {
+-- Vibrato as a singer does it: a five-a-second wobble multiplied by an
+-- envelope that is nothing for the first part of the note. Two waves in
+-- one slot, which the ring multiplies out.
+wobble = Lfo { base: 0, rate: 5, depth: 1/90, shape: Sine, clock: Note }
+
+late = Lfo { base: 0, rate: 1/2, depth: 1, shape: Env [0, 0, 1, 1], clock: Note }
+
+sung = { Fm 1 + wobble * late }
+
+-- The breath that starts a sung note, gone before the tone settles.
+breath = { Noise | Gm Lfo { base: 0, rate: 8, depth: 1, shape: Env [1, 0, 0], clock: Note } | Gm 1/6 }
+
+-- A vowel: two formants that slide from where the mouth was to where it
+-- is going, and a fixed third for the throat.
+vowel(f1, f2, to1, to2) = {
     Overlay [
-        Saw | Bandpass Ctl { cutoff: 3, q: 6 },
-        Saw | Bandpass Ctl { cutoff: 11/2, q: 8 } | Gm 3/5,
-        Saw | Bandpass Ctl { cutoff: 12, q: 10 } | Gm 1/3,
+        Saw | Bandpass Ctl { cutoff: Lfo { base: f1, rate: 1/2, depth: to1, shape: Env [0, 1, 1], clock: Note }, q: 7 },
+        Saw | Bandpass Ctl { cutoff: Lfo { base: f2, rate: 1/2, depth: to2, shape: Env [0, 1, 1], clock: Note }, q: 9 } | Gm 3/5,
+        Saw | Bandpass Ctl { cutoff: 12, q: 10 } | Gm 1/4,
+        breath,
     ]
-    | Gm 1/2
-    | Fm Lfo { base: 1, rate: 5, depth: 1/150, shape: Sine, clock: Note }
-    | AD(1/8, 1/2, 1)
+    | Gm 2
+    | sung
+    | AD(1/10, 1/2, 2)
 }
 
-oo = {
-    Overlay [
-        Saw | Bandpass Ctl { cutoff: 3/2, q: 6 },
-        Saw | Bandpass Ctl { cutoff: 4, q: 8 } | Gm 1/3,
-        Saw | Bandpass Ctl { cutoff: 11, q: 12 } | Gm 1/6,
-    ]
-    | Gm 1/2
-    | Fm Lfo { base: 1, rate: 5, depth: 1/150, shape: Sine, clock: Note }
-    | AD(1/8, 1/2, 1)
-}
+ah = { vowel(5/2, 4, 4/5, 1) }
 
-ee = {
-    Overlay [
-        Saw | Bandpass Ctl { cutoff: 5/4, q: 6 },
-        Saw | Bandpass Ctl { cutoff: 10, q: 8 } | Gm 3/5,
-        Saw | Bandpass Ctl { cutoff: 14, q: 10 } | Gm 2/5,
-    ]
-    | Gm 1/2
-    | Fm Lfo { base: 1, rate: 5, depth: 1/150, shape: Sine, clock: Note }
-    | AD(1/8, 1/2, 1)
-}
+oo = { vowel(3/2, 7/2, 1/4, 1/2) }
 
+ee = { vowel(5/4, 8, -1/5, 3) }
+
+-- The throat alone, no mouth on it: a low buzz through one wide band.
 throat = {
     Overlay [Saw | Fm 1/4, Square 1/3 | Fm 1/4 | Gm 1/2]
-    | Gm 1/3
-    | AD(1/2, 1, 1)
-    | Drive Ctl { gain: 3, out: 1/2, shape: Fold }
-    | Filter Ctl { cutoff: Lfo { base: 4, rate: 1/6, depth: 3, shape: Walk }, res: 4/5, mode: Bandpass }
+    | Bandpass Ctl { cutoff: Lfo { base: 2, rate: 1/3, depth: 3/2, shape: Env [1, 2, 1], clock: Note }, q: 3 }
+    | sung
+    | Gm 3/2
+    | AD(1/4, 1, 2)
 }
 
 main = {
     Overlay [
-        Fm [1, 9/8, 5/4, 3/2 | Lm 2] | ah | Lm 1 | Repeat 8,
-        Fm [3/2, 5/3, 2, 3/2 | Lm 2] | oo | Gm 3/4 | Lm 1 | Repeat 8,
-        Fm [2, 9/4, 5/2, 3 | Lm 2] | Gm [1, 0, 1, 0] | ee | Gm 1/2 | Lm 1 | Repeat 8,
-        Fm [1 | Lm 16] | throat | Gm 3/4 | Lm 1 | Repeat 1,
+        Fm [1, 9/8, 5/4, 4/3, 5/4, 9/8] | ah | Lm 1 | Repeat 6,
+        Fm [2, 9/4, 5/2, 8/3] | Gm [1, 0, 1, 1] | ee | Gm 2/3 | Lm 3/2 | Repeat 4,
+        Fm [1/2, 5/8, 2/3] | oo | Gm 3/4 | Lm 2 | Repeat 3,
+        Fm [1/2 | Lm 6] | throat | Gm 1/2 | Lm 1 | Repeat 1,
     ]
-    | Repeat 4
-    | Reverb { mix: 1/4, size: 3/5 }
+    | Repeat 2
+    | Reverb { mix: 1/4, size: 7/10, decay: 3/4 }
 }
