@@ -1,0 +1,113 @@
+import lib/fx/space.socool
+
+{ f: 110, l: 1/2, g: 1, p: 0 }
+
+-- hands: a deep hand-drum groove in sixteenths, two bars around, built
+-- up over sixteen. Every drum is a strike on a skin — `Strike` for the
+-- hand, `Body { ratios: Drum }` for the head — so the pitch of a part is
+-- `Fm` on the drum and the whole kit moves with `f`.
+--
+--   weresocool ui hands.socool
+--
+-- `size` is the drum: turn it and every skin follows. `push` is how hard
+-- the hands are playing, which opens the tone and shortens the ring.
+
+size = ^1 { min: 1/2, max: 2, name: "size" }
+
+push = ^1/2 { min: 0, max: 1, name: "push" }
+
+-- The bass: a palm in the middle of a big head, dropping a fourth as it
+-- speaks. The low end of the groove and the thing everything sits on.
+doum = {
+    Strike { hard: 1/5 } | Gm 1/3
+    | Fm Lfo { base: 1, rate: 8, depth: 1/3, shape: Env [1, 0, 0], clock: Note }
+    | Fm size / 2
+    | Body Ctl { ratios: Drum, modes: 6, decay: 1, bright: 2/5, mix: 1, strike: 1/4 }
+}
+
+-- The open tone: fingers at the edge, the head ringing where it is tuned.
+tone = {
+    Strike { hard: 1/2 } | Gm 2/5
+    | Fm size
+    | Body Ctl { ratios: Drum, modes: 7, decay: 1/3 - push / 6, bright: 1/2 + push / 3, mix: 1, strike: 1/6 }
+}
+
+-- The slap: the hand stopped on the head, all crack and no ring.
+slap = {
+    Strike { hard: 1 } | Gm 1
+    | Fm 2 * size
+    | Body Ctl { ratios: Drum, modes: 6, decay: 1/14, bright: 1, mix: 1, strike: 1/12 }
+}
+
+-- Ghost strokes: the fingers never leaving the skin. Quiet, and the
+-- reason the groove moves at all.
+ghost = {
+    Strike { hard: 4/5 } | Gm 1/5
+    | Fm 3/2 * size
+    | Body { ratios: Drum, modes: 5, decay: 1/20, bright: 4/5, mix: 1, strike: 1/9 }
+}
+
+-- The heel of the hand leaning on a big head and bending it up, the way
+-- a bayan does. One a bar, under everything.
+bend = {
+    Strike { hard: 1/6 } | Gm 1/3
+    | Fm Lfo { base: 1, rate: 2, depth: 1/2, shape: Env [1, 3/2, 3/2], clock: Note }
+    | Fm size / 2
+    | Body Ctl { ratios: Drum, modes: 6, decay: 3/2, bright: 1/3, mix: 1, strike: 1/5 }
+}
+
+-- Bells on the wrist: a wash of noise that swells with each stroke.
+rattle = {
+    Noise | Gm 1/2
+    | Gm Env [0, 1, 1/3, 0]
+    | Highpass Ctl { cutoff: 28, q: 1 }
+}
+
+-- Two bars of sixteenths. Each part is its own line through the same
+-- grid, and the grid is the cycle. The `Repeat` is written into each
+-- line rather than hidden in a def: a cell steps once for each time
+-- around, and it only counts the times around it can see.
+
+lows = {
+    Gm [1, 0, 0, 0, 0, 0, 3/5, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 1, 0, 0, 3/5, 0, 0]
+    | doum | Lm 1/4 | Repeat 32
+}
+
+tones = {
+    Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 2/5, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 3/5, 0]
+    | tone | Lm 1/4 | Repeat 32
+}
+
+slaps = {
+    Gm [0, 0, 1/2, 0, 0, 1/3, 0, 0, 0, 0, 1/2, 0, 0, 0, 1/3, 0, 0, 0, 1/2, 0, 0, 1/3, 0, 0, 0, 1/2, 0, 1/3, 0, 0, 1/2, 0]
+    | slap | Lm 1/4 | Repeat 32
+}
+
+ghosts = {
+    Gm [1, 1/2, 3/4, 1/2, 0, 1/2, 1, 1/2, 3/4, 1/2, 0, 1/2, 1, 1/2, 3/4, 1/2]
+    | ghost | Lm 1/4 | Repeat 32
+}
+
+bends = {
+    Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 0, 0, 0, 0]
+    | bend | Lm 1/4 | Repeat 32
+}
+
+rattles = { Gm [1, 0, 1/2, 0, 1, 0, 1/2, 0] | rattle | Lm 1/4 | Repeat 32 }
+
+-- The build: each part gets its own way in across the eight times
+-- around, one step of its cell each time. The `Repeat` goes on the part
+-- and not on the `Overlay`, because a cell inside an overlaid voice
+-- counts which voice it is, not which time around.
+main = {
+    Overlay [
+        lows | Gm [1/2, 3/4, 1, 1, 1, 1, 1, 1] | Repeat 8,
+        ghosts | Gm [0, 1/2, 3/4, 1, 1, 1, 1, 1] | Repeat 8,
+        tones | Gm [0, 0, 1/2, 3/4, 1, 1, 1, 1] | Repeat 8,
+        slaps | Gm [0, 0, 0, 1/3, 2/3, 1, 1, 1] | Repeat 8,
+        bends | Gm [0, 0, 0, 0, 1/2, 1, 1, 1] | Repeat 8,
+        rattles | Gm [0, 0, 0, 0, 0, 1/2, 1, 1] | Repeat 8,
+    ]
+    | space.room
+    | Limit { ceiling: 9/10 }
+}
