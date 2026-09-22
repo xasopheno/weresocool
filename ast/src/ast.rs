@@ -442,6 +442,11 @@ pub struct FmOscDef {
 /// the spectrum mappings when you need precision.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct KickParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing this drum starts from (`Kick 808`). Preset values are
     /// the baseline; any params below override them. Valid names live in
     /// `crate::drum_presets::KICK_PRESETS`; the parser rejects unknown names.
@@ -491,6 +496,11 @@ pub struct KickParams {
 /// + mid-band crack waveshaping.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct SnareParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing this drum starts from (`Snare trap`). See
     /// `crate::drum_presets::SNARE_PRESETS`.
     #[serde(default)]
@@ -544,6 +554,11 @@ pub struct SnareParams {
 /// decay, and a brief pitched attack ping (stick-on-bell character).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct HiHatParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing this drum starts from (`HiHat 909`, `OpenHat dust`).
     /// See `crate::drum_presets::HIHAT_PRESETS`.
     #[serde(default)]
@@ -583,6 +598,11 @@ pub struct HiHatParams {
 /// noise tail — the classic analog clap architecture.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct ClapParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing (`Clap 808`). See `crate::drum_presets::CLAP_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -612,6 +632,11 @@ pub struct ClapParams {
 /// rings (woody/metallic "tock") plus a sharp click transient. Very short.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct RimshotParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing (`Rimshot 808`). See `crate::drum_presets::RIMSHOT_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -640,6 +665,11 @@ pub struct RimshotParams {
 /// and a hand strike instead of a stick.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct TomParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing (`Tom acoustic`). See `crate::drum_presets::TOM_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -684,6 +714,11 @@ pub struct TomParams {
 /// stronger nonlinear coupling.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct RideParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing (`Ride bell`). See `crate::drum_presets::RIDE_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -722,6 +757,11 @@ pub struct RideParams {
 /// is what stops a crash from reading as "a very loud hi-hat."
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct CrashParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing (`Crash splash`). See `crate::drum_presets::CRASH_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -761,6 +801,11 @@ pub struct CrashParams {
 /// of ringing jingle bands on top.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct ShakerParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing (`Shaker tambourine`). See `crate::drum_presets::SHAKER_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -795,6 +840,11 @@ pub struct ShakerParams {
 /// pair for a clangier, denser set of struck-metal partials.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Hash, Ord, PartialOrd, Eq, Default)]
 pub struct CowbellParams {
+    /// The macro knobs that are live: the key, and the slot the surface
+    /// turns. Read at each note's start, so a turn lands on the next hit
+    /// without the piece being parsed again. See `drum_presets::is_macro`.
+    #[serde(default)]
+    pub live: Vec<(String, u32)>,
     /// Named voicing (`Cowbell 808`). See `crate::drum_presets::COWBELL_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,

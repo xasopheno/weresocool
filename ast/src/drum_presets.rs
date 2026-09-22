@@ -120,3 +120,19 @@ mod character_coverage {
         }
     }
 }
+
+/// The macro knobs of a drum: the two to four numbers that shape the
+/// whole voicing, as against the specific overrides underneath them.
+/// These are read at each note's start rather than at parse, so turning
+/// one is heard on the next hit and the piece is not reparsed.
+pub fn is_macro(op: &str, key: &str) -> bool {
+    matches!(
+        (op, key),
+        ("Kick" | "Tom", "attack" | "body" | "tone" | "length")
+            | ("Snare", "attack" | "wires" | "tone" | "length")
+            | ("HiHat" | "OpenHat" | "Ride" | "Crash", "attack" | "metal" | "length")
+            | ("Clap", "attack" | "spread" | "tone" | "length")
+            | ("Rimshot" | "Cowbell", "tone" | "length")
+            | ("Shaker", "attack" | "tone" | "length" | "density")
+    )
+}

@@ -424,3 +424,40 @@ fn a_voice_on_the_mic_is_silent_until_something_is_heard() {
         ParamTable::global().set(slot, 0.0);
     }
 }
+
+/// A drum's macro knobs are read at each note's start, not at parse, so
+/// turning one is heard on the next hit with no reparse and no reload —
+/// while the numbers underneath them stay structural.
+#[test]
+fn a_drum_macro_is_heard_without_reparsing() {
+    let _serial = serial();
+    Settings::init(48_000.0, 1024);
+    let src = format!("{HEAD}hit = {{ Kick 909 Ctl {{ attack: 1/2, tune: 1 }} | Lm 1 }}\nmain = {{ hit | Repeat 4 }}\n");
+    let p = prepare_live(InputType::Language(&src), None).expect("parses");
+    let attack = p.surface.find("hit.Kick.attack").expect("the macro is on the surface");
+    let tune = p.surface.find("hit.Kick.tune").expect("and so is the override");
+    assert!(!attack.structural, "a macro is live");
+    assert!(tune.structural, "an override is not");
+
+    // One render of the piece, at two settings of the same knob, with
+    // nothing reparsed between them.
+    let run = |v: f64| {
+        let mut rm = RenderManager::init(None, None, false, None);
+        let p = prepare_live(InputType::Language(&src), None).expect("parses");
+        rm.adopt_surface(p.surface.clone());
+        ParamTable::global().set(p.surface.find("hit.Kick.attack").unwrap().slot, v);
+        rm.push_render(p.voices, false);
+        let mut out = Vec::new();
+        for _ in 0..24 {
+            let (sw, _, _) = rm.read(1024, weresocool_instrument::Offset::default()).expect("audio");
+            out.extend_from_slice(&sw.l_buffer);
+        }
+        out
+    };
+    let soft = run(0.0);
+    let hard = run(1.0);
+    ParamTable::global().set(attack.slot, attack.init);
+    let n = soft.len().min(hard.len());
+    let differ = soft[..n].iter().zip(&hard[..n]).filter(|(a, b)| a != b).count();
+    assert!(differ > n / 20, "the drum changed: {differ} of {n} samples");
+}

@@ -170,7 +170,14 @@ kick  = { Kick 808 { tune: ^1 } }
 Each is named for its def, its drum and its key, `snare.Snare.wires`,
 and ranges over what the key means: the macros `attack`, `body`, `tone`,
 `length`, `wires`, `metal`, `spread`, `density` from 0 to 1, `tune` from
-1/4 to 4. Every drum in `lib/drums` is written this way with its
+1/4 to 4.
+
+The macros are not structural. A drum resolves them once at each note's
+start, so turning one is heard on the next hit with nothing reparsed and
+the piece never restarting — you can ride a drum's tone while the groove
+plays. Everything under them (`tune`, `pitch_decay`, `ks_mix` and the
+rest) is read at parse and still rewrites the source on release. ⌘S
+writes both. Every drum in `lib/drums` is written this way with its
 preset's own values, so a kit is a starting point: turn until it is the
 drum you want, and the file has it.
 

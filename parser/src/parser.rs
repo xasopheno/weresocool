@@ -1230,20 +1230,28 @@ pub fn drum_number<T>(
     name: String,
     mut v: Value,
     span: Span,
-) -> Result<(String, Rational64), lalrpop_util::ParseError<usize, T, String>> {
+) -> Result<(String, Rational64, Option<u32>), lalrpop_util::ParseError<usize, T, String>> {
     let mut slots = v.fold_knobs();
     if slots.is_empty() && defs.drum_ctl {
         let decl = CtlOpts { value: v.constant, value_span: Some(span), ..Default::default() };
         slots.push(alloc_ctl(&mut defs.surface, location, &decl)?);
     }
+    // A macro is read at each note's start, so its knob is an ordinary
+    // live one; everything under it is read at parse and rewrites the
+    // source when it is turned.
+    let live = weresocool_ast::drum_presets::is_macro(op, &name);
     if !slots.is_empty() {
-        defs.surface.mark_structural(&slots, op, Some(&name), None);
+        if live {
+            defs.surface.name_slots(&slots, op, Some(&name), None);
+        } else {
+            defs.surface.mark_structural(&slots, op, Some(&name), None);
+        }
     }
     let r = v
         .resolve(&defs.value_env(), &defs.rand_ctx, 0)
         .map(|r| r.constant)
         .map_err(|m| lalrpop_util::ParseError::User { error: format!("{}:param:{} (this number is read at parse: define it above)", location, m) })?;
-    Ok((name, r))
+    Ok((name, r, if live { slots.first().copied() } else { None }))
 }
 
 /// A block's arguments, with a knob on every number in them when `all`

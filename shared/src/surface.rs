@@ -144,9 +144,19 @@ impl Surface {
     /// that holds them (`Lm`, `rand_seed`). `group` is the header's for a
     /// header knob; a def's knob is placed by the labeling pass.
     pub fn mark_structural(&mut self, slots: &[u32], op: &str, key: Option<&str>, group: Option<&str>) {
+        self.name_slots(slots, op, key, group);
+        for &slot in slots {
+            if let Some(c) = self.controls.get_mut(slot as usize) {
+                c.structural = true;
+            }
+        }
+    }
+
+    /// Say what a control is for, without saying it rewrites the source.
+    /// A number read at play rather than at parse is named this way.
+    pub fn name_slots(&mut self, slots: &[u32], op: &str, key: Option<&str>, group: Option<&str>) {
         for &slot in slots {
             let Some(c) = self.controls.get_mut(slot as usize) else { continue };
-            c.structural = true;
             c.path.op = op.to_string();
             c.path.key = key.map(str::to_string);
             if let Some(g) = group {

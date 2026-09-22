@@ -408,12 +408,13 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
             }
         });
     }
-    // A knob on a number read at parse — a drum's argument — was marked
-    // structural with its op and key as it was read, and no visit finds
-    // it: it belongs to the def its number is written in.
+    // A knob on a drum's argument was named with its op and key as it was
+    // read, and no visit finds it: it belongs to the def its number is
+    // written in. Both kinds land here, the structural ones and the
+    // macros the synth reads live.
     let def_spans: Vec<(String, usize, usize)> = defs.spans.defs.iter().map(|(n, s)| (n.clone(), s.start, s.end)).collect();
     for c in defs.surface.controls.iter_mut() {
-        if !c.group.is_empty() || !c.structural || c.path.key.is_none() {
+        if !c.group.is_empty() || c.path.key.is_none() {
             continue;
         }
         let Some((a, b)) = c.span else { continue };
