@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn the_mic_reads_as_a_note_and_cents() {
-        let note = |hz: f64| MicStats { hz, level: 1.0, on: true }.note().unwrap();
+        let note = |hz: f64| MicStats { hz, level: 1.0, on: true, ..MicStats::default() }.note().unwrap();
         assert_eq!(note(440.0), ("A4".to_string(), 0));
         assert_eq!(note(233.08), ("A#3".to_string(), 0));
         assert_eq!(note(116.54 * 1.02), ("A#2".to_string(), 34));

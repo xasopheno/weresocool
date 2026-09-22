@@ -2325,7 +2325,7 @@ mod saw_tests {
 
     #[test]
     fn saw_is_centred_and_spans_minus_one_to_one() {
-        let info = SampleInfo { frequency: 100.0, gain: 1.0, sample_index: 0, total_samples: 1, sample_rate: 48_000.0, fm_index: 0.0, cycles: 0.0 };
+        let info = SampleInfo { width: 1.0, frequency: 100.0, gain: 1.0, sample_index: 0, total_samples: 1, sample_rate: 48_000.0, fm_index: 0.0, cycles: 0.0 };
         let mut state = DrumState::default();
         let n = 4800; // ten cycles
         let mut sum = 0.0;

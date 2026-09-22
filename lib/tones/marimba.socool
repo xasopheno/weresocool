@@ -1,35 +1,55 @@
 { f: 220, l: 1/4, g: 1, p: 0 }
 
--- marimba: a tuned bar under a mallet. `tone` is the marimba, `vibes`
--- the same bar with a longer ring and a tremolo, `kalimba` a short
--- bright tine.
+-- marimba: a tuned bar and the thing that hits it. The knock of the
+-- mallet on wood is a sound of its own, wooden and short, and without
+-- it a bar is only a ringing. `tone` is a rosewood bar, `vibes` a metal
+-- one under a motor, `kalimba` a tine plucked by a thumb.
 --
 --   import lib/tones/marimba.socool
---   Fm [2, 9/4, 5/2] | marimba.tone
+--   Fm [1, 9/8, 5/4] | marimba.tone
+
+-- The mallet, the beater, the thumbnail: a few milliseconds of contact.
+knock(g, at) = { Noise | Gm g | Gm Lfo { base: 0, rate: 60, depth: 1, shape: Env [1, 0, 0], clock: Note } | Bandpass { cutoff: at, q: 2 } }
 
 tone = {
-    Strike { hard: 3/5 } | Gm 1
-    | Body Ctl { ratios: Marimba, modes: 6, decay: 3/2, bright: 4/5, mix: 1, strike: 1/3 }
+    Overlay [
+        Strike { hard: 3/5 } | Gm 1
+        | Body Ctl { ratios: Marimba, modes: 6, decay: 3/2, bright: 4/5, mix: 1, strike: 1/3 },
+        knock(3/2, 8),
+    ]
+    | Gm 3/4
 }
 
+-- A vibraphone: a long metal ring, and the motor that opens and closes
+-- the tubes under it, which moves the level and the colour together.
+motor = Lfo { base: 0, rate: 6, depth: 1/3, shape: Sine }
+
 vibes = {
-    Strike { hard: 2/5 } | Gm 1
-    | Body Ctl { ratios: Marimba, modes: 5, decay: 4, bright: 3/5, mix: 1, strike: 1/2 }
-    | Gm Lfo { base: 1, rate: 6, depth: 1/3, shape: Sine }
+    Overlay [
+        Strike { hard: 2/5 } | Gm 1
+        | Body Ctl { ratios: Marimba, modes: 5, decay: 5, bright: 3/5, mix: 1, strike: 1/2 },
+        knock(3/4, 20),
+    ]
+    | Gm 1 + motor
+    | Lowpass Ctl { cutoff: 9 + 15 * motor, q: 1 }
+    | Gm 3/4
 }
 
 kalimba = {
-    Strike { hard: 9/10 } | Gm 1
-    | Body Ctl { ratios: Bar, modes: 4, decay: 1, bright: 1/2, mix: 1, strike: 1/8 }
+    Overlay [
+        Strike { hard: 9/10 } | Gm 1
+        | Body Ctl { ratios: Bar, modes: 4, decay: 1, bright: 1/2, mix: 1, strike: 1/8 },
+        knock(1, 16),
+    ]
+    | Gm 3/4
 }
 
 main = {
     Overlay [
-        Fm [2, 9/4, 5/2, 3, 10/3, 3, 5/2, 9/4] | Gm [1, 0, 1, 1, 0, 1, 0, 1] | tone | Lm 1/2 | Repeat 16,
-        Fm [1, 3/2 | Lm 2] | vibes | Gm 3/4 | Lm 4 | Repeat 2,
-        Fm [4, 5, 6, 8] | Gm [0, 1, 0, 1, 0, 1, 1, 0] | kalimba | Gm 3/4 | Lm 1/2 | Repeat 16,
-        Fm [1, 1, 3/4, 1] | Gm [1, 0, 0, 0] | tone | Gm 3/4 | Lm 1 | Repeat 8,
+        Fm [1, 9/8, 5/4, 3/2, 5/4, 9/8, 1 | Lm 2] | tone | Lm 1/2 | Repeat 14,
+        Fm [2, 5/2, 3, 4] | Gm [1, 0, 1, 0, 1, 1] | vibes | Gm 2/3 | Lm 1 | Repeat 6,
+        Fm [1/2, 5/8, 3/4] | Gm [1, 1, 0, 1] | kalimba | Gm 3/4 | Lm 1/2 | Repeat 12,
     ]
-    | Repeat 4
-    | Reverb { mix: 1/5, size: 1/2 }
+    | Repeat 3
+    | Reverb { mix: 1/4, size: 3/5 }
 }

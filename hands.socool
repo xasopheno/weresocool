@@ -8,29 +8,59 @@ import lib/fx/space.socool
 --
 --   weresocool ui hands.socool
 --
--- Two drums, and both of them are the engine's: the macros on a `Ctl`
--- block are read at each hit, so `attack`, `body`, `tone` and the rest
--- are live on the surface and the piece never reloads while you tune
--- them. The flute is the library's `shaku`, breathing over the top.
+-- The kit is two drums played the way a drummer plays two drums: the
+-- accents are the small part of it. Most of the grid is ghost notes —
+-- the stick barely leaving the head, a dull thud at a sixth of the
+-- volume — and a drag of two thirty-seconds falls into every backbeat.
+-- Take the ghosts out and the same accents sound like a drum machine.
+--
+-- Everything is tuned up and choked short, close-miked and nearly dry,
+-- so the speed reads. Both drums are the engine's: the macros on a
+-- `Ctl` block are read at each hit, so they are live on the surface and
+-- the piece never reloads while you tune them.
 
--- The bass drum: an 808 an octave under the piece, long enough to still
--- be there when the snare lands.
-doum = { Kick 808 Ctl { attack: 2/5, body: 3/4, tone: 2/5, length: 3/4 } | Fm 1/8 | Gm 3/2 }
+-- The bass drum: a real one, beater forward, damped. Short enough to
+-- get out of the way of the doubles.
+doum = { Kick acoustic Ctl { attack: 7/10, body: 1/2, tone: 3/5, length: 2/5 } | Fm 1/8 | Gm 3/2 }
 
--- The snare: wires up, not too tight, sitting where a hand would put it.
-crack = { Snare 909 Ctl { attack: 3/5, wires: 3/5, tone: 1/2, length: 2/5 } | Fm 1/4 | Gm 1 }
+-- The snare, cranked: wires wide open, head tight, almost no tail.
+crack = { Snare 909 Ctl { attack: 4/5, wires: 4/5, tone: 4/5, length: 1/5 } | Fm 2/5 | Gm 1 }
+
+-- The same drum not really struck: softer, duller, shorter. A ghost is
+-- its own voicing, not the crack turned down.
+ghost = { Snare 909 Ctl { attack: 1/5, wires: 1/2, tone: 1/4, length: 1/8 } | Fm 2/5 | Gm 4/5 }
 
 -- Two bars of sixteenths at eighty. The `Repeat` is written into each
 -- line rather than hidden in a def: a cell steps once for each time
 -- around, and it only counts the times around it can see.
 lows = {
-    Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/2, 0, 0]
+    Gm [1, 0, 0, 2/5, 0, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 0, 0, 1, 0, 1/2, 0, 0, 0,
+        2/5, 0, 0, 0, 1, 0, 0, 1/2, 0, 0]
     | doum | Lm 3/8 | Repeat 32
 }
 
+-- The backbeat, and nothing else. Four hits in two bars.
 cracks = {
-    Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 2/5]
+    Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+        0, 0, 0, 0, 1, 0, 0, 0]
     | crack | Lm 3/8 | Repeat 32
+}
+
+-- The rest of the grid, at a sixth of the volume: what the hands do
+-- between the hits.
+ghosts = {
+    Gm [0, 1/6, 0, 1/4, 0, 0, 1/5, 1/3, 0, 1/6, 0, 1/5, 0, 0, 1/6, 1/3, 0, 1/5,
+        0, 1/4, 0, 0, 1/6, 1/3, 0, 1/5, 0, 1/6, 0, 1/4, 1/5, 1/3]
+    | ghost | Lm 3/8 | Repeat 32
+}
+
+-- Thirty-seconds. Two into each backbeat, four into the turnaround.
+drags = {
+    Gm [0, 0, 0, 0, 0, 0, 1/5, 1/4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        1/5, 1/4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1/5, 1/4, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1/4, 1/3, 0, 0, 0, 0, 1/5,
+        1/4, 1/3, 2/5]
+    | ghost | Lm 3/16 | Repeat 64
 }
 
 -- The melody, as written in flute.socool: the shakuhachi with its own
@@ -54,12 +84,15 @@ line = {
     | Seq [AsIs, Fm 9/8]
 }
 
--- The drums: two lines through one grid. Eight times around is the loop
--- the melody rides on.
-drums = { Overlay [lows, cracks] | Repeat 8 }
+-- The kit: four lines through one grid, in a room the size of a room.
+-- Eight times around is the loop the melody rides on.
+drums = {
+    Overlay [lows, cracks, ghosts, drags]
+    | Repeat 8
+    | Reverb { mix: 1/6, size: 1/5, decay: 1/3 }
+}
 
 main = {
-    Overlay [drums, line | FitLength drums]
-    | space.room
+    Overlay [drums, line | space.room | FitLength drums]
     | Limit { ceiling: 9/10 }
 }

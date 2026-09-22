@@ -223,6 +223,7 @@ mod tests {
             def_offset: None,
             file: None,
             structural: false,
+            used: true,
         }
     }
 

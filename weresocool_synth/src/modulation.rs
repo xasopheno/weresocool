@@ -427,7 +427,7 @@ mod tests {
     for at in 1000u64..1000 + 48_000 {
         let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
         apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
-        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb, &mut 0.0);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb, &mut 0.0, &mut 0.0);
         worst = worst.max((fa - fb).abs());
     }
     assert!(worst < 3.0 * 1e-4, "worst error {worst}");
@@ -445,7 +445,7 @@ mod tests {
     for at in 0u64..4_800 {
         let (mut fa, mut ga, mut fb, mut gb) = (0.0, 1.0, 0.0, 1.0);
         apply(std::slice::from_ref(&m), 0, at, at, 48_000.0, &mut fa, &mut ga);
-        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb, &mut 0.0);
+        apply_cached(std::slice::from_ref(&m), &mut cache, 0, at, at, 48_000.0, 1.0, &mut fb, &mut gb, &mut 0.0, &mut 0.0);
         assert_eq!(fa, fb);
     }
 }
@@ -574,7 +574,7 @@ mod tests {
         let mut cache = [ModCache::EMPTY];
         let gain_at = |at: u64, cache: &mut [ModCache]| {
             let (mut f, mut g) = (1.0, 1.0);
-            apply_cached(&mods, cache, 0, at, at, 48_000.0, 1.0, &mut f, &mut g, &mut 0.0);
+            apply_cached(&mods, cache, 0, at, at, 48_000.0, 1.0, &mut f, &mut g, &mut 0.0, &mut 0.0);
             g
         };
         // At init the term is zero: gain untouched.

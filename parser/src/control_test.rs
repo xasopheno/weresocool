@@ -585,24 +585,25 @@ fn the_mic_is_three_values_on_reserved_slots() {
     assert_eq!(first_op(&defs, "gate").g, r(0, 1));
 }
 
-/// A drum's numbers are read at parse, so a knob on one is structural, and
-/// `Ctl` on the block puts one on every number written. Each is named for
-/// its def, its drum and its key, in the drum's own ranges.
+/// `Ctl` on a drum block puts a knob on every number written, each named
+/// for its def, its drum and its key, in the drum's own ranges. A macro
+/// key is read at each hit, so its knob is live and turning it does not
+/// reload; any other key is read at parse, so its knob is structural.
 #[test]
-fn a_drum_block_takes_structural_knobs_named_for_its_keys() {
+fn a_drum_block_takes_knobs_named_for_its_keys() {
     let body = "snare = { Snare 909 Ctl { attack: 1/2, wires: 3/5 } | Gm 1 }\nkick = { Kick { tune: ^1/2 } }\nmain = { Overlay [snare, kick] }\n";
     let defs = parse(body).unwrap();
     let s = &defs.surface;
     assert_eq!(s.controls.len(), 3, "{:?}", s.controls.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
     let attack = s.find("snare.Snare.attack").expect("named for def, drum and key");
-    assert!(attack.structural);
+    assert!(!attack.structural, "`attack` is a macro, so it is live");
     assert_eq!((attack.init, attack.min, attack.max), (0.5, 0.0, 1.0));
     assert_eq!(attack.text.as_deref(), Some("1/2"));
     assert_eq!(attack.group, "snare");
     let wires = s.find("snare.Snare.wires").unwrap();
     assert_eq!(wires.init, 0.6);
     let tune = s.find("kick.Kick.tune").unwrap();
-    assert!(tune.structural);
+    assert!(tune.structural, "`tune` is not a macro, so it is read at parse");
     assert_eq!((tune.min, tune.max), (0.25, 4.0));
     // The drum reads the written numbers.
     match &first_op(&defs, "snare").osc_type {

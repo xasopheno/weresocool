@@ -930,7 +930,7 @@ mod wave_tests {
     use num_rational::Rational64;
 
     fn at(sample_index: usize, cycles: f64) -> SampleInfo {
-        SampleInfo { frequency: 100.0, gain: 1.0, fm_index: 0.0, cycles, sample_index, total_samples: 48_000, sample_rate: 48_000.0 }
+        SampleInfo { width: 1.0, frequency: 100.0, gain: 1.0, fm_index: 0.0, cycles, sample_index, total_samples: 48_000, sample_rate: 48_000.0 }
     }
 
     #[test]
@@ -950,7 +950,7 @@ mod wave_tests {
     }
 
     fn info(cycles: f64, fm_index: f64) -> SampleInfo {
-        SampleInfo { frequency: 100.0, gain: 1.0, fm_index, cycles, sample_index: 0, total_samples: 1, sample_rate: 48_000.0 }
+        SampleInfo { width: 1.0, frequency: 100.0, gain: 1.0, fm_index, cycles, sample_index: 0, total_samples: 1, sample_rate: 48_000.0 }
     }
 
     #[test]
