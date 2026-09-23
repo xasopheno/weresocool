@@ -1,96 +1,105 @@
-{ f: 55, l: 1, g: 1, p: 0 }
+{ f: 40, l: 1, g: 1, p: 0 }
 
--- residue: a bottom that is not there, bobbing.
+-- residue: a bottom that is not there, and it keeps going down.
 --
--- Eight sines at 135, 180, 225 … 450 Hz. Nothing below 135 Hz is in the signal
--- at all — and you hear 45 Hz, because they are the 3rd to 10th harmonics of 45
--- and the ear builds the fundamental out of the spacing. That built pitch is
--- the residue, and it is as real to hearing as a tone that is actually there.
+-- The header's `f` is 40 Hz and NOTHING in this file plays it. The partials are
+-- the 6th to the 13th — 240, 280, 320 … 520 Hz — and you hear 40, because the
+-- ear builds a fundamental out of the spacing between harmonics whether or not
+-- the fundamental is present. That built pitch is the residue, and it is as
+-- real to hearing as a tone that is actually there.
 --
--- LOW HARMONIC NUMBERS, ON PURPOSE. It was the 6th to 13th before, which put
--- the audible sound up at 340–740 Hz: too high for a piece about depth, and
--- built on the weaker end of the effect. The 3rd, 4th and 5th harmonics are
--- where the ear's pitch-finding actually lives, so the stack starts there. It
--- sits an octave and a half lower AND the invented bottom is stronger for it.
+-- Then everything slides down together by the same factor, so the fundamental
+-- they imply slides with them: 40 Hz, 20, 10, 5, out through the floor of
+-- hearing while the sound you can actually point to is still in the middle of
+-- the range. You are listening down a hole whose bottom is inferred, not heard,
+-- which is the honest version of what this folder is trying to do.
 --
--- BOUNDED, AND BOBBING. A residue pitch is only a pitch while its partials
--- stay resolvable, and only a LOW pitch while the fundamental stays above
--- roughly 25 Hz; take it lower and the percept collapses into roughness and
--- the trick is over. So the descent is an asymptote — most of the fall in the
--- first minute, settling near 26 Hz — with two swings on top whose periods do
--- not divide each other, twenty-three seconds and fifty-nine. It sinks, comes
--- back up a little, sinks further, and never repeats, because the two swings
--- keep changing where they meet. Every re-descent is new even though the mean
--- stopped moving long ago.
+-- It does not stop. There is no asymptote and no bob: it descends for as long
+-- as you let it, and the `fall` knob is how fast. Slow enough and the descent
+-- outlasts anything you would sit through, which is a better way to be
+-- bottomless than arranging to arrive somewhere.
 --
--- RICH RATHER THAN CLEAN. Each partial is panned to its own place and breathes
--- on its own slow cycle — eleven to thirty-seven seconds, no two alike — so the
--- comb has weather in it. The partials themselves stay exact harmonics: detune
--- them and the ear stops being able to infer a fundamental, which is the one
--- thing this file cannot afford to lose.
+-- HOW TO MESS WITH IT. One descent drives every partial — `fall` is a `Fm` on
+-- the whole stack, not eight copies of a number — so the knobs are few and each
+-- one does one thing:
 --
--- `anchor` is a fifth at 165 and 110 Hz that does not move, sitting inside the
--- stack's range. Run it with `implied` and the comb bobs against something that
--- does not: the reference is what makes a bob a bob.
+--   fall        octaves per second. 1/60 is v1: an octave a minute. Far left it
+--               is minutes per octave and the thing barely moves.
+--   register    the whole stack up or down, residue and all. The interval
+--               structure is untouched, so the illusion is untouched.
+--   stack       how loud the partials are against the anchor.
+--   breathe     tremolo depth on the stack, and `sway` its rate. At zero it is
+--               v1 exactly: no weather at all.
+--   anchor      WHICH harmonic the fixed tone sits on (6 = 240 Hz, where the
+--               lowest partial starts), and `anchor level` how present it is.
+--               It never falls. It is the thing the descent is measured
+--               against, and with it at zero the descent stops reading as one.
 --
 --   import lib/deep/residue.socool
---   Fm 1 | residue.implied | Lm 180
+--   Fm 1 | residue.implied | Lm 120
 
-implied = {
-    Overlay [
-        Sine | Fm 0 | Fa Lfo { base: 135, depth: 135, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa -1/2 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/13 },
-        Sine | Fm 0 | Fa Lfo { base: 180, depth: 180, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa 2/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/17 },
-        Sine | Fm 0 | Fa Lfo { base: 225, depth: 225, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa -1/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/23 },
-        Sine | Fm 0 | Fa Lfo { base: 270, depth: 270, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa 3/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/29 },
-        Sine | Fm 0 | Fa Lfo { base: 315, depth: 315, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa 0 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/19 },
-        Sine | Fm 0 | Fa Lfo { base: 360, depth: 360, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa -3/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/31 },
-        Sine | Fm 0 | Fa Lfo { base: 405, depth: 405, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa 1/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/11 },
-        Sine | Fm 0 | Fa Lfo { base: 450, depth: 450, shape: Fn `pow(2, -(0.78 * (1 - pow(2, -t / 70)) + 0.13 * sin(tau * t / 23) + 0.08 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/8 | Pa -2/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/37 },
-    ]
-}
+-- The stack: harmonics 6 to 13 of a tone that is never sounded.
+stack = { Overlay [Fm 6, Fm 7, Fm 8, Fm 9, Fm 10, Fm 11, Fm 12, Fm 13] }
 
-anchor = {
-    Overlay [Sine | Fm 0 | Fa 110, Sine | Fm 0 | Fa 165 | Gm 2/3, Sine | Fm 0 | Fa 220 | Gm 1/4]
-    | Gm 1/6
-    | Gm Lfo { base: 6/7, depth: 1/7, shape: Tri, rate: 1/27 }
-}
-
--- Lower and wider: it settles near 23 Hz and swings a third either way on a
--- thirty-seven second period. As low as this goes before the partials fight
--- each other, which you can hear at the bottom of each swing as a roughness
--- that clears as it comes back up. That roughness is the edge of the illusion,
--- and it is more interesting to sit next to than to avoid.
-deeper = {
-    Overlay [
-        Sine | Fm 0 | Fa Lfo { base: 135, depth: 135, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa -2/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/37 },
-        Sine | Fm 0 | Fa Lfo { base: 180, depth: 180, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa 1/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/11 },
-        Sine | Fm 0 | Fa Lfo { base: 225, depth: 225, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa -3/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/31 },
-        Sine | Fm 0 | Fa Lfo { base: 270, depth: 270, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa 0 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/19 },
-        Sine | Fm 0 | Fa Lfo { base: 315, depth: 315, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa 3/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/29 },
-        Sine | Fm 0 | Fa Lfo { base: 360, depth: 360, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa -1/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/23 },
-        Sine | Fm 0 | Fa Lfo { base: 405, depth: 405, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa 2/5 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/17 },
-        Sine | Fm 0 | Fa Lfo { base: 450, depth: 450, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 100)) + 0.17 * sin(tau * t / 37) + 0.1 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/9 | Pa -1/2 | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/13 },
-    ]
-}
-
--- The space bobs with it: the room opens as the comb sinks and closes as it
--- rises, which is the difference between a pitch moving and a place moving.
-space = {
-    Reverb {
-        size: 9/10,
-        decay: Lfo { base: 17/20, depth: 1/10, shape: Sine, rate: 1/23 },
-        mix: Lfo { base: 1/4, depth: 1/10, shape: Sine, rate: 1/23 },
-        predelay: Lfo { base: 1/6, depth: 1/8, shape: Sine, rate: 1/23 },
-        low: 1/5, high: 1/4, width: 1
+-- The descent, as ONE multiplier on the whole stack. `k` is unwrapped cycles,
+-- so with `rate` in cycles per second the exponent is octaves fallen: the knob
+-- is literally how fast it goes down, and every partial keeps its ratio to
+-- every other because one number moves them all.
+fall = {
+    Fm Lfo {
+        base: 1,
+        depth: 1,
+        shape: Fn `pow(2, -k) - 1`,
+        rate: ^1/60 { min: 1/600, max: 1/10, name: "fall" },
+        clock: Note
     }
 }
 
+implied = {
+    Sine
+    | stack
+    | Gm ^1/9 { max: 1/3, name: "stack" }
+    | Gm Lfo { base: 1, depth: ^0 { max: 1/2, name: "breathe" }, shape: Tri, rate: ^1/7 { min: 1/60, max: 1, name: "sway" } }
+    | Fm ^1 { min: 1/4, max: 4, name: "register" }
+    | fall
+}
+
+-- One tone that does not move, on a harmonic of the same absent fundamental.
+-- At 6 it sits exactly where the lowest partial starts and they separate from
+-- there.
+anchor = {
+    Sine
+    | Fm ^6 { min: 1, max: 16, step: 1, name: "anchor" }
+    | Gm ^1/6 { max: 1/2, name: "anchor level" }
+}
+
+-- The same trick with a harder edge: harmonics 4 to 9 of a fundamental that
+-- starts at 30 Hz, already near the floor, and a slow tremolo so the stack
+-- breathes. Fewer partials, so the implied pitch is weaker and the beating
+-- between them is stronger — you hear the mechanism working.
+raw = {
+    Sine
+    | Overlay [Fm 3, Fm 15/4, Fm 9/2, Fm 21/4, Fm 6, Fm 27/4]
+    | Gm ^1/7 { max: 1/3, name: "raw" }
+    | Gm Lfo { base: 7/8, depth: 1/8, shape: Tri, rate: 1/7 }
+    | Fm Lfo {
+        base: 1,
+        depth: 1,
+        shape: Fn `pow(2, -k) - 1`,
+        rate: ^1/45 { min: 1/300, max: 1/10, name: "raw fall" },
+        clock: Note
+    }
+}
+
+space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 } }
+
 main = {
     Overlay [
-        implied | Gm 5/2 | Lm 180,
-        anchor | Gm 1/2 | Lm 180,
-        Seq [Silence 90, deeper | Gm 2 | Lm 90],
+        implied | Lm 120,
+        anchor | Lm 120,
+        Seq [Silence 60, raw | Lm 60] | Gm 3/4,
     ]
     | space
+    | Gm 2
     | Limit { ceiling: 9/10 }
 }
