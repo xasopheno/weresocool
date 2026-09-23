@@ -7,6 +7,10 @@
 -- and breathing at that rate is the one reliably measurable calming
 -- intervention in this file. `breath` is that rate and nothing else.
 --
+-- It also gets quieter as it slows: past forty-five seconds the whole thing
+-- comes down by nearly half, because six beats a second held for three
+-- minutes is not a descent, it is a demand.
+--
 -- WHAT IS PARTLY SOLID. A beat in the theta range does drive a measurable
 -- cortical response — the auditory steady-state response — and a MONAURAL
 -- beat (two close tones mixed and heard by both ears, beating in the air)
@@ -34,18 +38,34 @@ breath = {
     | Lowpass { cutoff: 6, q: 1 }
 }
 
+-- IT STARTS WHERE YOU ARE AND THEN SLOWS. A beat is the distance between two
+-- tones, so it is slowed by closing that distance: 100 Hz against 106 falls
+-- from six beats a second to half of one as the upper tone walks down to
+-- 100.5 across two and a half minutes. Nothing imposes the deceleration —
+-- there is no envelope on a rate anywhere in this file. The two tones simply
+-- converge, and the beat between them is whatever is left. That is also how
+-- an induction slows: not by counting more slowly, but by leaving more room.
 pulse = {
-    Overlay [Sine | Fm 0 | Fa 100, Sine | Fm 0 | Fa 106]
+    Overlay [
+        Sine | Fm 0 | Fa 100,
+        Sine | Fm 0 | Fa Lfo { base: 106, depth: -11/2, shape: Env [0, 1], rate: 1/150, clock: Note },
+    ]
     | Gm 1/3
 }
 
 split = {
-    Overlay [Sine | Fm 0 | Fa 100 | Pa -1, Sine | Fm 0 | Fa 106 | Pa 1]
+    Overlay [
+        Sine | Fm 0 | Fa 100 | Pa -1,
+        Sine | Fm 0 | Fa Lfo { base: 106, depth: -11/2, shape: Env [0, 1], rate: 1/150, clock: Note } | Pa 1,
+    ]
     | Gm 1/3
 }
 
 pressure = {
-    Overlay [Sine | Fm 0 | Fa 22, Sine | Fm 0 | Fa 47/2]
+    Overlay [
+        Sine | Fm 0 | Fa 22,
+        Sine | Fm 0 | Fa Lfo { base: 47/2, depth: -6/5, shape: Env [0, 1], rate: 1/150, clock: Note },
+    ]
     | Gm 3/5
     | Gm Lfo { base: 3/4, depth: 1/4, shape: Tri, rate: 1/13 }
 }
@@ -60,13 +80,13 @@ deepening = {
         pressure | Gm 1/2,
     ]
     | Gm Lfo { base: 2/3, depth: 1/3, shape: Tri, rate: 1/10 }
-    | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(0, 12, t) * (1 - smoothstep(100, 120, t))`, rate: 1, clock: Note }
+    | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(0, 10, t) * (1 - 0.45 * smoothstep(45, 170, t)) * (1 - smoothstep(172, 190, t))`, rate: 1, clock: Note }
 }
 
 main = {
     Overlay [
-        Fm [1, 1, 5/6, 1] | deepening | Lm 120 | Repeat 1,
-        Seq [Silence 30, split | Gm 1/2 | AD(8, 8, 1) | Lm 60],
+        deepening | Lm 190 | Repeat 1,
+        Seq [Silence 40, split | Gm 1/2 | AD(8, 10, 1) | Lm 110],
     ]
     | Reverb { size: 9/10, decay: 7/8, mix: 1/6, low: 1/10, predelay: 1/4 }
     | Limit { ceiling: 9/10 }

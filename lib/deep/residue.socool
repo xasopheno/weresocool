@@ -1,65 +1,105 @@
 { f: 55, l: 1, g: 1, p: 0 }
 
--- residue: a bottom that is not there, and it keeps going down.
+-- residue: a bottom that is not there, bobbing.
 --
--- Eight sines at 240, 280, 320 … 520 Hz. Nothing below 240 Hz is in the
--- signal at all — and you hear 40 Hz, because they are the 6th to 13th
--- harmonics of 40 and the ear reconstructs the fundamental from the spacing.
--- That reconstructed pitch is the residue, or virtual pitch, and it is as
--- real to hearing as a tone that is actually present.
+-- Eight sines at 341, 398, 455 … 739 Hz. Nothing below 341 Hz is in the
+-- signal at all — and you hear 57 Hz, because they are the 6th to 13th
+-- harmonics of 57 and the ear builds the fundamental out of the spacing.
+-- That built pitch is the residue, and it is as real to hearing as a tone
+-- that is actually there.
 --
--- Then the spacing shrinks. Every partial slides down by the same factor, so
--- the fundamental they imply falls with them — 40 Hz, 20, 10, 5 — out
--- through the bottom of hearing while the sound you can point to is still
--- comfortably in the middle of the range. You are listening down a hole
--- whose bottom is inferred, not heard, which is the honest version of what
--- this folder is trying to do.
+-- Then the spacing moves, and this is the part worth getting right. A
+-- residue pitch is only a pitch while its partials stay far enough apart to
+-- be resolved: take the fundamental below about 25 Hz and the partials crowd
+-- inside one critical band, the pitch collapses into roughness, and the
+-- trick is over. So the descent is BOUNDED. It is an asymptote — most of the
+-- fall happens in the first minute and it settles near 31 Hz — with two slow
+-- swings on top of it whose periods do not divide each other, twenty-three
+-- seconds and fifty-nine.
 --
--- `anchor` is one sine at 240 Hz that does not move. Run it with `implied`
--- and the stack peels away beneath a tone that stays put: the reference is
--- what makes a descent a descent.
+-- What that does: it sinks, comes back up a little, sinks further, comes up
+-- less, and never repeats, because the two swings keep changing where they
+-- meet. Every re-descent is new even though the mean stopped moving a long
+-- time ago. You keep being given the feeling of going deeper without ever
+-- being taken out of the band where the feeling is available.
+--
+-- `anchor` is one sine at 240 Hz that does not move, under every partial and
+-- under the residue's whole range. Run it with `implied` and the comb bobs
+-- against a thing that does not: the reference is what makes a bob a bob.
 --
 --   import lib/deep/residue.socool
---   Fm 1 | residue.implied | Lm 120
+--   Fm 1 | residue.implied | Lm 180
 
 implied = {
     Overlay [
-        Sine | Fm 0 | Fa Lfo { base: 240, depth: 240, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
-        Sine | Fm 0 | Fa Lfo { base: 280, depth: 280, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
-        Sine | Fm 0 | Fa Lfo { base: 320, depth: 320, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
-        Sine | Fm 0 | Fa Lfo { base: 360, depth: 360, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
-        Sine | Fm 0 | Fa Lfo { base: 400, depth: 400, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
-        Sine | Fm 0 | Fa Lfo { base: 440, depth: 440, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
-        Sine | Fm 0 | Fa Lfo { base: 480, depth: 480, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
-        Sine | Fm 0 | Fa Lfo { base: 520, depth: 520, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 360, depth: 360, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 420, depth: 420, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 480, depth: 480, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 540, depth: 540, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 600, depth: 600, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 660, depth: 660, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 720, depth: 720, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 780, depth: 780, shape: Fn `pow(2, -(0.95 * (1 - pow(2, -t / 70)) + 0.14 * sin(tau * t / 23) + 0.09 * sin(tau * t / 59 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
     ]
+    | Gm Lfo { base: 7/8, depth: 1/8, shape: Sine, rate: 1/23 }
 }
 
 anchor = { Sine | Fm 0 | Fa 240 | Gm 1/6 }
 
--- The same trick with a harder edge: partials 4 to 9 of a fundamental that
--- starts at 30 Hz, already near the floor, and a slow tremolo so the stack
--- breathes. Fewer partials, so the implied pitch is weaker and the beating
--- between them is stronger — you hear the mechanism working.
-raw = {
+-- Lower and wider: it settles near 27 Hz and swings a third either way on a
+-- thirty-seven second period. As low as this goes before the partials start
+-- to fight each other — which you can hear at the bottom of each swing as a
+-- roughness that clears as it comes back up. That roughness is the edge of
+-- the illusion, and it is more interesting to sit next to than to avoid.
+deeper = {
     Overlay [
-        Sine | Fm 0 | Fa Lfo { base: 120, depth: 120, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
-        Sine | Fm 0 | Fa Lfo { base: 150, depth: 150, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
-        Sine | Fm 0 | Fa Lfo { base: 180, depth: 180, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
-        Sine | Fm 0 | Fa Lfo { base: 210, depth: 210, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
-        Sine | Fm 0 | Fa Lfo { base: 240, depth: 240, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
-        Sine | Fm 0 | Fa Lfo { base: 270, depth: 270, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
+        Sine | Fm 0 | Fa Lfo { base: 360, depth: 360, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
+        Sine | Fm 0 | Fa Lfo { base: 420, depth: 420, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
+        Sine | Fm 0 | Fa Lfo { base: 480, depth: 480, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
+        Sine | Fm 0 | Fa Lfo { base: 540, depth: 540, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
+        Sine | Fm 0 | Fa Lfo { base: 600, depth: 600, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
+        Sine | Fm 0 | Fa Lfo { base: 660, depth: 660, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
+        Sine | Fm 0 | Fa Lfo { base: 720, depth: 720, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
+        Sine | Fm 0 | Fa Lfo { base: 780, depth: 780, shape: Fn `pow(2, -(1.15 * (1 - pow(2, -t / 100)) + 0.19 * sin(tau * t / 37) + 0.11 * sin(tau * t / 83 + 2))) - 1`, rate: 1, clock: Note } | Gm 1/10,
     ]
-    | Gm Lfo { base: 7/8, depth: 1/8, shape: Tri, rate: 1/7 }
+    | Gm Lfo { base: 7/8, depth: 1/8, shape: Sine, rate: 1/37 }
+}
+
+-- No net descent: the bob alone, around 57 Hz. For when the piece needs to
+-- stop arriving somewhere.
+drift = {
+    Overlay [
+        Sine | Fm 0 | Fa Lfo { base: 360, depth: 360, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 420, depth: 420, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 480, depth: 480, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 540, depth: 540, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 600, depth: 600, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 660, depth: 660, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 720, depth: 720, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 780, depth: 780, shape: Fn `pow(2, -(0.0 * (1 - pow(2, -t / 70)) + 0.17 * sin(tau * t / 29) + 0.1 * sin(tau * t / 47 + 1))) - 1`, rate: 1, clock: Note } | Gm 1/9,
+    ]
+}
+
+-- The space bobs with it. Nothing ties these to the pitch but the period, and
+-- that is enough: the room opens as the comb sinks and closes as it rises,
+-- which is the difference between a pitch moving and a place moving.
+space = {
+    Reverb {
+        size: 9/10,
+        decay: Lfo { base: 17/20, depth: 1/10, shape: Sine, rate: 1/23 },
+        mix: Lfo { base: 1/5, depth: 1/10, shape: Sine, rate: 1/23 },
+        predelay: Lfo { base: 1/6, depth: 1/8, shape: Sine, rate: 1/23 },
+        low: 1/5, high: 1/4, width: 1
+    }
 }
 
 main = {
     Overlay [
-        implied | Lm 120,
-        anchor | Lm 120,
-        Seq [Silence 60, raw | Lm 60] | Gm 3/4,
+        implied | Lm 180,
+        anchor | Lm 180,
+        Seq [Silence 90, deeper | Gm 4/5 | Lm 90],
     ]
-    | Reverb { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 }
+    | space
     | Gm 2
     | Limit { ceiling: 9/10 }
 }

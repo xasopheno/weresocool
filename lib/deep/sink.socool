@@ -49,9 +49,16 @@ rise = {
 }
 
 -- One thing at a time, falling past your head: above, level, below, gone.
+--
+-- The modes are HARMONIC (`spread: 1`), which for a struck thing is a lie —
+-- nothing struck rings in whole numbers. It was a bell here first, and a bell
+-- has a partial a minor third above its hum: 132 Hz over 110, which beat
+-- against each other twenty-two times a second and made every low hit wobble.
+-- A wobble is a small thing moving. These have to be large and far down, and
+-- the price of that is modes that do not fight.
 pass = {
-    Strike { hard: 2/5 }
-    | Body { ratios: Bell, fm: 1, modes: 6, decay: 3, bright: 1/2, spread: 1, mix: 1 }
+    Strike { hard: 1/4 }
+    | Body { ratios: Free, fm: 1, modes: 5, decay: 3, bright: 1/2, spread: 1, mix: 1 }
     | Ya Lfo { base: 6, depth: -18, shape: Env [0, 1], rate: 1/9, clock: Note }
     | Za 2 | Binaural | hall
 }
