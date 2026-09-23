@@ -108,9 +108,9 @@ surface that write back to the file: a kit is a place to start.
 
 ## deep
 
-Six ways to put a floor a long way below you. Not six flavours of drone: six
-different mechanisms, one per file, each of which has been measured to do
-what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
+Seven ways to put a floor a long way below you. Not seven flavours of drone:
+seven different mechanisms, one per file, each of which has been measured to
+do what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
 
 | file | mechanism | defs |
 |---|---|---|
@@ -120,6 +120,7 @@ what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
 | `sink` | binaural: the pinna notch slides from 11 kHz to 6 kHz as a voice goes below you, air closes over it, the room stays while the direct sound goes. Or the world climbs past you instead | `dive` · `rise` · `pass` · `ground` |
 | `throb` | the body's own rates: 0.1 Hz breath (baroreflex resonance), a 6 Hz monaural beat (the one that measurably drives the cortex), 22 Hz felt in the chest | `breath` · `pulse` · `split` · `pressure` · `deepening` |
 | `slower` | a Risset rhythm: seven pulse trains an octave of tempo apart, each halving every 24 s, so every pulse you follow is slowing and the ensemble never bottoms out | `tempo` · `struck` · `under` |
+| `weight` | the other axis: heavy is contact and inertia and a sagging bottom, weightless is no transient, no fundamental and no silence. Crossfaded, either direction, across two and a half minutes | `heavy` · `mass` · `contact` · `weightless` · `float` · `lifting` · `sinking` · `opening` |
 
 The two illusions — `endless` and `slower` — work the same way and are worth
 reading together. A window fixed in frequency (or in tempo) means the sound as
@@ -127,6 +128,10 @@ a whole is stationary, while every part of it moves in one direction. The ear
 follows the parts. Repeat the note and it goes on forever, because after one
 cycle each part has arrived exactly where its neighbour started: the seam is
 an identity and there is nothing to hide.
+
+Slow is the whole folder; heavy or weightless is `weight`, and the other six
+lean: `floor` and `throb` are heavy, `endless` and `slower` are weightless,
+`residue` and `sink` are either depending on what you put through them.
 
 What is honest about the research: the Shepard–Risset glissando has been shown
 to move people's posture and to produce vection and reported vertigo, against

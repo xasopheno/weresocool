@@ -1,0 +1,123 @@
+{ f: 55, l: 1, g: 1, p: 0 }
+
+-- weight: slow and heavy, or slow and weightless, and the crossing between.
+--
+-- Depth has two temperaments and they are made of different things, so this
+-- file is the one place in the folder where the cues are listed twice, once
+-- each way, and crossfaded.
+--
+-- HEAVY is contact and inertia. A thing with mass announces that it was
+-- touched: there is a transient, and under it a body that takes seconds to
+-- reach its level and longer to let go. It is harmonic and it is bottom-heavy
+-- — 27 Hz and 55 Hz carrying most of it — and it SAGS: the pitch drifts down
+-- as though the thing were settling under its own load. Its space is short,
+-- so nothing about it floats. Its silence is real silence: between events
+-- there is nothing holding you up.
+--
+-- WEIGHTLESS is the absence of contact. No transient anywhere — a sound that
+-- was never struck was never touched by anything, and the ear reads that as
+-- no mass. Thin at the bottom, high sines only, slightly out of tune with
+-- each other so they beat at half a hertz and nothing is quite fixed. Its
+-- level never reaches zero, so there is no floor to stand on. Its space is
+-- long and bright, and it has no clear place in the room.
+--
+-- `lifting` goes from the first to the second across two and a half minutes:
+-- the transients stop, the bottom leaves, the tuning loosens, the room opens.
+-- `sinking` is the same crossing run backwards, which is the better one — you
+-- begin with nothing under you and mass gathers.
+--
+--   import lib/deep/weight.socool
+--   Fm 1 | weight.lifting | Lm 160
+
+-- ── heavy ────────────────────────────────────────────────────────────
+-- The body: harmonic, bottom-heavy, slow to speak, and sagging a quarter
+-- tone over four minutes.
+mass = {
+    Overlay [
+        Sine | Fm 1/2,
+        Sine | Fm 1 | Gm 3/4,
+        Tri | Fm 2 | Gm 1/5,
+        Saw | Fm 1 | Gm 1/10,
+    ]
+    | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, -t / 240) - 1`, rate: 1, clock: Note }
+    | Gm 1/2
+    | Lowpass { cutoff: 5, q: 1 }
+}
+
+-- The contact. Hard enough to be heard as an impact, low enough to be heard
+-- as a large one, and it rings for four bars.
+contact = {
+    Strike { hard: 1/6 }
+    | Body { ratios: Drum, fm: 1/2, modes: 8, decay: 4, bright: 2/3, spread: 1, mix: 1 }
+    | Lowpass { cutoff: 6, q: 1 }
+}
+
+heavy = {
+    Overlay [
+        mass | AD(4, 10, 1),
+        contact | Gm 1/2,
+    ]
+}
+
+-- ── weightless ───────────────────────────────────────────────────────
+-- Five sines in pairs a fiftieth of a semitone apart, so each pair beats
+-- about twice every three seconds and none of them ever settles. No
+-- fundamental, no transient, and the level never reaches zero.
+float = {
+    Overlay [
+        Sine | Fm 6,
+        Sine | Fm 601/100 | Gm 4/5,
+        Sine | Fm 9 | Gm 3/5,
+        Sine | Fm 902/100 | Gm 1/2,
+        Sine | Fm 27/2 | Gm 2/5,
+        Sine | Fm 1353/100 | Gm 1/3,
+        Sine | Fm 18 | Gm 1/4,
+    ]
+    | Gm 3/5
+    | Gm Lfo { base: 7/8, depth: 1/8, shape: Sine, rate: 1/23 }
+    | Highpass { cutoff: 3, q: 1 }
+}
+
+weightless = { float }
+
+-- ── the crossing ─────────────────────────────────────────────────────
+-- One shape, written twice with opposite senses. `smoothstep` has no corners,
+-- so neither does the crossing; the two overlap for ninety seconds in the
+-- middle, which is the part worth sitting in — there is still a bottom, and
+-- it has stopped being yours.
+lifting = {
+    Overlay [
+        heavy | Gm Lfo { base: 0, depth: 1, shape: Fn `1 - smoothstep(20, 130, t)`, rate: 1, clock: Note },
+        float | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(35, 150, t)`, rate: 1, clock: Note },
+    ]
+}
+
+sinking = {
+    Overlay [
+        float | Gm Lfo { base: 0, depth: 1, shape: Fn `1 - smoothstep(10, 120, t)`, rate: 1, clock: Note },
+        heavy | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(30, 150, t)`, rate: 1, clock: Note },
+    ]
+}
+
+-- The room opens as the weight leaves: short and dull under the mass, long
+-- and bright once there is nothing to hold.
+opening = {
+    Reverb {
+        size: Lfo { base: 3/5, depth: 2/5, shape: Env [0, 1], rate: 1/160 },
+        decay: Lfo { base: 7/10, depth: 1/4, shape: Env [0, 1], rate: 1/160 },
+        mix: Lfo { base: 1/6, depth: 1/4, shape: Env [0, 1], rate: 1/160 },
+        predelay: Lfo { base: 1/16, depth: 1/2, shape: Env [0, 1], rate: 1/160 },
+        high: Lfo { base: 3/5, depth: -3/5, shape: Env [0, 1], rate: 1/160 },
+        low: 1/5, width: 1
+    }
+}
+
+main = {
+    Overlay [
+        Fm [1, 1, 5/6, 1] | lifting | Lm 160 | Repeat 1,
+        Seq [Fm [1/2, 1/2, 2/3, 1/2] | contact | Gm 2/5 | Lm 16 | Repeat 6, Silence 64],
+    ]
+    | opening
+    | Gm 1
+    | Limit { ceiling: 9/10 }
+}
