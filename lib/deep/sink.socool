@@ -23,7 +23,25 @@
 
 hall = { Overlay [Gm 1, Gm 1/12 | Room { size: 19/20, damp: 1/3 }] }
 
-body = { Overlay [Sine, Sine | Fm 2 | Gm 1/3, Sine | Fm 3 | Gm 1/6, Saw | Fm 1 | Gm 1/12] | Gm 3/4 }
+-- Rich rather than clean: every partial is a pair a thousandth apart, so each
+-- beats on its own slow cycle — a seventeenth of a hertz at the bottom, a
+-- fifth of one three octaves up — and the whole body breathes once every
+-- seventeen seconds. No `Pa` anywhere: in this file the position IS the pan,
+-- and a tilt on top of it would argue with the head.
+body = {
+    Overlay [
+        Sine | Fm 1,
+        Sine | Fm 1001/1000 | Gm 4/5,
+        Sine | Fm 2 | Gm 1/3,
+        Sine | Fm 1002/500 | Gm 1/4,
+        Sine | Fm 3 | Gm 1/6,
+        Sine | Fm 3009/1000 | Gm 1/8,
+        Sine | Fm 5 | Gm 1/14,
+        Saw | Fm 1 | Gm 1/12,
+    ]
+    | Gm 3/5
+    | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/17 }
+}
 
 dive = {
     body
@@ -65,7 +83,10 @@ pass = {
 
 -- The floor you are leaving: a sub that stays exactly below you and gets no
 -- further away, so everything else is measured against it.
-ground = { Sine | Fm 1/2 | Gm 1/2 | AD(4, 6, 1) | Xa 0 | Ya -2 | Za 1 | Binaural | hall }
+ground = {
+    Overlay [Sine | Fm 1/2, Sine | Fm 501/1000 | Gm 4/5, Sine | Fm 3/4 | Gm 1/2, Saw | Fm 1/4 | Gm 1/10]
+    | Gm 2/5 | AD(4, 6, 1) | Xa 0 | Ya -2 | Za 1 | Binaural | hall
+}
 
 main = {
     Overlay [
