@@ -1,32 +1,69 @@
 { f: 55, l: 1, g: 1, p: 0 }
 
--- throb: the rates the body already has. Honest about the evidence.
+-- throb: the rates the body already has. With the evidence, and it does not
+-- say what the internet says.
 --
--- WHAT IS SOLID. A slow swell at 0.1 Hz — six breaths a minute — sits on the
--- resonance of the baroreflex, the loop that ties breathing to heart rate,
--- and breathing at that rate is the one reliably measurable calming
--- intervention in this file. `breath` is that rate and nothing else.
+-- WHAT IS WELL SUPPORTED — the OUTCOME. Binaural beats do reliably change how
+-- people feel. Meta-analysis of 22 studies, 35 effect sizes: overall g = 0.45,
+-- and for beats in the theta/delta range on anxiety, g = 0.69. A 2025
+-- meta-analysis of 15 surgical trials, 1,436 patients: anxiety SMD = −1.38
+-- against blank audio, post-operative pain SMD = −0.61, systolic pressure
+-- down 5.6 mmHg, heart rate down 3.4 bpm — and it beat ordinary music used as
+-- the placebo. Three things from those papers changed this file: masking the
+-- beat with noise is NOT necessary, so there is no noise bed here to hide it;
+-- longer exposure works better, so these are minutes and not seconds; and
+-- exposure BEFORE the thing you want it to help beats exposure during it.
+--
+-- WHAT IS NOT SUPPORTED — the EXPLANATION. That a binaural beat entrains your
+-- brainwaves. Systematic review of the 14 EEG studies: five support
+-- entrainment, eight contradict it, one is mixed, and the methods differ so
+-- much that the authors ask for standardisation rather than claim an effect.
+-- So the thing works better than its own story. Which is worth saying plainly,
+-- because the story is what everything on the internet is selling.
+--
+-- WHAT DOES DEMONSTRABLY ENTRAIN is plain amplitude modulation. The auditory
+-- steady-state response IS the EEG following the modulation rate and phase; it
+-- is reliable enough to be used as a clinical biomarker, and it is largest at
+-- 40 Hz, not in theta. `forty` is that, and it is the best-evidenced thing in
+-- this file after the breathing. A binaural beat is not modulation at all —
+-- nothing in the air is beating, only the brainstem comparing two ears — while
+-- a MONAURAL beat is real modulation, which is why `pulse` is monaural and
+-- `split` is offered second.
+--
+-- AND HYPNOSIS IS NOT THETA. The frequent claim that hypnosis is a theta state,
+-- so theta sound induces it, does not hold: some studies find frontal theta up
+-- in hypnosis, others find no theta difference at all in highly hypnotisable
+-- people, and the better predictors of self-reported depth are gamma power and
+-- beta-envelope correlation. What imaging does show is a quieter salience
+-- network, tighter insula-to-prefrontal coupling, and looser coupling between
+-- prefrontal and default-mode — absorption, and less self-monitoring. Nothing
+-- in that is a frequency you can play. What deepens it, measurably, is
+-- framing and suggestion: calling a procedure hypnosis changes both the
+-- reported depth and its EEG correlates. A sound can hold attention and calm a
+-- body. The trance is done by the person.
+--
+-- WHAT IS SOLID WITHOUT ANY OF THAT. Breathing near 0.1 Hz — six a minute —
+-- lines the breath's own heart-rate oscillation up with the baroreflex's and
+-- raises parasympathetic activity immediately. A four-week randomised
+-- comparison found fixed 0.1 Hz as good as a per-person tuned resonance
+-- frequency, which is why `breath` is simply 0.1 Hz and does not need to know
+-- who is listening.
+--
+-- AND WHAT IS MOSTLY MYTH. Infrasound as dread. The engine will not sound
+-- below 20 Hz anyway (a voice under 20 Hz is silenced), so `pressure` sits at
+-- 22 and 23.5 Hz: felt in the chest rather than heard.
+--
+-- IT STARTS WHERE YOU ARE AND THEN SLOWS. A beat is the distance between two
+-- tones, so it is slowed by closing that distance: 100 Hz against 106 falls
+-- from six beats a second to half of one as the upper tone walks down to
+-- 100.5 across two and a half minutes. Nothing imposes the deceleration —
+-- there is no envelope on a rate anywhere in this file. The two tones simply
+-- converge, and the beat between them is whatever is left. That is also how
+-- an induction slows: not by counting more slowly, but by leaving more room.
 --
 -- It also gets quieter as it slows: past forty-five seconds the whole thing
 -- comes down by nearly half, because six beats a second held for three
 -- minutes is not a descent, it is a demand.
---
--- WHAT IS PARTLY SOLID. A beat in the theta range does drive a measurable
--- cortical response — the auditory steady-state response — and a MONAURAL
--- beat (two close tones mixed and heard by both ears, beating in the air)
--- drives it more strongly than a binaural one, which exists only in the
--- brainstem's comparison of the two ears. `pulse` is monaural at 6 Hz.
---
--- WHAT IS WEAK. That a binaural beat entrains you into a state. Systematic
--- reviews find the EEG evidence inconsistent; the subjective reports are
--- kinder than the recordings. `split` is there because it FEELS different —
--- a throb that is inside the head rather than in the room — and that
--- sensation is real whatever the cortex is doing.
---
--- WHAT IS MOSTLY MYTH. Infrasound as dread. The engine will not sound below
--- 20 Hz anyway (a voice under 20 Hz is silenced), so `pressure` sits at 22
--- and 23.5 Hz: felt in the chest rather than heard, beating once and a half
--- a second, which is as close to the floor as this instrument goes.
 --
 --   import lib/deep/throb.socool
 --   throb.breath | Lm 120
@@ -38,13 +75,6 @@ breath = {
     | Lowpass { cutoff: 6, q: 1 }
 }
 
--- IT STARTS WHERE YOU ARE AND THEN SLOWS. A beat is the distance between two
--- tones, so it is slowed by closing that distance: 100 Hz against 106 falls
--- from six beats a second to half of one as the upper tone walks down to
--- 100.5 across two and a half minutes. Nothing imposes the deceleration —
--- there is no envelope on a rate anywhere in this file. The two tones simply
--- converge, and the beat between them is whatever is left. That is also how
--- an induction slows: not by counting more slowly, but by leaving more room.
 pulse = {
     Overlay [
         Sine | Fm 0 | Fa 100,
@@ -70,6 +100,19 @@ pressure = {
     | Gm Lfo { base: 3/4, depth: 1/4, shape: Tri, rate: 1/13 }
 }
 
+-- The measured one: 100% amplitude modulation at 40 Hz, the rate at which the
+-- steady-state response is largest. On a carrier three octaves up so the
+-- sidebands sit either side of it as a shimmer rather than a buzz, and quiet,
+-- because this is the layer that does not need to be loud to be doing
+-- something. It does not slow — 40 Hz is not a tempo, it is a resonance, and
+-- moving it off 40 is giving up the only part of this with a biomarker.
+forty = {
+    Overlay [Sine | Fm 8, Sine | Fm 12 | Gm 1/2, Sine | Fm 16 | Gm 1/3]
+    | Gm 1/8
+    | Gm Lfo { base: 1/2, depth: 1/2, shape: Sine, rate: 40 }
+    | Lowpass { cutoff: 20, q: 1 }
+}
+
 -- Under a hypnotic induction the cadence slows and the words lengthen. This
 -- is that, with no words: a pulse at 6 Hz that is also swelling at 0.1 Hz,
 -- over a sub that beats. Three rates, none of them the tempo of anything.
@@ -78,6 +121,7 @@ deepening = {
         pulse | Gm 2/3,
         breath | Gm 2/3,
         pressure | Gm 1/2,
+        forty | Gm 3/4,
     ]
     | Gm Lfo { base: 2/3, depth: 1/3, shape: Tri, rate: 1/10 }
     | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(0, 10, t) * (1 - 0.45 * smoothstep(45, 170, t)) * (1 - smoothstep(172, 190, t))`, rate: 1, clock: Note }
