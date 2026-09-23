@@ -1,0 +1,65 @@
+{ f: 55, l: 1, g: 1, p: 0 }
+
+-- residue: a bottom that is not there, and it keeps going down.
+--
+-- Eight sines at 240, 280, 320 … 520 Hz. Nothing below 240 Hz is in the
+-- signal at all — and you hear 40 Hz, because they are the 6th to 13th
+-- harmonics of 40 and the ear reconstructs the fundamental from the spacing.
+-- That reconstructed pitch is the residue, or virtual pitch, and it is as
+-- real to hearing as a tone that is actually present.
+--
+-- Then the spacing shrinks. Every partial slides down by the same factor, so
+-- the fundamental they imply falls with them — 40 Hz, 20, 10, 5 — out
+-- through the bottom of hearing while the sound you can point to is still
+-- comfortably in the middle of the range. You are listening down a hole
+-- whose bottom is inferred, not heard, which is the honest version of what
+-- this folder is trying to do.
+--
+-- `anchor` is one sine at 240 Hz that does not move. Run it with `implied`
+-- and the stack peels away beneath a tone that stays put: the reference is
+-- what makes a descent a descent.
+--
+--   import lib/deep/residue.socool
+--   Fm 1 | residue.implied | Lm 120
+
+implied = {
+    Overlay [
+        Sine | Fm 0 | Fa Lfo { base: 240, depth: 240, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 280, depth: 280, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 320, depth: 320, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 360, depth: 360, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 400, depth: 400, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 440, depth: 440, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 480, depth: 480, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+        Sine | Fm 0 | Fa Lfo { base: 520, depth: 520, shape: Fn `pow(2, -t / 60) - 1`, rate: 1, clock: Note } | Gm 1/9,
+    ]
+}
+
+anchor = { Sine | Fm 0 | Fa 240 | Gm 1/6 }
+
+-- The same trick with a harder edge: partials 4 to 9 of a fundamental that
+-- starts at 30 Hz, already near the floor, and a slow tremolo so the stack
+-- breathes. Fewer partials, so the implied pitch is weaker and the beating
+-- between them is stronger — you hear the mechanism working.
+raw = {
+    Overlay [
+        Sine | Fm 0 | Fa Lfo { base: 120, depth: 120, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
+        Sine | Fm 0 | Fa Lfo { base: 150, depth: 150, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
+        Sine | Fm 0 | Fa Lfo { base: 180, depth: 180, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
+        Sine | Fm 0 | Fa Lfo { base: 210, depth: 210, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
+        Sine | Fm 0 | Fa Lfo { base: 240, depth: 240, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
+        Sine | Fm 0 | Fa Lfo { base: 270, depth: 270, shape: Fn `pow(2, -t / 45) - 1`, rate: 1, clock: Note } | Gm 1/7,
+    ]
+    | Gm Lfo { base: 7/8, depth: 1/8, shape: Tri, rate: 1/7 }
+}
+
+main = {
+    Overlay [
+        implied | Lm 120,
+        anchor | Lm 120,
+        Seq [Silence 60, raw | Lm 60] | Gm 3/4,
+    ]
+    | Reverb { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 }
+    | Gm 2
+    | Limit { ceiling: 9/10 }
+}

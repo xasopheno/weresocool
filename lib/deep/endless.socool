@@ -1,0 +1,78 @@
+{ f: 55, l: 1, g: 1, p: 0 }
+
+-- endless: a descent with no bottom. The Shepard–Risset glissando, and the
+-- one illusion in this folder that has been measured to move people's
+-- bodies: listeners sway to it, and report vertigo and a loss of
+-- equilibrium that white noise and phase-scrambled controls do not produce.
+--
+-- How it works. Eight sines an octave apart all glide down together, one
+-- octave every twenty seconds. Their loudness is not theirs to choose: it is
+-- a bell curve fixed in FREQUENCY, so a partial is loudest as it crosses the
+-- middle of the ear's attention and silent at the top and bottom of the
+-- range. Whichever partial is loudest is the pitch you hear, and it is
+-- always falling. After twenty seconds every partial has arrived where its
+-- neighbour began, so the sound is exactly what it was — and it has fallen
+-- an octave. `Repeat` it and it falls forever. Nothing resets, because there
+-- is nothing to reset: the seam is an identity.
+--
+-- Sines, not saws: the illusion lives on the ear's inability to decide which
+-- octave it is hearing, and a harmonic series would decide for it.
+--
+--   import lib/deep/endless.socool
+--   Fm 1 | endless.fall | Lm 20 | Repeat 6
+--
+-- `fall` descends, `rise` climbs, `both` runs them at once — two pitches
+-- passing through each other in opposite directions, which is the strongest
+-- of the three and the least comfortable.
+
+fall = {
+    Overlay [
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 0 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((0 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 1 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((1 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 2 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((2 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 3 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((3 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 4 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((4 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 5 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((5 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 6 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((6 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 7 - t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((7 - t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+    ]
+}
+
+rise = {
+    Overlay [
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 0 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((0 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 1 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((1 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 2 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((2 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 3 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((3 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 4 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((4 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 5 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((5 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 6 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((6 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 7 + t / 20) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.2 * exp(-pow((7 + t / 20 - 3.5) / 1.8, 2))`, rate: 1, clock: Note },
+    ]
+}
+
+both = { Overlay [fall, rise | Gm 3/4] }
+
+-- Slower, and lower: one octave a minute, weighted toward the bottom of
+-- hearing. The fall stops being a gesture and becomes a place.
+deep = {
+    Overlay [
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 0 - t / 60) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.22 * exp(-pow((0 - t / 60 - 2.0) / 1.6, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 1 - t / 60) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.22 * exp(-pow((1 - t / 60 - 2.0) / 1.6, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 2 - t / 60) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.22 * exp(-pow((2 - t / 60 - 2.0) / 1.6, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 3 - t / 60) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.22 * exp(-pow((3 - t / 60 - 2.0) / 1.6, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 4 - t / 60) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.22 * exp(-pow((4 - t / 60 - 2.0) / 1.6, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 5 - t / 60) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.22 * exp(-pow((5 - t / 60 - 2.0) / 1.6, 2))`, rate: 1, clock: Note },
+        Sine | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, 6 - t / 60) - 1`, rate: 1, clock: Note } | Gm Lfo { base: 0, depth: 1, shape: Fn `0.22 * exp(-pow((6 - t / 60 - 2.0) / 1.6, 2))`, rate: 1, clock: Note },
+    ]
+}
+
+main = {
+    Overlay [
+        fall | Lm 20 | Repeat 5,
+        Seq [Silence 40, deep | Lm 60 | Repeat 1] | Gm 4/5,
+    ]
+    | Reverb { size: 19/20, decay: 9/10, mix: 1/4, low: 1/5, predelay: 1/6 }
+    | Gm 8/5
+    | Limit { ceiling: 9/10 }
+}

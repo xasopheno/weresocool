@@ -1,0 +1,72 @@
+{ f: 55, l: 1, g: 1, p: 0 }
+
+-- sink: you, going down. HEADPHONES — this one is placed for a head and
+-- means nothing through speakers.
+--
+-- Three cues, all from the geometry, none of them written by hand. A sound
+-- below you has a notch around 6 kHz where the folds of your ear cancel it;
+-- one above you has that notch near 11 kHz. A sound further away is quieter
+-- as 1/r and darker, because air eats the top first. And a sound further away
+-- keeps its room while losing its direct level — the ratio of the two is the
+-- strongest distance cue there is, so the room is a send (`hall`) fed before
+-- the head, and it does not fall with distance the way the direct sound does.
+--
+-- `dive` puts a voice a little above you and lowers it to ten units below
+-- over a minute, so the notch slides down, the air closes over it, and the
+-- room takes it. `rise` is the same motion given to the world instead: eight
+-- voices climb past you from below, and what you feel is yourself going
+-- down, which is the only honest way to sink while sitting still. `pass`
+-- drops things past your ears one at a time.
+--
+--   import lib/deep/sink.socool
+--   Fm 1 | sink.dive | Lm 60
+
+hall = { Overlay [Gm 1, Gm 1/12 | Room { size: 19/20, damp: 1/3 }] }
+
+body = { Overlay [Sine, Sine | Fm 2 | Gm 1/3, Sine | Fm 3 | Gm 1/6, Saw | Fm 1 | Gm 1/12] | Gm 3/4 }
+
+dive = {
+    body
+    | Gm Lfo { base: 0, depth: 1, shape: Fn `0.8 * smoothstep(0, 3, t) * (1 - smoothstep(52, 60, t))`, rate: 1, clock: Note }
+    | Xa 0 | Ya Lfo { base: 1, depth: -11, shape: Env [0, 1], rate: 1/60, clock: Note } | Za 2
+    | Binaural | hall
+}
+
+-- The world rising past you. Each voice starts below and ends above, one
+-- octave apart and a few seconds apart, so there is always something on its
+-- way up: the field is rigid and you are the thing that moves.
+rise = {
+    Overlay [
+        body | Fm 1   | Gm 1/3 | Xa -3   | Ya Lfo { base: -8, depth: 16, shape: Env [0, 1], rate: 1/54, clock: Note } | Za 3,
+        body | Fm 3/2 | Gm 1/4 | Xa 2    | Ya Lfo { base: -9, depth: 16, shape: Env [0, 1], rate: 1/50, clock: Note } | Za 2,
+        body | Fm 2   | Gm 1/5 | Xa -1   | Ya Lfo { base: -7, depth: 16, shape: Env [0, 1], rate: 1/58, clock: Note } | Za 4,
+        body | Fm 5/2 | Gm 1/6 | Xa 3    | Ya Lfo { base: -10, depth: 16, shape: Env [0, 1], rate: 1/46, clock: Note } | Za 2,
+        body | Fm 3   | Gm 1/7 | Xa -2   | Ya Lfo { base: -6, depth: 16, shape: Env [0, 1], rate: 1/62, clock: Note } | Za 5,
+        body | Fm 4   | Gm 1/8 | Xa 1    | Ya Lfo { base: -11, depth: 16, shape: Env [0, 1], rate: 1/42, clock: Note } | Za 3,
+    ]
+    | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(0, 4, t) * (1 - smoothstep(50, 58, t))`, rate: 1, clock: Note }
+    | Binaural | hall
+}
+
+-- One thing at a time, falling past your head: above, level, below, gone.
+pass = {
+    Strike { hard: 2/5 }
+    | Body { ratios: Bell, fm: 1, modes: 6, decay: 3, bright: 1/2, spread: 1, mix: 1 }
+    | Ya Lfo { base: 6, depth: -18, shape: Env [0, 1], rate: 1/9, clock: Note }
+    | Za 2 | Binaural | hall
+}
+
+-- The floor you are leaving: a sub that stays exactly below you and gets no
+-- further away, so everything else is measured against it.
+ground = { Sine | Fm 1/2 | Gm 1/2 | AD(4, 6, 1) | Xa 0 | Ya -2 | Za 1 | Binaural | hall }
+
+main = {
+    Overlay [
+        Fm [1, 3/4] | dive | Lm 60 | Repeat 1,
+        Seq [Silence 60, rise | Lm 60],
+        Seq [Silence 20, Fm [2, 5/2, 3, 4, 3/2] | Xa [-3, 2, -1, 3, 0] | pass | Lm 9 | Repeat 10],
+        ground | Lm 120,
+    ]
+    | Gm 2
+    | Limit { ceiling: 9/10 }
+}

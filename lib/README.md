@@ -105,3 +105,35 @@ surface that write back to the file: a kit is a place to start.
 | `retro` | `lofi` · `tape_sat` · `radio` · `am` · `dictaphone` |
 | `dynamics` | `pump` · `gate` · `squash` · `swell` per note · `chop` per note |
 | `pernote` | bus stages that restart with every note: `sweep` · `scrape` · `bloom` · `wow` · `decay` |
+
+## deep
+
+Six ways to put a floor a long way below you. Not six flavours of drone: six
+different mechanisms, one per file, each of which has been measured to do
+what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
+
+| file | mechanism | defs |
+|---|---|---|
+| `endless` | Shepard–Risset: octave-spaced sines glide down under a window fixed in frequency, so the spectrum never moves and the pitch always falls. The loop is an identity, not a fade | `fall` · `rise` · `both` · `deep` |
+| `residue` | the missing fundamental: partials 6–13 of a tone that is not there, and the tone they imply descends out of hearing while they stay in the middle of it | `implied` · `anchor` · `raw` |
+| `floor` | the reflector recedes: a delay whose time grows from 25 ms to 1.8 s, which is the only cue there is for how far away the ground is | `knock` · `receding` · `void` · `sinking` |
+| `sink` | binaural: the pinna notch slides from 11 kHz to 6 kHz as a voice goes below you, air closes over it, the room stays while the direct sound goes. Or the world climbs past you instead | `dive` · `rise` · `pass` · `ground` |
+| `throb` | the body's own rates: 0.1 Hz breath (baroreflex resonance), a 6 Hz monaural beat (the one that measurably drives the cortex), 22 Hz felt in the chest | `breath` · `pulse` · `split` · `pressure` · `deepening` |
+| `slower` | a Risset rhythm: seven pulse trains an octave of tempo apart, each halving every 24 s, so every pulse you follow is slowing and the ensemble never bottoms out | `tempo` · `struck` · `under` |
+
+The two illusions — `endless` and `slower` — work the same way and are worth
+reading together. A window fixed in frequency (or in tempo) means the sound as
+a whole is stationary, while every part of it moves in one direction. The ear
+follows the parts. Repeat the note and it goes on forever, because after one
+cycle each part has arrived exactly where its neighbour started: the seam is
+an identity and there is nothing to hide.
+
+What is honest about the research: the Shepard–Risset glissando has been shown
+to move people's posture and to produce vection and reported vertigo, against
+noise and phase-scrambled controls. Slow breathing near 0.1 Hz is the
+best-supported thing in `throb`. A monaural beat drives a stronger
+steady-state cortical response than a binaural one. That a binaural beat
+entrains you into a state is NOT well supported — systematic review finds the
+EEG evidence inconsistent — so `split` is offered for how it feels, which is
+a throb inside the head rather than in the room. Infrasound as dread is
+thinner still, and the engine silences any voice under 20 Hz anyway.

@@ -1,0 +1,73 @@
+{ f: 55, l: 1, g: 1, p: 0 }
+
+-- throb: the rates the body already has. Honest about the evidence.
+--
+-- WHAT IS SOLID. A slow swell at 0.1 Hz — six breaths a minute — sits on the
+-- resonance of the baroreflex, the loop that ties breathing to heart rate,
+-- and breathing at that rate is the one reliably measurable calming
+-- intervention in this file. `breath` is that rate and nothing else.
+--
+-- WHAT IS PARTLY SOLID. A beat in the theta range does drive a measurable
+-- cortical response — the auditory steady-state response — and a MONAURAL
+-- beat (two close tones mixed and heard by both ears, beating in the air)
+-- drives it more strongly than a binaural one, which exists only in the
+-- brainstem's comparison of the two ears. `pulse` is monaural at 6 Hz.
+--
+-- WHAT IS WEAK. That a binaural beat entrains you into a state. Systematic
+-- reviews find the EEG evidence inconsistent; the subjective reports are
+-- kinder than the recordings. `split` is there because it FEELS different —
+-- a throb that is inside the head rather than in the room — and that
+-- sensation is real whatever the cortex is doing.
+--
+-- WHAT IS MOSTLY MYTH. Infrasound as dread. The engine will not sound below
+-- 20 Hz anyway (a voice under 20 Hz is silenced), so `pressure` sits at 22
+-- and 23.5 Hz: felt in the chest rather than heard, beating once and a half
+-- a second, which is as close to the floor as this instrument goes.
+--
+--   import lib/deep/throb.socool
+--   throb.breath | Lm 120
+
+breath = {
+    Overlay [Sine | Fm 1, Sine | Fm 3/2 | Gm 1/2, Sine | Fm 2 | Gm 1/3, Saw | Fm 1/2 | Gm 1/6]
+    | Gm 1/2
+    | Gm Lfo { base: 1/2, depth: 1/2, shape: Tri, rate: 1/10 }
+    | Lowpass { cutoff: 6, q: 1 }
+}
+
+pulse = {
+    Overlay [Sine | Fm 0 | Fa 100, Sine | Fm 0 | Fa 106]
+    | Gm 1/3
+}
+
+split = {
+    Overlay [Sine | Fm 0 | Fa 100 | Pa -1, Sine | Fm 0 | Fa 106 | Pa 1]
+    | Gm 1/3
+}
+
+pressure = {
+    Overlay [Sine | Fm 0 | Fa 22, Sine | Fm 0 | Fa 47/2]
+    | Gm 3/5
+    | Gm Lfo { base: 3/4, depth: 1/4, shape: Tri, rate: 1/13 }
+}
+
+-- Under a hypnotic induction the cadence slows and the words lengthen. This
+-- is that, with no words: a pulse at 6 Hz that is also swelling at 0.1 Hz,
+-- over a sub that beats. Three rates, none of them the tempo of anything.
+deepening = {
+    Overlay [
+        pulse | Gm 2/3,
+        breath | Gm 2/3,
+        pressure | Gm 1/2,
+    ]
+    | Gm Lfo { base: 2/3, depth: 1/3, shape: Tri, rate: 1/10 }
+    | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(0, 12, t) * (1 - smoothstep(100, 120, t))`, rate: 1, clock: Note }
+}
+
+main = {
+    Overlay [
+        Fm [1, 1, 5/6, 1] | deepening | Lm 120 | Repeat 1,
+        Seq [Silence 30, split | Gm 1/2 | AD(8, 8, 1) | Lm 60],
+    ]
+    | Reverb { size: 9/10, decay: 7/8, mix: 1/6, low: 1/10, predelay: 1/4 }
+    | Limit { ceiling: 9/10 }
+}
