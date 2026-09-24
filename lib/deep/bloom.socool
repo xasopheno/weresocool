@@ -1,0 +1,87 @@
+{ f: 40, l: 1, g: 1, p: 0 }
+
+-- bloom: the missing fundamental, spectrally full.
+--
+-- Twenty harmonics instead of eight, the 3rd to the 22nd, falling as 1/n the way
+-- a real vibrating thing does, each in its own place across the stereo field —
+-- and a bandpass wandering slowly up and down through them. Nothing about the
+-- pitch changes; what changes is which part of the spectrum is lit, so the
+-- timbre breathes like something bowed.
+--
+-- The residue comes out STRONGER here than with eight partials, because more
+-- harmonics of the same spacing is more evidence for the same fundamental. This
+-- is the one to reach for when the eight-partial version sounds thin.
+--
+--   import lib/deep/bloom.socool
+--   Fm 1 | bloom.bloom | Lm 180
+--
+-- Why the header's `f` is 40 Hz and nothing plays it: the partials are exact
+-- harmonics of that 40, and the ear builds the fundamental out of the spacing
+-- between them whether or not it is there. That built pitch is the residue. One
+-- `Fm` on the whole stack carries every partial down together — `fall` is
+-- octaves per second — so the spacing shrinks, the invented bottom slides with
+-- it, and it never stops.
+
+bloom = {
+    Sine
+    | Overlay [
+        Fm 3 | Gm 1/3 | Pa -3/5,
+        Fm 4 | Gm 1/4 | Pa 2/5,
+        Fm 5 | Gm 1/5 | Pa -1/5,
+        Fm 6 | Gm 1/6 | Pa 3/5,
+        Fm 7 | Gm 1/7 | Pa 0,
+        Fm 8 | Gm 1/8 | Pa -2/5,
+        Fm 9 | Gm 1/9 | Pa 1/5,
+        Fm 10 | Gm 1/10 | Pa -3/5,
+        Fm 11 | Gm 1/11 | Pa 4/5,
+        Fm 12 | Gm 1/12 | Pa -4/5,
+        Fm 13 | Gm 1/13 | Pa -3/5,
+        Fm 14 | Gm 1/14 | Pa 2/5,
+        Fm 15 | Gm 1/15 | Pa -1/5,
+        Fm 16 | Gm 1/16 | Pa 3/5,
+        Fm 17 | Gm 1/17 | Pa 0,
+        Fm 18 | Gm 1/18 | Pa -2/5,
+        Fm 19 | Gm 1/19 | Pa 1/5,
+        Fm 20 | Gm 1/20 | Pa -3/5,
+        Fm 21 | Gm 1/21 | Pa 4/5,
+        Fm 22 | Gm 1/22 | Pa -4/5
+    ]
+    | Gm ^1 { max: 2, name: "bloom" }
+    | Filter {
+        cutoff: Lfo { base: ^9 { min: 3, max: 30, name: "formant" }, depth: ^5 { max: 20, name: "sweep" }, rate: ^1/31 { min: 1/120, max: 1/6, name: "sweep rate" }, shape: Sine },
+        res: ^2/5 { max: 1, name: "formant Q" },
+        mode: Bandpass
+    }
+    | fall
+}
+
+fall = {
+    Fm Lfo {
+        base: 1,
+        depth: 1,
+        shape: Fn `pow(2, -k) - 1`,
+        rate: ^1/60 { min: 1/600, max: 1/10, name: "fall" },
+        clock: Note
+    }
+}
+
+-- One tone that does not move, on a harmonic of the same absent fundamental.
+-- At 6 it sits exactly where the lowest partial starts and they separate from
+-- there.
+anchor = {
+    Sine
+    | Fm ^6 { min: 1, max: 16, step: 1, name: "anchor" }
+    | Gm ^1/6 { max: 1/2, name: "anchor level" }
+}
+
+space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 } }
+
+main = {
+    Overlay [
+        bloom | Lm 180,
+        anchor | Gm 3/4 | Lm 180,
+    ]
+    | space
+    | Gm 5/2
+    | Limit { ceiling: 9/10 }
+}

@@ -108,14 +108,17 @@ surface that write back to the file: a kit is a place to start.
 
 ## deep
 
-Seven ways to put a floor a long way below you. Not seven flavours of drone:
-seven different mechanisms, one per file, each of which has been measured to
+Ten ways to put a floor a long way below you. Not ten flavours of drone: ten
+different mechanisms, one per file, each of which has been measured to
 do what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
 
 | file | mechanism | defs |
 |---|---|---|
 | `endless` | Shepard–Risset: octave-spaced sines glide down under a window fixed in frequency, so the spectrum never moves and the pitch always falls. The loop is an identity, not a fade | `fall` · `rise` · `both` · `deep` |
-| `residue` | the missing fundamental, four ways: eight harmonics of a tone that is never sounded, twenty under a wandering formant, three invented roots at once, or the same series pulled out of noise. One `fall` drives every partial | `implied` · `bloom` · `chord` · `air` · `anchor` · `raw` |
+| `residue` | the missing fundamental: harmonics 6–13 of a tone that is never sounded, all sliding down together so the tone the ear invents slides out of hearing with them. One `fall` drives every partial | `stack` · `fall` · `implied` · `anchor` · `raw` |
+| `bloom` | the same invented bottom, spectrally full: twenty harmonics under a bandpass that wanders through them, so the timbre breathes while the pitch does not. More harmonics of one spacing is MORE evidence for the fundamental, so the residue is stronger than `residue`'s | `bloom` · `fall` · `anchor` |
+| `chord` | three invented bottoms at once — 40, 50 and 60 Hz, a major triad, none of them present. A chord in a register where nothing plays; where two combs share a partial they beat, and that is all its motion | `chord` · `fall` · `anchor` |
+| `air` | the same series out of noise instead of tones: two combs impose it on broadband air, then the bottom of it is filtered away. A pitch made of resonances, with the breath still on it | `air` · `anchor` |
 | `floor` | the reflector recedes: a delay whose time grows from 25 ms to 1.8 s, which is the only cue there is for how far away the ground is | `knock` · `receding` · `void` · `sinking` |
 | `sink` | binaural: the pinna notch slides from 11 kHz to 6 kHz as a voice goes below you, air closes over it, the room stays while the direct sound goes. Or the world climbs past you instead | `dive` · `rise` · `pass` · `ground` |
 | `throb` | the body's own rates: 0.1 Hz breath (baroreflex resonance), a 6 Hz monaural beat (the one that measurably drives the cortex), 22 Hz felt in the chest | `breath` · `pulse` · `split` · `pressure` · `deepening` |

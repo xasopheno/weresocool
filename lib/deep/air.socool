@@ -1,0 +1,85 @@
+{ f: 40, l: 1, g: 1, p: 0 }
+
+-- air: the missing fundamental, out of noise.
+--
+-- No sine tones anywhere. Broadband noise through two combs tuned to the absent
+-- fundamental, which impose its harmonic series on the noise, then highpassed
+-- above the 2nd harmonic so the bottom of that series is gone too. The pitch is
+-- inferred from resonances rather than from tones, and it arrives with all the
+-- breath of the noise still on it — the only one of these you might mistake for
+-- a recording of a place.
+--
+--   import lib/deep/air.socool
+--   air.air | Lm 180
+--
+-- Why the header's `f` is 40 Hz and nothing plays it: the partials are exact
+-- harmonics of that 40, and the ear builds the fundamental out of the spacing
+-- between them whether or not it is there. That built pitch is the residue. One
+-- `Fm` on the whole stack carries every partial down together — `fall` is
+-- octaves per second — so the spacing shrinks, the invented bottom slides with
+-- it, and it never stops.
+--
+-- Two things measured while building this. One comb is a colour and two are a
+-- pitch: with one, the brightness measured 0.93, which is raw noise; with two in
+-- series, 0.09. And past about 49/50 of feedback the loop stops being driven by
+-- what you put into it and sets its own level — at which point the `air` knob
+-- does nothing and the limiter decides the volume. `ring` is kept below that.
+
+air = {
+    Noise
+    | Gm ^1/2 { max: 2, name: "air" }
+    -- Two combs in series on the same fundamental. One is a weak resonance; two
+    -- is a pitch. `ring` is how long each one holds — and it is worth knowing
+    -- that past about 49/50 the loop stops being driven by what you put in and
+    -- starts setting its own level, at which point the `air` knob does nothing
+    -- and the limiter is what decides how loud this is. Measured. It is kept
+    -- below that here so the input gain still means something.
+    | Comb {
+        -- `fm: 2` to ring on the 40 Hz fundamental: a comb's peaks come out an
+        -- octave below what its ratio says, measured.
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: ^1/60 { min: 1/600, max: 1/10, name: "air fall" } },
+        feedback: ^9/10 { min: 1/2, max: 49/50, name: "ring" },
+        damp: ^1/8 { max: 1, name: "air damp" },
+        mix: ^4/5 { max: 1, name: "air mix" }
+    }
+    | Comb {
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: ^1/60 { min: 1/600, max: 1/10, name: "air fall 2" } },
+        feedback: ^17/20 { min: 1/2, max: 49/50, name: "ring 2" },
+        damp: ^1/6 { max: 1, name: "air damp 2" },
+        mix: ^3/5 { max: 1, name: "air mix 2" }
+    }
+    | Highpass { cutoff: ^3 { min: 2, max: 12, name: "cut the bottom" }, q: 1 }
+    -- Air, not hiss: everything above the 20th harmonic goes.
+    | Lowpass { cutoff: ^20 { min: 6, max: 60, name: "air top" }, q: 1 }
+}
+
+fall = {
+    Fm Lfo {
+        base: 1,
+        depth: 1,
+        shape: Fn `pow(2, -k) - 1`,
+        rate: ^1/60 { min: 1/600, max: 1/10, name: "fall" },
+        clock: Note
+    }
+}
+
+-- One tone that does not move, on a harmonic of the same absent fundamental.
+-- At 6 it sits exactly where the lowest partial starts and they separate from
+-- there.
+anchor = {
+    Sine
+    | Fm ^6 { min: 1, max: 16, step: 1, name: "anchor" }
+    | Gm ^1/6 { max: 1/2, name: "anchor level" }
+}
+
+space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 } }
+
+main = {
+    Overlay [
+        air | Lm 180,
+        anchor | Gm 1/2 | Lm 180,
+    ]
+    | space
+    | Gm 3/2
+    | Limit { ceiling: 9/10 }
+}
