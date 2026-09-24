@@ -9,6 +9,7 @@ parser/ast
 # `weresocool print` writes a .wav next to the piece it renders; the only
 # ones the repo keeps are the two playback fixtures src/test.rs compares.
 *.wav
+*.m4a
 !src/test_data/*.wav
 # kintaro writes its camera next to the piece
 *.socool.json
