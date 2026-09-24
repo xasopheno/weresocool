@@ -2,7 +2,8 @@
 # Publish the pieces in a folder to Cloudflare R2, so a phone can fetch them
 # without this machine being involved.
 #
-#   tools/publish_r2.sh deep_out deep-pieces
+#   tools/publish_r2.sh deep_out my-bucket            (bucket root)
+#   tools/publish_r2.sh deep_out my-bucket deep/      (under a prefix)
 #
 # Credentials come from the environment (R2_ENDPOINT, R2_ACCESS_KEY_ID,
 # R2_SECRET_ACCESS_KEY, R2_PUBLIC_HOST) — the same names ../kanji uses, so
@@ -16,7 +17,8 @@
 set -euo pipefail
 
 SRC="${1:?usage: publish_r2.sh <folder> <bucket>}"
-BUCKET="${2:?usage: publish_r2.sh <folder> <bucket>}"
+BUCKET="${2:?usage: publish_r2.sh <folder> <bucket> [prefix/]}"
+PREFIX="${3:-}"
 : "${R2_ENDPOINT:?set R2_ENDPOINT}"
 : "${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID}"
 : "${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY}"
@@ -29,7 +31,8 @@ export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
 export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 
 host="${R2_PUBLIC_HOST:-}"
-base="https://${host}"
+base="https://${host}/${PREFIX%/}"
+base="${base%/}"
 
 ctype() {
   case "${1##*.}" in
@@ -46,7 +49,7 @@ shopt -s nullglob
 for f in "$SRC"/*.wav "$SRC"/*.flac "$SRC"/*.m4a "$SRC"/*.mp3; do
   name="$(basename "$f")"
   printf '%-34s %6.1f MB  ' "$name" "$(echo "scale=1; $(stat -f%z "$f")/1048576" | bc)"
-  aws s3 cp "$f" "s3://$BUCKET/$name" \
+  aws s3 cp "$f" "s3://$BUCKET/$PREFIX$name" \
     --endpoint-url "$R2_ENDPOINT" --content-type "$(ctype "$name")" --only-show-errors
   echo "up"
 done
@@ -62,7 +65,7 @@ for p in d.get('pieces', []):
         p['file'] = f"{base}/{p['file']}"
 json.dump(d, sys.stdout, indent=2)
 PY
-  aws s3 cp /tmp/pieces_remote.json "s3://$BUCKET/pieces.json" \
+  aws s3 cp /tmp/pieces_remote.json "s3://$BUCKET/${PREFIX}pieces.json" \
     --endpoint-url "$R2_ENDPOINT" --content-type application/json --only-show-errors
   rm -f /tmp/pieces_remote.json
   echo "pieces.json                        up"
