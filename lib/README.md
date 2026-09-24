@@ -115,7 +115,7 @@ do what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
 | file | mechanism | defs |
 |---|---|---|
 | `endless` | Shepard–Risset: octave-spaced sines glide down under a window fixed in frequency, so the spectrum never moves and the pitch always falls. The loop is an identity, not a fade | `fall` · `rise` · `both` · `deep` |
-| `residue` | the missing fundamental: harmonics 6–13 of a tone that is never sounded, all sliding down together so the tone the ear invents slides out of hearing while they stay in the middle of it. Knobbed: one `fall` drives every partial | `stack` · `fall` · `implied` · `anchor` · `raw` |
+| `residue` | the missing fundamental, four ways: eight harmonics of a tone that is never sounded, twenty under a wandering formant, three invented roots at once, or the same series pulled out of noise. One `fall` drives every partial | `implied` · `bloom` · `chord` · `air` · `anchor` · `raw` |
 | `floor` | the reflector recedes: a delay whose time grows from 25 ms to 1.8 s, which is the only cue there is for how far away the ground is | `knock` · `receding` · `void` · `sinking` |
 | `sink` | binaural: the pinna notch slides from 11 kHz to 6 kHz as a voice goes below you, air closes over it, the room stays while the direct sound goes. Or the world climbs past you instead | `dive` · `rise` · `pass` · `ground` |
 | `throb` | the body's own rates: 0.1 Hz breath (baroreflex resonance), a 6 Hz monaural beat (the one that measurably drives the cortex), 22 Hz felt in the chest | `breath` · `pulse` · `split` · `pressure` · `deepening` |

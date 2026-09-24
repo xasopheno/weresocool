@@ -91,15 +91,139 @@ raw = {
     }
 }
 
+-- ── three fuller ways ────────────────────────────────────────────────
+-- All three keep the one thing that cannot be given up: the partials are exact
+-- harmonics of a fundamental that is never sounded. Detune them and the ear
+-- stops being able to infer a bottom, and there is no piece. So the richness
+-- comes from everywhere else — more harmonics, more roots, or no sine tones at
+-- all.
+
+-- ONE: bloom. Twenty harmonics instead of eight, 3rd to 22nd, falling as 1/n
+-- the way a real vibrating thing does, each in its own place across the stereo
+-- field — and a bandpass wandering slowly up and down through them. Nothing
+-- about the pitch changes; what changes is which part of the spectrum is lit,
+-- so the timbre breathes like something bowed. Fuller by spectral density: the
+-- residue is STRONGER than with eight partials, because more harmonics of the
+-- same spacing is more evidence for the same fundamental.
+bloom = {
+    Sine
+    | Overlay [
+        Fm 3 | Gm 1/3 | Pa -3/5,
+        Fm 4 | Gm 1/4 | Pa 2/5,
+        Fm 5 | Gm 1/5 | Pa -1/5,
+        Fm 6 | Gm 1/6 | Pa 3/5,
+        Fm 7 | Gm 1/7 | Pa 0,
+        Fm 8 | Gm 1/8 | Pa -2/5,
+        Fm 9 | Gm 1/9 | Pa 1/5,
+        Fm 10 | Gm 1/10 | Pa -3/5,
+        Fm 11 | Gm 1/11 | Pa 4/5,
+        Fm 12 | Gm 1/12 | Pa -4/5,
+        Fm 13 | Gm 1/13 | Pa -3/5,
+        Fm 14 | Gm 1/14 | Pa 2/5,
+        Fm 15 | Gm 1/15 | Pa -1/5,
+        Fm 16 | Gm 1/16 | Pa 3/5,
+        Fm 17 | Gm 1/17 | Pa 0,
+        Fm 18 | Gm 1/18 | Pa -2/5,
+        Fm 19 | Gm 1/19 | Pa 1/5,
+        Fm 20 | Gm 1/20 | Pa -3/5,
+        Fm 21 | Gm 1/21 | Pa 4/5,
+        Fm 22 | Gm 1/22 | Pa -4/5
+    ]
+    | Gm ^1 { max: 2, name: "bloom" }
+    | Filter {
+        cutoff: Lfo { base: ^9 { min: 3, max: 30, name: "formant" }, depth: ^5 { max: 20, name: "sweep" }, rate: ^1/31 { min: 1/120, max: 1/6, name: "sweep rate" }, shape: Sine },
+        res: ^2/5 { max: 1, name: "formant Q" },
+        mode: Bandpass
+    }
+    | fall
+}
+
+-- TWO: chord. Three absent fundamentals at once — 40, 50 and 60 Hz, a major
+-- triad — each with its own harmonics 3 to 10, each panned to its own side.
+-- Every one of the nine hundred cycles per second you can actually hear belongs
+-- to one of the three combs, and none of the three roots is present. You hear a
+-- CHORD in a register where nothing is playing. Where two combs share a partial
+-- they beat against each other, which is where the motion comes from. Fuller
+-- harmonically: it is the difference between a note and a key.
+chord = {
+    Sine
+    | Overlay [
+        Fm 3 | Gm 1/3 | Pa -1/2,
+        Fm 4 | Gm 1/4 | Pa -1/2,
+        Fm 5 | Gm 1/5 | Pa -1/2,
+        Fm 6 | Gm 1/6 | Pa -1/2,
+        Fm 7 | Gm 1/7 | Pa -1/2,
+        Fm 8 | Gm 1/8 | Pa -1/2,
+        Fm 9 | Gm 1/9 | Pa -1/2,
+        Fm 10 | Gm 1/10 | Pa -1/2,
+        Fm 15/4 | Gm 3/4/3 | Pa 0,
+        Fm 20/4 | Gm 3/4/4 | Pa 0,
+        Fm 25/4 | Gm 3/4/5 | Pa 0,
+        Fm 30/4 | Gm 3/4/6 | Pa 0,
+        Fm 35/4 | Gm 3/4/7 | Pa 0,
+        Fm 40/4 | Gm 3/4/8 | Pa 0,
+        Fm 45/4 | Gm 3/4/9 | Pa 0,
+        Fm 50/4 | Gm 3/4/10 | Pa 0,
+        Fm 9/2 | Gm 5/8/3 | Pa 1/2,
+        Fm 12/2 | Gm 5/8/4 | Pa 1/2,
+        Fm 15/2 | Gm 5/8/5 | Pa 1/2,
+        Fm 18/2 | Gm 5/8/6 | Pa 1/2,
+        Fm 21/2 | Gm 5/8/7 | Pa 1/2,
+        Fm 24/2 | Gm 5/8/8 | Pa 1/2,
+        Fm 27/2 | Gm 5/8/9 | Pa 1/2,
+        Fm 30/2 | Gm 5/8/10 | Pa 1/2
+    ]
+    | Gm ^2/5 { max: 1, name: "chord" }
+    | fall
+}
+
+-- THREE: air. No sine tones anywhere. Broadband noise through a comb tuned to
+-- the absent fundamental, which imposes its harmonic series on the noise, then
+-- highpassed above the 2nd harmonic so the bottom of that series is gone too.
+-- The pitch you hear is inferred from resonances rather than from tones, and it
+-- arrives with all the breath of the noise still on it. Fuller texturally, and
+-- the only one of the three you could mistake for a recording of a place.
+air = {
+    Noise
+    | Gm ^1/2 { max: 2, name: "air" }
+    -- Two combs in series on the same fundamental. One is a weak resonance; two
+    -- is a pitch. `ring` is how long each one holds — and it is worth knowing
+    -- that past about 49/50 the loop stops being driven by what you put in and
+    -- starts setting its own level, at which point the `air` knob does nothing
+    -- and the limiter is what decides how loud this is. Measured. It is kept
+    -- below that here so the input gain still means something.
+    | Comb {
+        -- `fm: 2` to ring on the 40 Hz fundamental: a comb's peaks come out an
+        -- octave below what its ratio says, measured.
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: ^1/60 { min: 1/600, max: 1/10, name: "air fall" } },
+        feedback: ^9/10 { min: 1/2, max: 49/50, name: "ring" },
+        damp: ^1/8 { max: 1, name: "air damp" },
+        mix: ^4/5 { max: 1, name: "air mix" }
+    }
+    | Comb {
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: ^1/60 { min: 1/600, max: 1/10, name: "air fall 2" } },
+        feedback: ^17/20 { min: 1/2, max: 49/50, name: "ring 2" },
+        damp: ^1/6 { max: 1, name: "air damp 2" },
+        mix: ^3/5 { max: 1, name: "air mix 2" }
+    }
+    | Highpass { cutoff: ^3 { min: 2, max: 12, name: "cut the bottom" }, q: 1 }
+    -- Air, not hiss: everything above the 20th harmonic goes.
+    | Lowpass { cutoff: ^20 { min: 6, max: 60, name: "air top" }, q: 1 }
+}
+
 space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 } }
 
 main = {
     Overlay [
-        implied | Lm 120,
-        anchor | Lm 120,
-        Seq [Silence 60, raw | Lm 60] | Gm 3/4,
+        Seq [
+            implied | Lm 50,
+            bloom   | Lm 50,
+            chord   | Lm 50,
+            air     | Lm 50,
+        ],
+        anchor | Lm 200,
     ]
     | space
-    | Gm 2
+    | Gm 3/2
     | Limit { ceiling: 9/10 }
 }
