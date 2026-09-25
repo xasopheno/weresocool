@@ -158,7 +158,9 @@ fn render(src_body: &str) -> Vec<f64> {
 /// through the rests after it, like every other drum in the engine.
 #[test]
 fn a_produced_kick_rings_through_the_rests_after_it() {
-    let x = render("Gm [1, 0, 0, 0] | Kick hiphop | Lm 1/16 | Repeat 1");
+    // A list is a cell: one element per visit, so four visits are a hit and
+    // three rests.
+    let x = render("Gm [1, 0, 0, 0] | Kick hiphop | Lm 1/16 | Repeat 4");
     let sr = 48_000.0;
     let rms = |a: f64, b: f64| {
         let w = &x[(a * sr) as usize..(b * sr) as usize];
