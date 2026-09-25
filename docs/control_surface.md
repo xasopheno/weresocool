@@ -25,12 +25,22 @@ pad = {
 `^r` goes anywhere a value goes: a point slot (`Fm Fa Gm Pa Xa Ya Za Ry`), a
 filter's or bus stage's argument, the `base`, `rate`, `depth` or `phase` of
 an `Lfo { }`. The number is what the knob reads until turned. A trailing
-`{ min, max, step, style, name }` is optional; `style` is `Slider`
-(default), `Knob` or `Toggle`. `Ctl` before a block — `Delay Ctl { … }`,
+`{ min, max, step, style, scale, name }` is optional; `style` is `Slider`
+(default), `Knob` or `Toggle`; `scale` is `Log` or `Linear`. `Ctl` before a block — `Delay Ctl { … }`,
 `Lowpass Ctl { … }`, `Lfo Ctl { … }` — puts a `^` on every number in it.
 
 Unwritten ranges come from the slot (`Gm` 0..4, `Fm` 1/4..4, a cutoff
-1..100 × `f`, a mix 0..1, …), widened to hold the number. The knob's group
+1..100 × `f`, a mix 0..1, …), widened to hold the number.
+
+**A knob travels in the ear's measure.** Pitch, frequency, time, gain,
+rate, Q and drive are heard as ratios, so their knobs are `Log`: equal
+travel is an equal ratio, and the middle of a cutoff from 1 to 100 is 10,
+not 50 — on a straight slider the whole of 1..8 was the bottom seven
+percent of the throw. A `Log` range that starts at 0 (a `Gm`, a depth) is
+an exponential taper over 60 dB, as an audio pot is wound, and still
+reaches zero. Pan, mix, phase, damping and the drum macros (already
+positions in their drum's space) are `Linear`. A named value knows nothing
+of its quantity, so it is `Linear` unless it says `scale: Log`. The knob's group
 is its def; its id and label are the written `name`, or
 `def.Op[.key][.rate]` with an index when the def has that op more than
 once. The formatter prints every knob as `^r`.

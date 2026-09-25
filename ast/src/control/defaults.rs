@@ -2,7 +2,7 @@
 //! slot's own unit (`docs/effects.md`), and always widened to hold the
 //! written init.
 
-use weresocool_shared::{CtlKey, CtlPath};
+use weresocool_shared::{CtlKey, CtlPath, CtlScale};
 
 /// `(min, max, unit)` for a path with the given init.
 pub fn default_range(path: &CtlPath, init: f64) -> (f64, f64, &'static str) {
@@ -20,6 +20,50 @@ pub fn default_range(path: &CtlPath, init: f64) -> (f64, f64, &'static str) {
     let drum = matches!(path.op.as_str(), "Kick" | "Snare" | "HiHat" | "OpenHat" | "Clap" | "Rimshot" | "Tom" | "Ride" | "Crash" | "Shaker" | "Cowbell");
     let hi = if matches!(path.op.as_str(), "value" | "const") || (drum && !matches!(key, "attack" | "body" | "tone" | "length" | "wires" | "metal" | "spread" | "density" | "tune")) { hi.max(2.0 * init) } else { hi };
     (lo.min(init), hi.max(init), unit)
+}
+
+/// How a slot's knob travels: `Log` where the ear hears the quantity as a
+/// ratio — pitch, frequency, time, gain, rate, Q, drive, a multiplier — so
+/// equal travel is an equal ratio; `Linear` where it hears differences —
+/// pan, mix, phase, damping, a drum macro (already a position in its
+/// drum's space). A `Log` knob whose range reaches below zero is linear:
+/// there is no ratio across zero.
+pub fn default_scale(path: &CtlPath, min: f64) -> CtlScale {
+    if min < 0.0 {
+        return CtlScale::Linear;
+    }
+    let op = path.op.as_str();
+    let key = path.key.as_deref().unwrap_or("");
+    let log = match path.lfo_key {
+        Some(CtlKey::Rate) => true,
+        Some(CtlKey::Phase) => false,
+        Some(CtlKey::Depth) | Some(CtlKey::Base) | None => ratio_slot(op, key),
+    };
+    if log { CtlScale::Log } else { CtlScale::Linear }
+}
+
+fn ratio_slot(op: &str, key: &str) -> bool {
+    const DRUMS: &[&str] = &["Kick", "Snare", "HiHat", "OpenHat", "Clap", "Rimshot", "Tom", "Ride", "Crash", "Shaker", "Cowbell"];
+    if DRUMS.contains(&op) {
+        // The macros are positions; `tune` and the times and frequencies
+        // under them are ratios.
+        return key == "tune" || key.ends_with("decay") || key.ends_with("freq") || key.ends_with("range") || key.ends_with("tune");
+    }
+    matches!(
+        (op, key),
+        ("Gm" | "Fm" | "Lm" | "Silence" | "Lag" | "Pm" | "Xm" | "Ym" | "Zm" | "Portamento", _)
+            | ("FmOsc", "index" | "ratio")
+            | (_, "cutoff" | "q" | "drive" | "fm")
+            | ("Lowpass" | "Highpass" | "Bandpass" | "Notch" | "Peak" | "Lowshelf" | "Highshelf" | "Filter", "gain")
+            | ("Delay", "time")
+            | ("Loop", "time" | "gain")
+            | ("Resonator" | "Body", "modes" | "decay")
+            | ("Reverb", "predelay")
+            | ("Drive", "gain" | "out")
+            | ("Crush", "rate")
+            | ("Grain", "density" | "pitch" | "size" | "spray")
+            | ("Limit", "gain" | "release")
+    )
 }
 
 fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {

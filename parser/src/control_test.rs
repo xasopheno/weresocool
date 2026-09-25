@@ -691,3 +691,34 @@ fn a_pulse_width_takes_a_wave() {
     assert!(matches!(op.osc_type, OscType::Square { width: Some(w) } if w == r(1, 2)));
     assert!(op.modulations.iter().all(|t| t.target != ModTarget::Width));
 }
+
+/// A knob travels in the measure the ear uses for its quantity: ratios for
+/// a cutoff, a pitch, a gain; differences for a pan, a mix, a drum macro.
+#[test]
+fn each_slot_travels_in_its_own_measure() {
+    use weresocool_shared::CtlScale;
+    let s = surface(
+        "main = { Sine | Fm ^1 | Gm ^1/2 | Pa ^0 | Lowpass { cutoff: ^8, q: ^1 } | Delay { time: ^1/4, mix: ^1/3 } | Kick 808 { length: ^1/2, tune: ^1 } }\n",
+    );
+    let scale = |id: &str| s.controls.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id} in {:?}", s.controls.iter().map(|c| &c.id).collect::<Vec<_>>())).scale;
+    assert_eq!(scale("main.Fm"), Some(CtlScale::Log));
+    assert_eq!(scale("main.Gm"), Some(CtlScale::Log));
+    assert_eq!(scale("main.Pa"), Some(CtlScale::Linear));
+    assert_eq!(scale("main.Lowpass.cutoff"), Some(CtlScale::Log));
+    assert_eq!(scale("main.Lowpass.q"), Some(CtlScale::Log));
+    assert_eq!(scale("main.Delay.time"), Some(CtlScale::Log));
+    assert_eq!(scale("main.Delay.mix"), Some(CtlScale::Linear));
+    assert_eq!(scale("main.Kick.length"), Some(CtlScale::Linear));
+    assert_eq!(scale("main.Kick.tune"), Some(CtlScale::Log));
+}
+
+/// A named value knows nothing of its quantity, so the composer says.
+#[test]
+fn a_knob_can_declare_its_scale() {
+    use weresocool_shared::CtlScale;
+    let s = surface("speed = ^2 { max: 8, scale: Log }\ndepth = ^1/2 { scale: Linear }\nmain = { Sine | Fm speed | Gm depth }\n");
+    let by = |id: &str| s.controls.iter().find(|c| c.id == id).unwrap().scale;
+    assert_eq!(by("speed"), Some(CtlScale::Log));
+    assert_eq!(by("depth"), Some(CtlScale::Linear));
+    assert!(parse("x = ^1 { scale: Slider }\nmain = { Sine | Gm x }\n").is_err());
+}

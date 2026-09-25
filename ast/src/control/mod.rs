@@ -35,10 +35,10 @@ mod defaults;
 mod label;
 mod write_back;
 
-pub use defaults::default_range;
+pub use defaults::{default_range, default_scale};
 pub use label::{label, visit_params, visit_values, Site, ValueSite};
 pub use write_back::write_back;
-pub use weresocool_shared::{mic_slot_name, rational_text, Control, CtlKey, CtlPath, CtlStyle, Group, Surface, MIC_F, MIC_G, MIC_ON};
+pub use weresocool_shared::{mic_slot_name, rational_text, Control, CtlKey, CtlPath, CtlScale, CtlStyle, Group, Surface, MIC_F, MIC_G, MIC_ON};
 
 use crate::Span;
 use num_rational::Rational64;
@@ -57,7 +57,7 @@ impl CtlError {
 }
 
 /// The keys a knob's `{ … }` may write.
-pub const CTL_KEYS: &[&str] = &["name", "min", "max", "step", "style"];
+pub const CTL_KEYS: &[&str] = &["name", "min", "max", "step", "style", "scale"];
 
 /// A knob as written: the number, where it is, and its options.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,6 +70,7 @@ pub struct CtlOpts {
     pub max: Option<Rational64>,
     pub step: Option<Rational64>,
     pub style: Option<CtlStyle>,
+    pub scale: Option<CtlScale>,
 }
 
 /// A human label from a path: `Gm`, `Lowpass cutoff`, `Fm rate`.

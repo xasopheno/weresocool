@@ -43,7 +43,7 @@ use weresocool_ast::color::*;
 use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind};
 use weresocool_ast::Op::ValueArg;
-use weresocool_ast::control::CtlStyle;
+use weresocool_ast::control::{CtlScale, CtlStyle};
 use crate::float_to_rational::helpers::*;
 
 grammar<'defs>(
@@ -299,6 +299,12 @@ CtlParam: (String, CtlArg) = {
     <name: Name> ":" <l:@L> <v: Rational> <r:@R> => (name, CtlArg::Num(v, Span::new(l, r))),
     <name: Name> ":" <s: StringLit> => (name, CtlArg::Str(s)),
     <name: Name> ":" <s: CtlStyleTok> => (name, CtlArg::Style(s)),
+    <name: Name> ":" <s: CtlScaleTok> => (name, CtlArg::Scale(s)),
+};
+
+CtlScaleTok: CtlScale = {
+    "Log" => CtlScale::Log,
+    "Linear" => CtlScale::Linear,
 };
 
 CtlStyleTok: CtlStyle = {

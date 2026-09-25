@@ -1688,6 +1688,11 @@ fn format_knob<'a>(
             weresocool_ast::control::CtlStyle::Knob => parts.push(arena.text("style: Knob")),
             weresocool_ast::control::CtlStyle::Toggle => parts.push(arena.text("style: Toggle")),
         }
+        match c.scale {
+            Some(weresocool_ast::control::CtlScale::Log) => parts.push(arena.text("scale: Log")),
+            Some(weresocool_ast::control::CtlScale::Linear) => parts.push(arena.text("scale: Linear")),
+            None => {}
+        }
     }
     let head = arena.text("^").append(format_rational(arena, value));
     if parts.is_empty() {

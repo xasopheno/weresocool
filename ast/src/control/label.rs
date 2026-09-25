@@ -2,7 +2,7 @@
 //! which def it was in. Walk each def's parameters in source order; each
 //! knob gets its group, its path, its text and its default range.
 
-use super::{default_range, label_of, CtlError};
+use super::{default_range, default_scale, label_of, CtlError};
 use crate::effects::{ModParam, VoiceBody, VoiceFilter};
 use crate::{Defs, Op, Term};
 use std::collections::HashMap;
@@ -325,6 +325,9 @@ fn finish(c: &mut Control) {
         c.max = c.init;
     }
     c.unit = unit.to_string();
+    if c.scale.is_none() {
+        c.scale = Some(default_scale(&c.path, c.min));
+    }
     if c.label.is_empty() {
         c.label = label_of(&c.path);
     }

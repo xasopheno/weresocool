@@ -164,9 +164,9 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         let response = match c.style {
             CtlStyle::Slider => {
                 ui.spacing_mut().slider_width = (ui.available_width() - 150.0).max(80.0);
-                slider(ui, value, c.min..=c.max)
+                slider(ui, value, c.min..=c.max, c.scale.unwrap_or_default())
             }
-            CtlStyle::Knob => knob(ui, value, c.min..=c.max, c.init),
+            CtlStyle::Knob => knob(ui, value, c.min..=c.max, c.init, c.scale.unwrap_or_default()),
             CtlStyle::Toggle => {
                 let mut on = *value >= 0.5;
                 let r = ui.checkbox(&mut on, "");
@@ -217,6 +217,7 @@ mod tests {
             max: 4.0,
             step: None,
             style: CtlStyle::Slider,
+            scale: None,
             unit: String::new(),
             span: None,
             text: None,

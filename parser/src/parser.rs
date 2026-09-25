@@ -1124,9 +1124,10 @@ pub enum CtlArg {
     Num(Rational64, Span),
     Str(String),
     Style(weresocool_ast::control::CtlStyle),
+    Scale(weresocool_ast::control::CtlScale),
 }
 
-/// `^value { name, min, max, step, style }`.
+/// `^value { name, min, max, step, style, scale }`.
 pub fn ctl_decl<T>(
     location: usize,
     value: Rational64,
@@ -1159,6 +1160,10 @@ pub fn ctl_decl<T>(
                 CtlArg::Style(st) => o.style = Some(st),
                 _ => return param_error(location, "knob `style` is Slider, Knob or Toggle".to_string()),
             },
+            "scale" => match v {
+                CtlArg::Scale(sc) => o.scale = Some(sc),
+                _ => return param_error(location, "knob `scale` is Log or Linear".to_string()),
+            },
             _ => return param_error(location, format!("unknown knob key `{name}` — keys: {}", CTL_KEYS.join(", "))),
         }
     }
@@ -1190,6 +1195,7 @@ pub fn alloc_ctl<T>(
         max: decl.max.map(f).unwrap_or(f64::NAN),
         step: decl.step.map(f),
         style: decl.style.unwrap_or_default(),
+        scale: decl.scale,
         unit: String::new(),
         span: decl.value_span.map(|s| (s.start, s.end)),
         text: None,

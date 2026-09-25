@@ -15,6 +15,56 @@ pub enum CtlStyle {
     Toggle,
 }
 
+/// How a knob's travel maps onto its range: the measure the ear uses for
+/// the quantity. `Linear` for things heard as differences — pan, mix,
+/// phase, a macro that is already a position. `Log` for things heard as
+/// ratios — pitch, frequency, time, gain, rate, Q, drive — so equal travel
+/// is an equal ratio: on a cutoff from 1 to 100 the middle of the throw is
+/// 10, not 50. A `Log` range that starts at 0 (a gain, a depth) is an
+/// exponential taper over 60 dB, the way an audio pot is wound, so the
+/// bottom of the throw still reaches zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum CtlScale {
+    #[default]
+    Linear,
+    Log,
+}
+
+/// The span of a zero-based `Log` taper: 60 dB from the top of the range
+/// to the point where the curve bends into zero.
+const TAPER_SPAN: f64 = 1000.0;
+
+impl CtlScale {
+    /// Where `v` sits on the knob's travel, 0..1.
+    pub fn to_travel(self, v: f64, min: f64, max: f64) -> f64 {
+        if !(max > min) {
+            return 0.0;
+        }
+        let u = match self {
+            CtlScale::Log if min > 0.0 => (v.max(min) / min).ln() / (max / min).ln(),
+            CtlScale::Log if min == 0.0 => {
+                let k = TAPER_SPAN.ln();
+                (1.0 + v.max(0.0) / max * (TAPER_SPAN - 1.0)).ln() / k
+            }
+            _ => (v - min) / (max - min),
+        };
+        u.clamp(0.0, 1.0)
+    }
+
+    /// The value at travel `u`, 0..1.
+    pub fn from_travel(self, u: f64, min: f64, max: f64) -> f64 {
+        let u = u.clamp(0.0, 1.0);
+        if !(max > min) {
+            return min;
+        }
+        match self {
+            CtlScale::Log if min > 0.0 => min * (max / min).powf(u),
+            CtlScale::Log if min == 0.0 => max * ((TAPER_SPAN.ln() * u).exp() - 1.0) / (TAPER_SPAN - 1.0),
+            _ => min + u * (max - min),
+        }
+    }
+}
+
 /// Which literal of an `Lfo { … }` block a control moves. `Base` is the
 /// value being wobbled — the `ModParam`'s own constant — and is what a bare
 /// literal promotes to.
@@ -76,6 +126,10 @@ pub struct Control {
     pub max: f64,
     pub step: Option<f64>,
     pub style: CtlStyle,
+    /// How the travel maps onto the range. `None` until the labeller fills
+    /// the slot's own (`control::defaults::default_scale`), unless written.
+    #[serde(default)]
+    pub scale: Option<CtlScale>,
     /// A hint for the readout: `×`, `× f`, `Hz`, `l`, `turns`, or empty.
     pub unit: String,
     /// Byte range of the literal "Save to source" overwrites, and the text
@@ -283,6 +337,7 @@ mod tests {
             max: 4.0,
             step: None,
             style: CtlStyle::Slider,
+            scale: None,
             unit: String::new(),
             span: None,
             text: None,
@@ -319,5 +374,39 @@ mod tests {
         let mut s = Surface::default();
         s.alloc(control("a", 1.0)).unwrap();
         assert!(s.alloc(control("a", 1.0)).is_err());
+    }
+}
+
+#[cfg(test)]
+mod scale_tests {
+    use super::CtlScale::{Linear, Log};
+
+    #[test]
+    fn a_log_throw_is_ratios() {
+        // The middle of 1..100 is 10, of 1/4..4 is 1.
+        assert!((Log.from_travel(0.5, 1.0, 100.0) - 10.0).abs() < 1e-9);
+        assert!((Log.from_travel(0.5, 0.25, 4.0) - 1.0).abs() < 1e-9);
+        assert!((Linear.from_travel(0.5, 1.0, 100.0) - 50.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_zero_based_log_throw_still_reaches_zero_and_spans_60_db() {
+        assert_eq!(Log.from_travel(0.0, 0.0, 4.0), 0.0);
+        assert!((Log.from_travel(1.0, 0.0, 4.0) - 4.0).abs() < 1e-9);
+        let mid = Log.from_travel(0.5, 0.0, 4.0);
+        assert!((mid / 4.0 - 1.0 / 31.6).abs() < 0.002, "half the throw is about 30 dB down: {mid}");
+    }
+
+    #[test]
+    fn travel_round_trips() {
+        for (lo, hi) in [(1.0, 100.0), (0.0, 4.0), (0.25, 4.0), (-1.0, 1.0)] {
+            for s in [Linear, Log] {
+                for k in 0..=20 {
+                    let u = k as f64 / 20.0;
+                    let v = s.from_travel(u, lo, hi);
+                    assert!((s.to_travel(v, lo, hi) - u).abs() < 1e-9, "{s:?} {lo}..{hi} at {u}");
+                }
+            }
+        }
     }
 }

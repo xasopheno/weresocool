@@ -2,6 +2,8 @@
 
 use std::ops::RangeInclusive;
 
+use weresocool_shared::CtlScale;
+
 use crate::theme;
 
 /// A slider over the knob's range. The range is the knob's own (the
@@ -9,20 +11,30 @@ use crate::theme;
 /// a visible range that grew to twice the value on release put the thumb
 /// back at the middle every time a `mix` was dragged past a half — which
 /// looked exactly like the value snapping back.
-pub fn slider(ui: &mut egui::Ui, value: &mut f64, range: RangeInclusive<f64>) -> egui::Response {
-    ui.add(egui::Slider::new(value, range).show_value(false))
+///
+/// The thumb moves along the knob's travel, not its value: a `Log` knob's
+/// throw is ratios, so the middle of a cutoff from 1 to 100 is 10.
+pub fn slider(ui: &mut egui::Ui, value: &mut f64, range: RangeInclusive<f64>, scale: CtlScale) -> egui::Response {
+    let (lo, hi) = (*range.start(), *range.end());
+    let mut u = scale.to_travel(*value, lo, hi);
+    let r = ui.add(egui::Slider::new(&mut u, 0.0..=1.0).show_value(false));
+    if r.changed() {
+        *value = scale.from_travel(u, lo, hi);
+    }
+    r
 }
 
 /// A knob: drag up to raise, shift for fine, double-click for the init.
 /// Painted as a three-quarter arc with the value's share in the accent.
-pub fn knob(ui: &mut egui::Ui, value: &mut f64, range: RangeInclusive<f64>, init: f64) -> egui::Response {
+pub fn knob(ui: &mut egui::Ui, value: &mut f64, range: RangeInclusive<f64>, init: f64, scale: CtlScale) -> egui::Response {
     let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::click_and_drag());
-    let span = (range.end() - range.start()).max(1e-12);
+    let (lo, hi) = (*range.start(), *range.end());
     if resp.dragged() {
         let fine = ui.input(|i| i.modifiers.shift);
-        let px_per_span = if fine { 1500.0 } else { 150.0 };
+        let px_per_throw = if fine { 1500.0 } else { 150.0 };
         let before = *value;
-        *value = (*value - resp.drag_delta().y as f64 / px_per_span * span).clamp(*range.start(), *range.end());
+        let u = scale.to_travel(*value, lo, hi) - resp.drag_delta().y as f64 / px_per_throw;
+        *value = scale.from_travel(u, lo, hi);
         if *value != before {
             resp.mark_changed();
         }
@@ -36,7 +48,7 @@ pub fn knob(ui: &mut egui::Ui, value: &mut f64, range: RangeInclusive<f64>, init
     }
     let c = rect.center();
     let r = rect.width() * 0.42;
-    let t = ((*value - range.start()) / span).clamp(0.0, 1.0) as f32;
+    let t = scale.to_travel(*value, lo, hi) as f32;
     let a0 = 135f32.to_radians();
     let a1 = 405f32.to_radians();
     let arc = |from: f32, to: f32, col: egui::Color32| {
