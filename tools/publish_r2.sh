@@ -6,7 +6,7 @@
 #   tools/publish_r2.sh deep_out my-bucket deep/      (under a prefix)
 #
 # Credentials come from the environment (R2_ENDPOINT, R2_ACCESS_KEY_ID,
-# R2_SECRET_ACCESS_KEY, R2_PUBLIC_HOST) — the same names ../kanji uses, so
+# R2_SECRET_ACCESS_KEY, R2_PUBLIC_HOST, all required) — the same names ../kanji uses, so
 # `set -a; . ../kanji/.env; set +a` is enough to run this. Nothing is written
 # into this repo and no secret is printed.
 #
@@ -30,7 +30,12 @@ export AWS_DEFAULT_REGION=auto
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
 export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 
-host="${R2_PUBLIC_HOST:-}"
+# Without the public host the manifest would point at nothing, so stop before
+# anything is uploaded rather than publish a manifest the app cannot use.
+host="${R2_PUBLIC_HOST:?set R2_PUBLIC_HOST (the pub-*.r2.dev host of the bucket)}"
+# One spelling of the prefix for keys and URLs alike: empty, or ending in '/'.
+PREFIX="${PREFIX#/}"
+[ -n "$PREFIX" ] && PREFIX="${PREFIX%/}/"
 base="https://${host}/${PREFIX%/}"
 base="${base%/}"
 
@@ -72,8 +77,4 @@ PY
 fi
 
 echo
-if [ -n "$host" ]; then
-  echo "manifest: $base/pieces.json"
-else
-  echo "R2_PUBLIC_HOST is unset, so no public URLs were written into the manifest."
-fi
+echo "manifest: $base/pieces.json"

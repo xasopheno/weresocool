@@ -14,10 +14,16 @@
 --
 -- Why the header's `f` is 40 Hz and nothing plays it: the partials are exact
 -- harmonics of that 40, and the ear builds the fundamental out of the spacing
--- between them whether or not it is there. That built pitch is the residue. One
--- `Fm` on the whole stack carries every partial down together — `fall` is
--- octaves per second — so the spacing shrinks, the invented bottom slides with
--- it, and it never stops.
+-- between them whether or not it is there. That built pitch is the residue.
+-- Here the harmonics are the combs' resonances, so the descent lives on the
+-- combs: each one's `fm` falls an octave a minute, the spacing shrinks, the
+-- invented bottom slides with it, and it never stops.
+--
+-- The fall is a number, not a knob, and it is the same number in both combs on
+-- purpose. A comb is tuned when the piece is built, from the header's `f`, so
+-- an `Fm` on the noise cannot carry it; each comb needs its own descent. Two
+-- knobs would let the combs drift apart and the pitch smear into two, and one
+-- knob cannot be named twice. To change the speed, change both `1/60`s.
 --
 -- Two things measured while building this. One comb is a colour and two are a
 -- pitch: with one, the brightness measured 0.93, which is raw noise; with two in
@@ -37,13 +43,13 @@ air = {
     | Comb {
         -- `fm: 2` to ring on the 40 Hz fundamental: a comb's peaks come out an
         -- octave below what its ratio says, measured.
-        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: ^1/60 { min: 1/600, max: 1/10, name: "air fall" } },
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: 1/60 },
         feedback: ^9/10 { min: 1/2, max: 49/50, name: "ring" },
         damp: ^1/8 { max: 1, name: "air damp" },
         mix: ^4/5 { max: 1, name: "air mix" }
     }
     | Comb {
-        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: ^1/60 { min: 1/600, max: 1/10, name: "air fall 2" } },
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: 1/60 },
         feedback: ^17/20 { min: 1/2, max: 49/50, name: "ring 2" },
         damp: ^1/6 { max: 1, name: "air damp 2" },
         mix: ^3/5 { max: 1, name: "air mix 2" }
@@ -51,16 +57,6 @@ air = {
     | Highpass { cutoff: ^3 { min: 2, max: 12, name: "cut the bottom" }, q: 1 }
     -- Air, not hiss: everything above the 20th harmonic goes.
     | Lowpass { cutoff: ^20 { min: 6, max: 60, name: "air top" }, q: 1 }
-}
-
-fall = {
-    Fm Lfo {
-        base: 1,
-        depth: 1,
-        shape: Fn `pow(2, -k) - 1`,
-        rate: ^1/60 { min: 1/600, max: 1/10, name: "fall" },
-        clock: Note
-    }
 }
 
 -- One tone that does not move, on a harmonic of the same absent fundamental.

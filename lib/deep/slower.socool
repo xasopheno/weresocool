@@ -3,12 +3,17 @@
 -- slower: a pulse that decelerates and never arrives.
 --
 -- The same trick as `endless`, moved from pitch to tempo. Seven pulse trains
--- an octave of tempo apart — a quarter of a beat a second up to sixteen a
--- second — all slowing by half every twenty-four seconds. A bell curve fixed
+-- an octave of tempo apart — a little under a quarter of a beat a second up to
+-- fifteen a second — all slowing by half every twenty-four seconds. A bell curve fixed
 -- in TEMPO decides which of them you can hear, so the pulse you are counting
 -- is always the one slowing through the middle of it. After twenty-four
 -- seconds each train has halved into its neighbour's place and the whole
 -- thing is identical, one halving deeper. It can run all night.
+--
+-- That identity holds only because the number in each `wrap(...)` is a whole
+-- number of pulses: over one cycle a train plays half its number, which must
+-- land exactly on a pulse of the train it becomes. 8, 16, ... 512 do; the
+-- tempos follow from them (8 · ln 2 / 24 ≈ 0.23 a second), not the other way.
 --
 -- Every train is a PAIR two thousandths apart, left and right, so each pulse
 -- arrives twice a hair out of step with itself and the rhythm has width and a
@@ -25,20 +30,20 @@
 
 tempo = {
     Overlay [
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(8.656 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(8.656 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(17.312 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(17.312 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(34.625 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(34.625 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(69.249 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(69.249 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(138.499 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(138.499 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(276.997 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(276.997 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(553.995 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(553.995 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(8 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(8 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(16 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(16 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(32 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(32 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(64 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(64 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(128 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(128 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(256 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(256 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(512 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-14 * wrap(512 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
     ]
 }
 
@@ -46,20 +51,20 @@ tempo = {
 -- getting bigger rather than a note getting longer.
 struck = {
     Overlay [
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(8.656 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(8.656 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(17.312 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(17.312 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(34.625 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(34.625 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(69.249 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(69.249 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(138.499 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(138.499 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(276.997 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(276.997 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(553.995 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
-        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(553.995 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(8 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(8 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(16 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(16 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(32 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((-1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(32 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(64 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((0 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(64 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(128 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((1 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(128 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(256 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((2 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(256 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(512 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
+        Sine | Fm 1002/1000 | Gm 4/5 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Fn `0.3 * exp(-pow((3 - t / 24 - 0.0) / 1.2, 2)) * exp(-30 * wrap(512 * (1 - pow(2, -t / 24)), 1))`, rate: 1, clock: Note },
     ]
     | Body { ratios: Drum, fm: 1, modes: 6, decay: 2, bright: 1/2, mix: 1 }
 }
