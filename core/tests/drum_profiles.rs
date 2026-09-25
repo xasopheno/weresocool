@@ -184,3 +184,114 @@ fn a_soft_produced_kick_is_rounder() {
     assert!(soft.crest_db > hard.crest_db, "crest: soft {} hard {}", soft.crest_db, hard.crest_db);
     assert!(soft.flat_top < hard.flat_top * 0.7, "clipped: soft {} hard {}", soft.flat_top, hard.flat_top);
 }
+
+// ─── How far each macro moves its drum ─────────────────────────────────
+
+/// Every family, its macros, and all of them at one half (the neutral
+/// written form for a sweep).
+pub const FAMILIES: &[(&str, &[&str])] = &[
+    ("Kick", &["attack", "body", "tone", "length"]),
+    ("Snare", &["attack", "wires", "tone", "length"]),
+    ("HiHat", &["attack", "metal", "length"]),
+    ("OpenHat", &["attack", "metal", "length"]),
+    ("Clap", &["attack", "spread", "tone", "length"]),
+    ("Rimshot", &["tone", "length"]),
+    ("Tom", &["attack", "body", "tone", "length"]),
+    ("Ride", &["attack", "metal", "length"]),
+    ("Crash", &["attack", "metal", "length"]),
+    ("Shaker", &["attack", "tone", "length"]),
+    ("Cowbell", &["tone", "length"]),
+];
+
+pub fn presets_of(drum: &str) -> &'static [&'static str] {
+    use weresocool_ast::drum_presets::*;
+    match drum {
+        "Kick" => KICK_PRESETS,
+        "Snare" => SNARE_PRESETS,
+        "HiHat" | "OpenHat" => HIHAT_PRESETS,
+        "Clap" => CLAP_PRESETS,
+        "Rimshot" => RIMSHOT_PRESETS,
+        "Tom" => TOM_PRESETS,
+        "Ride" => RIDE_PRESETS,
+        "Crash" => CRASH_PRESETS,
+        "Shaker" => SHAKER_PRESETS,
+        _ => COWBELL_PRESETS,
+    }
+}
+
+/// The drum with one macro written at `m` and the rest left to the preset.
+pub fn at(drum: &str, preset: &str, key: &str, m: &str) -> DrumProfile {
+    hit(&format!("{drum} {preset} {{ {key}: {m} }}"))
+}
+
+/// What moving `key` from 0 to 1 does, in the measure that macro names,
+/// and a general distance (mean dB across bands and envelope points).
+pub fn span(key: &str, a: &DrumProfile, b: &DrumProfile) -> (f64, f64) {
+    let oct = |x: f64, y: f64| (y.max(1.0) / x.max(1.0)).log2();
+    let named = match key {
+        "length" => b.t40_ms.max(1.0) / a.t40_ms.max(1.0),
+        "tone" | "metal" => oct(a.centroid, b.centroid),
+        "attack" => oct(a.centroid_head, b.centroid_head),
+        "body" => b.crest_db - a.crest_db,
+        "wires" => (b.bands[8] + b.bands[9]) / (a.bands[8] + a.bands[9]).max(1e-6),
+        "spread" => b.env_db[2] - a.env_db[2],
+        _ => 0.0,
+    };
+    (named, most_moved_db(a, b))
+}
+
+/// The most the sound moved anywhere: the largest change in dB in any band
+/// that holds at least a thousandth of either hit's energy, or at any point
+/// of the envelope above -60 dB in either. A turn you can push and pull on
+/// moves something by 6 dB or more; one under 1 dB is not heard.
+pub fn most_moved_db(a: &DrumProfile, b: &DrumProfile) -> f64 {
+    let db = |x: f64| 10.0 * x.max(1e-9).log10();
+    let bands = a.bands.iter().zip(&b.bands).filter(|(x, y)| x.max(**y) > 1e-3).map(|(x, y)| (db(*y) - db(*x)).abs().min(30.0));
+    let env = a.env_db.iter().zip(&b.env_db).filter(|(x, y)| x.max(**y) > -60.0).map(|(x, y)| (y.max(-60.0) - x.max(-60.0)).abs());
+    bands.chain(env).fold(0.0, f64::max)
+}
+
+#[test]
+#[ignore]
+fn print_macro_spans() {
+    for (drum, keys) in FAMILIES {
+        for preset in presets_of(drum) {
+            let mut row = format!("{:18}", format!("{drum} {preset}"));
+            for key in *keys {
+                let (a, b) = (at(drum, preset, key, "0"), at(drum, preset, key, "1"));
+                let (n, d) = span(key, &a, &b);
+                row.push_str(&format!(" | {key:6} {n:6.2} d{d:4.1}"));
+            }
+            println!("SPAN {row}");
+        }
+    }
+}
+
+/// Every macro of every preset is something you can push and pull on:
+/// swept from 0 to 1 it moves the sound by at least 6 dB somewhere — a band
+/// or a point of the envelope — `length` at least doubles how long the drum
+/// takes to fall 40 dB, and `tone` does not go darker as it goes up. A macro
+/// that does nothing (as `Kick 808 { tone }` once did) fails here instead of
+/// shipping.
+#[test]
+fn every_macro_moves_its_drum() {
+    let mut weak = vec![];
+    for (drum, keys) in FAMILIES {
+        for preset in presets_of(drum) {
+            for key in *keys {
+                let (a, b) = (at(drum, preset, key, "0"), at(drum, preset, key, "1"));
+                let (named, most) = span(key, &a, &b);
+                let ok = most >= 6.0
+                    && match *key {
+                        "length" => named >= 2.0,
+                        "tone" => named > -0.05,
+                        _ => true,
+                    };
+                if !ok {
+                    weak.push(format!("{drum} {preset} {key}: {named:.2} named, {most:.1} dB at most"));
+                }
+            }
+        }
+    }
+    assert!(weak.is_empty(), "macros that barely move their drum:\n{}", weak.join("\n"));
+}

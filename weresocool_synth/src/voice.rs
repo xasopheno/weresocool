@@ -505,6 +505,12 @@ impl Voice {
             // final drum output so the NEXT note-on can do the same. Turns
             // the one-sample choke step (an audible pop on kick-after-kick
             // and snare rolls) into a fast fade under the new transient.
+            // A soft `attack`: the drum fades in over its onset.
+            if is_drum && self.drum_state.onset > 0.0 {
+                let t = (sample_index_base + index) as f64 / sample_rate;
+                let r = (t / self.drum_state.onset).min(1.0);
+                new_sample *= r * r;
+            }
             if is_drum {
                 new_sample += self.drum_state.choke_z;
                 self.drum_state.choke_z *= choke_coef;

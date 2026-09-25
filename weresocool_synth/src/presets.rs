@@ -423,7 +423,12 @@ pub fn kick_preset(name: Option<&str>) -> &'static KickPreset {
 /// Flat per-note kick parameters. `Copy` so the per-sample read is free.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedKick {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
     pub tune: f64,
+    /// What `tone` does to the body's lowpass sweep, as a multiplier on
+    /// both ends of it: 1 at the preset's own tone.
+    pub tone_scale: f64,
     pub pitch_decay: f64,
     pub pitch_range: f64,
     pub amp_decay: f64,
@@ -446,6 +451,43 @@ pub(crate) fn p(o: Option<num_rational::Rational64>, default: f64) -> f64 {
 /// is what the drum is; otherwise it is the number written, or what the
 /// preset says. Called once at each note's start, so a turn is heard on
 /// the next hit and the piece is never parsed again for it.
+/// Where a macro puts a parameter.
+///
+/// A macro is a position in its drum family's space, not a nudge around one
+/// preset. At the preset's own macro value `m0` the parameter is exactly
+/// the preset's (`rest`) — a drum written at its preset's numbers sounds as
+/// it always did. From there it runs to the family's ends: the value at
+/// macro 0 and at macro 1, set past what every preset in the family reaches
+/// to the limits of the parameter. `log` moves in ratios (times,
+/// frequencies, rates, multipliers), otherwise in differences (amounts,
+/// mixes). So every preset can reach the whole of what its drum can be,
+/// starting from its own character.
+pub(crate) fn reach(m: f64, m0: f64, rest: f64, ends: (f64, f64), log: bool) -> f64 {
+    let m = m.clamp(0.0, 1.0);
+    let (t, end) = if m >= m0 {
+        if m0 >= 1.0 {
+            return rest;
+        }
+        ((m - m0) / (1.0 - m0), ends.1)
+    } else {
+        ((m0 - m) / m0, ends.0)
+    };
+    if log && rest > 0.0 && end > 0.0 {
+        rest * (end / rest).powf(t)
+    } else {
+        rest + (end - rest) * t
+    }
+}
+
+/// How long a drum takes to arrive, from its `attack`. At or above the
+/// preset's own attack it arrives at once, as it always did, and `attack`
+/// is the click; below it the whole drum fades in, over as much as 30 ms at
+/// 0 — a mallet, a brush, a hand, instead of a stick. So `attack` is soft
+/// to hard across all of its travel, not only its top half.
+pub(crate) fn onset(attack: f64, m0: f64) -> f64 {
+    reach(attack, m0, 0.0, (0.03, 0.0), false)
+}
+
 pub(crate) fn macro_value(live: &[(String, u32)], key: &str, written: Option<num_rational::Rational64>, default: f64) -> f64 {
     m(live, key, written, default)
 }
@@ -465,15 +507,20 @@ pub fn resolve_kick(params: Option<&KickParams>) -> ResolvedKick {
     let tone = m(live, "tone", params.and_then(|x| x.tone), pre.tone);
     let length = m(live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedKick {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
+        tone_scale: reach(tone, pre.tone, 1.0, (0.25, 4.0), true),
         pitch_decay: p(params.and_then(|x| x.pitch_decay), pre.pitch_decay),
-        pitch_range: p(params.and_then(|x| x.pitch_range), pre.pitch_range),
-        amp_decay: p(params.and_then(|x| x.amp_decay), pre.amp_decay_k.0 + length * pre.amp_decay_k.1),
-        click_amount: p(params.and_then(|x| x.click_amount), pre.click_amount_k.0 + attack * pre.click_amount_k.1),
-        click_freq: p(params.and_then(|x| x.click_freq), pre.click_freq_k.0 + tone * pre.click_freq_k.1),
-        saturation: p(params.and_then(|x| x.saturation), pre.saturation_k.0 + body * pre.saturation_k.1),
+        // `attack` is also how far the pitch falls into the note: the
+        // punch. The sweep's depth above the settled pitch is scaled, so at
+        // the preset's own attack it is the preset's.
+        pitch_range: p(params.and_then(|x| x.pitch_range), sweep_depth(pre.pitch_range, reach(attack, pre.attack, 1.0, (0.15, 2.5), true))),
+        amp_decay: p(params.and_then(|x| x.amp_decay), reach(length, pre.length, pre.amp_decay_k.0 + pre.length * pre.amp_decay_k.1, (0.03, 3.0), true)),
+        click_amount: p(params.and_then(|x| x.click_amount), reach(attack, pre.attack, pre.click_amount_k.0 + pre.attack * pre.click_amount_k.1, (0.0, 2.0), false)),
+        click_freq: p(params.and_then(|x| x.click_freq), reach(tone, pre.tone, pre.click_freq_k.0 + pre.tone * pre.click_freq_k.1, (500.0, 8000.0), true)),
+        saturation: p(params.and_then(|x| x.saturation), reach(body, pre.body, pre.saturation_k.0 + pre.body * pre.saturation_k.1, (0.0, 6.0), false)),
         hump: p(params.and_then(|x| x.hump), pre.hump),
-        shell: p(params.and_then(|x| x.shell), pre.shell_k.0 + body * pre.shell_k.1),
+        shell: p(params.and_then(|x| x.shell), reach(body, pre.body, pre.shell_k.0 + pre.body * pre.shell_k.1, (0.0, 3.0), false)),
         ks_mix: p(params.and_then(|x| x.ks_mix), pre.ks_mix),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
         internal: pre,
@@ -921,6 +968,8 @@ pub fn snare_preset(name: Option<&str>) -> &'static SnarePreset {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedSnare {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
     pub tune: f64,
     pub shell_decay: f64,
     pub wire_decay: f64,
@@ -952,21 +1001,24 @@ pub fn resolve_snare(params: Option<&SnareParams>) -> ResolvedSnare {
     let tone = m(live, "tone", params.and_then(|x| x.tone), pre.tone);
     let length = m(live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedSnare {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
-        shell_decay: p(params.and_then(|x| x.shell_decay), pre.shell_decay_k.0 + length * pre.shell_decay_k.1),
-        wire_decay: p(params.and_then(|x| x.wire_decay), pre.wire_decay_k.0 + wires * pre.wire_decay_k.1),
-        wire_mix: p(params.and_then(|x| x.wire_mix), pre.wire_mix_k.0 + wires * pre.wire_mix_k.1),
+        shell_decay: p(params.and_then(|x| x.shell_decay), reach(length, pre.length, pre.shell_decay_k.0 + pre.length * pre.shell_decay_k.1, (0.02, 1.2), true)),
+        wire_decay: p(params.and_then(|x| x.wire_decay), reach(wires, pre.wires, pre.wire_decay_k.0 + pre.wires * pre.wire_decay_k.1, (0.02, 1.0), true)
+            // `length` rings the wires out too, not only the shell.
+            * reach(length, pre.length, 1.0, (0.3, 3.0), true)),
+        wire_mix: p(params.and_then(|x| x.wire_mix), reach(wires, pre.wires, pre.wire_mix_k.0 + pre.wires * pre.wire_mix_k.1, (0.0, 1.0), false)),
         shell_tune: p(params.and_then(|x| x.shell_tune), pre.shell_tune),
-        attack_amount: p(params.and_then(|x| x.attack_amount), pre.attack_amount_k.0 + attack * pre.attack_amount_k.1),
+        attack_amount: p(params.and_then(|x| x.attack_amount), reach(attack, pre.attack, pre.attack_amount_k.0 + pre.attack * pre.attack_amount_k.1, (0.0, 1.5), false)),
         shell_pitch_decay: p(params.and_then(|x| x.shell_pitch_decay), pre.shell_pitch_decay),
-        shell_pitch_range: p(params.and_then(|x| x.shell_pitch_range), pre.shell_pitch_range_k.0 + attack * pre.shell_pitch_range_k.1),
-        head_damping_ratio: p(params.and_then(|x| x.head_damping_ratio), pre.head_damping_k.0 + tone * pre.head_damping_k.1),
+        shell_pitch_range: p(params.and_then(|x| x.shell_pitch_range), reach(attack, pre.attack, pre.shell_pitch_range_k.0 + pre.attack * pre.shell_pitch_range_k.1, (0.02, 0.6), false)),
+        head_damping_ratio: p(params.and_then(|x| x.head_damping_ratio), reach(tone, pre.tone, pre.head_damping_k.0 + pre.tone * pre.head_damping_k.1, (2.5, 0.9), false)),
         saturation: p(params.and_then(|x| x.saturation), pre.saturation),
-        crack: p(params.and_then(|x| x.crack), pre.crack_k.0 + attack * pre.crack_k.1),
+        crack: p(params.and_then(|x| x.crack), reach(attack, pre.attack, pre.crack_k.0 + pre.attack * pre.crack_k.1, (0.0, 1.8), false)),
         crack_freq: p(params.and_then(|x| x.crack_freq), pre.crack_freq),
         ks_mix: p(params.and_then(|x| x.ks_mix), pre.ks_mix),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
-        bright_shift: pre.bright_shift_k.0 + tone * pre.bright_shift_k.1,
+        bright_shift: reach(tone, pre.tone, pre.bright_shift_k.0 + pre.tone * pre.bright_shift_k.1, (0.4, 2.5), true),
         // Seeded at the neutral note; the synth recomputes with the real one.
         base_freq: pre.base_pitch * p(params.and_then(|x| x.tune), 1.0),
         internal: pre,
@@ -1303,6 +1355,10 @@ pub const HIHAT_MODES: [(f64, f64, f64); 22] = [
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedHiHat {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
+    /// `metal`'s multiplier on the air bands and the mode highpass.
+    pub metal_scale: f64,
     pub tune: f64,
     pub decay_rate: f64,
     pub shimmer: f64,
@@ -1318,6 +1374,12 @@ pub struct ResolvedHiHat {
     pub internal: &'static HiHatPreset,
 }
 
+/// A pitch sweep's depth above its settled pitch, scaled: `range` is the
+/// starting multiple (1 = no sweep). Exactly `range` when `k` is 1.
+fn sweep_depth(range: f64, k: f64) -> f64 {
+    if k == 1.0 { range } else { 1.0 + (range - 1.0) * k }
+}
+
 pub fn resolve_hihat(params: Option<&HiHatParams>, open: bool) -> ResolvedHiHat {
     let pre = hihat_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
@@ -1330,13 +1392,18 @@ pub fn resolve_hihat(params: Option<&HiHatParams>, open: bool) -> ResolvedHiHat 
         mode_amp[i] = base_amp * pre.mode_amp_tilt.powf(i as f64 / 21.0);
     }
     ResolvedHiHat {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
-        decay_rate: p(params.and_then(|x| x.decay_rate), decay_k.0 + (1.0 - length) * decay_k.1),
-        shimmer: p(params.and_then(|x| x.shimmer), pre.shimmer_k.0 + metal * pre.shimmer_k.1),
-        brightness: p(params.and_then(|x| x.brightness), pre.brightness_k.0 + metal * pre.brightness_k.1),
-        attack_amount: p(params.and_then(|x| x.attack_amount), pre.attack_amount_k.0 + attack * pre.attack_amount_k.1),
+        decay_rate: p(params.and_then(|x| x.decay_rate), reach(length, pre.length, decay_k.0 + (1.0 - pre.length) * decay_k.1, if open { (40.0, 1.2) } else { (150.0, 3.0) }, true)),
+        shimmer: p(params.and_then(|x| x.shimmer), reach(metal, pre.metal, pre.shimmer_k.0 + pre.metal * pre.shimmer_k.1, (0.5, 1.8), false)),
+        brightness: p(params.and_then(|x| x.brightness), reach(metal, pre.metal, pre.brightness_k.0 + pre.metal * pre.brightness_k.1, (0.05, 2.0), false)),
+        attack_amount: p(params.and_then(|x| x.attack_amount), reach(attack, pre.attack, pre.attack_amount_k.0 + pre.attack * pre.attack_amount_k.1, (0.0, 1.5), false)),
         ping_amount: p(params.and_then(|x| x.ping_amount), pre.ping_amount),
-        pitch_drop: p(params.and_then(|x| x.pitch_drop), pre.pitch_drop_k.0 + attack * pre.pitch_drop_k.1),
+        pitch_drop: p(params.and_then(|x| x.pitch_drop), reach(attack, pre.attack, pre.pitch_drop_k.0 + pre.attack * pre.pitch_drop_k.1, (0.0, 0.08), false)),
+        // `metal` also moves where the metal sits: the air bands and the
+        // highpass over the modes, together, up to an octave down or more
+        // than an octave up.
+        metal_scale: reach(metal, pre.metal, 1.0, (0.35, 2.2), true),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
         mode_amp,
         internal: pre,
@@ -1590,6 +1657,8 @@ pub fn clap_preset(name: Option<&str>) -> &'static ClapPreset {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedClap {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
     pub tune: f64,
     pub burst_tau: f64,
     pub spacing: f64,
@@ -1609,12 +1678,13 @@ pub fn resolve_clap(params: Option<&ClapParams>) -> ResolvedClap {
     let tone = m(live, "tone", params.and_then(|x| x.tone), pre.tone);
     let length = m(live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedClap {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
-        burst_tau: (pre.burst_tau_k.0 - attack * pre.burst_tau_k.1).max(0.0008),
-        spacing: pre.spacing_k.0 + spread * pre.spacing_k.1,
-        bp1_freq: pre.bp1_freq_k.0 + tone * pre.bp1_freq_k.1,
-        bp2_gain: pre.bp2_gain_k.0 + tone * pre.bp2_gain_k.1,
-        tail_tau: pre.tail_k.0 + length * pre.tail_k.1,
+        burst_tau: reach(attack, pre.attack, (pre.burst_tau_k.0 - pre.attack * pre.burst_tau_k.1).max(0.0008), (0.025, 0.0004), true),
+        spacing: reach(spread, pre.spread, pre.spacing_k.0 + pre.spread * pre.spacing_k.1, (0.0015, 0.09), true),
+        bp1_freq: reach(tone, pre.tone, pre.bp1_freq_k.0 + pre.tone * pre.bp1_freq_k.1, (400.0, 4000.0), true),
+        bp2_gain: reach(tone, pre.tone, pre.bp2_gain_k.0 + pre.tone * pre.bp2_gain_k.1, (0.0, 1.5), false),
+        tail_tau: reach(length, pre.length, pre.tail_k.0 + pre.length * pre.tail_k.1, (0.015, 0.8), true),
         saturation: p(params.and_then(|x| x.saturation), pre.saturation),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
         internal: pre,
@@ -1810,9 +1880,9 @@ pub fn resolve_rimshot(params: Option<&RimshotParams>) -> ResolvedRimshot {
     let length = m(live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedRimshot {
         tune: p(params.and_then(|x| x.tune), 1.0),
-        ring_freq: pre.ring_freq_k.0 + tone * pre.ring_freq_k.1,
-        ring_tau: pre.ring_tau_k.0 + length * pre.ring_tau_k.1,
-        ring2_gain: pre.ring2_gain_k.0 + tone * pre.ring2_gain_k.1,
+        ring_freq: reach(tone, pre.tone, pre.ring_freq_k.0 + pre.tone * pre.ring_freq_k.1, (200.0, 4000.0), true),
+        ring_tau: reach(length, pre.length, pre.ring_tau_k.0 + pre.length * pre.ring_tau_k.1, (0.002, 0.6), true),
+        ring2_gain: reach(tone, pre.tone, pre.ring2_gain_k.0 + pre.tone * pre.ring2_gain_k.1, (0.0, 1.5), false),
         attack_amount: p(params.and_then(|x| x.attack_amount), pre.attack_amount),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
         internal: pre,
@@ -2189,6 +2259,8 @@ pub fn tom_preset(name: Option<&str>) -> &'static TomPreset {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedTom {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
     pub tune: f64,
     /// Fully resolved fundamental in Hz (register anchor + note tracking).
     pub base_freq: f64,
@@ -2213,19 +2285,20 @@ pub fn resolve_tom(params: Option<&TomParams>) -> ResolvedTom {
     let tone = m(live, "tone", params.and_then(|x| x.tone), pre.tone);
     let length = m(live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedTom {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
         base_freq: 0.0, // filled in per note by the engine (needs `info.frequency`)
         pitch_decay: p(params.and_then(|x| x.pitch_decay), pre.pitch_decay),
         pitch_range: p(params.and_then(|x| x.pitch_range), pre.pitch_range),
-        amp_decay: p(params.and_then(|x| x.amp_decay), pre.amp_decay_k.0 + length * pre.amp_decay_k.1),
-        saturation: p(params.and_then(|x| x.saturation), pre.saturation_k.0 + body * pre.saturation_k.1),
+        amp_decay: p(params.and_then(|x| x.amp_decay), reach(length, pre.length, pre.amp_decay_k.0 + pre.length * pre.amp_decay_k.1, (0.04, 4.0), true)),
+        saturation: p(params.and_then(|x| x.saturation), reach(body, pre.body, pre.saturation_k.0 + pre.body * pre.saturation_k.1, (0.0, 2.5), false)),
         ks_mix: p(params.and_then(|x| x.ks_mix), pre.ks_mix),
-        attack_amount: p(params.and_then(|x| x.attack_amount), pre.attack_amount_k.0 + attack * pre.attack_amount_k.1),
-        shell: p(params.and_then(|x| x.shell), pre.shell_k.0 + body * pre.shell_k.1),
+        attack_amount: p(params.and_then(|x| x.attack_amount), reach(attack, pre.attack, pre.attack_amount_k.0 + pre.attack * pre.attack_amount_k.1, (0.0, 1.8), false)),
+        shell: p(params.and_then(|x| x.shell), reach(body, pre.body, pre.shell_k.0 + pre.body * pre.shell_k.1, (0.0, 1.2), false)),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
-        // `tone` at its center leaves the preset sweep untouched; the ends
-        // halve or double the open-cutoff range.
-        tone_scale: 0.5 + tone,
+        // `tone` at the preset's own value leaves its sweep untouched; the
+        // ends take the cutoff three octaves down or up.
+        tone_scale: reach(tone, pre.tone, 0.5 + pre.tone, (0.125, 8.0), true),
         internal: pre,
     }
 }
@@ -2587,6 +2660,8 @@ pub fn ride_preset(name: Option<&str>) -> &'static RidePreset {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedRide {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
     pub tune: f64,
     pub base_freq: f64,
     pub decay_rate: f64,
@@ -2612,14 +2687,15 @@ pub fn resolve_ride(params: Option<&RideParams>) -> ResolvedRide {
         mode_amp[i] = base_amp * pre.mode_amp_tilt.powf(i as f64 / 21.0);
     }
     ResolvedRide {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
         base_freq: 0.0, // filled in per note by the engine
-        decay_rate: p(params.and_then(|x| x.decay_rate), pre.decay_k.0 + (1.0 - length) * pre.decay_k.1),
-        shimmer: p(params.and_then(|x| x.shimmer), pre.shimmer_k.0 + metal * pre.shimmer_k.1),
-        brightness: p(params.and_then(|x| x.brightness), pre.brightness_k.0 + metal * pre.brightness_k.1),
-        attack_amount: p(params.and_then(|x| x.attack_amount), pre.attack_amount_k.0 + attack * pre.attack_amount_k.1),
+        decay_rate: p(params.and_then(|x| x.decay_rate), reach(length, pre.length, pre.decay_k.0 + (1.0 - pre.length) * pre.decay_k.1, (40.0, 0.3), true)),
+        shimmer: p(params.and_then(|x| x.shimmer), reach(metal, pre.metal, pre.shimmer_k.0 + pre.metal * pre.shimmer_k.1, (0.5, 1.8), false)),
+        brightness: p(params.and_then(|x| x.brightness), reach(metal, pre.metal, pre.brightness_k.0 + pre.metal * pre.brightness_k.1, (0.05, 2.0), false)),
+        attack_amount: p(params.and_then(|x| x.attack_amount), reach(attack, pre.attack, pre.attack_amount_k.0 + pre.attack * pre.attack_amount_k.1, (0.0, 2.0), false)),
         bell_amount: p(params.and_then(|x| x.bell_amount), pre.bell_amount),
-        wash: p(params.and_then(|x| x.wash), pre.wash_k.0 + metal * pre.wash_k.1),
+        wash: p(params.and_then(|x| x.wash), reach(metal, pre.metal, pre.wash_k.0 + pre.metal * pre.wash_k.1, (0.0, 1.3), false)),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
         mode_amp,
         internal: pre,
@@ -2907,6 +2983,8 @@ pub fn crash_preset(name: Option<&str>) -> &'static CrashPreset {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedCrash {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
     pub tune: f64,
     pub base_freq: f64,
     pub decay_rate: f64,
@@ -2930,13 +3008,14 @@ pub fn resolve_crash(params: Option<&CrashParams>) -> ResolvedCrash {
         mode_amp[i] = base_amp * pre.mode_amp_tilt.powf(i as f64 / 21.0);
     }
     ResolvedCrash {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
         base_freq: 0.0, // filled in per note by the engine
-        decay_rate: p(params.and_then(|x| x.decay_rate), pre.decay_k.0 + (1.0 - length) * pre.decay_k.1),
-        shimmer: p(params.and_then(|x| x.shimmer), pre.shimmer_k.0 + metal * pre.shimmer_k.1),
-        brightness: p(params.and_then(|x| x.brightness), pre.brightness_k.0 + metal * pre.brightness_k.1),
-        swell: p(params.and_then(|x| x.swell), pre.swell_k.0 + (1.0 - attack) * pre.swell_k.1),
-        wash: p(params.and_then(|x| x.wash), pre.wash_k.0 + metal * pre.wash_k.1),
+        decay_rate: p(params.and_then(|x| x.decay_rate), reach(length, pre.length, pre.decay_k.0 + (1.0 - pre.length) * pre.decay_k.1, (30.0, 0.2), true)),
+        shimmer: p(params.and_then(|x| x.shimmer), reach(metal, pre.metal, pre.shimmer_k.0 + pre.metal * pre.shimmer_k.1, (0.5, 1.8), false)),
+        brightness: p(params.and_then(|x| x.brightness), reach(metal, pre.metal, pre.brightness_k.0 + pre.metal * pre.brightness_k.1, (0.05, 2.0), false)),
+        swell: p(params.and_then(|x| x.swell), reach(attack, pre.attack, pre.swell_k.0 + (1.0 - pre.attack) * pre.swell_k.1, (0.3, 0.0001), true)),
+        wash: p(params.and_then(|x| x.wash), reach(metal, pre.metal, pre.wash_k.0 + pre.metal * pre.wash_k.1, (0.0, 1.3), false)),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
         mode_amp,
         internal: pre,
@@ -3255,6 +3334,8 @@ pub fn shaker_preset(name: Option<&str>) -> &'static ShakerPreset {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedShaker {
+    /// Seconds the drum takes to arrive (`onset`); 0 at the preset's attack.
+    pub onset: f64,
     pub tune: f64,
     pub decay: f64,
     pub density: f64,
@@ -3274,14 +3355,15 @@ pub fn resolve_shaker(params: Option<&ShakerParams>) -> ResolvedShaker {
     let tone = m(live, "tone", params.and_then(|x| x.tone), pre.tone);
     let length = m(live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedShaker {
+        onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
-        decay: p(params.and_then(|x| x.decay), pre.decay_k.0 + length * pre.decay_k.1),
+        decay: p(params.and_then(|x| x.decay), reach(length, pre.length, pre.decay_k.0 + pre.length * pre.decay_k.1, (0.005, 0.8), true)),
         density: m(live, "density", params.and_then(|x| x.density), pre.density),
-        brightness: p(params.and_then(|x| x.brightness), pre.brightness_k.0 + tone * pre.brightness_k.1),
+        brightness: p(params.and_then(|x| x.brightness), reach(tone, pre.tone, pre.brightness_k.0 + pre.tone * pre.brightness_k.1, (0.05, 2.0), false)),
         jingle: p(params.and_then(|x| x.jingle), pre.jingle),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
-        band_shift: pre.band_shift_k.0 + tone * pre.band_shift_k.1,
-        attack_tau: pre.attack_tau_k.0 + (1.0 - attack) * pre.attack_tau_k.1,
+        band_shift: reach(tone, pre.tone, pre.band_shift_k.0 + pre.tone * pre.band_shift_k.1, (0.3, 2.5), true),
+        attack_tau: reach(attack, pre.attack, pre.attack_tau_k.0 + (1.0 - pre.attack) * pre.attack_tau_k.1, (0.06, 5e-05), true),
         internal: pre,
     }
 }
@@ -3512,6 +3594,8 @@ pub fn cowbell_preset(name: Option<&str>) -> &'static CowbellPreset {
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ResolvedCowbell {
+    /// `tone`'s multiplier on the cup and click resonances.
+    pub tone_scale: f64,
     pub tune: f64,
     pub base_freq: f64,
     pub decay: f64,
@@ -3529,9 +3613,11 @@ pub fn resolve_cowbell(params: Option<&CowbellParams>) -> ResolvedCowbell {
     ResolvedCowbell {
         tune: p(params.and_then(|x| x.tune), 1.0),
         base_freq: 0.0, // filled in per note by the engine
-        decay: p(params.and_then(|x| x.decay), pre.decay_k.0 + length * pre.decay_k.1),
+        decay: p(params.and_then(|x| x.decay), reach(length, pre.length, pre.decay_k.0 + pre.length * pre.decay_k.1, (0.01, 2.5), true)),
         ratio: p(params.and_then(|x| x.ratio), pre.ratio),
-        attack_amount: p(params.and_then(|x| x.attack_amount), pre.attack_amount_k.0 + tone * pre.attack_amount_k.1),
+        attack_amount: p(params.and_then(|x| x.attack_amount), reach(tone, pre.tone, pre.attack_amount_k.0 + pre.tone * pre.attack_amount_k.1, (0.0, 1.5), false)),
+        // `tone` also moves the cup's resonance and the click with it.
+        tone_scale: reach(tone, pre.tone, 1.0, (0.35, 2.8), true),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
         internal: pre,
     }
@@ -3648,5 +3734,47 @@ mod tests {
         assert!((rk.click_freq - 2000.0).abs() < 1e-12);
         // Un-overridden fields come from the 808 table.
         assert!((rk.pitch_decay - 0.060).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod hull_dump {
+    use super::*;
+    use num_rational::Rational64;
+    use weresocool_ast::drum_presets::*;
+    use weresocool_ast::*;
+
+    /// Prints each preset's macro-driven values at macro 0, at rest and at 1.
+    #[test]
+    #[ignore]
+    fn dump() {
+        let z = Some(Rational64::from(0));
+        let o = Some(Rational64::from(1));
+        macro_rules! fam {
+            ($name:expr, $list:expr, $params:ident, $resolve:expr, [$($m:ident),*]) => {
+                for pn in $list {
+                    let pre = Some(pn.to_string());
+                    let rest = $resolve(Some(&$params { preset: pre.clone(), ..Default::default() }));
+                    println!("HULL {} {} rest {:?}", $name, pn, rest);
+                    $(
+                        let a = $resolve(Some(&$params { preset: pre.clone(), $m: z, ..Default::default() }));
+                        let b = $resolve(Some(&$params { preset: pre.clone(), $m: o, ..Default::default() }));
+                        println!("HULL {} {} {}=0 {:?}", $name, pn, stringify!($m), a);
+                        println!("HULL {} {} {}=1 {:?}", $name, pn, stringify!($m), b);
+                    )*
+                }
+            };
+        }
+        fam!("Kick", KICK_PRESETS, KickParams, resolve_kick, [attack, body, tone, length]);
+        fam!("Snare", SNARE_PRESETS, SnareParams, resolve_snare, [attack, wires, tone, length]);
+        fam!("HiHat", HIHAT_PRESETS, HiHatParams, |p| resolve_hihat(p, false), [attack, metal, length]);
+        fam!("OpenHat", HIHAT_PRESETS, HiHatParams, |p| resolve_hihat(p, true), [length]);
+        fam!("Clap", CLAP_PRESETS, ClapParams, resolve_clap, [attack, spread, tone, length]);
+        fam!("Rimshot", RIMSHOT_PRESETS, RimshotParams, resolve_rimshot, [tone, length]);
+        fam!("Tom", TOM_PRESETS, TomParams, resolve_tom, [attack, body, tone, length]);
+        fam!("Ride", RIDE_PRESETS, RideParams, resolve_ride, [attack, metal, length]);
+        fam!("Crash", CRASH_PRESETS, CrashParams, resolve_crash, [attack, metal, length]);
+        fam!("Shaker", SHAKER_PRESETS, ShakerParams, resolve_shaker, [attack, tone, length]);
+        fam!("Cowbell", COWBELL_PRESETS, CowbellParams, resolve_cowbell, [tone, length]);
     }
 }

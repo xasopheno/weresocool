@@ -209,9 +209,13 @@ So the new voices need no `Fm` in a kit unless you want one.
 Three layers, each overriding the one below:
 
 1. **Explicit params** — `Kick { click_freq: 2000 }` pins a value exactly.
-2. **Macro knobs** (0–1) — broad-stroke character controls. They *bend the
-   preset*: each preset defines what its macros mean, so `attack: 0.8` on
-   `Kick 808` gives you the hardest 808 attack, not a 909.
+2. **Macro knobs** (0–1) — positions in the drum family's space. At the
+   preset's own value a macro gives exactly the preset; from there it runs
+   to the family's ends, in the parameter's own measure (ratios for times
+   and frequencies). So `Kick 808 { length: 0 }` is a 30 ms choke and
+   `length: 1` a three-second boom, and it is still an 808 at both — the
+   preset is where you start, not how far you can go. See *How far a macro
+   goes*.
 3. **The preset** — supplies everything you didn't specify.
 
 Macros per drum:
@@ -235,6 +239,38 @@ drop), the cymbal's size and spectral tilt, the snare-wire resonance
 frequencies, compressor settings. This is why `Kick 909` is a genuinely
 different instrument from `Kick 808`, not the same machine with different
 knob positions.
+
+## How far a macro goes
+
+A macro used to nudge its preset along a short line, and on many presets
+the line was too short to hear: swept end to end, `Kick 808 { tone }`
+changed nothing, `Snare wsc { length }` moved the decay from 274 to 280 ms,
+`HiHat 909 { length }` could not open the hat. Now:
+
+- **The preset is the rest point.** At the preset's own macro value every
+  parameter is exactly the preset's, so a drum written at its preset's
+  numbers sounds as it always did (the snapshot and loudness suites hold
+  this).
+- **The family is the range.** Toward 0 and 1 each parameter runs to the
+  family's ends — set past what every preset in the family reaches, to the
+  limits of the parameter: a kick's decay from 30 ms to 3 s, a closed hat's
+  from a tick to an open wash, a clap's burst spacing from 1.5 to 90 ms.
+  Times, frequencies and rates move in ratios; amounts in differences.
+- **Each macro moves what its name says.** Where the parameter a macro
+  drove could not be heard, it now drives the one that can: a kick's `tone`
+  moves its body filter, its `attack` how far the pitch falls into the
+  note; a hat's `metal` moves its air bands and highpass; a snare's
+  `length` rings the wires out as well as the shell; a cowbell's `tone`
+  moves its resonance.
+- **`attack` is soft to hard across its whole travel.** Above the preset's
+  attack it is the click; below it the whole drum fades in, over as much
+  as 30 ms at 0 — a mallet or a hand instead of a stick.
+
+`core/tests/drum_profiles.rs` holds every macro of every preset to it:
+swept from 0 to 1, each moves the sound by at least 6 dB somewhere (a band
+or a point of the envelope), `length` at least doubles the decay, and
+`tone` does not go darker. `-- --ignored --nocapture print_macro_spans`
+prints the whole table.
 
 ## Specific overrides (full reference)
 

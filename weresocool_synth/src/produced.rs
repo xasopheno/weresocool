@@ -30,7 +30,7 @@
 //! release are, `body` is how hard the kick is clipped, `tone` is where the
 //! brightness sits, `attack` is how much click.
 
-use crate::presets::{macro_value, p};
+use crate::presets::{macro_value, p, reach};
 use crate::sample::{Biquad, DrumState};
 use crate::voice::SampleInfo;
 use std::f64::consts::TAU;
@@ -268,9 +268,9 @@ pub fn kick(params: Option<&KickParams>, info: &SampleInfo, state: &mut DrumStat
         let length = macro_value(live, "length", params.and_then(|x| x.length), pre.length);
         let tune = p(params.and_then(|x| x.tune), 1.0);
         let agg = aggression(info.gain);
-        let drive = p(params.and_then(|x| x.saturation), pre.drive_k.0 + body * pre.drive_k.1) * (0.6 + 0.5 * agg);
+        let drive = p(params.and_then(|x| x.saturation), reach(body, pre.body, pre.drive_k.0 + pre.body * pre.drive_k.1, (0.8, 14.0), true)) * (0.6 + 0.5 * agg);
         let sr = info.sample_rate;
-        let lp = pre.lp_k.0 + tone * pre.lp_k.1;
+        let lp = reach(tone, pre.tone, pre.lp_k.0 + pre.tone * pre.lp_k.1, (150.0, 12000.0), true);
         state.prod.f[0].lowpass(sr, lp, 0.707);
         state.prod.f[1].highpass(sr, 22.0, 0.707);
         state.prod.f[2].highpass(sr, 1500.0, 0.707);
@@ -278,20 +278,27 @@ pub fn kick(params: Option<&KickParams>, info: &SampleInfo, state: &mut DrumStat
             f: note_hz(info) * tune * pre.base,
             range: p(params.and_then(|x| x.pitch_range), pre.range),
             tau: p(params.and_then(|x| x.pitch_decay), pre.tau),
-            zap: pre.zap,
+            // `attack` is also how hard the first milliseconds fall in pitch.
+            zap: {
+                let k = reach(attack, pre.attack, 1.0, (0.2, 2.5), true);
+                if k == 1.0 { pre.zap } else { 1.0 + (pre.zap - 1.0) * k }
+            },
             zap_tau: pre.zap_tau,
-            hold: pre.hold_k.0 + length * pre.hold_k.1,
-            rel: p(params.and_then(|x| x.amp_decay), pre.rel_k.0 + length * pre.rel_k.1),
+            hold: reach(length, pre.length, pre.hold_k.0 + pre.length * pre.hold_k.1, (0.01, 0.8), true),
+            rel: p(params.and_then(|x| x.amp_decay), reach(length, pre.length, pre.rel_k.0 + pre.length * pre.rel_k.1, (0.008, 0.6), true)),
             drive,
-            asym: pre.asym,
+            // `tone` also sets how much even harmonic the clipper makes:
+            // the part of a sub a phone can play.
+            asym: pre.asym * reach(tone, pre.tone, 1.0, (0.1, 4.0), true),
             norm: 1.0 / clip(drive),
             post: pre.post,
             post_norm: 1.0 / clip(pre.post),
-            click: p(params.and_then(|x| x.click_amount), pre.click_k.0 + attack * pre.click_k.1) * (0.4 + 0.6 * agg),
-            click_hz: p(params.and_then(|x| x.click_freq), pre.click_hz_k.0 + tone * pre.click_hz_k.1),
+            click: p(params.and_then(|x| x.click_amount), reach(attack, pre.attack, pre.click_k.0 + pre.attack * pre.click_k.1, (0.0, 1.5), false)) * (0.4 + 0.6 * agg),
+            click_hz: p(params.and_then(|x| x.click_freq), reach(tone, pre.tone, pre.click_hz_k.0 + pre.tone * pre.click_hz_k.1, (800.0, 9000.0), true)),
             gain: KICK_OUT * pre.trim,
             seed: seed_mono(state, 0x4B1C_4B1C),
         });
+        state.onset = crate::presets::onset(attack, pre.attack);
         state.prod.family = 1;
     }
     let k = state.prod.k.unwrap();
@@ -428,9 +435,12 @@ pub fn snare(params: Option<&SnareParams>, info: &SampleInfo, state: &mut DrumSt
         let tune = p(params.and_then(|x| x.tune), 1.0);
         let agg = aggression(info.gain);
         let sr = info.sample_rate;
-        let hp = pre.wire_hp_k.0 + tone * pre.wire_hp_k.1;
+        let hp_rest = pre.wire_hp_k.0 + pre.tone * pre.wire_hp_k.1;
+        let hp = reach(tone, pre.tone, hp_rest, (400.0, 6000.0), true);
+        // The wires' top follows their bottom, so `tone` moves the whole spray.
+        let tone_scale = hp / hp_rest;
         state.prod.f[0].highpass(sr, hp, 0.707);
-        state.prod.f[1].lowpass(sr, pre.wire_lp, 0.707);
+        state.prod.f[1].lowpass(sr, (pre.wire_lp * tone_scale).min(0.45 * sr), 0.707);
         state.prod.f[2].bandpass(sr, pre.crack_hz, 1.2);
         state.prod.f[3].highpass(sr, 60.0, 0.707);
         let drive = pre.drive * (0.7 + 0.4 * agg);
@@ -439,13 +449,15 @@ pub fn snare(params: Option<&SnareParams>, info: &SampleInfo, state: &mut DrumSt
             modes: pre.modes,
             drop: pre.drop,
             drop_tau: pre.drop_tau,
-            body_hold: pre.body_hold_k.0 + length * pre.body_hold_k.1,
-            body_tau: pre.body_tau_k.0 + length * pre.body_tau_k.1,
+            body_hold: reach(length, pre.length, pre.body_hold_k.0 + pre.length * pre.body_hold_k.1, (0.001, 0.08), true),
+            body_tau: reach(length, pre.length, pre.body_tau_k.0 + pre.length * pre.body_tau_k.1, (0.005, 0.3), true),
             body_level: pre.body_level,
             wire_hold: pre.wire_hold,
-            wire_tau: pre.wire_tau_k.0 + wires * pre.wire_tau_k.1,
-            wire_level: pre.wire_level_k.0 + wires * pre.wire_level_k.1,
-            crack: (pre.crack_k.0 + attack * pre.crack_k.1) * (0.5 + 0.5 * agg),
+            // `length` rings the wires out too, not just the body.
+            wire_tau: reach(wires, pre.wires, pre.wire_tau_k.0 + pre.wires * pre.wire_tau_k.1, (0.008, 0.5), true)
+                * reach(length, pre.length, 1.0, (0.3, 3.0), true),
+            wire_level: reach(wires, pre.wires, pre.wire_level_k.0 + pre.wires * pre.wire_level_k.1, (0.0, 2.5), false),
+            crack: reach(attack, pre.attack, pre.crack_k.0 + pre.attack * pre.crack_k.1, (0.0, 2.0), false) * (0.5 + 0.5 * agg),
             width: pre.width,
             drive,
             norm: 1.0 / clip(drive),
@@ -453,6 +465,7 @@ pub fn snare(params: Option<&SnareParams>, info: &SampleInfo, state: &mut DrumSt
             seed_mono: seed_mono(state, 0x5A4E),
             seed_side: state.noise_seed(0x5A4E_51DE),
         });
+        state.onset = crate::presets::onset(attack, pre.attack);
         state.prod.family = 2;
     }
     let s = state.prod.s.unwrap();
@@ -560,25 +573,26 @@ pub fn clap(params: Option<&ClapParams>, info: &SampleInfo, state: &mut DrumStat
         let tune = p(params.and_then(|x| x.tune), 1.0);
         let agg = aggression(info.gain);
         let sr = info.sample_rate;
-        let bp = (pre.bp_k.0 + tone * pre.bp_k.1) * tune;
+        let bp = reach(tone, pre.tone, pre.bp_k.0 + pre.tone * pre.bp_k.1, (400.0, 4000.0), true) * tune;
         state.prod.f[0].bandpass(sr, bp, pre.bp_q);
         state.prod.f[1].bandpass(sr, pre.bp2_hz * tune, 1.5);
         state.prod.f[2].highpass(sr, pre.hp, 0.707);
         // Each hit's hands land a little differently: the burst times move
         // by up to 1.5 ms, the same in both ears, so no two claps match.
-        let stretch = 0.7 + 0.6 * spread;
+        let stretch = reach(spread, pre.spread, 0.7 + 0.6 * pre.spread, (0.2, 3.0), true);
         let mut at = [0.0; 4];
         for (j, b) in pre.bursts.iter().enumerate() {
             let jit = if j == 0 { 0.0 } else { 0.0015 * noise(j, seed_mono(state, 0xC1A9)) };
             at[j] = (b * stretch + jit).max(0.0);
         }
-        let first = 0.55 + 0.45 * attack;
+        let first = reach(attack, pre.attack, 0.55 + 0.45 * pre.attack, (0.1, 2.0), false);
         let drive = pre.drive * (0.7 + 0.4 * agg);
         state.prod.c = Some(ClapNote {
             at,
             amp: [first, 0.8, 0.7, 1.0],
-            burst_tau: pre.burst_tau,
-            tail_tau: pre.tail_tau_k.0 + length * pre.tail_tau_k.1,
+            // `attack` also sharpens every burst, not just the first.
+            burst_tau: pre.burst_tau * reach(attack, pre.attack, 1.0, (4.0, 0.3), true),
+            tail_tau: reach(length, pre.length, pre.tail_tau_k.0 + pre.length * pre.tail_tau_k.1, (0.005, 0.6), true),
             bp2_level: pre.bp2_level,
             width: pre.width,
             drive,
@@ -587,6 +601,7 @@ pub fn clap(params: Option<&ClapParams>, info: &SampleInfo, state: &mut DrumStat
             seed_mono: seed_mono(state, 0xC1A9_0001),
             seed_side: state.noise_seed(0xC1A9_51DE),
         });
+        state.onset = crate::presets::onset(attack, pre.attack);
         state.prod.family = 3;
     }
     let c = state.prod.c.unwrap();
@@ -703,21 +718,22 @@ pub fn hihat(open: bool, params: Option<&HiHatParams>, info: &SampleInfo, state:
             f[j] = hz * tune * state.freq_jitter(0x4A7 + j as u64);
         }
         let (hold, tau) = if open {
-            (pre.open_hold, pre.open_tau_k.0 + length * pre.open_tau_k.1)
+            (pre.open_hold, reach(length, pre.length, pre.open_tau_k.0 + pre.length * pre.open_tau_k.1, (0.02, 1.2), true))
         } else {
-            (pre.closed_hold, pre.closed_tau_k.0 + length * pre.closed_tau_k.1)
+            (pre.closed_hold, reach(length, pre.length, pre.closed_tau_k.0 + pre.length * pre.closed_tau_k.1, (0.002, 0.1), true))
         };
         state.prod.h = Some(HatNote {
             f,
-            metal: pre.metal_k.0 + metal * pre.metal_k.1,
+            metal: reach(metal, pre.metal, pre.metal_k.0 + pre.metal * pre.metal_k.1, (0.0, 1.0), false),
             hold,
             tau,
-            click: (pre.click_k.0 + attack * pre.click_k.1) * (0.5 + 0.5 * agg),
+            click: reach(attack, pre.attack, pre.click_k.0 + pre.attack * pre.click_k.1, (0.0, 1.5), false) * (0.5 + 0.5 * agg),
             width: pre.width,
             gain: HAT_OUT * pre.trim,
             seed_mono: seed_mono(state, 0x4A7_0001),
             seed_side: state.noise_seed(0x4A7_51DE),
         });
+        state.onset = crate::presets::onset(attack, pre.attack);
         state.prod.family = 4;
     }
     let h = state.prod.h.unwrap();
@@ -807,9 +823,9 @@ pub fn rimshot(params: Option<&RimshotParams>, info: &SampleInfo, state: &mut Dr
         state.prod.f[0].bandpass(info.sample_rate, pre.click_hz, 1.0);
         let drive = pre.drive * (0.7 + 0.4 * agg);
         state.prod.r = Some(RimNote {
-            f: pre.base_hz * tune * (0.85 + 0.3 * tone) * (note_hz(info) / REF).powf(0.5),
+            f: pre.base_hz * tune * reach(tone, pre.tone, 0.85 + 0.3 * pre.tone, (0.4, 2.5), true) * (note_hz(info) / REF).powf(0.5),
             modes: pre.modes,
-            tau: pre.tau_k.0 + length * pre.tau_k.1,
+            tau: reach(length, pre.length, pre.tau_k.0 + pre.length * pre.tau_k.1, (0.002, 0.15), true),
             click: pre.click * (0.5 + 0.5 * agg),
             drive,
             norm: 1.0 / clip(drive),

@@ -663,6 +663,9 @@ pub struct DrumState {
     /// The produced drums' state (`crate::produced`): their filters and
     /// per-note parameters, separate from the physical models'.
     pub prod: crate::produced::ProdState,
+    /// Seconds this note takes to arrive, from its `attack` (see
+    /// `presets::onset`); 0 arrives at once. Applied by the voice.
+    pub onset: f64,
 }
 
 /// Envelope slots per drum voice. The snare uses the most (nine).
@@ -749,6 +752,7 @@ impl DrumState {
         self.env_kind = 0;
         self.env_sample = usize::MAX;
         self.prod.reset();
+        self.onset = 0.0;
     }
 
     /// Bring the exponential-envelope cache in sync with sample `idx` of this
@@ -1039,6 +1043,7 @@ impl Waveform for OscType {
                     state.kick_click_bp.bandpass(info.sample_rate, rk.click_freq, 6.0);
                     let shell_hz = (info_freq * rk.tune * 1.78 + 18.0).clamp(60.0, 220.0);
                     state.kick_shell_bp.bandpass(info.sample_rate, shell_hz, 5.0);
+                    state.onset = rk.onset;
                     state.resolved_kick = Some(rk);
                 }
                 let rk = state.resolved_kick.unwrap();
@@ -1167,8 +1172,8 @@ impl Waveform for OscType {
                 // as the body decays — 909 opens wide for the click, dust
                 // barely opens at all.
                 let pitch_env = 1.0 + (pitch_range - 1.0) * exp_pd;        // (R..1)
-                let cutoff_hi = f_base * pre.cutoff_mult.0 * pitch_env;
-                let cutoff_lo = f_base * pre.cutoff_mult.1;
+                let cutoff_hi = f_base * pre.cutoff_mult.0 * rk.tone_scale * pitch_env;
+                let cutoff_lo = f_base * pre.cutoff_mult.1 * rk.tone_scale;
                 let cutoff = cutoff_lo + (cutoff_hi - cutoff_lo) * body_decay_env;
                 let body_shaped = state.kick_body.process_lp(body_sat, info.sample_rate, cutoff, pre.body_q);
 
@@ -1268,6 +1273,7 @@ impl Waveform for OscType {
                     }
                     state.snare_comp_atk = 1.0 - fast_exp(-1.0 / (info.sample_rate * pre.comp.attack_s));
                     state.snare_comp_rel = 1.0 - fast_exp(-1.0 / (info.sample_rate * pre.comp.release_s));
+                    state.onset = rs.onset;
                     state.resolved_snare = Some(rs);
                 }
                 let rs = state.resolved_snare.unwrap();
@@ -1498,9 +1504,11 @@ impl Waveform for OscType {
                 if state.resolved_hihat.is_none() {
                     let rh = resolve_hihat(params.as_ref(), *open);
                     let pre = rh.internal;
-                    state.hihat_bp_low.bandpass(info.sample_rate, pre.air_lo.0, pre.air_lo.1);
-                    state.hihat_bp_high.bandpass(info.sample_rate, pre.air_hi.0, pre.air_hi.1);
+                    let top = info.sample_rate * 0.45;
+                    state.hihat_bp_low.bandpass(info.sample_rate, (pre.air_lo.0 * rh.metal_scale).min(top), pre.air_lo.1);
+                    state.hihat_bp_high.bandpass(info.sample_rate, (pre.air_hi.0 * rh.metal_scale).min(top), pre.air_hi.1);
                     state.coupling_z = 0.0;
+                    state.onset = rh.onset;
                     state.resolved_hihat = Some(rh);
                 }
                 let rh = state.resolved_hihat.unwrap();
@@ -1572,7 +1580,7 @@ impl Waveform for OscType {
                 state.coupling_z = shimmer;
 
                 // Highpass keeps modes out of the kick band.
-                let shimmer_hp = state.hihat_hp.process_hp(shimmer, info.sample_rate, pre.hp_cutoff, 0.7);
+                let shimmer_hp = state.hihat_hp.process_hp(shimmer, info.sample_rate, (pre.hp_cutoff * rh.metal_scale).min(info.sample_rate * 0.45), 0.7);
 
                 // ─── Air — band-decay cascade ─────────────────────────────────
                 // Real cymbals shed high-frequency energy first: the >12 kHz
@@ -1635,6 +1643,7 @@ impl Waveform for OscType {
                     let pitch = info_freq / CLAP_DEFAULT_FREQ;
                     state.clap_bp1.bandpass(info.sample_rate, rc.bp1_freq * rc.tune * pitch, pre.bp1_q);
                     state.clap_bp2.bandpass(info.sample_rate, rc.bp1_freq * rc.tune * pitch * pre.bp2_ratio, pre.bp2_q);
+                    state.onset = rc.onset;
                     state.resolved_clap = Some(rc);
                 }
                 let rc = state.resolved_clap.unwrap();
@@ -1776,6 +1785,7 @@ impl Waveform for OscType {
                     state.tom_click_bp.bandpass(info.sample_rate, pre.click_bp.0, pre.click_bp.1);
                     let shell_hz = (rt.base_freq * pre.shell_ratio).clamp(80.0, 5000.0);
                     state.tom_shell_bp.bandpass(info.sample_rate, shell_hz, pre.shell_q);
+                    state.onset = rt.onset;
                     state.resolved_tom = Some(rt);
                 }
                 let rt = state.resolved_tom.unwrap();
@@ -1939,6 +1949,7 @@ impl Waveform for OscType {
                     state.ride_bp_high.bandpass(info.sample_rate, pre.wash_hi.0 * track, pre.wash_hi.1);
                     state.ride_ping_bp.bandpass(info.sample_rate, pre.ping_bp.0 * track, pre.ping_bp.1);
                     state.ride_coupling_z = 0.0;
+                    state.onset = rr.onset;
                     state.resolved_ride = Some(rr);
                 }
                 let rr = state.resolved_ride.unwrap();
@@ -2072,6 +2083,7 @@ impl Waveform for OscType {
                     state.crash_bp_low.bandpass(info.sample_rate, pre.wash_lo.0 * track, pre.wash_lo.1);
                     state.crash_bp_high.bandpass(info.sample_rate, pre.wash_hi.0 * track, pre.wash_hi.1);
                     state.crash_coupling_z = 0.0;
+                    state.onset = rc.onset;
                     state.resolved_crash = Some(rc);
                 }
                 let rc = state.resolved_crash.unwrap();
@@ -2172,6 +2184,7 @@ impl Waveform for OscType {
                     state.shaker_shell_bp.bandpass(info.sample_rate, pre.shell.0 * shift, pre.shell.1);
                     state.shaker_jingle_1.bandpass(info.sample_rate, (pre.jingle_bp.0).0 * shift, (pre.jingle_bp.0).1);
                     state.shaker_jingle_2.bandpass(info.sample_rate, (pre.jingle_bp.1).0 * shift, (pre.jingle_bp.1).1);
+                    state.onset = rs.onset;
                     state.resolved_shaker = Some(rs);
                 }
                 let rs = state.resolved_shaker.unwrap();
@@ -2268,10 +2281,11 @@ impl Waveform for OscType {
                     rc.base_freq =
                         drum_register(pre.base_pitch, rc.tune, note_freq, pre.pitch_track);
                     let track = rc.base_freq / pre.base_pitch;
-                    state.cowbell_bp.bandpass(info.sample_rate, pre.bp.0 * track, pre.bp.1);
+                    let top = info.sample_rate * 0.45;
+                    state.cowbell_bp.bandpass(info.sample_rate, (pre.bp.0 * track * rc.tone_scale).min(top), pre.bp.1);
                     state
                         .cowbell_click_bp
-                        .bandpass(info.sample_rate, pre.click_bp.0 * track, pre.click_bp.1);
+                        .bandpass(info.sample_rate, (pre.click_bp.0 * track * rc.tone_scale).min(top), pre.click_bp.1);
                     state.resolved_cowbell = Some(rc);
                 }
                 let rc = state.resolved_cowbell.unwrap();
