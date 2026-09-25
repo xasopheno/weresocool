@@ -1,0 +1,184 @@
+//! How each drum preset measures, in the terms the produced reference kits
+//! were measured in (`weresocool_analyze::drum_profile`). Rendered in memory;
+//! nothing is written.
+//!
+//!     cargo test --release -p weresocool_core --test drum_profiles -- --nocapture --ignored
+
+use weresocool_analyze::drum_profile::{profile, DrumProfile};
+use weresocool_core::generation::{RenderReturn, RenderType};
+use weresocool_core::interpretable::{InputType, Interpretable};
+use weresocool_ast::drum_presets::{CLAP_PRESETS, HIHAT_PRESETS, KICK_PRESETS, RIMSHOT_PRESETS, SNARE_PRESETS};
+use weresocool_shared::Settings;
+
+pub fn hit(op: &str) -> DrumProfile {
+    Settings::init(48_000.0, 1024);
+    let src = format!("{{ f: 60, l: 1, g: 1, p: 0 }}\n\nmain = {{ {op} | Gm 1 }}\n");
+    let sw = match InputType::Language(&src).make(RenderType::StereoWaveform, None).expect(op) {
+        RenderReturn::StereoWaveform(sw) => sw,
+        _ => unreachable!(),
+    };
+    profile(&sw.l_buffer, &sw.r_buffer, Settings::global().sample_rate)
+}
+
+#[test]
+#[ignore]
+fn print_produced_profiles() {
+    for (drum, presets) in [
+        ("Kick", &["pop", "hiphop", "club", "sub"][..]),
+        ("Snare", &["pop", "hiphop", "club"][..]),
+        ("Clap", &["pop", "hiphop", "club"][..]),
+        ("HiHat", &["pop", "hiphop", "club"][..]),
+        ("OpenHat", &["pop", "hiphop", "club"][..]),
+        ("Rimshot", &["pop", "hiphop", "club"][..]),
+    ] {
+        for p in presets {
+            println!("{:18} {}", format!("{drum} {p}"), hit(&format!("{drum} {p}")));
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn print_drum_profiles() {
+    for (drum, presets) in [
+        ("Kick", KICK_PRESETS),
+        ("Snare", SNARE_PRESETS),
+        ("Clap", CLAP_PRESETS),
+        ("HiHat", HIHAT_PRESETS),
+        ("OpenHat", HIHAT_PRESETS),
+        ("Rimshot", RIMSHOT_PRESETS),
+    ] {
+        println!("=== {drum}");
+        for p in presets {
+            println!("{:34} {}", format!("{drum} {p}"), hit(&format!("{drum} {p}")));
+        }
+    }
+}
+
+// ─── The produced presets against the produced records ─────────────────
+//
+// The ranges below are what the reference one-shots measured (Logic's Trap
+// Door, Atlanta, Platinum Cuts, Trap Heat, Snapback, Boom Bap, Silverlake and
+// Video Star kits, profiled with this same code), widened a little at the
+// edges. A produced preset that drifts out of them no longer measures like a
+// record, whatever it sounds like on its own.
+
+fn sum(p: &DrumProfile, bands: std::ops::Range<usize>) -> f64 {
+    p.bands[bands].iter().sum()
+}
+
+fn within(what: &str, v: f64, lo: f64, hi: f64) {
+    assert!((lo..=hi).contains(&v), "{what}: {v:.3} not in {lo}..{hi}");
+}
+
+#[test]
+fn produced_kicks_are_held_clipped_and_low() {
+    for preset in ["pop", "hiphop", "club"] {
+        let p = hit(&format!("Kick {preset}"));
+        let n = format!("Kick {preset}");
+        within(&format!("{n} crest dB"), p.crest_db, 1.5, 7.0);
+        within(&format!("{n} 40 dB down, ms"), p.t40_ms, 120.0, 300.0);
+        within(&format!("{n} level at 50 ms"), p.env_db[3], -8.0, 0.0);
+        within(&format!("{n} level at 200 ms"), p.env_db[5], -80.0, -15.0);
+        within(&format!("{n} 40-80 Hz"), p.bands[1], 0.45, 0.9);
+        within(&format!("{n} 40-160 Hz"), sum(&p, 1..3), 0.85, 1.0);
+        within(&format!("{n} above 640 Hz"), sum(&p, 5..10), 0.0, 0.03);
+        within(&format!("{n} pitch at 10 ms"), p.f0[1].unwrap(), 90.0, 200.0);
+        within(&format!("{n} pitch at 50 ms"), p.f0[3].unwrap(), 45.0, 85.0);
+        within(&format!("{n} side dB"), p.side_db, -200.0, -60.0);
+    }
+    let p = hit("Kick sub");
+    within("Kick sub 40 dB down, ms", p.t40_ms, 800.0, 3000.0);
+    within("Kick sub 40-80 Hz", p.bands[1], 0.85, 1.0);
+    within("Kick sub crest dB", p.crest_db, 1.5, 7.0);
+    within("Kick sub side dB", p.side_db, -200.0, -60.0);
+}
+
+#[test]
+fn produced_snares_are_a_fat_tone_and_a_bright_spray() {
+    for preset in ["pop", "hiphop", "club"] {
+        let n = format!("Snare {preset}");
+        let p = hit(&n);
+        within(&format!("{n} crest dB"), p.crest_db, 5.0, 15.0);
+        within(&format!("{n} 40 dB down, ms"), p.t40_ms, 60.0, 300.0);
+        within(&format!("{n} 160-640 Hz"), sum(&p, 3..5), 0.08, 0.5);
+        within(&format!("{n} 1.25-10 kHz"), sum(&p, 6..9), 0.4, 0.85);
+        within(&format!("{n} under 160 Hz"), sum(&p, 0..3), 0.0, 0.03);
+        within(&format!("{n} side dB"), p.side_db, -22.0, -4.0);
+    }
+}
+
+#[test]
+fn produced_claps_are_short_and_upper_mid() {
+    for preset in ["pop", "hiphop", "club"] {
+        let n = format!("Clap {preset}");
+        let p = hit(&n);
+        within(&format!("{n} 40 dB down, ms"), p.t40_ms, 55.0, 260.0);
+        within(&format!("{n} 640 Hz-5 kHz"), sum(&p, 5..8), 0.75, 1.0);
+        within(&format!("{n} 1.25-2.5 kHz"), p.bands[6], 0.2, 0.65);
+        within(&format!("{n} side dB"), p.side_db, -18.0, -2.0);
+    }
+}
+
+#[test]
+fn produced_hats_live_above_5k_and_under_20k() {
+    for preset in ["pop", "hiphop", "club"] {
+        for (drum, lo, hi) in [("HiHat", 35.0, 170.0), ("OpenHat", 300.0, 750.0)] {
+            let n = format!("{drum} {preset}");
+            let p = hit(&n);
+            within(&format!("{n} 40 dB down, ms"), p.t40_ms, lo, hi);
+            within(&format!("{n} above 5 kHz"), sum(&p, 8..10), 0.75, 1.0);
+            // What the bands miss is above 20 kHz: energy nobody hears.
+            within(&format!("{n} under 20 kHz"), sum(&p, 0..10), 0.95, 1.001);
+            within(&format!("{n} side dB"), p.side_db, -22.0, 0.0);
+        }
+    }
+}
+
+#[test]
+fn produced_rims_are_a_short_wooden_tock() {
+    for preset in ["pop", "hiphop", "club"] {
+        let n = format!("Rimshot {preset}");
+        let p = hit(&n);
+        within(&format!("{n} 40 dB down, ms"), p.t40_ms, 45.0, 210.0);
+        within(&format!("{n} 640-1250 Hz"), p.bands[5], 0.25, 0.8);
+    }
+}
+
+fn render(src_body: &str) -> Vec<f64> {
+    Settings::init(48_000.0, 1024);
+    let src = format!("{{ f: 60, l: 1, g: 1, p: 0 }}\n\nmain = {{ {src_body} }}\n");
+    match InputType::Language(&src).make(RenderType::StereoWaveform, None).expect(src_body) {
+        RenderReturn::StereoWaveform(sw) => sw.l_buffer,
+        _ => unreachable!(),
+    }
+}
+
+/// A kick written on a sixteenth still sounds its whole hold and release
+/// through the rests after it, like every other drum in the engine.
+#[test]
+fn a_produced_kick_rings_through_the_rests_after_it() {
+    let x = render("Gm [1, 0, 0, 0] | Kick hiphop | Lm 1/16 | Repeat 1");
+    let sr = 48_000.0;
+    let rms = |a: f64, b: f64| {
+        let w = &x[(a * sr) as usize..(b * sr) as usize];
+        (w.iter().map(|v| v * v).sum::<f64>() / w.len() as f64).sqrt()
+    };
+    let head = rms(0.0, 0.06);
+    let after = rms(0.07, 0.12);
+    assert!(after > head * 0.3, "cut at the note's end: {head:.4} then {after:.4}");
+}
+
+/// Velocity is timbre, not just level: a soft hit is quieter AND rounder.
+/// (`hiphop` is slammed hard enough that a soft hit is still square; `pop`
+/// is the one that plays dynamics.)
+#[test]
+fn a_soft_produced_kick_is_rounder() {
+    let hard = hit("Kick pop");
+    let soft = hit("Kick pop | Gm 1/3");
+    // The clippers compress the range, so a third of the velocity is not a
+    // third of the level; it is still clearly quieter.
+    assert!(soft.peak_dbfs < hard.peak_dbfs - 3.0, "{} vs {}", soft.peak_dbfs, hard.peak_dbfs);
+    assert!(soft.crest_db > hard.crest_db, "crest: soft {} hard {}", soft.crest_db, hard.crest_db);
+    assert!(soft.flat_top < hard.flat_top * 0.7, "clipped: soft {} hard {}", soft.flat_top, hard.flat_top);
+}

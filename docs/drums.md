@@ -139,6 +139,49 @@ Every clap's burst rhythm is randomized per hit — no two claps are identical.
 | `acoustic` | A real bell — more inharmonic, longer clank |
 | `glass` `doom` `crush` `air` `snap` | The character set |
 
+## Produced: `pop`, `hiphop`, `club`
+
+Every preset above models an instrument — a membrane, wires, a shell, a
+circuit, ringing out. The drums on a modern pop, hip-hop or club record are
+not that, and they measure differently in the same few ways every time. The
+produced presets are built the way a producer builds a one-shot — oscillator,
+envelope, clipper, filter — and tuned until they measure like the produced
+kits in Logic's library (Trap Door, Atlanta, Platinum Cuts, Trap Heat,
+Snapback, Boom Bap, Silverlake, Video Star), profiled with
+`weresocool_analyze::drum_profile`:
+
+| | a record measures | an instrument preset measures |
+|---|---|---|
+| kick | held within 3 dB to 50 ms, 40 dB down by 125–250 ms; peak over RMS 2.5–6.5 dB (clipped); 45–90% of its energy at 40–80 Hz, 10–45% at 80–160, under 2% above 640 | an exponential ring, 40 dB down at 0.5–1.4 s; peak over RMS 8–10 dB |
+| snare | 10–50% of its energy at 160–640 Hz, most of the rest 1.25–10 kHz, almost none under 160; centred, a little width | mostly hiss above 2.5 kHz, left and right fully apart |
+| clap | 1.25–2.5 kHz, 40 dB down by 60–240 ms | 320–1250 Hz, 450–750 ms |
+| hats | all above 5 kHz, closed gone in 40–120 ms | a band of clang at 1.25–5 kHz |
+
+| Preset | Kick | Snare | Clap | HiHat / OpenHat | Rimshot |
+|---|---|---|---|---|---|
+| `pop` | tight and round, clipped enough to square the shoulders | bright spray over a 200 Hz body | stacked hands, upper-mid | crisp 808 metal and air | a short wooden tock |
+| `hiphop` | slammed: clipped into a block, the 150 Hz knock on top | fatter and lower, darker wires | darker, shorter | darker, a little longer | woodier |
+| `club` | a higher, longer click, less clip, room for the bass | brighter, wider | a longer tail, wider | the brightest, the shortest | higher, a tick |
+
+`Kick sub` is the long tuned 808 bass: a sine that holds for most of a second
+under a small glide, with even harmonics from a biased clipper so it is still
+there on a phone. Its note is the bass line — `Fm` moves it like any pitched
+voice — and a written `Fm Lfo` over it is the slide.
+
+The macros keep their meaning. On the kick, `body` is how hard it is clipped,
+`length` how long it holds and how fast it is cut, `tone` where the lowpass
+after the clipper sits, `attack` how much click. `Gm` is velocity here too: it
+goes into the clippers as well as after them, so a soft hit is rounder as well
+as quieter, and `Gm 2` drives them harder. (`Kick hiphop` is slammed hard
+enough that even a soft hit stays square.)
+
+The produced presets are loudness-matched to their family's `wsc` like every
+other preset, so they are not louder; they are denser. `core/tests/
+drum_profiles.rs` holds them to the ranges a record measures, and `-- --ignored
+--nocapture` prints every preset's profile.
+
+Kits: `lib/drums/pop.socool`, `hiphop.socool`, `club.socool`.
+
 ## The register anchor
 
 Cymbals and shakers are unpitched, so reading the played note raw puts them

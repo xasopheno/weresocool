@@ -11,6 +11,7 @@ mod gain;
 mod loudness;
 pub mod oscillator;
 pub mod presets;
+pub mod produced;
 mod sample;
 pub mod tables;
 pub mod stereo_waveform;

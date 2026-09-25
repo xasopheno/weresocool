@@ -88,6 +88,9 @@ surface that write back to the file: a kit is a place to start.
 | `glitch` | `tick` · `zap` · `bit` · `grain` · `blip` · `crackle` |
 | `dub` | a kit with its rooms: `kick` `snare` `rim` `hat`, the `spring` and `tape` they are sent to, and `mix` |
 | `physical` | all loops: `block` · `bottle` · `spring_hit` · `ping` · `hollow` |
+| `pop` | the produced kit at about 100: `kick` `snare` `clap` `hat` `open` `rim` — held, clipped, measured against records (docs/drums.md, *Produced*) |
+| `hiphop` | the produced kit, half time at about 140: `kick` slammed, `boom` the 808 bass and its `slide`, `snare` `clap` `hat` `open` `roll` |
+| `club` | the produced kit, four on the floor at about 124: `kick` `clap` `snare` `hat` `open` `rim` |
 
 ## fx
 

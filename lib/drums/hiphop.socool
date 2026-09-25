@@ -1,0 +1,51 @@
+{ f: 60, l: 1/2, g: 1, p: 0 }
+
+-- hiphop: the produced kit, half time at about 140. A slammed kick doubled by
+-- an 808 that holds the bass line and slides into the last note, a snare and
+-- clap together on the three, sixteenth hats that roll into the turnaround,
+-- an open hat before the snare.
+--
+-- These are the `hiphop` presets, and `Kick sub` — the long tuned 808 bass.
+-- Its notes are the bass line: `Fm` moves it like any pitched voice.
+--
+--   import lib/drums/hiphop.socool
+--   Fm [1, 1, 3/4, 1] | Gm [1, 0, 0, 1] | hiphop.boom | Lm 1/2 | Repeat 4
+
+kick = { Kick hiphop Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+
+-- The 808: a sub that holds a second and a half. `slide` is the same note
+-- falling into place from a fourth above over its first seventh of a second.
+boom = { Kick sub Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+
+slide = { boom | Fm Lfo { base: 1, rate: 1, depth: 1/3, shape: Env [1, 0, 0, 0, 0, 0, 0, 0], clock: Note } }
+
+snare = { Snare hiphop Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+
+clap = { Clap hiphop Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 3/5 }
+
+hat = { HiHat hiphop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 }
+
+open = { OpenHat hiphop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2/5 }
+
+roll = { Seq [hat, hat | Gm 4/5, hat | Gm 3/5, hat | Gm 2/5] | Lm 1/4 }
+
+main = {
+    Overlay [
+        Gm [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Lm 1/4 | Repeat 8,
+        Seq [
+            Fm 1 | boom | Lm 7/4,
+            Fm 1 | boom | Lm 3/4,
+            Fm 3/4 | boom | Lm 1,
+            Fm 9/8 | slide | Lm 1/2,
+        ]
+        | Repeat 8,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] | snare | Lm 1/4 | Repeat 8,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] | clap | Lm 1/4 | Repeat 8,
+        Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 1/2, 0, 0, 1, 1/2] | hat | Lm 1/4 | Repeat 8,
+        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0] | roll | Lm 1/4 | Repeat 8,
+        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] | open | Lm 1/4 | Repeat 8,
+    ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^6/7 { min: 1/4, max: 4, name: "speed" }
+    | Repeat 2
+}

@@ -438,7 +438,7 @@ pub struct ResolvedKick {
 }
 
 #[inline]
-fn p(o: Option<num_rational::Rational64>, default: f64) -> f64 {
+pub(crate) fn p(o: Option<num_rational::Rational64>, default: f64) -> f64 {
     o.map(r_to_f64).unwrap_or(default)
 }
 
@@ -446,6 +446,10 @@ fn p(o: Option<num_rational::Rational64>, default: f64) -> f64 {
 /// is what the drum is; otherwise it is the number written, or what the
 /// preset says. Called once at each note's start, so a turn is heard on
 /// the next hit and the piece is never parsed again for it.
+pub(crate) fn macro_value(live: &[(String, u32)], key: &str, written: Option<num_rational::Rational64>, default: f64) -> f64 {
+    m(live, key, written, default)
+}
+
 fn m(live: &[(String, u32)], key: &str, written: Option<num_rational::Rational64>, default: f64) -> f64 {
     match live.iter().find(|(k, _)| k == key) {
         Some((_, slot)) => weresocool_shared::ParamTable::global().get(*slot),
@@ -3548,31 +3552,41 @@ mod tests {
     fn tables_match_ast_names() {
         for name in KICK_PRESETS {
             let preset = kick_preset(Some(name));
-            if *name != "wsc" {
+            // A produced preset (`crate::produced`) has its own synthesis and
+            // leaves this table at the fallback.
+            if *name != "wsc" && !crate::produced::KICK.contains(name) {
                 assert_ne!(preset, &KICK_WSC, "Kick preset `{}` is not distinct", name);
             }
         }
         for name in SNARE_PRESETS {
             let preset = snare_preset(Some(name));
-            if *name != "wsc" {
+            // A produced preset (`crate::produced`) has its own synthesis and
+            // leaves this table at the fallback.
+            if *name != "wsc" && !crate::produced::SNARE.contains(name) {
                 assert_ne!(preset, &SNARE_WSC, "Snare preset `{}` is not distinct", name);
             }
         }
         for name in HIHAT_PRESETS {
             let preset = hihat_preset(Some(name));
-            if *name != "wsc" {
+            // A produced preset (`crate::produced`) has its own synthesis and
+            // leaves this table at the fallback.
+            if *name != "wsc" && !crate::produced::HIHAT.contains(name) {
                 assert_ne!(preset, &HIHAT_WSC, "HiHat preset `{}` is not distinct", name);
             }
         }
         for name in CLAP_PRESETS {
             let preset = clap_preset(Some(name));
-            if *name != "wsc" {
+            // A produced preset (`crate::produced`) has its own synthesis and
+            // leaves this table at the fallback.
+            if *name != "wsc" && !crate::produced::CLAP.contains(name) {
                 assert_ne!(preset, &CLAP_WSC, "Clap preset `{}` is not distinct", name);
             }
         }
         for name in RIMSHOT_PRESETS {
             let preset = rimshot_preset(Some(name));
-            if *name != "wsc" {
+            // A produced preset (`crate::produced`) has its own synthesis and
+            // leaves this table at the fallback.
+            if *name != "wsc" && !crate::produced::RIMSHOT.contains(name) {
                 assert_ne!(preset, &RIMSHOT_WSC, "Rimshot preset `{}` is not distinct", name);
             }
         }

@@ -27,6 +27,7 @@ pub const CHARACTER: &[&str] = &["glass", "doom", "crush", "air", "snap"];
 /// plus the five [`CHARACTER`] drumsets.
 pub const KICK_PRESETS: &[&str] = &[
     "wsc", "808", "909", "knock", "acoustic", "dust", "glass", "doom", "crush", "air", "snap",
+    "pop", "hiphop", "club", "sub",
 ];
 
 /// Snare presets: `wsc` (signature crack), `808` (tight dark snap),
@@ -35,6 +36,7 @@ pub const KICK_PRESETS: &[&str] = &[
 /// the five [`CHARACTER`] drumsets.
 pub const SNARE_PRESETS: &[&str] = &[
     "wsc", "808", "909", "trap", "brush", "dust", "glass", "doom", "crush", "air", "snap",
+    "pop", "hiphop", "club",
 ];
 
 /// HiHat presets (shared by `HiHat` and `OpenHat`): `wsc` (signature),
@@ -43,6 +45,7 @@ pub const SNARE_PRESETS: &[&str] = &[
 /// five [`CHARACTER`] drumsets.
 pub const HIHAT_PRESETS: &[&str] = &[
     "wsc", "808", "909", "trap", "acoustic", "dust", "glass", "doom", "crush", "air", "snap",
+    "pop", "hiphop", "club",
 ];
 
 /// Clap presets: `wsc` (signature), `808` (the iconic spread clap),
@@ -50,6 +53,7 @@ pub const HIHAT_PRESETS: &[&str] = &[
 /// (lofi: dark, papery), plus the five [`CHARACTER`] drumsets.
 pub const CLAP_PRESETS: &[&str] = &[
     "wsc", "808", "909", "trap", "dust", "glass", "doom", "crush", "air", "snap",
+    "pop", "hiphop", "club",
 ];
 
 /// Rimshot presets: `wsc` (signature), `808` (tonal ping), `909`
@@ -57,6 +61,7 @@ pub const CLAP_PRESETS: &[&str] = &[
 /// [`CHARACTER`] drumsets.
 pub const RIMSHOT_PRESETS: &[&str] = &[
     "wsc", "808", "909", "acoustic", "glass", "doom", "crush", "air", "snap",
+    "pop", "hiphop", "club",
 ];
 
 /// Tom presets: `wsc` (signature), `808` (long tuned sine boom), `909`

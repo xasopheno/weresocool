@@ -1,0 +1,37 @@
+{ f: 60, l: 1/2, g: 1, p: 0 }
+
+-- pop: the produced kit, at about 100. A kick that holds and is cut, a snare
+-- with a clap stacked on it for the two and four, eighth-note hats with a
+-- lift on the and of four, a rim that ghosts in the gaps.
+--
+-- These are the `pop` presets: synthesized to measure like the one-shots on
+-- a record rather than like a drum in a room — see docs/drums.md, "Produced".
+--
+--   import lib/drums/pop.socool
+--   Gm [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0] | pop.kick | Lm 1/4 | Repeat 16
+
+kick = { Kick pop Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+
+snare = { Snare pop Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+
+clap = { Clap pop Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 2/3 }
+
+hat = { HiHat pop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/5 }
+
+open = { OpenHat pop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 }
+
+rim = { Rimshot pop Ctl { tone: 1/2, length: 1/2 } | Gm 2/5 }
+
+main = {
+    Overlay [
+        Gm [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0] | kick | Lm 1/4 | Repeat 8,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Lm 1/4 | Repeat 8,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | clap | Lm 1/4 | Repeat 8,
+        Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 0] | hat | Lm 1/2 | Repeat 8,
+        Gm [0, 0, 0, 0, 0, 0, 0, 1] | open | Lm 1/2 | Repeat 8,
+        Gm [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1/2] | rim | Lm 1/4 | Repeat 8,
+    ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^6/5 { min: 1/4, max: 4, name: "speed" }
+    | Repeat 2
+}

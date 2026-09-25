@@ -1,4 +1,4 @@
-//! Every piece in `lib/deep` compiles all the way to render voices: parsed,
+//! Every piece in `lib/deep` and `lib/drums` compiles all the way to render voices: parsed,
 //! its knobs allocated, normalized, and turned into ops. Nothing is rendered,
 //! so this is cheap, and it catches what `fmt --check` cannot — a knob named
 //! twice, a def that does not resolve, a key a block does not take.
@@ -10,11 +10,20 @@ use weresocool_shared::Settings;
 
 #[test]
 fn every_deep_piece_compiles() {
+    compiles("lib/deep");
+}
+
+#[test]
+fn every_drum_kit_compiles() {
+    compiles("lib/drums");
+}
+
+fn compiles(sub: &str) {
     Settings::init(48_000.0, 1024);
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let dir = root.join("lib/deep");
+    let dir = root.join(sub);
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .expect("lib/deep")
+        .expect(sub)
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|x| x == "socool"))
         .collect();

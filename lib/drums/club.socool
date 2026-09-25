@@ -1,0 +1,37 @@
+{ f: 60, l: 1/2, g: 1, p: 0 }
+
+-- club: the produced kit, four on the floor at about 124. A kick on every
+-- beat that is short enough to leave the bass room, a clap on two and four,
+-- the open hat on every off-beat, sixteenth hats underneath, and a rim that
+-- answers the clap.
+--
+-- These are the `club` presets.
+--
+--   import lib/drums/club.socool
+--   club.kick | Lm 1 | Repeat 16
+
+kick = { Kick club Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+
+clap = { Clap club Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 4/5 }
+
+snare = { Snare club Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1/2 }
+
+hat = { HiHat club Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2/5 }
+
+open = { OpenHat club Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 }
+
+rim = { Rimshot club Ctl { tone: 1/2, length: 1/2 } | Gm 2/5 }
+
+main = {
+    Overlay [
+        kick | Lm 1 | Repeat 32,
+        Gm [0, 1] | clap | Lm 1 | Repeat 16,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/3] | snare | Lm 1/4 | Repeat 8,
+        Gm [0, 1] | open | Lm 1/2 | Repeat 32,
+        Gm [1/2, 1/4, 1, 1/4] | hat | Lm 1/4 | Repeat 32,
+        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0] | rim | Lm 1/4 | Repeat 8,
+    ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^30/31 { min: 1/4, max: 4, name: "speed" }
+    | Repeat 2
+}

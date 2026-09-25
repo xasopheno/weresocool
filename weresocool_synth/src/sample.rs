@@ -660,6 +660,9 @@ pub struct DrumState {
     pub snare_fjit: [f64; 4],
     pub snare_comp_atk: f64,
     pub snare_comp_rel: f64,
+    /// The produced drums' state (`crate::produced`): their filters and
+    /// per-note parameters, separate from the physical models'.
+    pub prod: crate::produced::ProdState,
 }
 
 /// Envelope slots per drum voice. The snare uses the most (nine).
@@ -745,6 +748,7 @@ impl DrumState {
         self.mode_env_sample = usize::MAX;
         self.env_kind = 0;
         self.env_sample = usize::MAX;
+        self.prod.reset();
     }
 
     /// Bring the exponential-envelope cache in sync with sample `idx` of this
@@ -1019,6 +1023,9 @@ impl Waveform for OscType {
             // psychoacoustic cue for "this kick hits hard".
             // ═════════════════════════════════════════════════════════════════════
             OscType::Kick { params } => {
+                if let Some(y) = crate::produced::kick(params.as_ref(), &info, state) {
+                    return y;
+                }
                 let t = info.sample_index as f64 / info.sample_rate;
 
                 // ─── Per-note resolution + filter setup ───────────────────────
@@ -1219,6 +1226,9 @@ impl Waveform for OscType {
             // makes a great snare sound "alive" instead of static.
             // ═════════════════════════════════════════════════════════════════════
             OscType::Snare { params } => {
+                if let Some(y) = crate::produced::snare(params.as_ref(), &info, state) {
+                    return y;
+                }
                 let t = info.sample_index as f64 / info.sample_rate;
 
                 // ─── Per-note resolution + filter setup ───────────────────────
@@ -1473,6 +1483,9 @@ impl Waveform for OscType {
             // cymbals.
             // ═════════════════════════════════════════════════════════════════════
             OscType::HiHat { open, params } => {
+                if let Some(y) = crate::produced::hihat(*open, params.as_ref(), &info, state) {
+                    return y;
+                }
                 let t = info.sample_index as f64 / info.sample_rate;
 
                 // ─── Per-note resolution + filter setup ───────────────────────
@@ -1610,6 +1623,9 @@ impl Waveform for OscType {
             // randomized, which is most of what makes a clap sound human.
             // ═════════════════════════════════════════════════════════════════════
             OscType::Clap { params } => {
+                if let Some(y) = crate::produced::clap(params.as_ref(), &info, state) {
+                    return y;
+                }
                 let t = info.sample_index as f64 / info.sample_rate;
 
                 if state.resolved_clap.is_none() {
@@ -1684,6 +1700,9 @@ impl Waveform for OscType {
             // (the woody/metallic "tock") + a sharp click. Very short, dry.
             // ═════════════════════════════════════════════════════════════════════
             OscType::Rimshot { params } => {
+                if let Some(y) = crate::produced::rimshot(params.as_ref(), &info, state) {
+                    return y;
+                }
                 let t = info.sample_index as f64 / info.sample_rate;
 
                 if state.resolved_rimshot.is_none() {

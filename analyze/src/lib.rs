@@ -1,3 +1,4 @@
+pub mod drum_profile;
 pub mod fourier;
 pub mod pitch;
 
