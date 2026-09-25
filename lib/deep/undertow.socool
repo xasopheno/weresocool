@@ -1,0 +1,69 @@
+{ f: 40, l: 1, g: 1, p: 0 }
+
+-- undertow: everything hangs from one point above you, and it keeps hanging
+-- lower.
+--
+-- The mirror of `residue`. There, many tones are the harmonics of one absent
+-- tone below them. Here, many tones are the UNDERTONES of one tone above them:
+-- 640 Hz divided by 2, 3, 4 … 16 — 320, 213, 160, 128 … down to 40. Every one
+-- of them has 640 among its own overtones, so they share a ceiling, and a
+-- resonance tuned to 640 on every voice makes that ceiling ring as one note
+-- they are all suspended from. The chord they make is the undertone chord: the
+-- series turned upside down, which the ear hears as dark, minor and far down,
+-- because its spacing gets closer as it goes deeper.
+--
+-- They arrive one at a time, each lower than the last, every fourteen seconds:
+-- the first two minutes are a few bright strands; by the end fifteen of them
+-- hang there and the bottom one is 40 Hz. Nothing slides. The depth is added
+-- rather than travelled — rope paid out below you, length after length.
+--
+-- Each voice is two saws a thousandth apart, so each strand beats slowly
+-- against itself, lower strands more slowly, and the whole thing is never
+-- still although no pitch moves.
+--
+--   import lib/deep/undertow.socool
+--   undertow.undertow | Lm 300
+--
+--   ceiling   how hard the shared 640 Hz rings: 1 is not at all.
+--   glow      the lowpass above it, as a ratio of 40 Hz.
+--   undertow  level.
+
+-- One strand: two saws a thousandth apart.
+voice = {
+    Overlay [
+        Saw | Pa -1/3,
+        Saw | Fm 1001/1000 | Pa 1/3,
+    ]
+    | Gm 1/6
+}
+
+undertow = {
+    Overlay [
+        voice | Fm 8 | Pa -3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 300,
+        Seq [Silence 14, voice | Fm 16/3 | Pa 1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 286],
+        Seq [Silence 28, voice | Fm 4 | Pa -1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 272],
+        Seq [Silence 42, voice | Fm 16/5 | Pa 3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 258],
+        Seq [Silence 56, voice | Fm 8/3 | Pa -1/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 244],
+        Seq [Silence 70, voice | Fm 16/7 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 230],
+        Seq [Silence 84, voice | Fm 2 | Pa 0 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 216],
+        Seq [Silence 98, voice | Fm 16/9 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 202],
+        Seq [Silence 112, voice | Fm 8/5 | Pa 1/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 188],
+        Seq [Silence 126, voice | Fm 16/11 | Pa -3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 174],
+        Seq [Silence 140, voice | Fm 4/3 | Pa 1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 160],
+        Seq [Silence 154, voice | Fm 16/13 | Pa -1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 146],
+        Seq [Silence 168, voice | Fm 8/7 | Pa 3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 132],
+        Seq [Silence 182, voice | Fm 16/15 | Pa -1/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 118],
+        Seq [Silence 196, voice | Fm 1 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 104],
+    ]
+    | Peak { cutoff: 16, q: 4, gain: ^2 { min: 1, max: 4, name: "ceiling" } }
+    | Lowpass { cutoff: ^24 { min: 8, max: 64, name: "glow" }, q: 1 }
+    | Gm ^1/2 { max: 1, name: "undertow" }
+}
+
+space = { Reverb Ctl { size: 19/20, decay: 17/20, mix: 3/10, low: 1/5, predelay: 1/6 } }
+
+main = {
+    undertow | Lm 300
+    | space
+    | Limit { ceiling: 9/10 }
+}

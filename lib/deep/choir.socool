@@ -1,0 +1,93 @@
+{ f: 40, l: 1, g: 1, p: 0 }
+
+-- choir: residue's stack, with a body on every voice.
+--
+-- The same harmonics of a 40 Hz nobody plays — 4 to 13 this time, so the 7th,
+-- 11th and 13th are in it, the three that are not in any piano's tuning and
+-- that give an overtone chord its strange, hollow shine. But each harmonic is
+-- not a sine: it is two saws a few cents apart, so every voice has width and a
+-- slow inner beating, and every saw's own overtones are harmonics of 40 too.
+-- Nothing added is outside the series, so all that extra body is more evidence
+-- for the missing bottom, not less.
+--
+-- Each voice breathes at its own prime-numbered period, 11 to 43 seconds, so
+-- which harmonics are forward keeps changing and never repeats — the timbre
+-- moves like weather over a pitch that does not. A lowpass fixed in Hz sits
+-- over all of it like a room's resonance: as the stack falls through it, the
+-- voices darken one by one.
+--
+-- The fall is residue's with a bob in it: down `fall` octaves a second, and a
+-- fifth of an octave up and down around that line every fifty seconds. It
+-- goes down; it does not only go down.
+--
+--   import lib/deep/choir.socool
+--   Fm 1 | choir.choir | Lm 240
+--
+--   fall      octaves per second of the underlying descent. 1/120 is an
+--             octave every two minutes.
+--   glow      where the lowpass sits, as a ratio of 40 Hz. Low is a closed
+--             mouth; high lets the saws' edges through.
+--   width     how far apart the two saws of each voice are, in thousandths.
+--   choir     level.
+
+-- The stack, weighted like a real tone: each harmonic a little quieter than
+-- the one below, then level from the 9th up so the top is not lost.
+stack = {
+    Overlay [
+        Fm 4 | Pa -1/2 | Gm 1/4 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/11, phase: 0 },
+        Fm 5 | Pa 0 | Gm 1/5 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/13, phase: 1/10 },
+        Fm 6 | Pa 1/2 | Gm 1/6 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/17, phase: 1/5 },
+        Fm 7 | Pa -1/6 | Gm 1/7 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/19, phase: 3/10 },
+        Fm 8 | Pa 1/3 | Gm 1/8 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/23, phase: 2/5 },
+        Fm 9 | Pa -1/3 | Gm 1/9 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/29, phase: 1/2 },
+        Fm 10 | Pa 1/6 | Gm 1/9 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/31, phase: 3/5 },
+        Fm 11 | Pa -1/2 | Gm 1/9 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/37, phase: 7/10 },
+        Fm 12 | Pa 0 | Gm 1/9 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/41, phase: 4/5 },
+        Fm 13 | Pa 1/2 | Gm 1/9 | Gm Lfo { base: 2/3, depth: 1/3, shape: Sine, rate: 1/43, phase: 9/10 },
+    ]
+}
+
+-- One voice of the stack: a pair of saws, the second pushed sharp by `width`.
+pair = {
+    Overlay [
+        Saw | Pa -1/3,
+        Saw | Fm ^1003/1000 { min: 1, max: 1010/1000, name: "width" } | Pa 1/3,
+    ]
+}
+
+fall = {
+    Fm Lfo {
+        base: 1,
+        depth: 1,
+        shape: Fn `pow(2, -k + 0.2 * sin(tau * t / 50)) - 1`,
+        rate: ^1/120 { min: 1/1200, max: 1/20, name: "fall" },
+        clock: Note
+    }
+}
+
+choir = {
+    pair
+    | stack
+    | Lowpass { cutoff: ^16 { min: 6, max: 60, name: "glow" }, q: 1 }
+    | Gm ^1/5 { max: 1/2, name: "choir" }
+    | fall
+}
+
+-- One tone that does not move, on a harmonic of the same absent fundamental:
+-- the thing the fall is measured against.
+anchor = {
+    Tri
+    | Fm ^8 { min: 1, max: 16, step: 1, name: "anchor" }
+    | Gm ^1/10 { max: 1/2, name: "anchor level" }
+}
+
+space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/4, low: 1/4, predelay: 1/8 } }
+
+main = {
+    Overlay [
+        choir | Lm 240,
+        anchor | Lm 240,
+    ]
+    | space
+    | Limit { ceiling: 9/10 }
+}
