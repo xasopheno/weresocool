@@ -8,7 +8,7 @@
 -- These are the `club` presets.
 --
 --   import lib/drums/club.socool
---   club.kick | Lm 1 | Repeat 16
+--   club.kick | Repeat 4 | FitLength club.bar
 
 kick = { Kick club Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
 
@@ -22,15 +22,18 @@ open = { OpenHat club Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 }
 
 rim = { Rimshot club Ctl { tone: 1/2, length: 1/2 } | Gm 2/5 }
 
+bar = { Silence 4 }
+
 main = {
     Overlay [
-        kick | Lm 1 | Repeat 32,
-        Gm [0, 1] | clap | Lm 1 | Repeat 32,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/3] | snare | Lm 1/4 | Repeat 128,
-        Gm [0, 1] | open | Lm 1/2 | Repeat 64,
-        Gm [1/2, 1/4, 1, 1/4] | hat | Lm 1/4 | Repeat 128,
-        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0] | rim | Lm 1/4 | Repeat 128,
+        kick | Repeat 4 | FitLength bar,
+        Gm [0, 1] | clap | Repeat 4 | FitLength bar,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/3] | snare | Repeat 16 | FitLength bar,
+        Gm [0, 1] | open | Repeat 8 | FitLength bar,
+        Gm [1/2, 1/4, 1, 1/4] | hat | Repeat 16 | FitLength bar,
+        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0] | rim | Repeat 16 | FitLength bar,
     ]
+    | Repeat 8
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^30/31 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2

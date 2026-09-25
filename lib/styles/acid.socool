@@ -9,7 +9,7 @@
 -- like someone's hand is on the knob.
 --
 --   import lib/styles/acid.socool
---   Fm [1, 1, 2, 1] | Gm [1, 0, 1, 3/2] | acid.tb | Lm 1/4 | Repeat 16
+--   Fm [1, 1, 2, 1] | Gm [1, 0, 1, 3/2] | acid.tb | Lm [7, 5] | Repeat 16 | FitLength acid.bar
 
 -- A saw into a resonant lowpass that an envelope snaps open at every note
 -- and shuts within a sixth of a second, then a gentle lowpass whose cutoff
@@ -33,17 +33,23 @@ open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/3 } | Gm 2/5 }
 
 bell = { Cowbell 808 Ctl { tone: 1/2, length: 1/2 } | Gm 1/4 }
 
+-- The rulers. The swing is `Lm [7, 5]`: each pair of sixteenths split
+-- seven to five, whatever the tempo.
+beat = { Silence 1 }
+
+bar = { Silence 4 }
+
 main = {
     Overlay [
         Fm [1, 1, 2, 1, 3/2, 1, 2, 6/5, 1, 1, 9/5, 1, 3/2, 2, 1, 4/3]
         | Gm [1, 0, 1, 3/2, 1, 0, 3/2, 1, 1, 1, 0, 3/2, 1, 1, 0, 1]
-        | tb | Lm [7/24, 5/24] | Repeat 128,
-        kick | Lm 1 | Repeat 32,
-        Gm [0, 1] | clap | Lm 1 | Repeat 32,
-        Gm [1, 1/3, 2/3, 1/3] | hat | Lm [7/24, 5/24] | Repeat 128,
-        Gm [0, 1] | open | Lm 1/2 | Repeat 64,
-        Seq [Silence 15, hat | Lm 1/8 | Accum 8 [Gm 9/8]] | Repeat 2,
-        Gm [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0] | bell | Fm 2 | Lm [7/24, 5/24] | Repeat 128,
+        | tb | Lm [7, 5] | Repeat 16 | FitLength bar | Repeat 8,
+        kick | Repeat 4 | FitLength bar | Repeat 8,
+        Gm [0, 1] | clap | Repeat 4 | FitLength bar | Repeat 8,
+        Gm [1, 1/3, 2/3, 1/3] | hat | Lm [7, 5] | Repeat 16 | FitLength bar | Repeat 8,
+        Gm [0, 1] | open | Repeat 8 | FitLength bar | Repeat 8,
+        Seq [Silence 15, hat | Accum 8 [Gm 9/8] | FitLength beat] | Repeat 2,
+        Gm [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0] | bell | Fm 2 | Lm [7, 5] | Repeat 16 | FitLength bar | Repeat 8,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^12/13 { min: 1/4, max: 4, name: "speed" }
