@@ -97,7 +97,9 @@ surface that write back to the file: a kit is a place to start.
 
 Whole grooves in styles that live on the interesting edge of electronic
 music — each built around the techniques the style is known for, not just
-its drum sounds. All in A (`f: 55`), each with `pitch` and `speed` knobs;
+its drum sounds. Every drum moves through its own space as it plays, on
+the motions of `lib/drums/motion.socool`, with a knob on each centre. All in
+A (`f: 55`), each with `pitch` and `speed` knobs;
 the ones that roll dice have `rand_seed` on a knob, and turning it is another
 take.
 

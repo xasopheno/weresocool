@@ -1,3 +1,5 @@
+import lib/drums/motion.socool
+
 { f: 55, l: 1/2, g: 1, p: 0 }
 
 -- footwork: Chicago footwork the way Machinedrum carried it out of Chicago —
@@ -15,15 +17,21 @@
 --   import lib/styles/footwork.socool
 --   Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0] | footwork.kick | Repeat 16 | FitLength footwork.bar
 
-kick = { Kick hiphop Ctl { attack: 3/5, body: 1/2, tone: 1/2, length: 1/5 } | Gm 1 }
+-- The kick breathes with the phrase: a little brighter and darker over
+-- four bars. Every moving key keeps its knob on its centre.
+kick = { Kick hiphop Ctl { attack: 3/5, body: 1/2, tone: ^1/2 + (motion.tide - 1/2) / 2, length: 1/5 } | Gm 1 }
 
 sub = { Kick sub Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/4 } | Gm 1 }
 
-clap = { Clap 808 Ctl { attack: 443/500, spread: 281/1000, tone: 333/1000, length: 13/500 } | Gm 3/4 }
+-- The hands land a little differently every time.
+clap = { Clap 808 Ctl { attack: 443/500, spread: ^281/1000 + (motion.near - 1/2), tone: 333/1000, length: 13/500 } | Gm 3/4 }
 
-ghost = { Snare 808 Ctl { attack: 1, wires: 1, tone: 217/250, length: 117/1000 } | Gm 1/4 }
+-- Ghost notes are never the same note twice.
+ghost = { Snare 808 Ctl { attack: 1, wires: 1, tone: ^217/250 + (motion.scatter - 1/2) / 2, length: 117/1000 } | Gm 1/4 }
 
-hat = { HiHat 808 Ctl { attack: 121/1000, metal: 9/200, length: 24/25 } | Gm 1/2 }
+-- The triplet hats flicker between choked and open, and their metal
+-- drifts bar to bar.
+hat = { HiHat 808 Ctl { attack: 121/1000, metal: ^9/200 + (motion.drift - 1/2) / 2, length: ^24/25 + (motion.flicker - 1/2) } | Gm 1/2 }
 
 tom = { Tom 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 }
 
@@ -38,7 +46,9 @@ pad = {
 
 -- The rulers every lane is fitted to.
 bar = { Silence 4 }
+
 two = { Silence 8 }
+
 half = { Silence 2 }
 
 -- The phrase's sub line: one bass note under each two-bar kick pattern.

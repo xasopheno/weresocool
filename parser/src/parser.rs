@@ -859,6 +859,11 @@ pub fn parse_file(
         for c in defs.surface.controls.iter_mut().skip(before) {
             c.file = Some(filepath.clone());
             c.group = format!("{}.{}", import_name, c.group);
+            // Its names are its own, like its defs and values: two files
+            // that each have a `speed` knob do not collide.
+            if !c.id.is_empty() {
+                c.id = format!("{}.{}", import_name, c.id);
+            }
         }
     }
 
