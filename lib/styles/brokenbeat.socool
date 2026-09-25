@@ -1,0 +1,79 @@
+{ f: 55, l: 1/2, g: 1, p: 0 }
+
+-- brokenbeat: the Brainfeeder side of now — Thundercat's world. About 92,
+-- drums that lean back: the hats swung, the snare a hair late on every
+-- backbeat, ghost notes all over, the kick dropping where it wants. Electric
+-- piano on extended chords — a major ninth, a minor ninth, a major seventh
+-- with a raised eleventh, and the borrowed minor six that makes it hurt —
+-- comped in pushes rather than held. And the bass as a lead: high on the
+-- neck, running through the chord, sliding into notes, chorused.
+--
+--   import lib/styles/brokenbeat.socool
+--   brokenbeat.comp([1, 5/4, 3/2, 15/8, 9/4]) | Fm 4
+
+kick = { Kick acoustic Ctl { attack: 1/2, body: 1/2, tone: 2/5, length: 2/5 } | Gm 1 }
+
+snare = { Snare wsc Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 }
+
+ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: 1/2, length: 1/2 } | Gm 1/2 }
+
+hat = { HiHat acoustic Ctl { attack: 1/2, metal: 1/2, length: 1/3 } | Gm 1/2 }
+
+-- Two FM pairs: the tine's body, whose brightness falls as it rings, and the
+-- bell at fourteen times the note that is the Rhodes' bark; a slow tremolo.
+rhodes = {
+    Overlay [
+        FmOsc { ratio: 1, index: Lfo { base: 1/2, rate: 1, depth: 3/2, shape: Env [1, 0, 0], clock: Note }, feedback: 0 },
+        FmOsc { ratio: 14, index: Lfo { base: 0, rate: 8, depth: 1, shape: Env [1, 0], clock: Note }, feedback: 0 } | Gm 1/8,
+    ]
+    | Gm Lfo { base: 4/5, depth: 1/5, shape: Sine, rate: 5 }
+    | AD(1/128, 3, 1)
+    | Gm 1/3
+}
+
+-- Two bars of comping on the chord in the cell `c` — each child of an
+-- Overlay takes the next element: a push, a softer answer, a held one.
+comp(c) = {
+    Seq [
+        Overlay [Fm c | Pa -1/3, Fm c, Fm c | Pa 1/3, Fm c, Fm c | Pa -1/5] | rhodes | Lm 3/2,
+        Overlay [Fm c | Pa -1/3, Fm c, Fm c | Pa 1/3, Fm c, Fm c | Pa -1/5] | rhodes | Gm 2/3 | Lm 5/2,
+        Overlay [Fm c | Pa -1/3, Fm c, Fm c | Pa 1/3, Fm c, Fm c | Pa -1/5] | rhodes | Gm 1/2 | Lm 4,
+    ]
+}
+
+bass = {
+    Overlay [Tri | Pa -1/4, Saw | Gm 1/3 | Fm 1003/1000 | Pa 1/4]
+    | Lowpass { cutoff: Lfo { base: 6, rate: 3, depth: 18, shape: Env [1, 1/3, 0], clock: Note }, q: 2 }
+    | AD(1/256, 1/2, 1)
+    | Gm 2/5
+}
+
+-- Two bars of line, swung eighths, over one chord whose root is `r`.
+line(r, n, g) = { Fm r | Fm n | Gm g | bass | Lm [13/24, 11/24] | Repeat 16 }
+
+main = {
+    Overlay [
+        Gm [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Lm [13/48, 11/48] | Repeat 128,
+        Seq [Silence 1/24, Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Lm [13/48, 11/48] | Repeat 128],
+        Gm [0, 0, 1/4, 0, 0, 0, 0, 1/5, 0, 1/4, 0, 0, 0, 0, 1/5, 1/4] | ghost | Lm [13/48, 11/48] | Repeat 128,
+        Seq [Silence 1/96, Gm [3/4, 1/3, 1/2, 1/3] | hat | Lm [13/48, 11/48] | Repeat 128],
+        Seq [
+            comp([1, 5/4, 3/2, 15/8, 9/4]),
+            comp([5/6, 1, 5/4, 3/2, 15/8]),
+            comp([2/3, 5/6, 1, 5/4, 15/8]),
+            comp([2/3, 4/5, 1, 10/9, 8/5]),
+        ]
+        | Fm 4
+        | Reverb Ctl { size: 1/2, decay: 1/2, mix: 1/5, low: 1/4, predelay: 1/16 },
+        Seq [
+            line(1, [1, 1, 3/2, 2, 9/4, 5/2, 2, 3/2, 15/8, 2, 5/4, 3/2, 2, 9/4, 5/2, 3], [1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1]),
+            line(5/6, [1, 1, 3/2, 9/5, 2, 9/4, 12/5, 9/4, 2, 9/5, 3/2, 6/5, 1, 9/8, 6/5, 3/2], [1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1]),
+            line(2/3, [1, 3/2, 15/8, 2, 5/2, 45/16, 3, 5/2, 2, 15/8, 3/2, 5/4, 1, 5/4, 3/2, 15/8], [1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1]),
+            line(2/3, [1, 6/5, 3/2, 5/3, 2, 5/3, 3/2, 6/5, 1, 3/4, 4/5, 1, 6/5, 4/3, 3/2, 8/5], [1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1]),
+        ]
+        | Fm 2,
+    ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^30/23 { min: 1/4, max: 4, name: "speed" }
+    | Limit { ceiling: 9/10 }
+}

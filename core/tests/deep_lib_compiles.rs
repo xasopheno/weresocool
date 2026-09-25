@@ -1,4 +1,4 @@
-//! Every piece in `lib/deep` and `lib/drums` compiles all the way to render voices: parsed,
+//! Every piece in `lib/deep`, `lib/drums` and `lib/styles` compiles all the way to render voices: parsed,
 //! its knobs allocated, normalized, and turned into ops. Nothing is rendered,
 //! so this is cheap, and it catches what `fmt --check` cannot — a knob named
 //! twice, a def that does not resolve, a key a block does not take.
@@ -16,6 +16,11 @@ fn every_deep_piece_compiles() {
 #[test]
 fn every_drum_kit_compiles() {
     compiles("lib/drums");
+}
+
+#[test]
+fn every_style_compiles() {
+    compiles("lib/styles");
 }
 
 fn compiles(sub: &str) {

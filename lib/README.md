@@ -92,6 +92,22 @@ surface that write back to the file: a kit is a place to start.
 | `hiphop` | the produced kit, half time at about 140: `kick` slammed, `boom` the 808 bass and its `slide`, `snare` `clap` `hat` `open` `roll` |
 | `club` | the produced kit, four on the floor at about 124: `kick` `clap` `snare` `hat` `open` `rim` |
 
+## styles
+
+Whole grooves in styles that live on the interesting edge of electronic
+music — each built around the techniques the style is known for, not just
+its drum sounds. All in A (`f: 55`), each with `pitch` and `speed` knobs;
+the ones that roll dice have `rand_seed` on a knob, and turning it is another
+take.
+
+| file | in the spirit of | what it does |
+|---|---|---|
+| `footwork` | Machinedrum, Chicago footwork | 160; a kick in 3+3+4+3+3 against claps in four and hats in triplets, 808 toms tumbling in triplets, an 808 sub under the kicks, and a half-time minor-ninth pad that ducks on every beat |
+| `breakcore` | Venetian Snares | 7/4 at about 190; an Amen-shaped break a bar and three quarters long, a folded kick, snare rushes that double in speed and rise into the barline, bars shoved up and down in pitch, and a slow Hungarian-minor string elegy under it |
+| `drill` | Aphex Twin, drill 'n' bass | 175; beats one and three anchor, every other beat is a dice roll among edits (fives falling in pitch, sevens dying away, 64th-note snare climbing, a two-octave snare dive, a hole), under a Lydian pad, a music-box FM bell and a wandering reese |
+| `acid` | Aphex Twin, analog acid | 130 swung; a 303-style line with a resonant envelope snapping open on every note and a second filter walking on its own, accents, octave jumps, 909 kick and clap, 808 hats rolling into every fourth bar, an 808 cowbell |
+| `brokenbeat` | Thundercat, Brainfeeder | 92; drums leaning back (swung hats, the snare a hair late, ghosts), FM electric piano comping on a major ninth, a minor ninth, a major seventh ♯11 and a borrowed minor six, and a chorused bass high on the neck running through the chords |
+
 ## fx
 
 | file | defs |

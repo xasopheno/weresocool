@@ -1,0 +1,66 @@
+{ f: 55, l: 1/2, g: 1, p: 0 }
+
+-- footwork: Chicago footwork the way Machinedrum carried it out of Chicago —
+-- 160, a kick that falls in threes against the four of the claps, hats in
+-- triplets so the two grids grind, 808 toms tumbling down in triplets at the
+-- end of every fourth bar, an 808 sub under every kick. And over all of it
+-- the thing he added: a half-time pad, minor ninths, that ducks on every
+-- beat as if a kick were sidechained into it, so the chords breathe at the
+-- tempo the drums refuse to sit on.
+--
+-- The kick pattern is 3 + 3 + 4 + 3 + 3 sixteenths, then doubles up at the
+-- end of the second bar: the footwork engine. Everything else stays square
+-- so you can hear it slip.
+--
+--   import lib/styles/footwork.socool
+--   Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0] | footwork.kick | Lm 1/4 | Repeat 64
+
+kick = { Kick hiphop Ctl { attack: 3/5, body: 1/2, tone: 1/2, length: 1/5 } | Gm 1 }
+
+sub = { Kick sub Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/4 } | Gm 1 }
+
+clap = { Clap 808 Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 }
+
+ghost = { Snare 808 Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/3 } | Gm 1/4 }
+
+hat = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/3 } | Gm 1/2 }
+
+tom = { Tom 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 }
+
+-- Two saws a few cents apart, darkened, and a gain envelope on every beat
+-- that starts at a fifth and swells to full: the sidechain duck, written.
+pad = {
+    Overlay [Saw | Pa -1/2, Saw | Fm 1003/1000 | Pa 1/2]
+    | Lowpass Ctl { cutoff: 20, q: 1/2 }
+    | Gm Lfo { base: 0, depth: 1, shape: Env [1/5, 1, 1, 9/10], rate: 2, clock: Note }
+    | Gm 1/5
+}
+
+-- The phrase's sub line: one bass note under each two-bar kick pattern.
+subline = {
+    Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1]
+    | sub | Lm 1/4 | Repeat 32
+}
+
+main = {
+    Overlay [
+        Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1]
+        | kick | Lm 1/4 | Repeat 256,
+        Seq [Fm 1 | subline, Fm 1 | subline, Fm 6/5 | subline, Fm 9/10 | subline] | Repeat 2,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | clap | Lm 1/4 | Repeat 256,
+        Gm [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0] | ghost | Lm 1/4 | Repeat 256,
+        Gm [1, 1/3, 2/3] | hat | Lm 1/3 | Repeat 192,
+        Seq [Silence 14, Fm [3, 5/2, 2, 5/3, 3/2, 4/3] | tom | Lm 1/3 | Repeat 6] | Repeat 4,
+        Seq [
+            Overlay [Fm 1, Fm 6/5, Fm 3/2, Fm 9/5, Fm 9/4] | pad | Lm 1 | Repeat 4,
+            Overlay [Fm 4/5, Fm 1, Fm 6/5, Fm 3/2] | pad | Lm 1 | Repeat 4,
+            Overlay [Fm 6/5, Fm 3/2, Fm 9/5, Fm 9/4, Fm 27/10] | pad | Lm 1 | Repeat 4,
+            Overlay [Fm 9/10, Fm 9/8, Fm 27/20, Fm 8/5] | pad | Lm 1 | Repeat 4,
+        ]
+        | Fm 4
+        | Repeat 4,
+    ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^3/4 { min: 1/4, max: 4, name: "speed" }
+    | Limit { ceiling: 9/10 }
+}

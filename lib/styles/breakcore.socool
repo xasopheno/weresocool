@@ -1,0 +1,82 @@
+{ f: 55, l: 1/2, g: 1, p: 0, rand_seed: ^7 { max: 99 } }
+
+-- breakcore: in the spirit of Venetian Snares — seven beats to the bar at
+-- about 190, an Amen-shaped break that is one bar and three quarters of a
+-- bar long so it never lands where a four-four ear expects it, a kick folded
+-- until it tears, snare rushes that double in speed and rise in pitch into
+-- the barline, whole bars of the break shoved up or down a few semitones,
+-- and under the violence a slow string elegy in Hungarian minor (the raised
+-- fourth is the ache). The contrast is the style: the strings are never in
+-- a hurry.
+--
+-- `rand_seed` rolls which of the last bars is a plain bar and which is an
+-- edit; turn it for another take.
+--
+--   import lib/styles/breakcore.socool
+--   breakcore.bar | Repeat 4
+
+kick = { Kick 909 Ctl { attack: 3/4, body: 1/2, tone: 1/2, length: 2/5 } | Gm 1 | Drive Ctl { gain: 3, out: 1/2, shape: Fold } }
+
+snare = { Snare wsc Ctl { attack: 3/4, wires: 1/2, tone: 3/5, length: 2/5 } | Gm 1 }
+
+ride = { Ride acoustic Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2/5 }
+
+-- One beat of snare: a quarter, two eighths, four sixteenths, eight
+-- thirty-seconds, each group higher and the last a little softer.
+rush = {
+    Seq [
+        snare | Lm 1/4,
+        snare | Fm 9/8 | Lm 1/8 | Repeat 2,
+        snare | Fm 5/4 | Lm 1/16 | Repeat 4,
+        snare | Fm 3/2 | Gm 4/5 | Lm 1/32 | Repeat 8,
+    ]
+}
+
+-- Seven beats: the four-four Amen bar, then its first three beats again.
+bar = {
+    Overlay [
+        Gm [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0] | kick | Lm 1/4 | Repeat 28,
+        Gm [0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1/2] | snare | Lm 1/4 | Repeat 28,
+        Gm [1, 1/2] | ride | Lm 1/2 | Repeat 14,
+    ]
+}
+
+-- The same bar with its last beat torn out and a rush in its place.
+edit = {
+    Overlay [
+        Seq [Gm [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0] | kick | Lm 1/4 | Repeat 24, Silence 1],
+        Seq [Gm [0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1] | snare | Lm 1/4 | Repeat 24, rush],
+        Seq [Gm [1, 1/2] | ride | Lm 1/2 | Repeat 12, Silence 1],
+    ]
+}
+
+-- Three saws a hair apart with a violinist's vibrato, slow to speak.
+strings = {
+    Overlay [Saw | Pa -1/3, Saw | Fm 1002/1000 | Pa 1/3, Saw | Fm 998/1000]
+    | Fm Lfo { base: 1, depth: 1/300, shape: Sine, rate: 5 }
+    | Lowpass Ctl { cutoff: 24, q: 1/2 }
+    | AD(1, 3, 1)
+    | Gm 1/7
+}
+
+main = {
+    Overlay [
+        Seq [bar, bar, edit, bar | Fm 3/4, bar, edit | Fm 5/4, Choose [bar, edit] | Fm 3/2, Choose [edit, bar | Fm 2]] | Repeat 2,
+        Seq [
+            Overlay [Fm 1, Fm 6/5, Fm 3/2] | Lm 7,
+            Overlay [Fm 4/3, Fm 8/5, Fm 2] | Lm 7,
+            Overlay [Fm 3/2, Fm 15/8, Fm 9/4, Fm 8/3] | Lm 7,
+            Overlay [Fm 1, Fm 6/5, Fm 45/32, Fm 3/2] | Lm 7,
+            Overlay [Fm 8/5, Fm 2, Fm 12/5] | Lm 7,
+            Overlay [Fm 4/3, Fm 8/5, Fm 2] | Lm 7,
+            Overlay [Fm 3/2, Fm 15/8, Fm 9/4, Fm 8/3] | Lm 7,
+            Overlay [Fm 1, Fm 6/5, Fm 3/2] | Lm 7,
+        ]
+        | strings | Fm 2 | Repeat 2,
+        Fm [2, 15/8, 8/5, 3/2, 45/32, 3/2, 8/5, 15/8, 2, 9/4, 12/5, 2, 15/8, 3/2, 15/8, 2]
+        | strings | Gm 2 | Lm 7/2 | Fm 2 | Repeat 32,
+    ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^12/19 { min: 1/4, max: 4, name: "speed" }
+    | Limit { ceiling: 9/10 }
+}
