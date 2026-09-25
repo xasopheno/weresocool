@@ -447,6 +447,10 @@ pub struct KickParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing this drum starts from (`Kick 808`). Preset values are
     /// the baseline; any params below override them. Valid names live in
     /// `crate::drum_presets::KICK_PRESETS`; the parser rejects unknown names.
@@ -501,6 +505,10 @@ pub struct SnareParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing this drum starts from (`Snare trap`). See
     /// `crate::drum_presets::SNARE_PRESETS`.
     #[serde(default)]
@@ -559,6 +567,10 @@ pub struct HiHatParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing this drum starts from (`HiHat 909`, `OpenHat dust`).
     /// See `crate::drum_presets::HIHAT_PRESETS`.
     #[serde(default)]
@@ -603,6 +615,10 @@ pub struct ClapParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing (`Clap 808`). See `crate::drum_presets::CLAP_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -637,6 +653,10 @@ pub struct RimshotParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing (`Rimshot 808`). See `crate::drum_presets::RIMSHOT_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -670,6 +690,10 @@ pub struct TomParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing (`Tom acoustic`). See `crate::drum_presets::TOM_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -719,6 +743,10 @@ pub struct RideParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing (`Ride bell`). See `crate::drum_presets::RIDE_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -762,6 +790,10 @@ pub struct CrashParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing (`Crash splash`). See `crate::drum_presets::CRASH_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -806,6 +838,10 @@ pub struct ShakerParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing (`Shaker tambourine`). See `crate::drum_presets::SHAKER_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -845,6 +881,10 @@ pub struct CowbellParams {
     /// without the piece being parsed again. See `drum_presets::is_macro`.
     #[serde(default)]
     pub live: Vec<(String, u32)>,
+    /// Arguments that are not a number at parse — a name, a cell, a draw,
+    /// a wave — as written. See [`DrumWaves`].
+    #[serde(default)]
+    pub waves: DrumWaves,
     /// Named voicing (`Cowbell 808`). See `crate::drum_presets::COWBELL_PRESETS`.
     #[serde(default)]
     pub preset: Option<String>,
@@ -976,4 +1016,193 @@ pub enum Distortion {
         input_gain: Rational64,
         output_gain: Rational64,
     },
+}
+
+/// A drum's arguments that are not a plain number at parse: a name, a cell
+/// (`tone: [0, 1/2, 1]`), a draw (`Rc(…)`, `Rr(…)`), a wave (a named `Lfo`).
+/// Kept as written so the formatter prints them back, and resolved at each
+/// visit in `normalize`: the number becomes the argument for that note, and
+/// a wave on a macro rides the point as `ModTarget::Macro`, read by the
+/// voice at each hit's onset. So a drum's macros move through its space the
+/// way any slot moves. Hashes as nothing when empty, so a drum with none
+/// hashes exactly as it did.
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct DrumWaves(pub Vec<(String, crate::effects::Value)>);
+
+impl std::hash::Hash for DrumWaves {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        if !self.0.is_empty() {
+            self.0.hash(state);
+        }
+    }
+}
+
+/// The arguments a visit can set on a drum: its macros and `tune`.
+pub trait DrumArgs {
+    fn waves(&self) -> &DrumWaves;
+    /// Set `key` to `r`; false when this drum has no such argument.
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool;
+}
+
+impl DrumArgs for KickParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "body" => self.body = Some(r),
+            "tone" => self.tone = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for TomParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "body" => self.body = Some(r),
+            "tone" => self.tone = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for SnareParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "wires" => self.wires = Some(r),
+            "tone" => self.tone = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for HiHatParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "metal" => self.metal = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for RideParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "metal" => self.metal = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for CrashParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "metal" => self.metal = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for ClapParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "spread" => self.spread = Some(r),
+            "tone" => self.tone = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for RimshotParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "tone" => self.tone = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for CowbellParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "tone" => self.tone = Some(r),
+            "length" => self.length = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl DrumArgs for ShakerParams {
+    fn waves(&self) -> &DrumWaves {
+        &self.waves
+    }
+    fn set_arg(&mut self, key: &str, r: Rational64) -> bool {
+        match key {
+            "attack" => self.attack = Some(r),
+            "tone" => self.tone = Some(r),
+            "length" => self.length = Some(r),
+            "density" => self.density = Some(r),
+            "tune" => self.tune = Some(r),
+            _ => return false,
+        }
+        true
+    }
 }

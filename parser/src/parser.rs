@@ -834,6 +834,23 @@ pub fn parse_file(
             }
         }
 
+        // The import's named values, under its name as its defs are:
+        // `motion.drift`. A value that reads another of the file's own is
+        // renamed with it, so it still finds it.
+        let own: Vec<String> = parsed_composition
+            .defs
+            .values
+            .keys()
+            .filter(|k| !defs.values.contains_key(k.as_str()))
+            .cloned()
+            .collect();
+        for n in &own {
+            let Some(v) = parsed_composition.defs.values.get(n) else { continue };
+            let mut v = v.clone();
+            v.rename(&|x: &str| own.iter().any(|o| o == x).then(|| format!("{import_name}.{x}")));
+            defs.values.insert(format!("{import_name}.{n}"), v);
+        }
+
         // The import's knobs: it parsed with our surface as its start, so
         // its slots continue ours. They cannot be saved from here — the
         // literal is in the other file.
@@ -1236,7 +1253,13 @@ pub fn drum_number<T>(
     name: String,
     mut v: Value,
     span: Span,
-) -> Result<(String, Rational64, Option<u32>), lalrpop_util::ParseError<usize, T, String>> {
+) -> Result<(String, Rational64, Option<u32>, Option<Value>), lalrpop_util::ParseError<usize, T, String>> {
+    // A name, a cell, a draw or a wave is kept as written: it is resolved at
+    // each visit, where a cell steps, a draw rolls, and a macro's wave
+    // becomes a term the voice reads at each hit (`normalize::drum_visit`).
+    if !v.later.is_empty() || v.has_waves() {
+        return Ok((name, Rational64::new(0, 1), None, Some(v)));
+    }
     let mut slots = v.fold_knobs();
     if slots.is_empty() && defs.drum_ctl {
         let decl = CtlOpts { value: v.constant, value_span: Some(span), ..Default::default() };
@@ -1257,7 +1280,7 @@ pub fn drum_number<T>(
         .resolve(&defs.value_env(), &defs.rand_ctx, 0)
         .map(|r| r.constant)
         .map_err(|m| lalrpop_util::ParseError::User { error: format!("{}:param:{} (this number is read at parse: define it above)", location, m) })?;
-    Ok((name, r, if live { slots.first().copied() } else { None }))
+    Ok((name, r, if live { slots.first().copied() } else { None }, None))
 }
 
 /// A block's arguments, with a knob on every number in them when `all`

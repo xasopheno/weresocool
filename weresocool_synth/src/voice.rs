@@ -269,6 +269,8 @@ impl Voice {
         // just zeros the history and advances the note counter.
         if op_is_drum && op.sample_index() == 0 && !silence_now {
             self.drum_state.reset();
+            // A drum's moving macros, where they are at this hit.
+            self.drum_state.macro_mod = crate::modulation::macro_offsets(op.modulations(), op.modulation_start(), sample_rate);
         }
 
         // Hoist loop-invariant op + voice state out of the per-sample loop.

@@ -91,6 +91,7 @@ surface that write back to the file: a kit is a place to start.
 | `pop` | the produced kit at about 100: `kick` `snare` `clap` `hat` `open` `rim` — held, clipped, measured against records (docs/drums.md, *Produced*) |
 | `hiphop` | the produced kit, half time at about 140: `kick` slammed, `boom` the 808 bass and its `slide`, `snare` `clap` `hat` `open` `roll` |
 | `club` | the produced kit, four on the floor at about 124: `kick` `clap` `snare` `hat` `open` `rim` |
+| `motion` | ways for a drum to move through its own space, as values to import: `drift` `wander` `tide` `build` `leap` `flicker` `near` `scatter` `pick` `rare` `accent` — and a groove where every drum uses one |
 
 ## styles
 

@@ -1,7 +1,7 @@
 use crate::tables::{fast_exp, fast_sin, fast_tanh, svf_tan};
 use crate::presets::{
-    resolve_clap, resolve_cowbell, resolve_crash, resolve_hihat, resolve_kick, resolve_ride,
-    resolve_rimshot, resolve_shaker, resolve_snare, resolve_tom, ResolvedClap, ResolvedCowbell,
+    resolve_clap_at, resolve_cowbell_at, resolve_crash_at, resolve_hihat_at, resolve_kick_at, resolve_ride_at,
+    resolve_rimshot_at, resolve_shaker_at, resolve_snare_at, resolve_tom_at, ResolvedClap, ResolvedCowbell,
     ResolvedCrash, ResolvedHiHat, ResolvedKick, ResolvedRide, ResolvedRimshot, ResolvedShaker,
     ResolvedSnare, ResolvedTom,
 };
@@ -666,6 +666,9 @@ pub struct DrumState {
     /// Seconds this note takes to arrive, from its `attack` (see
     /// `presets::onset`); 0 arrives at once. Applied by the voice.
     pub onset: f64,
+    /// Where this note's moving macros are (`modulation::macro_offsets`),
+    /// by `drum_presets::MACROS` index; added to the written macros.
+    pub macro_mod: [f64; 8],
 }
 
 /// Envelope slots per drum voice. The snare uses the most (nine).
@@ -753,6 +756,7 @@ impl DrumState {
         self.env_sample = usize::MAX;
         self.prod.reset();
         self.onset = 0.0;
+        self.macro_mod = [0.0; 8];
     }
 
     /// Bring the exponential-envelope cache in sync with sample `idx` of this
@@ -1039,7 +1043,7 @@ impl Waveform for OscType {
                 // filter coefficients set here).
                 let info_freq = if info.frequency > 20.0 { info.frequency } else { KICK_DEFAULT_FREQ };
                 if state.resolved_kick.is_none() {
-                    let rk = resolve_kick(params.as_ref());
+                    let rk = resolve_kick_at(params.as_ref(), &state.macro_mod);
                     state.kick_click_bp.bandpass(info.sample_rate, rk.click_freq, 6.0);
                     let shell_hz = (info_freq * rk.tune * 1.78 + 18.0).clamp(60.0, 220.0);
                     state.kick_shell_bp.bandpass(info.sample_rate, shell_hz, 5.0);
@@ -1246,7 +1250,7 @@ impl Waveform for OscType {
                 // snare spectra.
                 let info_freq = if info.frequency > 20.0 { info.frequency } else { SNARE_DEFAULT_FREQ };
                 if state.resolved_snare.is_none() {
-                    let mut rs = resolve_snare(params.as_ref());
+                    let mut rs = resolve_snare_at(params.as_ref(), &state.macro_mod);
                     let pre = rs.internal;
                     // The snare's fundamental sits at its own register
                     // (`base_pitch`), tracking the played note only as far as
@@ -1502,7 +1506,7 @@ impl Waveform for OscType {
                 // knobs (808 is darker, 909 airier).
                 let info_freq = if info.frequency > 20.0 { info.frequency } else { HIHAT_DEFAULT_FREQ };
                 if state.resolved_hihat.is_none() {
-                    let rh = resolve_hihat(params.as_ref(), *open);
+                    let rh = resolve_hihat_at(params.as_ref(), *open, &state.macro_mod);
                     let pre = rh.internal;
                     let top = info.sample_rate * 0.45;
                     state.hihat_bp_low.bandpass(info.sample_rate, (pre.air_lo.0 * rh.metal_scale).min(top), pre.air_lo.1);
@@ -1637,7 +1641,7 @@ impl Waveform for OscType {
                 let t = info.sample_index as f64 / info.sample_rate;
 
                 if state.resolved_clap.is_none() {
-                    let rc = resolve_clap(params.as_ref());
+                    let rc = resolve_clap_at(params.as_ref(), &state.macro_mod);
                     let pre = rc.internal;
                     let info_freq = if info.frequency > 20.0 { info.frequency } else { CLAP_DEFAULT_FREQ };
                     let pitch = info_freq / CLAP_DEFAULT_FREQ;
@@ -1715,7 +1719,7 @@ impl Waveform for OscType {
                 let t = info.sample_index as f64 / info.sample_rate;
 
                 if state.resolved_rimshot.is_none() {
-                    let rr = resolve_rimshot(params.as_ref());
+                    let rr = resolve_rimshot_at(params.as_ref(), &state.macro_mod);
                     let pre = rr.internal;
                     let info_freq = if info.frequency > 20.0 { info.frequency } else { RIMSHOT_DEFAULT_FREQ };
                     let pitch = info_freq / RIMSHOT_DEFAULT_FREQ;
@@ -1778,7 +1782,7 @@ impl Waveform for OscType {
 
                 let note_freq = if info.frequency > 20.0 { info.frequency } else { DRUM_REF_FREQ };
                 if state.resolved_tom.is_none() {
-                    let mut rt = resolve_tom(params.as_ref());
+                    let mut rt = resolve_tom_at(params.as_ref(), &state.macro_mod);
                     let pre = rt.internal;
                     rt.base_freq =
                         drum_register(pre.base_pitch, rt.tune, note_freq, pre.pitch_track);
@@ -1940,7 +1944,7 @@ impl Waveform for OscType {
 
                 let note_freq = if info.frequency > 20.0 { info.frequency } else { DRUM_REF_FREQ };
                 if state.resolved_ride.is_none() {
-                    let mut rr = resolve_ride(params.as_ref());
+                    let mut rr = resolve_ride_at(params.as_ref(), &state.macro_mod);
                     let pre = rr.internal;
                     rr.base_freq =
                         drum_register(pre.base_pitch, rr.tune, note_freq, pre.pitch_track);
@@ -2075,7 +2079,7 @@ impl Waveform for OscType {
 
                 let note_freq = if info.frequency > 20.0 { info.frequency } else { DRUM_REF_FREQ };
                 if state.resolved_crash.is_none() {
-                    let mut rc = resolve_crash(params.as_ref());
+                    let mut rc = resolve_crash_at(params.as_ref(), &state.macro_mod);
                     let pre = rc.internal;
                     rc.base_freq =
                         drum_register(pre.base_pitch, rc.tune, note_freq, pre.pitch_track);
@@ -2172,7 +2176,7 @@ impl Waveform for OscType {
 
                 let note_freq = if info.frequency > 20.0 { info.frequency } else { DRUM_REF_FREQ };
                 if state.resolved_shaker.is_none() {
-                    let rs = resolve_shaker(params.as_ref());
+                    let rs = resolve_shaker_at(params.as_ref(), &state.macro_mod);
                     let pre = rs.internal;
                     // Unpitched: `tune`/`Fm` colour the bands, they do not
                     // transpose them.
@@ -2276,7 +2280,7 @@ impl Waveform for OscType {
 
                 let note_freq = if info.frequency > 20.0 { info.frequency } else { DRUM_REF_FREQ };
                 if state.resolved_cowbell.is_none() {
-                    let mut rc = resolve_cowbell(params.as_ref());
+                    let mut rc = resolve_cowbell_at(params.as_ref(), &state.macro_mod);
                     let pre = rc.internal;
                     rc.base_freq =
                         drum_register(pre.base_pitch, rc.tune, note_freq, pre.pitch_track);

@@ -34,6 +34,9 @@ pub enum ModTarget {
     Index,
     /// Added to a `Square`'s pulse width, so a pulse can sweep.
     Width,
+    /// A drum's macro (`weresocool_ast::drum_presets::MACROS[k]`), read once
+    /// at each hit's onset by [`macro_offsets`], never per sample.
+    Macro(u8),
 }
 
 /// Which clock a wave reads.
@@ -331,6 +334,9 @@ pub fn apply_cached(
     let frac = off as f64 / CONTROL_GRID as f64;
     let (mut dg, mut dp) = (0.0, 0.0);
     for (m, c) in mods.iter().zip(cache.iter_mut()) {
+        if matches!(m.target, ModTarget::Macro(_)) {
+            continue;
+        }
         let v = if m.is_fast() {
             m.value(piece_at, note_at, sample_rate)
         } else {
@@ -354,6 +360,7 @@ pub fn apply_cached(
             ModTarget::Pan => dp += v,
             ModTarget::Index => *index += v,
             ModTarget::Width => *width += v,
+            ModTarget::Macro(_) => {}
         }
     }
     if dg != 0.0 || base_mult != 1.0 {
@@ -388,13 +395,16 @@ pub fn apply(
     // put a squared window at four times its written height. Measured.
     let (mut dg, mut dp) = (0.0, 0.0);
     for m in mods {
+        if matches!(m.target, ModTarget::Macro(_)) {
+            continue;
+        }
         let v = m.value(piece_at, note_at, sample_rate);
         match m.target {
             ModTarget::Frequency => *frequency += v,
             ModTarget::Gain => dg += v,
             ModTarget::Pan => dp += v,
         
-            ModTarget::Index | ModTarget::Width => {}
+            ModTarget::Index | ModTarget::Width | ModTarget::Macro(_) => {}
         }
     }
     if dg != 0.0 {
@@ -610,4 +620,19 @@ mod tests {
         ParamTable::global().set(slot, 8.0);
         assert_eq!(w.rate_hz_now(), 4.0);
     }
+}
+
+/// Where a drum's moving macros are at `piece_at`, the hit's onset on the
+/// piece clock: the sum of each `Macro(k)` term, by `k`. The drum adds these
+/// to its written macros when it resolves the note.
+pub fn macro_offsets(mods: &[ModDef], piece_at: u64, sample_rate: f64) -> [f64; 8] {
+    let mut out = [0.0; 8];
+    for m in mods {
+        if let ModTarget::Macro(k) = m.target {
+            if let Some(o) = out.get_mut(k as usize) {
+                *o += m.value(piece_at, 0, sample_rate);
+            }
+        }
+    }
+    out
 }

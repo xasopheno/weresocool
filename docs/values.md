@@ -51,6 +51,14 @@ into number positions, made it a sort.
   live there, on the wave, at grid rate. The ring stays small because `Fn`
   exists.
 
+## Values import
+
+A file's named values come with it, under its name, the way its defs do:
+`import lib/drums/motion.socool` makes `motion.drift` a value. A value that
+reads another of the file's own is renamed with it, so it still finds it. A
+name inside an imported value's `Fn` source is the one exception: an `Fn`
+identifier has no dot, so an imported `Fn` should read only `x`, `t`, `k`.
+
 ## What is rough
 
 1. **Two kinds of knob.** A knob on a wave slot is a wave; a knob on a

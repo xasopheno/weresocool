@@ -126,6 +126,13 @@ mod character_coverage {
     }
 }
 
+/// Every macro name, in the order `ModTarget::Macro(k)` indexes.
+pub const MACROS: [&str; 8] = ["attack", "body", "tone", "length", "wires", "metal", "spread", "density"];
+
+pub fn macro_index(key: &str) -> Option<u8> {
+    MACROS.iter().position(|m| *m == key).map(|i| i as u8)
+}
+
 /// The macro knobs of a drum: the two to four numbers that shape the
 /// whole voicing, as against the specific overrides underneath them.
 /// These are read at each note's start rather than at parse, so turning

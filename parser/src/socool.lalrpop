@@ -836,7 +836,11 @@ Pipe<T>: Vec<T> = {
 KickParamList: KickParams = {
     <params: Comma<KickParam>> => {
         let mut result = KickParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -865,7 +869,7 @@ KickParamList: KickParams = {
     }
 };
 
-KickParam: (String, Rational64, Option<u32>) = {
+KickParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Kick", name, v, Span::new(l, r)),
 };
 
@@ -886,7 +890,11 @@ DrumPreset: String = {
 SnareParamList: SnareParams = {
     <params: Comma<SnareParam>> => {
         let mut result = SnareParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -918,14 +926,18 @@ SnareParamList: SnareParams = {
     }
 };
 
-SnareParam: (String, Rational64, Option<u32>) = {
+SnareParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Snare", name, v, Span::new(l, r)),
 };
 
 HiHatParamList: HiHatParams = {
     <params: Comma<HiHatParam>> => {
         let mut result = HiHatParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -950,14 +962,18 @@ HiHatParamList: HiHatParams = {
     }
 };
 
-HiHatParam: (String, Rational64, Option<u32>) = {
+HiHatParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "HiHat", name, v, Span::new(l, r)),
 };
 
 ClapParamList: ClapParams = {
     <params: Comma<ClapParam>> => {
         let mut result = ClapParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -978,14 +994,18 @@ ClapParamList: ClapParams = {
     }
 };
 
-ClapParam: (String, Rational64, Option<u32>) = {
+ClapParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Clap", name, v, Span::new(l, r)),
 };
 
 RimshotParamList: RimshotParams = {
     <params: Comma<RimshotParam>> => {
         let mut result = RimshotParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -1004,14 +1024,18 @@ RimshotParamList: RimshotParams = {
     }
 };
 
-RimshotParam: (String, Rational64, Option<u32>) = {
+RimshotParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Rimshot", name, v, Span::new(l, r)),
 };
 
 TomParamList: TomParams = {
     <params: Comma<TomParam>> => {
         let mut result = TomParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -1038,14 +1062,18 @@ TomParamList: TomParams = {
     }
 };
 
-TomParam: (String, Rational64, Option<u32>) = {
+TomParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Tom", name, v, Span::new(l, r)),
 };
 
 RideParamList: RideParams = {
     <params: Comma<RideParam>> => {
         let mut result = RideParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -1070,14 +1098,18 @@ RideParamList: RideParams = {
     }
 };
 
-RideParam: (String, Rational64, Option<u32>) = {
+RideParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Ride", name, v, Span::new(l, r)),
 };
 
 CrashParamList: CrashParams = {
     <params: Comma<CrashParam>> => {
         let mut result = CrashParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -1101,14 +1133,18 @@ CrashParamList: CrashParams = {
     }
 };
 
-CrashParam: (String, Rational64, Option<u32>) = {
+CrashParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Crash", name, v, Span::new(l, r)),
 };
 
 ShakerParamList: ShakerParams = {
     <params: Comma<ShakerParam>> => {
         let mut result = ShakerParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -1131,14 +1167,18 @@ ShakerParamList: ShakerParams = {
     }
 };
 
-ShakerParam: (String, Rational64, Option<u32>) = {
+ShakerParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Shaker", name, v, Span::new(l, r)),
 };
 
 CowbellParamList: CowbellParams = {
     <params: Comma<CowbellParam>> => {
         let mut result = CowbellParams::default();
-        for (name, value, slot) in params {
+        for (name, value, slot, written) in params {
+            if let Some(v) = written {
+                result.waves.0.push((name, v));
+                continue;
+            }
             if let Some(s) = slot {
                 result.live.push((name.clone(), s));
             }
@@ -1159,7 +1199,7 @@ CowbellParamList: CowbellParams = {
     }
 };
 
-CowbellParam: (String, Rational64, Option<u32>) = {
+CowbellParam: (String, Rational64, Option<u32>, Option<Value>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Cowbell", name, v, Span::new(l, r)),
 };
 

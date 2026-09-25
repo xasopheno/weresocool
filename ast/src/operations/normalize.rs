@@ -425,25 +425,85 @@ impl Normalize for Op {
 
             Op::Noise => input.fmap_mut(|op| op.osc_type = OscType::Noise),
 
-            Op::Kick { params } => input.fmap_mut(|op| op.osc_type = OscType::Kick { params: params.clone() }),
+            Op::Kick { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Kick { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Snare { params } => input.fmap_mut(|op| op.osc_type = OscType::Snare { params: params.clone() }),
+            Op::Snare { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Snare { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::HiHat { open, params } => input.fmap_mut(|op| op.osc_type = OscType::HiHat { open: *open, params: params.clone() }),
+            Op::HiHat { open, params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::HiHat { open: *open, params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Clap { params } => input.fmap_mut(|op| op.osc_type = OscType::Clap { params: params.clone() }),
+            Op::Clap { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Clap { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Rimshot { params } => input.fmap_mut(|op| op.osc_type = OscType::Rimshot { params: params.clone() }),
+            Op::Rimshot { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Rimshot { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Tom { params } => input.fmap_mut(|op| op.osc_type = OscType::Tom { params: params.clone() }),
+            Op::Tom { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Tom { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Ride { params } => input.fmap_mut(|op| op.osc_type = OscType::Ride { params: params.clone() }),
+            Op::Ride { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Ride { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Crash { params } => input.fmap_mut(|op| op.osc_type = OscType::Crash { params: params.clone() }),
+            Op::Crash { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Crash { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Shaker { params } => input.fmap_mut(|op| op.osc_type = OscType::Shaker { params: params.clone() }),
+            Op::Shaker { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Shaker { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
-            Op::Cowbell { params } => input.fmap_mut(|op| op.osc_type = OscType::Cowbell { params: params.clone() }),
+            Op::Cowbell { params } => {
+                let (params, moves) = drum_visit(params, defs)?;
+                input.fmap_mut(|op| {
+                    op.osc_type = OscType::Cowbell { params: params.clone() };
+                    drum_moves(op, &moves);
+                })
+            }
 
             // The slot is a polynomial: constant plus terms. A multiplicative op
             // multiplies the whole polynomial by `base + lfo`, and the terms are
@@ -929,4 +989,41 @@ pub fn resolve_const(m: &crate::effects::Const, op: &str, defs: &mut Defs) -> Re
         defs.surface.mark_structural(&slots, op, None, None);
     }
     Ok(r)
+}
+
+/// A drum's written arguments at this visit. Each name, cell, draw or wave
+/// resolves to its number for this note and sets the argument; what is
+/// left moving on a macro — a wave, a knob inside one — comes back as terms
+/// for the voice to read at the hit (`ModTarget::Macro`).
+fn drum_visit<P: crate::ast::DrumArgs + Clone>(
+    params: &Option<P>,
+    defs: &Defs,
+) -> Result<(Option<P>, Vec<(u8, crate::effects::ModParam)>), Error> {
+    let Some(p) = params else { return Ok((None, Vec::new())) };
+    if p.waves().0.is_empty() {
+        return Ok((Some(p.clone()), Vec::new()));
+    }
+    let mut out = p.clone();
+    let mut moves = Vec::new();
+    for (key, v) in &p.waves().0 {
+        let r = v.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+        out.set_arg(key, r.constant);
+        if !r.knobs.is_empty() {
+            let Some(k) = crate::drum_presets::macro_index(key) else {
+                return Err(Error::with_msg(format!(
+                    "`{key}` is read once when the piece is built and cannot move; a drum's macros can"
+                )));
+            };
+            moves.push((k, crate::effects::ModParam { base: Rational64::new(0, 1), lfo: None, knobs: r.knobs, later: Vec::new() }));
+        }
+    }
+    Ok((Some(out), moves))
+}
+
+/// Put a drum's moving macros on the point, replacing any it carried.
+fn drum_moves(op: &mut crate::PointOp, moves: &[(u8, crate::effects::ModParam)]) {
+    op.modulations.retain(|t| !matches!(t.target, crate::effects::ModTarget::Macro(_)));
+    for (k, m) in moves {
+        op.add_slot(crate::effects::ModTarget::Macro(*k), m);
+    }
 }

@@ -1,0 +1,107 @@
+{ f: 60, l: 1/2, g: 1, p: 0 }
+
+-- motion: ways for a drum to move through its own space.
+--
+-- A drum's macros (`attack`, `tone`, `length`, `metal`, `wires`, `spread`,
+-- `body`, `density`) take any value, and the drum reads it at each hit. So
+-- a macro can be a wave, a cell or a draw, and the kit stops being eight
+-- samples on a loop and becomes eight players. Each value here is a
+-- position in a macro's 0 to 1, centred on the middle; write it where a
+-- number goes:
+--
+--   import lib/drums/motion.socool
+--   HiHat pop { metal: motion.drift, length: motion.flicker }
+--
+-- Rates count `l`: in a kit at `l: 1/2` one `l` is a beat, so `rate: 1/4`
+-- is once a bar. They follow the header, not the `speed` knob.
+--
+-- They are values, so they do arithmetic, and that is where the expressive
+-- part is. `1 - motion.tide` is the same tide the other way; one value on
+-- two macros is a GESTURE — `length: motion.tide, tone: 1 - motion.tide`
+-- rings longer as it darkens, the way a drum played softly does, so the
+-- sound moves along a line through its space instead of wandering in two
+-- directions at once. `motion.accent / 2 + motion.near / 2` is a pattern
+-- that breathes.
+
+-- ─── drifts: always moving, never back in the same place ────────────────
+
+-- A new place every bar, glided to.
+drift = Lfo { base: 1/2, depth: 1/3, rate: 1/4, shape: Walk }
+
+-- A little, every beat.
+wander = Lfo { base: 1/2, depth: 1/5, rate: 1, shape: Walk }
+
+-- In and out over four bars: a phrase breathing.
+tide = Lfo { base: 1/2, depth: 2/5, rate: 1/16, shape: Sine }
+
+-- Up across two bars, then back to the bottom: tension that resets on the
+-- downbeat.
+build = Lfo { base: 1/2, depth: 1/2, rate: 1/8, shape: Saw }
+
+-- ─── jumps: held, then somewhere else ───────────────────────────────────
+
+-- A new place each bar, held for the bar.
+leap = Lfo { base: 1/2, depth: 2/5, rate: 1/4, shape: Sh }
+
+-- A new place every eighth note.
+flicker = Lfo { base: 1/2, depth: 1/3, rate: 2, shape: Sh }
+
+-- ─── per hit: a cell steps and a draw rolls once for every hit ──────────
+
+-- Every hit a little different: a player, not a machine.
+near = Rr(2/5..3/5)
+
+-- Anywhere at all.
+scatter = Rr(0..1)
+
+-- One of three chosen places. Choosing the places is choosing the
+-- instrument; the roll is only which one.
+pick = Rc(1/5, 1/2, 4/5)
+
+-- Still, mostly, with the odd hit thrown to an edge.
+rare = Rc(1/2, 1/2, 1/2, 1/2, 1/2, 1/2, 0, 1)
+
+-- Strong on the beat, weak off it. A cell steps once per step of the
+-- lane it is in, so on a sixteenth-note lane it counts sixteenths: a hit
+-- takes the accent of where in the beat it lands.
+accent = [1, 1/4, 1/2, 1/4]
+
+-- ─── a groove that uses them ────────────────────────────────────────────
+
+-- Hats: the metal drifts bar to bar and the hat opens and closes on a
+-- flicker, so no two eighths are the same hat.
+hat = { HiHat pop { metal: drift, length: flicker } | Gm 3/5 }
+
+-- The open hat builds across two bars and snaps shut on the downbeat.
+open = { OpenHat pop { length: build, metal: 1 - build / 2 } | Gm 2/5 }
+
+-- The snare picks one of three voicings a hit and, now and then, a stick
+-- that lands soft or hard.
+snare = { Snare pop { tone: pick, attack: rare } | Gm 1 }
+
+-- The kick breathes with the phrase: longer and darker, then shorter and
+-- brighter — a gesture on one tide.
+kick = { Kick pop { length: tide, tone: 1 - tide } | Gm 1 }
+
+-- The clap's hands spread differently every time.
+clap = { Clap pop { spread: scatter, tone: near } | Gm 2/3 }
+
+-- The rim follows the accents: bright when it lands on the beat, dark
+-- off it.
+rim = { Rimshot pop { tone: accent } | Gm 2/5 }
+
+bar = { Silence 4 }
+
+main = {
+    Overlay [
+        Gm [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Repeat 16 | FitLength bar,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Repeat 16 | FitLength bar,
+        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/3] | clap | Repeat 16 | FitLength bar,
+        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 0] | hat | Repeat 8 | FitLength bar,
+        Gm [0, 0, 0, 0, 0, 0, 0, 1] | open | Repeat 8 | FitLength bar,
+        Gm [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0] | rim | Repeat 16 | FitLength bar,
+    ]
+    | Repeat 8
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^6/5 { min: 1/4, max: 4, name: "speed" }
+}

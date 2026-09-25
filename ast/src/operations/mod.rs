@@ -340,7 +340,8 @@ pub fn compose_terms(a: &PointOp, b: &PointOp) -> Vec<crate::effects::Term> {
     out.extend(b.terms_for(ModTarget::Fa));
     out.extend(a.terms_for(ModTarget::Pa));
     out.extend(b.terms_for(ModTarget::Pa));
-    for t in [ModTarget::Xa, ModTarget::Ya, ModTarget::Za, ModTarget::Ry, ModTarget::Index, ModTarget::Width] {
+    let macros = (0..crate::drum_presets::MACROS.len() as u8).map(ModTarget::Macro);
+    for t in [ModTarget::Xa, ModTarget::Ya, ModTarget::Za, ModTarget::Ry, ModTarget::Index, ModTarget::Width].into_iter().chain(macros) {
         out.extend(a.terms_for(t));
         out.extend(b.terms_for(t));
     }

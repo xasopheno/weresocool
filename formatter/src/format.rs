@@ -782,7 +782,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::FInvert => arena.text("Invert"),
         Op::Noise => arena.text("Noise"),
         Op::Saw => arena.text("Saw"),
-        Op::Kick { params } => format_drum_op(arena, "Kick", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Kick { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Kick", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -803,7 +803,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref val) = p.velocity_tilt { v.push(("velocity_tilt", val)); }
             v
         })),
-        Op::Snare { params } => format_drum_op(arena, "Snare", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Snare { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Snare", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -829,7 +829,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         })),
         Op::HiHat { open, params } => {
             let name = if *open { "OpenHat" } else { "HiHat" };
-            format_drum_op(arena, name, params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+            format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), name, params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
                 let mut v = vec![];
                 // Spectrum macros
                 if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -847,7 +847,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
                 v
             }))
         }
-        Op::Clap { params } => format_drum_op(arena, "Clap", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Clap { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Clap", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -860,7 +860,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref val) = p.velocity_tilt { v.push(("velocity_tilt", val)); }
             v
         })),
-        Op::Rimshot { params } => format_drum_op(arena, "Rimshot", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Rimshot { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Rimshot", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.tone { v.push(("tone", val)); }
@@ -871,7 +871,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref val) = p.velocity_tilt { v.push(("velocity_tilt", val)); }
             v
         })),
-        Op::Tom { params } => format_drum_op(arena, "Tom", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Tom { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Tom", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -890,7 +890,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref val) = p.velocity_tilt { v.push(("velocity_tilt", val)); }
             v
         })),
-        Op::Ride { params } => format_drum_op(arena, "Ride", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Ride { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Ride", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -907,7 +907,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref val) = p.velocity_tilt { v.push(("velocity_tilt", val)); }
             v
         })),
-        Op::Crash { params } => format_drum_op(arena, "Crash", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Crash { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Crash", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -923,7 +923,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref val) = p.velocity_tilt { v.push(("velocity_tilt", val)); }
             v
         })),
-        Op::Shaker { params } => format_drum_op(arena, "Shaker", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Shaker { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Shaker", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.attack { v.push(("attack", val)); }
@@ -938,7 +938,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref val) = p.velocity_tilt { v.push(("velocity_tilt", val)); }
             v
         })),
-        Op::Cowbell { params } => format_drum_op(arena, "Cowbell", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
+        Op::Cowbell { params } => format_drum_op(arena, &ctx.defs.surface, params.as_ref().map(|p| &p.waves), "Cowbell", params.as_ref().and_then(|p| p.preset.as_deref()), params.as_ref().map(|p| {
             let mut v = vec![];
             // Spectrum macros
             if let Some(ref val) = p.tone { v.push(("tone", val)); }
@@ -1567,6 +1567,8 @@ fn format_single_rational_op<'a>(
 
 fn format_drum_op<'a>(
     arena: &'a Arena<'a>,
+    surface: &weresocool_ast::control::Surface,
+    waves: Option<&weresocool_ast::DrumWaves>,
     name: &'a str,
     preset: Option<&str>,
     params: Option<Vec<(&'a str, &Rational64)>>,
@@ -1578,9 +1580,12 @@ fn format_drum_op<'a>(
         Some(p) => arena.text(name).append(arena.text(" ")).append(arena.text(p.to_string())),
         None => arena.text(name),
     };
+    // An argument written as a name, a cell, a draw or a wave prints as
+    // written; its number field is unset.
+    let written: Vec<_> = waves.map(|w| w.0.iter().collect()).unwrap_or_default();
     match params {
-        Some(params) if !params.is_empty() => {
-            let param_docs: Vec<_> = params
+        Some(params) if !params.is_empty() || !written.is_empty() => {
+            let mut param_docs: Vec<_> = params
                 .into_iter()
                 .map(|(pname, val)| {
                     arena
@@ -1589,6 +1594,9 @@ fn format_drum_op<'a>(
                         .append(format_rational(arena, val))
                 })
                 .collect();
+            for (pname, v) in written {
+                param_docs.push(arena.text(pname.clone()).append(arena.text(": ")).append(format_full_value(arena, surface, v)));
+            }
             let inner = arena.intersperse(param_docs, arena.text(", "));
             head.append(arena.text(" { "))
                 .append(inner)

@@ -208,7 +208,24 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
             visit_values(op_to_apply, f);
         }
         Op::Lambda { term, .. } => visit_values(term, f),
+        // A drum's written arguments: a name, a cell, a draw, a wave.
+        Op::Kick { params: Some(p) } => drum_values(&p.waves, f),
+        Op::Snare { params: Some(p) } => drum_values(&p.waves, f),
+        Op::HiHat { params: Some(p), .. } => drum_values(&p.waves, f),
+        Op::Clap { params: Some(p) } => drum_values(&p.waves, f),
+        Op::Rimshot { params: Some(p) } => drum_values(&p.waves, f),
+        Op::Tom { params: Some(p) } => drum_values(&p.waves, f),
+        Op::Ride { params: Some(p) } => drum_values(&p.waves, f),
+        Op::Crash { params: Some(p) } => drum_values(&p.waves, f),
+        Op::Shaker { params: Some(p) } => drum_values(&p.waves, f),
+        Op::Cowbell { params: Some(p) } => drum_values(&p.waves, f),
         _ => {}
+    }
+}
+
+fn drum_values<'a>(w: &'a crate::ast::DrumWaves, f: &mut dyn FnMut(ValueSite<'a>)) {
+    for (_, v) in &w.0 {
+        f(ValueSite::Value(v));
     }
 }
 

@@ -311,6 +311,28 @@ impl Value {
         Ok(out)
     }
 
+    /// Rename every name this value reads, however deep, where `f` says:
+    /// how an imported file's values keep reading each other once they
+    /// are `motion.drift` rather than `drift`.
+    pub fn rename(&mut self, f: &dyn Fn(&str) -> Option<String>) {
+        for l in &mut self.later {
+            match &mut l.kind {
+                LaterKind::Name(n) => {
+                    if let Some(r) = f(n) {
+                        *n = r;
+                    }
+                }
+                LaterKind::Cycle(elems) => {
+                    for e in elems {
+                        e.rename(f);
+                    }
+                }
+                _ => {}
+            }
+            l.coef.rename(f);
+        }
+    }
+
     /// The names this value refers to, however deep, with where each is written.
     pub fn names(&self) -> Vec<(String, usize)> {
         let mut out = Vec::new();
@@ -1377,6 +1399,9 @@ pub enum ModTarget {
     /// `Square <value>`: the pulse width, additive, read by the oscillator
     /// per sample — so a width can be a wave and a pulse can sweep.
     Width,
+    /// A drum's macro (`drum_presets::MACROS[k]`), additive, read by the
+    /// voice once at each hit's onset: `Snare pop { tone: wander }`.
+    Macro(u8),
 }
 
 impl ModTarget {

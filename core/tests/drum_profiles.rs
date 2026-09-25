@@ -295,3 +295,54 @@ fn every_macro_moves_its_drum() {
     }
     assert!(weak.is_empty(), "macros that barely move their drum:\n{}", weak.join("\n"));
 }
+
+// ─── Macros that move ──────────────────────────────────────────────────
+
+/// Each hit of a piece rendered in memory, profiled on its own: `n` hits a
+/// `step` of seconds apart.
+fn hits(src_body: &str, header_l: &str, n: usize, step: f64) -> Vec<DrumProfile> {
+    Settings::init(48_000.0, 1024);
+    let src = format!("{{ f: 60, l: {header_l}, g: 1, p: 0 }}\n\n{src_body}\n");
+    let sw = match InputType::Language(&src).make(RenderType::StereoWaveform, None).expect(src_body) {
+        RenderReturn::StereoWaveform(sw) => sw,
+        _ => unreachable!(),
+    };
+    let sr = Settings::global().sample_rate;
+    (0..n)
+        .map(|i| {
+            let a = (i as f64 * step * sr) as usize;
+            let b = (((i + 1) as f64 * step) * sr) as usize;
+            profile(&sw.l_buffer[a..b], &sw.r_buffer[a..b], sr)
+        })
+        .collect()
+}
+
+/// A cell on a macro steps once per hit, like any cell.
+#[test]
+fn a_cell_on_a_macro_steps_per_hit() {
+    let p = hits("main = { Snare pop { tone: [0, 1] } | Lm 1/2 | Repeat 4 }", "1", 4, 0.5);
+    let c: Vec<f64> = p.iter().map(|h| h.centroid).collect();
+    assert!(c[1] > c[0] * 1.6 && c[3] > c[2] * 1.6, "dark, bright, dark, bright: {c:?}");
+    // The same voicing twice; the noise under it is fresh each hit.
+    assert!((c[0] - c[2]).abs() < 0.05 * c[0], "the same hit twice: {c:?}");
+}
+
+/// A wave on a macro is read at each hit: a slow saw on `tone` makes each
+/// hit of a bar brighter than the one before.
+#[test]
+fn a_wave_on_a_macro_moves_it_hit_by_hit() {
+    let body = "rise = Lfo { base: 0, depth: 1, rate: 1/4, shape: Saw }\n\nmain = { Snare pop { tone: 1/2 + rise / 2 } | Lm 1/2 | Repeat 8 }";
+    let p = hits(body, "1", 8, 0.5);
+    let c: Vec<f64> = p.iter().map(|h| h.centroid).collect();
+    let rising = c.windows(2).take(6).filter(|w| w[1] > w[0]).count();
+    assert!(rising >= 5, "brighter hit by hit up the saw: {c:?}");
+}
+
+/// A draw on a macro rolls per hit.
+#[test]
+fn a_draw_on_a_macro_rolls_per_hit() {
+    let p = hits("main = { HiHat pop { length: Rr(0..1) } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
+    let t: Vec<f64> = p.iter().map(|h| h.t40_ms).collect();
+    let (lo, hi) = t.iter().fold((f64::MAX, 0.0f64), |(a, b), v| (a.min(*v), b.max(*v)));
+    assert!(hi > lo * 1.5, "six different lengths: {t:?}");
+}
