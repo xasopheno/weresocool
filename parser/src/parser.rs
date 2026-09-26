@@ -1263,6 +1263,14 @@ pub fn drum_number<T>(
     // each visit, where a cell steps, a draw rolls, and a macro's wave
     // becomes a term the voice reads at each hit (`normalize::drum_visit`).
     if !v.later.is_empty() || v.has_waves() {
+        // A knob written inside it (`tone: ^1/2 + motion.drift`) is the
+        // centre the motion moves around: named for its drum and key like
+        // any drum knob, so the surface shows it. It stays in the value,
+        // where the voice reads it with the rest.
+        let slots = v.knob_slots();
+        if !slots.is_empty() {
+            defs.surface.name_slots(&slots, op, Some(&name), None);
+        }
         return Ok((name, Rational64::new(0, 1), None, Some(v)));
     }
     let mut slots = v.fold_knobs();
