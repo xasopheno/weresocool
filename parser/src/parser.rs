@@ -1225,6 +1225,7 @@ pub fn alloc_ctl<T>(
         file: None,
         structural: false,
         used: true,
+        moves: None,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }
@@ -1270,6 +1271,15 @@ pub fn drum_number<T>(
         let slots = v.knob_slots();
         if !slots.is_empty() {
             defs.surface.name_slots(&slots, op, Some(&name), None);
+            // What it moves on, for the surface: an imported name
+            // (`motion.flicker`) if there is one, else the first name.
+            let names: Vec<String> = v.names().into_iter().map(|(n, _)| n).collect();
+            let moves = names.iter().find(|n| n.contains('.')).or(names.first()).cloned();
+            for &s in &slots {
+                if let Some(c) = defs.surface.controls.get_mut(s as usize) {
+                    c.moves = moves.clone();
+                }
+            }
         }
         return Ok((name, Rational64::new(0, 1), None, Some(v)));
     }

@@ -195,6 +195,14 @@ drum you want, and the file has it.
 
 `weresocool ui piece.socool [--buffer 1024] [--lookahead 2]`
 
+- ⌘-click (or right-click) a drum's macro knob to put it on a motion:
+  still, or one of `lib/drums/motion.socool`'s (`near`, `wander`, `drift`,
+  `tide`, `build`, `leap`, `flicker`, `scatter`, `pick`, `rare`,
+  `accent`), with how far it moves. The argument is rewritten around the
+  knob — `tone: ^1/2 + (motion.flicker - 1/2) * 1/2` — the knob stays its
+  centre, the library is imported if it is not, and the piece reloads; ⌘S
+  writes it. A knob that moves shows its motion after its name (`Snare
+  tone ~flicker`).
 - Transport, a scrub track with loop handles (click to seek, drag the
   handles to loop), and one collapsible group per def with a row per knob.
   The piece loops.

@@ -61,6 +61,9 @@ pub enum UiAction {
     Reset(usize),
     Save,
     ToggleCollapsed(String),
+    /// Put the drum knob `index` on a motion (`None` holds it still at its
+    /// knob), moving by `amount`: the host rewrites the piece around it.
+    SetMotion { index: usize, motion: Option<String>, amount: f64 },
 }
 
 /// A note about the last reload, for the status line.
@@ -92,6 +95,10 @@ pub struct UiState {
     /// Where each control's widget landed this frame, by control index —
     /// for tests that drive the panel with a pointer.
     pub widget_rects: Vec<(usize, egui::Rect)>,
+    /// The motion menu, open for a control, where it opened.
+    pub motion_menu: Option<(usize, egui::Pos2)>,
+    /// How far the next motion chosen moves: 1 is the motion as written.
+    pub motion_amount: Option<f64>,
 }
 
 impl UiState {

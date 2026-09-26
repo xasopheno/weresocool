@@ -65,6 +65,10 @@ impl CtlScale {
     }
 }
 
+/// The motions a drum's knob can be put on: the values of
+/// `lib/drums/motion.socool`, in the order a menu lists them.
+pub const MOTIONS: &[&str] = &["near", "wander", "drift", "tide", "build", "leap", "flicker", "scatter", "pick", "rare", "accent"];
+
 /// Which literal of an `Lfo { … }` block a control moves. `Base` is the
 /// value being wobbled — the `ModParam`'s own constant — and is what a bare
 /// literal promotes to.
@@ -152,6 +156,10 @@ pub struct Control {
     /// an imported def the piece never uses. See `Surface::regroup`.
     #[serde(default = "yes")]
     pub used: bool,
+    /// The motion this knob is the centre of, when it is one: the value a
+    /// drum's macro was written as moving on (`motion.flicker`).
+    #[serde(default)]
+    pub moves: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -345,6 +353,7 @@ mod tests {
             file: None,
             structural: false,
             used: true,
+            moves: None,
         }
     }
 

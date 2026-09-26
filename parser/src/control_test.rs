@@ -722,3 +722,24 @@ fn a_knob_can_declare_its_scale() {
     assert_eq!(by("depth"), Some(CtlScale::Linear));
     assert!(parse("x = ^1 { scale: Slider }\nmain = { Sine | Gm x }\n").is_err());
 }
+
+/// ⌘-click on a drum knob puts it on a motion: the argument it sits in is
+/// rewritten around it, the knob stays its centre, and the library comes in.
+#[test]
+fn a_drum_knob_can_be_put_on_a_motion_and_taken_off() {
+    use weresocool_ast::control::set_motion;
+    let src = "{ f: 60, l: 1, g: 1, p: 0 }\n\nsnare = { Snare pop Ctl { attack: 1/2, tone: 3/5 } }\n\nmain = { snare }\n";
+    let s = parse_src(src).expect("parses").surface;
+    let tone = s.controls.iter().find(|c| c.id == "snare.Snare.tone").expect("tone knob");
+    let out = set_motion(src, tone, Some("flicker"), 0.5).expect("rewrites");
+    assert!(out.starts_with("import lib/drums/motion.socool\n\n"), "{out}");
+    assert!(out.contains("Snare pop Ctl { attack: 1/2, tone: ^3/5 + (motion.flicker - 1/2) * 1/2 }"), "{out}");
+
+    let moving = "{ f: 60, l: 1, g: 1, p: 0 }\n\nx = Rr(0..1)\n\nsnare = { Snare pop Ctl { attack: 1/2, tone: ^3/5 + (x - 1/2) * 1/2, length: 1/2 } }\n\nmain = { snare }\n";
+    let s = parse_src(moving).expect("parses").surface;
+    let tone = s.controls.iter().find(|c| c.id == "snare.Snare.tone").expect("tone knob");
+    assert_eq!(tone.moves.as_deref(), Some("x"));
+    let still = set_motion(moving, tone, None, 1.0).expect("rewrites");
+    assert!(still.contains("tone: ^3/5, length: 1/2 }"), "{still}");
+    assert!(parse_src(&still).is_ok());
+}
