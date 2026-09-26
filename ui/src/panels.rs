@@ -165,14 +165,26 @@ fn can_move(c: &weresocool_shared::Control) -> bool {
         && c.path.key.as_deref().is_some_and(|k| MACROS.contains(&k))
 }
 
-/// How long a hit stays on its knob.
-const HIT_FADE: std::time::Duration = std::time::Duration::from_secs(2);
+/// How far back a moving knob's lane reaches.
+const LANE_SPAN: std::time::Duration = std::time::Duration::from_secs(4);
+/// How long a hit's marker stays lit on the knob.
+const MARKER_FADE: f32 = 0.35;
+
+/// What each source follows, for the buttons' hover text.
+const SOURCES: [(&str, &str); 4] = [
+    ("hit", "a fresh amount every hit — the player"),
+    ("drift", "a slow wander over the bars"),
+    ("beat", "strongest on the one, weakest off the beat"),
+    ("phrase", "rising to the end of the pattern's repeat"),
+];
 
 fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut Vec<UiAction>) {
     let Some(c) = state.surface.controls.get(i).cloned() else { return };
     let dirty = state.is_dirty(i);
-    // A centre that moves: its depth knob's index, drawn as a band here.
+    // A centre that moves: the index of its depth knob, its "amount".
     let band_i = c.band.and_then(|slot| state.surface.controls.iter().position(|d| d.slot == slot));
+    let moving = band_i.is_some() && c.source.is_some();
+    let mut slider_rect = None;
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
         let mut label = if c.structural { format!("{} ⟳", c.label) } else { c.label.clone() };
@@ -180,17 +192,13 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
             label.push_str(&format!(" ~{}", m.rsplit('.').next().unwrap_or(m)));
         }
         let how = if c.structural { "\nstructural: letting go writes the number into the file, which reloads" } else { "" };
-        let how_move = match &c.source {
-            Some(s) => format!("\nmoves on `{s}`: the band is how far either side, drag its edges; the dots are the last hits"),
-            None => String::new(),
-        };
         ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(label)).truncate())
-            .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}{how_move}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
+            .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
         let scale = c.scale.unwrap_or_default();
         let value = &mut state.values[i];
         let response = match c.style {
             CtlStyle::Slider => {
-                ui.spacing_mut().slider_width = (ui.available_width() - 220.0).max(80.0);
+                ui.spacing_mut().slider_width = (ui.available_width() - if can_move(&c) { 170.0 } else { 150.0 }).max(80.0);
                 slider(ui, value, c.min..=c.max, scale)
             }
             CtlStyle::Knob => knob(ui, value, c.min..=c.max, c.init, scale),
@@ -205,19 +213,17 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         };
         let changed = response.changed();
         state.widget_rects.push((i, response.rect));
+        slider_rect = Some(response.rect);
         let value = &mut state.values[i];
         if let Some(step) = c.step {
             if step > 0.0 && changed {
                 *value = (*value / step).round() * step;
             }
         }
-        let centre = *value;
-        if c.style == CtlStyle::Slider {
-            if let Some(bi) = band_i {
-                band(ui, state, &c, bi, centre, response.rect, actions);
-            }
+        let value = *value;
+        if moving && c.style == CtlStyle::Slider {
+            marker(ui, &c, response.rect);
         }
-        let value = state.values[i];
         let readout = if c.unit.is_empty() { fmt_value(value, c.step) } else { format!("{} {}", fmt_value(value, c.step), c.unit) };
         ui.add_sized([72.0, 18.0], egui::Label::new(egui::RichText::new(readout).monospace()));
         if changed {
@@ -228,72 +234,83 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         if c.structural && (response.drag_stopped() || (changed && !response.dragged())) && state.is_dirty(i) {
             actions.push(UiAction::Released { index: i });
         }
-        if can_move(&c) {
-            let now = c.source.clone().unwrap_or_else(|| "still".to_string());
-            let mut pick = now.clone();
-            egui::ComboBox::from_id_salt(("source", c.slot))
-                .width(64.0)
-                .selected_text(pick.clone())
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut pick, "still".to_string(), "still").on_hover_text("the drum sits at the knob");
-                    for (s, what) in [
-                        ("hit", "a fresh amount every hit"),
-                        ("drift", "a slow wander over the bars"),
-                        ("beat", "strongest on the one, weakest off the beat"),
-                        ("phrase", "rising to the end of the pattern's repeat"),
-                    ] {
-                        ui.selectable_value(&mut pick, s.to_string(), s).on_hover_text(what);
-                    }
-                })
-                .response
-                .on_hover_text("what moves this drum around its knob");
-            if pick != now {
-                let depth = band_i.map(|b| state.values[b]).unwrap_or(0.25);
-                actions.push(UiAction::SetSource { index: i, source: (pick != "still").then_some(pick), depth });
-            }
+        if can_move(&c) && !moving && ui.small_button("move").on_hover_text("let this drum move around the knob as it plays").clicked() {
+            actions.push(UiAction::SetSource { index: i, source: Some("hit".to_string()), depth: 0.25 });
         }
         if ui.add_enabled(dirty, egui::Button::new("↶").small()).on_hover_text("back to the written value").clicked() {
             state.values[i] = c.init;
             actions.push(UiAction::Reset(i));
         }
     });
-}
-
-/// The band a moving centre covers — `centre ± depth` — on its slider, with
-/// its edges to drag and the last hits as dots that fade.
-fn band(ui: &mut egui::Ui, state: &mut UiState, c: &weresocool_shared::Control, bi: usize, centre: f64, rect: egui::Rect, actions: &mut Vec<UiAction>) {
-    let scale = c.scale.unwrap_or_default();
-    let (lo, hi) = (c.min, c.max);
-    let x_of = |v: f64| rect.left() + scale.to_travel(v.clamp(lo, hi), lo, hi) as f32 * rect.width();
-    let v_of = |x: f32| scale.from_travel(((x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64, lo, hi);
-    let depth = state.values[bi];
-    let (a, b) = (x_of(centre - depth), x_of(centre + depth));
-    let y = rect.center().y;
-    let painter = ui.painter_at(rect.expand(4.0));
-    painter.rect_filled(egui::Rect::from_min_max(egui::pos2(a, y - 5.0), egui::pos2(b, y + 5.0)), 3.0, theme::accent().gamma_multiply(0.28));
-    // The edges: drag either one out or in; the band stays centred.
-    for (k, x) in [(0, a), (1, b)] {
-        let edge = egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(8.0, rect.height()));
-        let r = ui.interact(edge, ui.id().with(("band", c.slot, k)), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-        painter.line_segment([egui::pos2(x, y - 7.0), egui::pos2(x, y + 7.0)], egui::Stroke::new(if r.hovered() || r.dragged() { 2.5_f32 } else { 1.5_f32 }, theme::accent()));
-        if r.dragged() {
-            if let Some(p) = r.interact_pointer_pos() {
-                let d = (v_of(p.x) - centre).abs().clamp(0.0, 1.0);
-                if d != state.values[bi] {
-                    state.values[bi] = d;
-                    actions.push(UiAction::ParamChanged { index: bi, value: d });
+    // Under a moving knob: what moves it, how much, and what it has done.
+    if let (true, Some(bi), Some(rect)) = (moving, band_i, slider_rect) {
+        ui.horizontal(|ui| {
+            ui.add_space(24.0);
+            let now = c.source.clone().unwrap_or_default();
+            for (s, what) in [("still", "the drum sits at the knob")].into_iter().chain(SOURCES) {
+                if ui.selectable_label(now == s, s).on_hover_text(what).clicked() && now != s {
+                    let depth = state.values[bi];
+                    actions.push(UiAction::SetSource { index: i, source: (s != "still").then(|| s.to_string()), depth });
                 }
             }
-        }
+            ui.add_space(8.0);
+            let mut amount = state.values[bi];
+            let r = ui
+                .add(egui::Slider::new(&mut amount, 0.0..=1.0).show_value(false).text("amount"))
+                .on_hover_text("how far either side of the knob it goes");
+            if r.changed() {
+                state.values[bi] = amount;
+                actions.push(UiAction::ParamChanged { index: bi, value: amount });
+            }
+        });
+        lane(ui, &c, state.values[i], state.values[bi], rect.left(), rect.width());
     }
-    // Where the drum actually was, hit by hit.
-    let hits = weresocool_shared::HitTrail::global().recent(c.slot, HIT_FADE);
+}
+
+/// On a moving knob's slider: where the last hit put it, lit for a moment
+/// and fading, so the knob visibly moves in time with the drum.
+fn marker(ui: &mut egui::Ui, c: &weresocool_shared::Control, rect: egui::Rect) {
+    let scale = c.scale.unwrap_or_default();
+    let (lo, hi) = (c.min, c.max);
+    let hits = weresocool_shared::HitTrail::global().recent(c.slot, std::time::Duration::from_secs_f32(MARKER_FADE));
+    if let Some(&(v, age)) = hits.last() {
+        let x = rect.left() + scale.to_travel(v.clamp(lo, hi), lo, hi) as f32 * rect.width();
+        let a = 1.0 - (age / MARKER_FADE).clamp(0.0, 1.0);
+        let painter = ui.painter_at(rect.expand(6.0));
+        painter.line_segment([egui::pos2(x, rect.top() - 2.0), egui::pos2(x, rect.bottom() + 2.0)], egui::Stroke::new(3.0_f32, theme::playhead().gamma_multiply(a)));
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+}
+
+/// A moving knob's lane: the last few seconds, one bar per hit, drawn from
+/// the knob's value to where the hit landed — up is more, down is less —
+/// with the amount either side as the lane's edges. Each source has a shape
+/// you can see: `beat` a pattern that repeats, `phrase` a staircase, `hit`
+/// a scatter, `drift` a slow wave.
+fn lane(ui: &mut egui::Ui, c: &weresocool_shared::Control, centre: f64, amount: f64, left: f32, width: f32) {
+    let h = 34.0;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h + 6.0), egui::Sense::hover());
+    let lane = egui::Rect::from_min_size(egui::pos2(left, rect.top() + 3.0), egui::vec2(width, h));
+    let painter = ui.painter_at(lane.expand(2.0));
+    painter.rect_filled(lane, 3.0, theme::dim().gamma_multiply(0.12));
+    let mid = lane.center().y;
+    let half = h / 2.0 - 2.0;
+    // The knob's value is the line through the middle; the amount is the
+    // lane's height, so a full bar is as far as it goes.
+    painter.line_segment([egui::pos2(lane.left(), mid), egui::pos2(lane.right(), mid)], egui::Stroke::new(1.0_f32, theme::dim().gamma_multiply(0.6)));
+    let hits = weresocool_shared::HitTrail::global().recent(c.slot, LANE_SPAN);
+    let span = LANE_SPAN.as_secs_f32();
     for (v, age) in &hits {
-        let fade = 1.0 - (age / HIT_FADE.as_secs_f32()).clamp(0.0, 1.0);
-        painter.circle_filled(egui::pos2(x_of(*v), y), 3.0, theme::playhead().gamma_multiply(0.25 + 0.75 * fade));
+        let x = lane.right() - (age / span) * lane.width();
+        let off = if amount > 0.0 { ((v - centre) / amount).clamp(-1.0, 1.0) as f32 } else { 0.0 };
+        let y = mid - off * half;
+        let fresh = *age < MARKER_FADE;
+        let col = if fresh { theme::playhead() } else { theme::accent().gamma_multiply(0.85) };
+        painter.line_segment([egui::pos2(x, mid), egui::pos2(x, y)], egui::Stroke::new(2.0_f32, col));
+        painter.circle_filled(egui::pos2(x, y), 2.0, col);
     }
-    if !hits.is_empty() {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    if hits.is_empty() {
+        painter.text(lane.center(), egui::Align2::CENTER_CENTER, "plays here", egui::FontId::proportional(11.0), theme::dim());
     }
 }
 
@@ -419,24 +436,11 @@ mod tests {
     }
 
     #[test]
-    fn a_moving_centre_shows_its_depth_as_a_band_and_no_row_for_it() {
+    fn a_moving_knobs_amount_has_no_row_of_its_own() {
         let mut state = moving_centre();
         drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
         assert!(state.widget_rects.iter().any(|(i, _)| *i == 0), "the centre has its row");
-        assert!(!state.widget_rects.iter().any(|(i, _)| *i == 1), "the depth is the band, not a row");
-    }
-
-    #[test]
-    fn dragging_the_band_edge_out_widens_it() {
-        let mut state = moving_centre();
-        drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
-        let rect = state.widget_rects.iter().find(|(i, _)| *i == 0).map(|(_, r)| *r).unwrap();
-        let edge = egui::pos2(rect.left() + 0.7 * rect.width(), rect.center().y);
-        let out = egui::pos2(rect.left() + 0.9 * rect.width(), rect.center().y);
-        let actions = drag_between(&mut state, edge, out);
-        assert!(state.values[1] > 0.3, "depth widened to {}", state.values[1]);
-        assert_eq!(state.values[0], 0.5, "the centre did not move");
-        assert!(actions.iter().any(|a| matches!(a, crate::UiAction::ParamChanged { index: 1, .. })));
+        assert!(!state.widget_rects.iter().any(|(i, _)| *i == 1), "the amount sits under its knob, not as a row");
     }
 
     #[test]
