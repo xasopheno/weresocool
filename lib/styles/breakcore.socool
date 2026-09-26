@@ -17,14 +17,18 @@ import lib/drums/motion.socool
 --   import lib/styles/breakcore.socool
 --   breakcore.break | Repeat 4
 
+-- How much every drum moves: 0 holds each at its knob, 1 is as written,
+-- 2 twice as far. Sweep it to hear what the motion is doing.
+movement = ^1 { max: 2, name: "motion" }
+
 -- How hard the kick is folded leaps bar to bar.
-kick = { Kick 909 Ctl { attack: 3/4, body: ^1/2 + (motion.leap - 1/2), tone: 1/2, length: 2/5 } | Gm 1 | Drive Ctl { gain: 3, out: 1/2, shape: Fold } }
+kick = { Kick 909 Ctl { attack: 3/4, body: ^1/2 + (motion.leap - 1/2) * movement, tone: 1/2, length: 2/5 } | Gm 1 | Drive Ctl { gain: 3, out: 1/2, shape: Fold } }
 
 -- Every hit one of three chopped voicings, and now and then a stick that
 -- lands soft or hard: a break cut from several records.
-snare = { Snare wsc Ctl { attack: ^3/4 + (motion.rare - 1/2) / 2, wires: 1/2, tone: ^3/5 + (motion.pick - 1/2), length: 2/5 } | Gm 1 }
+snare = { Snare wsc Ctl { attack: ^3/4 + (motion.rare - 1/2) * movement / 2, wires: 1/2, tone: ^3/5 + (motion.pick - 1/2) * movement, length: 2/5 } | Gm 1 }
 
-ride = { Ride acoustic Ctl { attack: 1/2, metal: ^1/2 + (motion.wander - 1/2), length: 1/2 } | Gm 2/5 }
+ride = { Ride acoustic Ctl { attack: 1/2, metal: ^1/2 + (motion.wander - 1/2) * movement, length: 1/2 } | Gm 2/5 }
 
 -- The rulers: a beat, the seven-beat bar, the bar short its last beat, and
 -- the eight-bar phrase the melody spans.
