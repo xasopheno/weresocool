@@ -12,5 +12,7 @@ pub mod history;
 pub mod lag;
 pub use history::{History, HISTORY_STEPS};
 pub use params::{mic_level, mic_sensitivity, mic_slot_name, set_mic_level, set_mic_sensitivity, ParamTable, MAX_CONTROLS, MIC_F, MIC_G, MIC_ON, TEST_SLOT_BASE};
-pub use surface::{rational_text, Control, CtlKey, CtlPath, CtlScale, CtlStyle, Group, Surface, MOTIONS};
+pub mod trail;
+pub use trail::HitTrail;
+pub use surface::{rational_text, Control, CtlKey, CtlPath, CtlScale, CtlStyle, Group, Surface, DRUM_SOURCES};
 pub use settings::{config_path, default_settings, ensure_config_exists, get_test_settings, Settings};

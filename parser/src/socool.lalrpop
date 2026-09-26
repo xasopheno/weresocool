@@ -40,10 +40,11 @@ use weresocool_ast::{
         LoopParams,
 };
 use weresocool_ast::color::*;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, drum_around, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::{CtlScale, CtlStyle};
+use weresocool_ast::DrumArg;
 use crate::float_to_rational::helpers::*;
 
 grammar<'defs>(
@@ -837,8 +838,8 @@ KickParamList: KickParams = {
     <params: Comma<KickParam>> => {
         let mut result = KickParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -869,8 +870,9 @@ KickParamList: KickParams = {
     }
 };
 
-KickParam: (String, Rational64, Option<u32>, Option<Value>) = {
+KickParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Kick", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Kick", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 // `Kick 808 Ctl { … }`: every number in the block takes a structural knob.
@@ -891,8 +893,8 @@ SnareParamList: SnareParams = {
     <params: Comma<SnareParam>> => {
         let mut result = SnareParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -926,16 +928,17 @@ SnareParamList: SnareParams = {
     }
 };
 
-SnareParam: (String, Rational64, Option<u32>, Option<Value>) = {
+SnareParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Snare", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Snare", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 HiHatParamList: HiHatParams = {
     <params: Comma<HiHatParam>> => {
         let mut result = HiHatParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -962,16 +965,17 @@ HiHatParamList: HiHatParams = {
     }
 };
 
-HiHatParam: (String, Rational64, Option<u32>, Option<Value>) = {
+HiHatParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "HiHat", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "HiHat", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 ClapParamList: ClapParams = {
     <params: Comma<ClapParam>> => {
         let mut result = ClapParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -994,16 +998,17 @@ ClapParamList: ClapParams = {
     }
 };
 
-ClapParam: (String, Rational64, Option<u32>, Option<Value>) = {
+ClapParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Clap", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Clap", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 RimshotParamList: RimshotParams = {
     <params: Comma<RimshotParam>> => {
         let mut result = RimshotParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -1024,16 +1029,17 @@ RimshotParamList: RimshotParams = {
     }
 };
 
-RimshotParam: (String, Rational64, Option<u32>, Option<Value>) = {
+RimshotParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Rimshot", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Rimshot", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 TomParamList: TomParams = {
     <params: Comma<TomParam>> => {
         let mut result = TomParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -1062,16 +1068,17 @@ TomParamList: TomParams = {
     }
 };
 
-TomParam: (String, Rational64, Option<u32>, Option<Value>) = {
+TomParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Tom", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Tom", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 RideParamList: RideParams = {
     <params: Comma<RideParam>> => {
         let mut result = RideParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -1098,16 +1105,17 @@ RideParamList: RideParams = {
     }
 };
 
-RideParam: (String, Rational64, Option<u32>, Option<Value>) = {
+RideParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Ride", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Ride", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 CrashParamList: CrashParams = {
     <params: Comma<CrashParam>> => {
         let mut result = CrashParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -1133,16 +1141,17 @@ CrashParamList: CrashParams = {
     }
 };
 
-CrashParam: (String, Rational64, Option<u32>, Option<Value>) = {
+CrashParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Crash", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Crash", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 ShakerParamList: ShakerParams = {
     <params: Comma<ShakerParam>> => {
         let mut result = ShakerParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -1167,16 +1176,17 @@ ShakerParamList: ShakerParams = {
     }
 };
 
-ShakerParam: (String, Rational64, Option<u32>, Option<Value>) = {
+ShakerParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Shaker", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Shaker", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 CowbellParamList: CowbellParams = {
     <params: Comma<CowbellParam>> => {
         let mut result = CowbellParams::default();
         for (name, value, slot, written) in params {
-            if let Some(v) = written {
-                result.waves.0.push((name, v));
+            if let Some(a) = written {
+                result.waves.0.push(a);
                 continue;
             }
             if let Some(s) = slot {
@@ -1199,8 +1209,9 @@ CowbellParamList: CowbellParams = {
     }
 };
 
-CowbellParam: (String, Rational64, Option<u32>, Option<Value>) = {
+CowbellParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Cowbell", name, v, Span::new(l, r)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Cowbell", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
 };
 
 Ints = Comma<Int>;

@@ -224,8 +224,11 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
 }
 
 fn drum_values<'a>(w: &'a crate::ast::DrumWaves, f: &mut dyn FnMut(ValueSite<'a>)) {
-    for (_, v) in &w.0 {
-        f(ValueSite::Value(v));
+    for a in &w.0 {
+        f(ValueSite::Value(&a.value));
+        if let Some((_, depth)) = &a.around {
+            f(ValueSite::Value(depth));
+        }
     }
 }
 

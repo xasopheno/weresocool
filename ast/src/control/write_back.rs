@@ -69,19 +69,12 @@ pub fn write_back(source: &str, surface: &Surface, values: &[f64]) -> Result<Str
     Ok(out)
 }
 
-/// Where a drum's motions live, as a piece imports them.
-pub const MOTION_LIB: &str = "lib/drums/motion.socool";
-
-pub use weresocool_shared::MOTIONS;
-
 /// `source` with the drum argument this knob sits in rewritten to move on
-/// `motion` (one of [`MOTIONS`]) by `amount`, or to hold still at the knob
-/// for `None`: `tone: ^1/2 + (motion.flicker - 1/2) * 1/2`. The knob stays
-/// the centre and keeps its number. The argument runs from the knob to the
-/// next `,` or `}` outside brackets. The motion library is imported when
-/// the piece does not already; a piece with a `movement` value (the styles'
-/// master `motion` knob) has the new motion scaled by it too.
-pub fn set_motion(source: &str, c: &weresocool_shared::Control, motion: Option<&str>, amount: f64) -> Result<String, CtlError> {
+/// `source` (one of `DRUM_SOURCES`) by `depth` either side, or to hold
+/// still at the knob for `None`: `tone: ^1/2 ~ beat 1/4`. The knob stays the
+/// centre and keeps its number. The argument runs from the knob to the next
+/// `,` or `}` outside brackets.
+pub fn set_source(source: &str, c: &weresocool_shared::Control, drum_source: Option<&str>, depth: f64) -> Result<String, CtlError> {
     if c.file.is_some() {
         return Err(CtlError::new(0, format!("`{}` is in an imported file; move it there", c.id)));
     }
@@ -98,18 +91,18 @@ pub fn set_motion(source: &str, c: &weresocool_shared::Control, motion: Option<&
         return Err(CtlError::new(start, format!("`{}`: the source changed under this knob; reload first", c.id)));
     }
     let arg_start = if source[..start].ends_with('^') { start - 1 } else { start };
-    let mut depth = 0i32;
+    let mut depth_level = 0i32;
     let mut arg_end = source.len();
     for (i, ch) in source[end..].char_indices() {
         match ch {
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' => depth -= 1,
-            '}' if depth == 0 => {
+            '(' | '[' | '{' => depth_level += 1,
+            ')' | ']' => depth_level -= 1,
+            '}' if depth_level == 0 => {
                 arg_end = end + i;
                 break;
             }
-            '}' => depth -= 1,
-            ',' if depth == 0 => {
+            '}' => depth_level -= 1,
+            ',' if depth_level == 0 => {
                 arg_end = end + i;
                 break;
             }
@@ -118,26 +111,12 @@ pub fn set_motion(source: &str, c: &weresocool_shared::Control, motion: Option<&
     }
     let arg_end = start.max(end + source[end..arg_end].trim_end().len());
     let centre = format!("^{}", source[start..end].trim());
-    let scaled_by_movement = source.lines().any(|l| l.trim_start().starts_with("movement ="));
-    let new = match motion {
+    let new = match drum_source {
         None => centre,
-        Some(m) => {
-            let mut e = format!("{centre} + (motion.{m} - 1/2)");
-            if amount != 1.0 {
-                e.push_str(&format!(" * {}", rational_text(amount, Some(1.0 / 20.0))));
-            }
-            if scaled_by_movement {
-                e.push_str(" * movement");
-            }
-            e
-        }
+        Some(s) => format!("{centre} ~ {s} {}", rational_text(depth.clamp(0.0, 1.0), Some(1.0 / 100.0))),
     };
     let mut out = source.to_string();
     out.replace_range(arg_start..arg_end, &new);
-    let imported = out.lines().any(|l| l.trim_start().starts_with("import") && l.contains("motion.socool"));
-    if motion.is_some() && !imported {
-        out.insert_str(0, &format!("import {MOTION_LIB}\n\n"));
-    }
     Ok(out)
 }
 

@@ -346,3 +346,28 @@ fn a_draw_on_a_macro_rolls_per_hit() {
     let (lo, hi) = t.iter().fold((f64::MAX, 0.0f64), |(a, b), v| (a.min(*v), b.max(*v)));
     assert!(hi > lo * 1.5, "six different lengths: {t:?}");
 }
+
+/// `beat`: the downbeat strongest, then the half bar, the off-steps least.
+#[test]
+fn a_hat_on_the_beat_is_longest_on_the_one() {
+    let p = hits("bar = { Silence 4 }\n\nmain = { HiHat pop { length: 1/2 ~ beat 2/5 } | Repeat 4 | FitLength bar }", "1", 4, 1.0);
+    let t: Vec<f64> = p.iter().map(|h| h.t40_ms).collect();
+    assert!(t[0] > t[2] && t[2] > t[1] && t[2] > t[3], "one > three > two, four: {t:?}");
+}
+
+/// `phrase`: rising across the repeat around the pattern.
+#[test]
+fn a_snare_on_the_phrase_brightens_to_its_end() {
+    let p = hits("main = { Snare pop { tone: 1/2 ~ phrase 2/5 } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
+    let c: Vec<f64> = p.iter().map(|h| h.centroid).collect();
+    assert!(c.windows(2).all(|w| w[1] > w[0]), "brighter every hit: {c:?}");
+}
+
+/// `hit`: a fresh amount every hit.
+#[test]
+fn a_hat_on_the_hit_is_never_the_same_twice() {
+    let p = hits("main = { HiHat pop { length: 1/2 ~ hit 2/5 } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
+    let t: Vec<f64> = p.iter().map(|h| h.t40_ms).collect();
+    let (lo, hi) = t.iter().fold((f64::MAX, 0.0f64), |(a, b), v| (a.min(*v), b.max(*v)));
+    assert!(hi > lo * 1.5, "{t:?}");
+}

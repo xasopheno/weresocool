@@ -1226,6 +1226,8 @@ pub fn alloc_ctl<T>(
         structural: false,
         used: true,
         moves: None,
+        band: None,
+        source: None,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }
@@ -1259,7 +1261,7 @@ pub fn drum_number<T>(
     name: String,
     mut v: Value,
     span: Span,
-) -> Result<(String, Rational64, Option<u32>, Option<Value>), lalrpop_util::ParseError<usize, T, String>> {
+) -> Result<(String, Rational64, Option<u32>, Option<weresocool_ast::DrumArg>), lalrpop_util::ParseError<usize, T, String>> {
     // A name, a cell, a draw or a wave is kept as written: it is resolved at
     // each visit, where a cell steps, a draw rolls, and a macro's wave
     // becomes a term the voice reads at each hit (`normalize::drum_visit`).
@@ -1281,7 +1283,7 @@ pub fn drum_number<T>(
                 }
             }
         }
-        return Ok((name, Rational64::new(0, 1), None, Some(v)));
+        return Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: None })));
     }
     let mut slots = v.fold_knobs();
     if slots.is_empty() && defs.drum_ctl {
@@ -1304,6 +1306,55 @@ pub fn drum_number<T>(
         .map(|r| r.constant)
         .map_err(|m| lalrpop_util::ParseError::User { error: format!("{}:param:{} (this number is read at parse: define it above)", location, m) })?;
     Ok((name, r, if live { slots.first().copied() } else { None }, None))
+}
+
+/// `tone: ^1/2 ~ beat 1/3`: a drum's macro moving around a centre, on a
+/// source, by a depth (see `weresocool_ast::DrumArg`). Both numbers are
+/// knobs, written or not — the centre is where it sits and the depth is how
+/// far either side it goes, which a host draws as a band on the centre's
+/// knob — and the macro is read at each hit.
+#[allow(clippy::too_many_arguments)]
+pub fn drum_around<T>(
+    defs: &mut Defs,
+    location: usize,
+    op: &str,
+    name: String,
+    mut v: Value,
+    span: Span,
+    source: String,
+    mut depth: Value,
+    depth_span: Span,
+) -> Result<(String, Rational64, Option<u32>, Option<weresocool_ast::DrumArg>), lalrpop_util::ParseError<usize, T, String>> {
+    if !weresocool_ast::drum_presets::is_macro(op, &name) {
+        return param_error(location, format!("`{name}` is read once when the piece is built and cannot move; a drum's macros can"));
+    }
+    if !weresocool_ast::DRUM_SOURCES.contains(&source.as_str()) {
+        return param_error(location, format!("`{source}` is not something a drum can move on — {}", weresocool_ast::DRUM_SOURCES.join(", ")));
+    }
+    if !v.later.is_empty() || v.has_waves() || !depth.later.is_empty() || depth.has_waves() {
+        return param_error(location, format!("`{name}: centre ~ {source} depth` takes a number (or a knob) for the centre and the depth"));
+    }
+    let knob = |defs: &mut Defs, v: &mut Value, span: Span, min: Option<Rational64>, max: Option<Rational64>| -> Result<u32, lalrpop_util::ParseError<usize, T, String>> {
+        if let Some(s) = v.knob_slots().first() {
+            return Ok(*s);
+        }
+        let decl = CtlOpts { value: v.constant, value_span: Some(span), min, max, ..Default::default() };
+        let s = alloc_ctl(&mut defs.surface, location, &decl)?;
+        *v = Value::knob(s, v.constant);
+        Ok(s)
+    };
+    let (zero, one) = (Some(Rational64::new(0, 1)), Some(Rational64::new(1, 1)));
+    let centre = knob(defs, &mut v, span, None, None)?;
+    let reach = knob(defs, &mut depth, depth_span, zero, one)?;
+    defs.surface.name_slots(&[centre, reach], op, Some(&name), None);
+    if let Some(c) = defs.surface.controls.get_mut(reach as usize) {
+        c.path.lfo_key = Some(weresocool_shared::CtlKey::Depth);
+    }
+    if let Some(c) = defs.surface.controls.get_mut(centre as usize) {
+        c.band = Some(reach);
+        c.source = Some(source.clone());
+    }
+    Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: Some((source, depth)) })))
 }
 
 /// A block's arguments, with a knob on every number in them when `all`

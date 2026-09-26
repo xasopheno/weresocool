@@ -488,21 +488,29 @@ pub(crate) fn onset(attack: f64, m0: f64) -> f64 {
     reach(attack, m0, 0.0, (0.03, 0.0), false)
 }
 
-pub(crate) fn macro_value(off: &[f64; 8], live: &[(String, u32)], key: &str, written: Option<num_rational::Rational64>, default: f64) -> f64 {
-    m(off, live, key, written, default)
+pub(crate) fn macro_value(off: &[f64; 8], args: Option<&weresocool_ast::DrumWaves>, live: &[(String, u32)], key: &str, written: Option<num_rational::Rational64>, default: f64) -> f64 {
+    m(off, args, live, key, written, default)
 }
 
-fn m(off: &[f64; 8], live: &[(String, u32)], key: &str, written: Option<num_rational::Rational64>, default: f64) -> f64 {
+fn m(off: &[f64; 8], args: Option<&weresocool_ast::DrumWaves>, live: &[(String, u32)], key: &str, written: Option<num_rational::Rational64>, default: f64) -> f64 {
     let at = match live.iter().find(|(k, _)| k == key) {
         Some((_, slot)) => weresocool_shared::ParamTable::global().get(*slot),
         None => p(written, default),
     };
     // A moving macro (`Snare pop { tone: wander }`) adds where its wave is
     // at this hit, and stays inside the drum's space.
-    match weresocool_ast::drum_presets::macro_index(key).and_then(|k| off.get(k as usize)) {
+    let v = match weresocool_ast::drum_presets::macro_index(key).and_then(|k| off.get(k as usize)) {
         Some(&d) if d != 0.0 => (at + d).clamp(0.0, 1.0),
         _ => at,
+    };
+    // One moving around a centre (`~ beat 1/3`) tells the surface where
+    // this hit landed, on its centre's knob.
+    if let Some(a) = args.and_then(|w| w.0.iter().find(|a| a.key == key && a.around.is_some())) {
+        if let Some(&slot) = a.value.knob_slots().first() {
+            weresocool_shared::HitTrail::global().report(slot, v);
+        }
     }
+    v
 }
 
 /// No moving macros: every drum resolved outside a voice.
@@ -516,10 +524,11 @@ pub fn resolve_kick(params: Option<&KickParams>) -> ResolvedKick {
 pub fn resolve_kick_at(params: Option<&KickParams>, off: &[f64; 8]) -> ResolvedKick {
     let pre = kick_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let body = m(off, live, "body", params.and_then(|x| x.body), pre.body);
-    let tone = m(off, live, "tone", params.and_then(|x| x.tone), pre.tone);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let body = m(off, args, live, "body", params.and_then(|x| x.body), pre.body);
+    let tone = m(off, args, live, "tone", params.and_then(|x| x.tone), pre.tone);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedKick {
         onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
@@ -1015,10 +1024,11 @@ pub fn resolve_snare(params: Option<&SnareParams>) -> ResolvedSnare {
 pub fn resolve_snare_at(params: Option<&SnareParams>, off: &[f64; 8]) -> ResolvedSnare {
     let pre = snare_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let wires = m(off, live, "wires", params.and_then(|x| x.wires), pre.wires);
-    let tone = m(off, live, "tone", params.and_then(|x| x.tone), pre.tone);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let wires = m(off, args, live, "wires", params.and_then(|x| x.wires), pre.wires);
+    let tone = m(off, args, live, "tone", params.and_then(|x| x.tone), pre.tone);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedSnare {
         onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
@@ -1407,9 +1417,10 @@ pub fn resolve_hihat(params: Option<&HiHatParams>, open: bool) -> ResolvedHiHat 
 pub fn resolve_hihat_at(params: Option<&HiHatParams>, open: bool, off: &[f64; 8]) -> ResolvedHiHat {
     let pre = hihat_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let metal = m(off, live, "metal", params.and_then(|x| x.metal), pre.metal);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let metal = m(off, args, live, "metal", params.and_then(|x| x.metal), pre.metal);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     let decay_k = if open { pre.decay_open_k } else { pre.decay_closed_k };
     let mut mode_amp = [0.0; 22];
     for (i, (_, base_amp, _)) in HIHAT_MODES.iter().enumerate() {
@@ -1702,10 +1713,11 @@ pub fn resolve_clap(params: Option<&ClapParams>) -> ResolvedClap {
 pub fn resolve_clap_at(params: Option<&ClapParams>, off: &[f64; 8]) -> ResolvedClap {
     let pre = clap_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let spread = m(off, live, "spread", params.and_then(|x| x.spread), pre.spread);
-    let tone = m(off, live, "tone", params.and_then(|x| x.tone), pre.tone);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let spread = m(off, args, live, "spread", params.and_then(|x| x.spread), pre.spread);
+    let tone = m(off, args, live, "tone", params.and_then(|x| x.tone), pre.tone);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedClap {
         onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
@@ -1910,8 +1922,9 @@ pub fn resolve_rimshot(params: Option<&RimshotParams>) -> ResolvedRimshot {
 pub fn resolve_rimshot_at(params: Option<&RimshotParams>, off: &[f64; 8]) -> ResolvedRimshot {
     let pre = rimshot_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let tone = m(off, live, "tone", params.and_then(|x| x.tone), pre.tone);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let tone = m(off, args, live, "tone", params.and_then(|x| x.tone), pre.tone);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedRimshot {
         tune: p(params.and_then(|x| x.tune), 1.0),
         ring_freq: reach(tone, pre.tone, pre.ring_freq_k.0 + pre.tone * pre.ring_freq_k.1, (200.0, 4000.0), true),
@@ -2319,10 +2332,11 @@ pub fn resolve_tom(params: Option<&TomParams>) -> ResolvedTom {
 pub fn resolve_tom_at(params: Option<&TomParams>, off: &[f64; 8]) -> ResolvedTom {
     let pre = tom_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let body = m(off, live, "body", params.and_then(|x| x.body), pre.body);
-    let tone = m(off, live, "tone", params.and_then(|x| x.tone), pre.tone);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let body = m(off, args, live, "body", params.and_then(|x| x.body), pre.body);
+    let tone = m(off, args, live, "tone", params.and_then(|x| x.tone), pre.tone);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedTom {
         onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
@@ -2723,9 +2737,10 @@ pub fn resolve_ride(params: Option<&RideParams>) -> ResolvedRide {
 pub fn resolve_ride_at(params: Option<&RideParams>, off: &[f64; 8]) -> ResolvedRide {
     let pre = ride_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let metal = m(off, live, "metal", params.and_then(|x| x.metal), pre.metal);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let metal = m(off, args, live, "metal", params.and_then(|x| x.metal), pre.metal);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     let mut mode_amp = [0.0; 22];
     for (i, (_, base_amp, _)) in HIHAT_MODES.iter().enumerate() {
         mode_amp[i] = base_amp * pre.mode_amp_tilt.powf(i as f64 / 21.0);
@@ -3049,9 +3064,10 @@ pub fn resolve_crash(params: Option<&CrashParams>) -> ResolvedCrash {
 pub fn resolve_crash_at(params: Option<&CrashParams>, off: &[f64; 8]) -> ResolvedCrash {
     let pre = crash_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let metal = m(off, live, "metal", params.and_then(|x| x.metal), pre.metal);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let metal = m(off, args, live, "metal", params.and_then(|x| x.metal), pre.metal);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     let mut mode_amp = [0.0; 22];
     for (i, (_, base_amp, _)) in HIHAT_MODES.iter().enumerate() {
         mode_amp[i] = base_amp * pre.mode_amp_tilt.powf(i as f64 / 21.0);
@@ -3405,14 +3421,15 @@ pub fn resolve_shaker(params: Option<&ShakerParams>) -> ResolvedShaker {
 pub fn resolve_shaker_at(params: Option<&ShakerParams>, off: &[f64; 8]) -> ResolvedShaker {
     let pre = shaker_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let attack = m(off, live, "attack", params.and_then(|x| x.attack), pre.attack);
-    let tone = m(off, live, "tone", params.and_then(|x| x.tone), pre.tone);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let attack = m(off, args, live, "attack", params.and_then(|x| x.attack), pre.attack);
+    let tone = m(off, args, live, "tone", params.and_then(|x| x.tone), pre.tone);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedShaker {
         onset: onset(attack, pre.attack),
         tune: p(params.and_then(|x| x.tune), 1.0),
         decay: p(params.and_then(|x| x.decay), reach(length, pre.length, pre.decay_k.0 + pre.length * pre.decay_k.1, (0.005, 0.8), true)),
-        density: m(off, live, "density", params.and_then(|x| x.density), pre.density),
+        density: m(off, args, live, "density", params.and_then(|x| x.density), pre.density),
         brightness: p(params.and_then(|x| x.brightness), reach(tone, pre.tone, pre.brightness_k.0 + pre.tone * pre.brightness_k.1, (0.05, 2.0), false)),
         jingle: p(params.and_then(|x| x.jingle), pre.jingle),
         velocity_tilt: p(params.and_then(|x| x.velocity_tilt), pre.velocity_tilt),
@@ -3667,8 +3684,9 @@ pub fn resolve_cowbell(params: Option<&CowbellParams>) -> ResolvedCowbell {
 pub fn resolve_cowbell_at(params: Option<&CowbellParams>, off: &[f64; 8]) -> ResolvedCowbell {
     let pre = cowbell_preset(params.and_then(|p| p.preset.as_deref()));
     let live: &[(String, u32)] = params.map(|x| x.live.as_slice()).unwrap_or(&[]);
-    let tone = m(off, live, "tone", params.and_then(|x| x.tone), pre.tone);
-    let length = m(off, live, "length", params.and_then(|x| x.length), pre.length);
+    let args = params.map(|x| &x.waves);
+    let tone = m(off, args, live, "tone", params.and_then(|x| x.tone), pre.tone);
+    let length = m(off, args, live, "length", params.and_then(|x| x.length), pre.length);
     ResolvedCowbell {
         tune: p(params.and_then(|x| x.tune), 1.0),
         base_freq: 0.0, // filled in per note by the engine

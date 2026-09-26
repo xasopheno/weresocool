@@ -1594,8 +1594,12 @@ fn format_drum_op<'a>(
                         .append(format_rational(arena, val))
                 })
                 .collect();
-            for (pname, v) in written {
-                param_docs.push(arena.text(pname.clone()).append(arena.text(": ")).append(format_full_value(arena, surface, v)));
+            for a in written {
+                let mut doc = arena.text(a.key.clone()).append(arena.text(": ")).append(format_full_value(arena, surface, &a.value));
+                if let Some((source, depth)) = &a.around {
+                    doc = doc.append(arena.text(format!(" ~ {source} "))).append(format_full_value(arena, surface, depth));
+                }
+                param_docs.push(doc);
             }
             let inner = arena.intersperse(param_docs, arena.text(", "));
             head.append(arena.text(" { "))

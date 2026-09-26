@@ -591,10 +591,14 @@ impl Normalize for Op {
                 let saved_rand_ctx = defs.rand_ctx;
                 let saved_visit = defs.visit;
                 let last_i = operations.len().saturating_sub(1);
+                defs.visit_stack.push((0, operations.len() as u64));
                 for (i, op) in operations.iter().enumerate() {
                     // Each sequence item gets a unique rand_ctx based on its index
                     defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
                     defs.visit = i as u64;
+                    if let Some(top) = defs.visit_stack.last_mut() {
+                        top.0 = i as u64;
+                    }
                     // For the final iteration, move `input` instead of cloning —
                     // we overwrite it with `result` immediately after the loop.
                     let mut working = if i == last_i {
@@ -631,6 +635,7 @@ impl Normalize for Op {
                 }
                 defs.rand_ctx = saved_rand_ctx;
                 defs.visit = saved_visit;
+                defs.visit_stack.pop();
 
                 *input = result
             }
@@ -859,10 +864,14 @@ impl Normalize for Op {
                 let saved_visit = defs.visit;
 
                 let last_i = count.saturating_sub(1);
+                defs.visit_stack.push((0, count as u64));
                 for i in 0..count {
                     // Bump epoch for each iteration so Choose gets fresh randomness
                     defs.rand_ctx = defs.rand_ctx.bump_epoch();
                     defs.visit = i as u64;
+                    if let Some(top) = defs.visit_stack.last_mut() {
+                        top.0 = i as u64;
+                    }
                     // For the final iteration, move `input` instead of cloning —
                     // we overwrite it with `result` immediately after the loop.
                     let mut working = if i == last_i {
@@ -880,6 +889,7 @@ impl Normalize for Op {
 
                 defs.rand_ctx = saved_rand_ctx;
                 defs.visit = saved_visit;
+                defs.visit_stack.pop();
                 *input = result
             }
 
@@ -1005,8 +1015,13 @@ fn drum_visit<P: crate::ast::DrumArgs + Clone>(
     }
     let mut out = p.clone();
     let mut moves = Vec::new();
-    for (key, v) in &p.waves().0 {
-        let r = v.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+    for arg in &p.waves().0 {
+        let key = &arg.key;
+        let whole = match &arg.around {
+            None => arg.value.clone(),
+            Some((source, depth)) => arg.value.add(&depth.mul(&drum_source(source, defs)?)),
+        };
+        let r = whole.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
         out.set_arg(key, r.constant);
         if !r.knobs.is_empty() {
             let Some(k) = crate::drum_presets::macro_index(key) else {
@@ -1026,4 +1041,54 @@ fn drum_moves(op: &mut crate::PointOp, moves: &[(u8, crate::effects::ModParam)])
     for (k, m) in moves {
         op.add_slot(crate::effects::ModTarget::Macro(*k), m);
     }
+}
+
+/// What a drum argument's source is at this visit, from -1 to 1 (see
+/// `DrumArg`). `beat` and `phrase` are where the hit falls in the pattern
+/// and in the repeat around it — counted in steps, not seconds, so they
+/// hold at any tempo; `hit` is a draw, fresh each visit; `drift` a slow
+/// wave on the piece clock.
+fn drum_source(source: &str, defs: &Defs) -> Result<crate::effects::Value, Error> {
+    use crate::effects::{LaterKind, Value};
+    let r = |x: f64| Value::constant(crate::effects::approx_rational(x));
+    Ok(match source {
+        "beat" => {
+            let (i, n) = defs.visit_stack.last().copied().unwrap_or((0, 1));
+            r(2.0 * beat_strength(i, n) - 1.0)
+        }
+        "phrase" => {
+            let (i, n) = defs.visit_stack.first().copied().unwrap_or((0, 1));
+            r(if n > 1 { 2.0 * i as f64 / (n - 1) as f64 - 1.0 } else { 0.0 })
+        }
+        "hit" => Value::later(0, LaterKind::Range(Rational64::new(-1, 1), Rational64::new(1, 1))),
+        "drift" => {
+            // A new place every two bars at a kit's l = one beat, glided to.
+            let lfo = crate::effects::Lfo {
+                rate: Rational64::new(1, 8),
+                depth: Rational64::new(1, 1),
+                shape: crate::effects::LfoShape::Walk,
+                phase: Rational64::new(0, 1),
+                clock: crate::effects::LfoClock::Piece,
+                ctl: Default::default(),
+            };
+            Value::lfo(Rational64::new(0, 1), &lfo, Vec::new(), Vec::new())
+        }
+        other => return Err(Error::with_msg(format!("`{other}` is not something a drum can move on — {}", crate::ast::DRUM_SOURCES.join(", ")))),
+    })
+}
+
+/// How strong step `i` of `n` is: 1 on the first, then less for each
+/// halving it takes to land on it — the half, the quarters, the eighths,
+/// the sixteenths — and 0 for a step no halving reaches (a triplet's).
+fn beat_strength(i: u64, n: u64) -> f64 {
+    if n == 0 || i % n == 0 {
+        return 1.0;
+    }
+    for k in 1..=5u32 {
+        let parts = 1u64 << k;
+        if (i * parts) % n == 0 {
+            return 1.0 - k as f64 / 5.0;
+        }
+    }
+    0.0
 }

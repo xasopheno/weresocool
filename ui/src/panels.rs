@@ -119,6 +119,10 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                             ui.style_mut().visuals.override_text_color = Some(theme::dim());
                         }
                         for slot in &slots {
+                            // A depth knob is drawn as its centre's band.
+                            if state.surface.controls.iter().any(|c| c.band == Some(*slot)) {
+                                continue;
+                            }
                             control_row(ui, state, *slot as usize, actions);
                         }
                     });
@@ -149,124 +153,148 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
             }
         });
     });
-    // Last, so it is drawn over the rows and sees this frame's clicks.
-    let ctx = ui.ctx().clone();
-    motion_menu(&ctx, state, actions);
 }
 
-/// A drum's macro: a knob that can be put on a motion.
+/// A drum's macro: a knob that can move on a source.
 fn can_move(c: &weresocool_shared::Control) -> bool {
     const DRUMS: &[&str] = &["Kick", "Snare", "HiHat", "OpenHat", "Clap", "Rimshot", "Tom", "Ride", "Crash", "Shaker", "Cowbell"];
     const MACROS: &[&str] = &["attack", "body", "tone", "length", "wires", "metal", "spread", "density"];
-    c.file.is_none() && DRUMS.contains(&c.path.op.as_str()) && c.path.key.as_deref().is_some_and(|k| MACROS.contains(&k))
+    c.file.is_none()
+        && c.path.lfo_key.is_none()
+        && DRUMS.contains(&c.path.op.as_str())
+        && c.path.key.as_deref().is_some_and(|k| MACROS.contains(&k))
 }
 
-/// The motion menu, when one is open: the motions of `lib/drums/motion`,
-/// how far, and still.
-pub fn motion_menu(ctx: &egui::Context, state: &mut UiState, actions: &mut Vec<UiAction>) {
-    let Some((i, at)) = state.motion_menu else { return };
-    let Some(c) = state.surface.controls.get(i).cloned() else {
-        state.motion_menu = None;
-        return;
-    };
-    let mut amount = state.motion_amount.unwrap_or(1.0);
-    let mut close = false;
-    let area = egui::Area::new(egui::Id::new("motion_menu")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.set_min_width(150.0);
-            ui.label(egui::RichText::new(format!("{} moves on…", c.label)).strong());
-            let current = c.moves.as_deref().map(|m| m.rsplit('.').next().unwrap_or(m).to_string());
-            ui.add(egui::Slider::new(&mut amount, 0.0..=2.0).text("how far"));
-            ui.separator();
-            if ui.selectable_label(current.is_none(), "still").clicked() {
-                actions.push(UiAction::SetMotion { index: i, motion: None, amount });
-                close = true;
-            }
-            for m in weresocool_shared::MOTIONS {
-                if ui.selectable_label(current.as_deref() == Some(m), *m).clicked() {
-                    actions.push(UiAction::SetMotion { index: i, motion: Some(m.to_string()), amount });
-                    close = true;
-                }
-            }
-        });
-    });
-    state.motion_amount = Some(amount);
-    let clicked_away = ctx.input(|inp| inp.pointer.any_pressed()) && !area.response.contains_pointer() && !area.response.hovered();
-    if close || (clicked_away && !area.response.rect.contains(ctx.input(|inp| inp.pointer.interact_pos()).unwrap_or_default())) || ctx.input(|inp| inp.key_pressed(egui::Key::Escape)) {
-        state.motion_menu = None;
-    }
-}
+/// How long a hit stays on its knob.
+const HIT_FADE: std::time::Duration = std::time::Duration::from_secs(2);
 
 fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut Vec<UiAction>) {
     let Some(c) = state.surface.controls.get(i).cloned() else { return };
     let dirty = state.is_dirty(i);
+    // A centre that moves: its depth knob's index, drawn as a band here.
+    let band_i = c.band.and_then(|slot| state.surface.controls.iter().position(|d| d.slot == slot));
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
-        let movable = can_move(&c);
         let mut label = if c.structural { format!("{} ⟳", c.label) } else { c.label.clone() };
         if let Some(m) = &c.moves {
             label.push_str(&format!(" ~{}", m.rsplit('.').next().unwrap_or(m)));
         }
         let how = if c.structural { "\nstructural: letting go writes the number into the file, which reloads" } else { "" };
-        let how_move = if movable { "\n⌘-click or right-click: put it on a motion" } else { "" };
-        let label_resp = ui
-            .add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(label)).truncate().sense(egui::Sense::click()))
+        let how_move = match &c.source {
+            Some(s) => format!("\nmoves on `{s}`: the band is how far either side, drag its edges; the dots are the last hits"),
+            None => String::new(),
+        };
+        ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(label)).truncate())
             .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}{how_move}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
-        // While ⌘ is held a drum's macro does not take the pointer: a slider
-        // acts on the press, so it would turn before a click could be seen.
-        // A ⌘-click over it (or its label), or a right-click, opens its
-        // motions instead.
-        let command = ui.input(|inp| inp.modifiers.command);
-        let hold = movable && command;
+        let scale = c.scale.unwrap_or_default();
         let value = &mut state.values[i];
-        let response = ui
-            .add_enabled_ui(!hold, |ui| match c.style {
-                CtlStyle::Slider => {
-                    ui.spacing_mut().slider_width = (ui.available_width() - 150.0).max(80.0);
-                    slider(ui, value, c.min..=c.max, c.scale.unwrap_or_default())
+        let response = match c.style {
+            CtlStyle::Slider => {
+                ui.spacing_mut().slider_width = (ui.available_width() - 220.0).max(80.0);
+                slider(ui, value, c.min..=c.max, scale)
+            }
+            CtlStyle::Knob => knob(ui, value, c.min..=c.max, c.init, scale),
+            CtlStyle::Toggle => {
+                let mut on = *value >= 0.5;
+                let r = ui.checkbox(&mut on, "");
+                if r.changed() {
+                    *value = if on { 1.0 } else { 0.0 };
                 }
-                CtlStyle::Knob => knob(ui, value, c.min..=c.max, c.init, c.scale.unwrap_or_default()),
-                CtlStyle::Toggle => {
-                    let mut on = *value >= 0.5;
-                    let r = ui.checkbox(&mut on, "");
-                    if r.changed() {
-                        *value = if on { 1.0 } else { 0.0 };
-                    }
-                    r
-                }
-            })
-            .inner;
-        let over = ui.rect_contains_pointer(response.rect) || ui.rect_contains_pointer(label_resp.rect);
-        let asked = movable
-            && over
-            && ((hold && ui.input(|inp| inp.pointer.primary_clicked())) || ui.input(|inp| inp.pointer.secondary_clicked()));
-        if asked {
-            let at = ui.input(|inp| inp.pointer.interact_pos()).unwrap_or(response.rect.left_bottom());
-            state.motion_menu = Some((i, at));
-        }
-        let value = &mut state.values[i];
-        let changed = response.changed() && !asked;
+                r
+            }
+        };
+        let changed = response.changed();
         state.widget_rects.push((i, response.rect));
+        let value = &mut state.values[i];
         if let Some(step) = c.step {
             if step > 0.0 && changed {
                 *value = (*value / step).round() * step;
             }
         }
-        let readout = if c.unit.is_empty() { fmt_value(*value, c.step) } else { format!("{} {}", fmt_value(*value, c.step), c.unit) };
+        let centre = *value;
+        if c.style == CtlStyle::Slider {
+            if let Some(bi) = band_i {
+                band(ui, state, &c, bi, centre, response.rect, actions);
+            }
+        }
+        let value = state.values[i];
+        let readout = if c.unit.is_empty() { fmt_value(value, c.step) } else { format!("{} {}", fmt_value(value, c.step), c.unit) };
         ui.add_sized([72.0, 18.0], egui::Label::new(egui::RichText::new(readout).monospace()));
         if changed {
-            actions.push(UiAction::ParamChanged { index: i, value: *value });
+            actions.push(UiAction::ParamChanged { index: i, value });
         }
         // A structural control saves when the pointer lets go (or on a
         // click that set it in one step).
         if c.structural && (response.drag_stopped() || (changed && !response.dragged())) && state.is_dirty(i) {
             actions.push(UiAction::Released { index: i });
         }
+        if can_move(&c) {
+            let now = c.source.clone().unwrap_or_else(|| "still".to_string());
+            let mut pick = now.clone();
+            egui::ComboBox::from_id_salt(("source", c.slot))
+                .width(64.0)
+                .selected_text(pick.clone())
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut pick, "still".to_string(), "still").on_hover_text("the drum sits at the knob");
+                    for (s, what) in [
+                        ("hit", "a fresh amount every hit"),
+                        ("drift", "a slow wander over the bars"),
+                        ("beat", "strongest on the one, weakest off the beat"),
+                        ("phrase", "rising to the end of the pattern's repeat"),
+                    ] {
+                        ui.selectable_value(&mut pick, s.to_string(), s).on_hover_text(what);
+                    }
+                })
+                .response
+                .on_hover_text("what moves this drum around its knob");
+            if pick != now {
+                let depth = band_i.map(|b| state.values[b]).unwrap_or(0.25);
+                actions.push(UiAction::SetSource { index: i, source: (pick != "still").then_some(pick), depth });
+            }
+        }
         if ui.add_enabled(dirty, egui::Button::new("↶").small()).on_hover_text("back to the written value").clicked() {
             state.values[i] = c.init;
             actions.push(UiAction::Reset(i));
         }
     });
+}
+
+/// The band a moving centre covers — `centre ± depth` — on its slider, with
+/// its edges to drag and the last hits as dots that fade.
+fn band(ui: &mut egui::Ui, state: &mut UiState, c: &weresocool_shared::Control, bi: usize, centre: f64, rect: egui::Rect, actions: &mut Vec<UiAction>) {
+    let scale = c.scale.unwrap_or_default();
+    let (lo, hi) = (c.min, c.max);
+    let x_of = |v: f64| rect.left() + scale.to_travel(v.clamp(lo, hi), lo, hi) as f32 * rect.width();
+    let v_of = |x: f32| scale.from_travel(((x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64, lo, hi);
+    let depth = state.values[bi];
+    let (a, b) = (x_of(centre - depth), x_of(centre + depth));
+    let y = rect.center().y;
+    let painter = ui.painter_at(rect.expand(4.0));
+    painter.rect_filled(egui::Rect::from_min_max(egui::pos2(a, y - 5.0), egui::pos2(b, y + 5.0)), 3.0, theme::accent().gamma_multiply(0.28));
+    // The edges: drag either one out or in; the band stays centred.
+    for (k, x) in [(0, a), (1, b)] {
+        let edge = egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(8.0, rect.height()));
+        let r = ui.interact(edge, ui.id().with(("band", c.slot, k)), egui::Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+        painter.line_segment([egui::pos2(x, y - 7.0), egui::pos2(x, y + 7.0)], egui::Stroke::new(if r.hovered() || r.dragged() { 2.5_f32 } else { 1.5_f32 }, theme::accent()));
+        if r.dragged() {
+            if let Some(p) = r.interact_pointer_pos() {
+                let d = (v_of(p.x) - centre).abs().clamp(0.0, 1.0);
+                if d != state.values[bi] {
+                    state.values[bi] = d;
+                    actions.push(UiAction::ParamChanged { index: bi, value: d });
+                }
+            }
+        }
+    }
+    // Where the drum actually was, hit by hit.
+    let hits = weresocool_shared::HitTrail::global().recent(c.slot, HIT_FADE);
+    for (v, age) in &hits {
+        let fade = 1.0 - (age / HIT_FADE.as_secs_f32()).clamp(0.0, 1.0);
+        painter.circle_filled(egui::pos2(x_of(*v), y), 3.0, theme::playhead().gamma_multiply(0.25 + 0.75 * fade));
+    }
+    if !hits.is_empty() {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    }
 }
 
 #[cfg(test)]
@@ -295,6 +323,8 @@ mod tests {
             structural: false,
             used: true,
             moves: None,
+            band: None,
+            source: None,
         }
     }
 
@@ -354,58 +384,59 @@ mod tests {
         }
     }
 
-    /// Click once inside control `index`'s widget, with `command` held or
-    /// with the secondary button.
-    fn click(state: &mut UiState, index: usize, command: bool, secondary: bool) {
+    /// Press at `from`, drag to `to`, release, over the panel.
+    fn drag_between(state: &mut UiState, from: egui::Pos2, to: egui::Pos2) -> Vec<crate::UiAction> {
         use crate::UiAction;
         let ctx = egui::Context::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0));
-        let mods = egui::Modifiers { command, mac_cmd: command, ..Default::default() };
         let mut actions: Vec<UiAction> = Vec::new();
         let frame = |ctx: &egui::Context, state: &mut UiState, actions: &mut Vec<UiAction>, events: Vec<egui::Event>| {
-            let input = egui::RawInput { screen_rect: Some(screen), events, modifiers: mods, ..Default::default() };
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
             let _ = ctx.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| surface_panels(ui, state, actions));
             });
         };
         frame(&ctx, state, &mut actions, vec![]);
-        let rect = state.widget_rects.iter().find(|(i, _)| *i == index).map(|(_, r)| *r).expect("widget drawn");
-        let at = egui::pos2(rect.left() + rect.width() * 0.8, rect.center().y);
-        let button = if secondary { egui::PointerButton::Secondary } else { egui::PointerButton::Primary };
-        let press = |pressed| egui::Event::PointerButton { pos: at, button, pressed, modifiers: mods };
-        frame(&ctx, state, &mut actions, vec![egui::Event::PointerMoved(at), press(true)]);
-        frame(&ctx, state, &mut actions, vec![press(false)]);
+        let press = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        frame(&ctx, state, &mut actions, vec![egui::Event::PointerMoved(from), press(from, true)]);
+        frame(&ctx, state, &mut actions, vec![egui::Event::PointerMoved(egui::pos2(from.x + 4.0, from.y))]);
+        frame(&ctx, state, &mut actions, vec![egui::Event::PointerMoved(to)]);
+        frame(&ctx, state, &mut actions, vec![press(to, false)]);
+        actions
     }
 
-    fn drum_macro(id: &str) -> Control {
-        let mut c = control(id, 0.5);
-        c.max = 1.0;
-        c.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: None };
-        c
-    }
-
-    #[test]
-    fn command_click_on_a_drum_macro_opens_its_motions_and_leaves_the_value() {
-        let mut state = state_with(vec![drum_macro("snare.Snare.tone")]);
-        click(&mut state, 0, true, false);
-        assert_eq!(state.motion_menu.map(|m| m.0), Some(0), "menu open");
-        assert_eq!(state.values[0], 0.5, "a ⌘-click is not a turn");
-
-        let mut state = state_with(vec![drum_macro("snare.Snare.tone")]);
-        click(&mut state, 0, false, true);
-        assert_eq!(state.motion_menu.map(|m| m.0), Some(0), "right-click opens it too");
+    /// A drum's centre on `beat`, with its depth knob as slot 1.
+    fn moving_centre() -> UiState {
+        let mut centre = control("snare.Snare.tone", 0.5);
+        centre.max = 1.0;
+        centre.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: None };
+        centre.band = Some(1);
+        centre.source = Some("beat".into());
+        let mut depth = control("snare.Snare.tone.depth", 0.2);
+        depth.max = 1.0;
+        depth.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: Some(weresocool_shared::CtlKey::Depth) };
+        state_with(vec![centre, depth])
     }
 
     #[test]
-    fn a_plain_click_still_sets_a_drum_macro_and_other_knobs_have_no_motions() {
-        let mut state = state_with(vec![drum_macro("snare.Snare.tone")]);
-        click(&mut state, 0, false, false);
-        assert!(state.motion_menu.is_none());
-        assert!(state.values[0] > 0.5, "the click set it: {}", state.values[0]);
+    fn a_moving_centre_shows_its_depth_as_a_band_and_no_row_for_it() {
+        let mut state = moving_centre();
+        drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
+        assert!(state.widget_rects.iter().any(|(i, _)| *i == 0), "the centre has its row");
+        assert!(!state.widget_rects.iter().any(|(i, _)| *i == 1), "the depth is the band, not a row");
+    }
 
-        let mut state = state_with(vec![control("gain", 1.0)]);
-        click(&mut state, 0, true, false);
-        assert!(state.motion_menu.is_none(), "a Gm knob has no motions");
+    #[test]
+    fn dragging_the_band_edge_out_widens_it() {
+        let mut state = moving_centre();
+        drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
+        let rect = state.widget_rects.iter().find(|(i, _)| *i == 0).map(|(_, r)| *r).unwrap();
+        let edge = egui::pos2(rect.left() + 0.7 * rect.width(), rect.center().y);
+        let out = egui::pos2(rect.left() + 0.9 * rect.width(), rect.center().y);
+        let actions = drag_between(&mut state, edge, out);
+        assert!(state.values[1] > 0.3, "depth widened to {}", state.values[1]);
+        assert_eq!(state.values[0], 0.5, "the centre did not move");
+        assert!(actions.iter().any(|a| matches!(a, crate::UiAction::ParamChanged { index: 1, .. })));
     }
 
     #[test]

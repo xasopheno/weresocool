@@ -65,9 +65,9 @@ impl CtlScale {
     }
 }
 
-/// The motions a drum's knob can be put on: the values of
-/// `lib/drums/motion.socool`, in the order a menu lists them.
-pub const MOTIONS: &[&str] = &["near", "wander", "drift", "tide", "build", "leap", "flicker", "scatter", "pick", "rare", "accent"];
+/// What a drum's macro can move on (`tone: ^1/2 ~ beat 1/3`), in the order
+/// a menu lists them. See `weresocool_ast::DrumArg`.
+pub const DRUM_SOURCES: &[&str] = &["hit", "drift", "beat", "phrase"];
 
 /// Which literal of an `Lfo { … }` block a control moves. `Base` is the
 /// value being wobbled — the `ModParam`'s own constant — and is what a bare
@@ -160,6 +160,14 @@ pub struct Control {
     /// drum's macro was written as moving on (`motion.flicker`).
     #[serde(default)]
     pub moves: Option<String>,
+    /// For a drum's centre that moves on a source (`tone: ^1/2 ~ beat 1/3`):
+    /// the slot of its depth knob — how far either side it moves — which a
+    /// host draws as a band on this knob rather than as a row of its own.
+    #[serde(default)]
+    pub band: Option<u32>,
+    /// What it moves on: `hit`, `drift`, `beat` or `phrase`.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -354,6 +362,8 @@ mod tests {
             structural: false,
             used: true,
             moves: None,
+            band: None,
+            source: None,
         }
     }
 

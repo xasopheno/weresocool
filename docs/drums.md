@@ -283,6 +283,28 @@ HiHat pop { length: Rr(0..1) }                  -- a draw: a new length every hi
 Kick pop { length: tide, tone: 1 - tide }       -- a wave: one tide on two macros
 ```
 
+The clearest way to write it is a centre, what moves it, and how far:
+
+```
+Snare crush { tone: ^3/5 ~ hit 2/5, length: ^1/3 ~ phrase 1/4 }
+HiHat 909 { metal: ^1/2 ~ drift 1/4, length: ^1/4 ~ beat 1/5 }
+```
+
+Each hit the drum reads `centre + depth × source`, the source running from
+-1 to 1, and the sources are named for what they follow in the music:
+
+| source | what it follows |
+|---|---|
+| `hit` | nothing: a fresh amount every hit — the player |
+| `drift` | time: a slow wander over the bars |
+| `beat` | where in its pattern the hit falls: the first step strongest, then the half, the quarters, the eighths, the weakest off the beat |
+| `phrase` | where in the repeat around the pattern: rising from its start to its end, back on the next time round |
+
+`beat` and `phrase` count steps, not seconds (the pattern's own `Repeat`,
+and the one around it), so they hold at any tempo. Both numbers are knobs:
+the UI draws the depth as a band on the centre's slider, with the last hits
+as dots.
+
 A cell steps and a draw rolls once per visit, as they do everywhere. A wave
 (`name = Lfo { … }`, any shape: `Walk`, `Sh`, `Saw`, `Fn` …) is read on the
 piece clock at the hit's onset and added to what the macro was written as,

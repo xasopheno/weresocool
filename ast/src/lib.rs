@@ -16,7 +16,7 @@ pub use crate::{
     ast::{
         ClapParams, CowbellParams, CrashParams, Distortion, ExtOp, ExtOp::*, FmOscDef, FunDef,
         HiHatParams, KickParams, Op, Op::*, OscType, RideParams, RimshotParams, ShakerParams,
-        SnareParams, TomParams, ASR, DrumArgs, DrumWaves,
+        SnareParams, TomParams, ASR, DrumArg, DrumArgs, DrumWaves, DRUM_SOURCES,
     },
     color::{
         CssOrHex, Color, ColorMap, ColorSet, ColorSets, ColorValue, GradientColor, GenColor,

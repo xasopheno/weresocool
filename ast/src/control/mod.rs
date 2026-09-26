@@ -37,7 +37,7 @@ mod write_back;
 
 pub use defaults::{default_range, default_scale};
 pub use label::{label, visit_params, visit_values, Site, ValueSite};
-pub use write_back::{set_motion, write_back, MOTIONS, MOTION_LIB};
+pub use write_back::{set_source, write_back};
 pub use weresocool_shared::{mic_slot_name, rational_text, Control, CtlKey, CtlPath, CtlScale, CtlStyle, Group, Surface, MIC_F, MIC_G, MIC_ON};
 
 use crate::Span;
