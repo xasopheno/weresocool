@@ -1030,16 +1030,19 @@ pub enum Distortion {
 pub struct DrumWaves(pub Vec<DrumArg>);
 
 /// One drum argument that is not a plain number: `tone: wander`, or
-/// `tone: ^1/2 ~ beat 1/3` — a centre, and what moves the drum around it
-/// and how far. Each hit the drum reads `centre + depth × source`, the
-/// source running from -1 to 1:
+/// `tone: ^1/2 ~ accent 1/3` — a centre, a modulation source, and its
+/// amount. Each hit the drum reads `centre + amount × source`, the source
+/// running from -1 to 1:
 ///
-/// - `hit`: a fresh amount every hit, anywhere in -1..1.
-/// - `drift`: a slow wander, the same for hits close together.
-/// - `beat`: where in its pattern the hit falls — the first step strongest,
-///   then the half, the quarters, the eighths, down to the weakest step.
-/// - `phrase`: where in the repeat around the whole pattern — rising from
-///   -1 at its start to 1 at its end, and back on the next time round.
+/// - `off`: 0 — the drum sits at its centre, and keeps its amount for when
+///   the source is turned on again.
+/// - `random`: a new random value every hit.
+/// - `drift`: a slow, smooth random wander.
+/// - `accent`: where in its pattern the hit falls — the first step
+///   strongest, then the half, the quarters, the eighths, down to the
+///   weakest step, as a drum machine's accent.
+/// - `build`: a ramp across the repeat around the pattern, from -1 at its
+///   start to 1 at its end, and back on the next time round.
 #[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Hash)]
 pub struct DrumArg {
     pub key: String,
@@ -1048,6 +1051,10 @@ pub struct DrumArg {
     /// `~ source depth`.
     #[serde(default)]
     pub around: Option<(String, crate::effects::Value)>,
+    /// The knob that chooses the source live, as a value: its number is the
+    /// index into `DRUM_SOURCES`. None: the written source, fixed.
+    #[serde(default)]
+    pub pick: Option<crate::effects::Value>,
 }
 
 pub use weresocool_shared::DRUM_SOURCES;

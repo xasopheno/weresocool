@@ -84,6 +84,7 @@ pub fn label_of(path: &CtlPath) -> String {
         Some(CtlKey::Rate) => s.push_str(" rate"),
         Some(CtlKey::Depth) => s.push_str(" depth"),
         Some(CtlKey::Phase) => s.push_str(" phase"),
+        Some(CtlKey::Source) => s.push_str(" mod"),
         _ => {}
     }
     if path.index > 0 {

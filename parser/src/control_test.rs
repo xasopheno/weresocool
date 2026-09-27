@@ -730,29 +730,44 @@ fn a_drum_knob_can_be_put_on_a_source_and_taken_off() {
     let src = "{ f: 60, l: 1, g: 1, p: 0 }\n\nsnare = { Snare pop Ctl { attack: 1/2, tone: 3/5 } }\n\nmain = { snare }\n";
     let s = parse_src(src).expect("parses").surface;
     let tone = s.controls.iter().find(|c| c.id == "snare.Snare.tone").expect("tone knob");
-    let out = set_source(src, tone, Some("beat"), 0.25).expect("rewrites");
-    assert!(out.contains("Snare pop Ctl { attack: 1/2, tone: ^3/5 ~ beat 1/4 }"), "{out}");
+    let out = set_source(src, tone, Some("accent"), 0.25).expect("rewrites");
+    assert!(out.contains("Snare pop Ctl { attack: 1/2, tone: ^3/5 ~ accent 1/4 }"), "{out}");
     let s2 = parse_src(&out).expect("parses").surface;
     let tone = s2.controls.iter().find(|c| c.id == "snare.Snare.tone").expect("tone knob");
-    assert_eq!(tone.source.as_deref(), Some("beat"));
+    assert_eq!(tone.source.as_deref(), Some("accent"));
     let back = set_source(&out, tone, None, 0.25).expect("rewrites");
     assert!(back.contains("tone: ^3/5 }"), "{back}");
     assert!(parse_src(&back).is_ok());
 }
 
-/// `tone: ^1/2 ~ beat 1/3`: the centre and the depth are both knobs, the
+/// `tone: ^1/2 ~ accent 1/3`: the centre and the depth are both knobs, the
 /// depth is the centre's band, and the source is on the centre.
 #[test]
 fn a_drum_macro_moves_around_a_centre_on_a_source() {
-    let s = surface("hat = { HiHat pop { length: ^1/2 ~ beat 1/3, metal: 1/2 ~ hit 1/4 } }\nmain = { hat }\n");
+    let s = surface("hat = { HiHat pop { length: ^1/2 ~ accent 1/3, metal: 1/2 ~ random 1/4 } }\nmain = { hat }\n");
     let by = |id: &str| s.controls.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id} in {:?}", s.controls.iter().map(|c| &c.id).collect::<Vec<_>>())).clone();
     let len = by("hat.HiHat.length");
     let depth = by("hat.HiHat.length.depth");
     assert_eq!(len.band, Some(depth.slot));
-    assert_eq!(len.source.as_deref(), Some("beat"));
+    assert_eq!(len.source.as_deref(), Some("accent"));
     assert_eq!((depth.min, depth.max), (0.0, 1.0));
     // Unwritten knobs are made: the metal's centre and depth too.
-    assert_eq!(by("hat.HiHat.metal").source.as_deref(), Some("hit"));
-    assert!(parse("hat = { HiHat pop { tune: 1 ~ beat 1/3 } }\nmain = { hat }\n").is_err(), "tune does not move");
+    assert_eq!(by("hat.HiHat.metal").source.as_deref(), Some("random"));
+    assert!(parse("hat = { HiHat pop { tune: 1 ~ accent 1/3 } }\nmain = { hat }\n").is_err(), "tune does not move");
     assert!(parse("hat = { HiHat pop { length: 1/2 ~ bounce 1/3 } }\nmain = { hat }\n").is_err(), "no such source");
+}
+
+/// The source is a knob of words: turned, it saves as the word.
+#[test]
+fn a_drum_source_is_a_knob_that_saves_as_a_word() {
+    let src = "{ f: 60, l: 1, g: 1, p: 0 }\n\nhat = { HiHat pop { length: ^1/4 ~ accent 1/5 } }\n\nmain = { hat }\n";
+    let s = parse_src(src).expect("parses").surface;
+    let len = s.controls.iter().find(|c| c.id == "hat.HiHat.length").unwrap();
+    let pick = s.controls.iter().find(|c| Some(c.slot) == len.picks).expect("source knob");
+    assert_eq!(pick.id, "hat.HiHat.length.source");
+    assert_eq!(pick.init, 3.0, "accent is the fourth source");
+    let mut values: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    values[pick.slot as usize] = 1.0;
+    let out = write_back(src, &s, &values).expect("writes");
+    assert!(out.contains("length: ^1/4 ~ random 1/5"), "{out}");
 }

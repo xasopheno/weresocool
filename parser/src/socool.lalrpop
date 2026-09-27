@@ -872,7 +872,7 @@ KickParamList: KickParams = {
 
 KickParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Kick", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Kick", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Kick", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 // `Kick 808 Ctl { … }`: every number in the block takes a structural knob.
@@ -930,7 +930,7 @@ SnareParamList: SnareParams = {
 
 SnareParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Snare", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Snare", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Snare", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 HiHatParamList: HiHatParams = {
@@ -967,7 +967,7 @@ HiHatParamList: HiHatParams = {
 
 HiHatParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "HiHat", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "HiHat", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "HiHat", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 ClapParamList: ClapParams = {
@@ -1000,7 +1000,7 @@ ClapParamList: ClapParams = {
 
 ClapParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Clap", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Clap", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Clap", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 RimshotParamList: RimshotParams = {
@@ -1031,7 +1031,7 @@ RimshotParamList: RimshotParams = {
 
 RimshotParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Rimshot", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Rimshot", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Rimshot", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 TomParamList: TomParams = {
@@ -1070,7 +1070,7 @@ TomParamList: TomParams = {
 
 TomParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Tom", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Tom", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Tom", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 RideParamList: RideParams = {
@@ -1107,7 +1107,7 @@ RideParamList: RideParams = {
 
 RideParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Ride", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Ride", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Ride", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 CrashParamList: CrashParams = {
@@ -1143,7 +1143,7 @@ CrashParamList: CrashParams = {
 
 CrashParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Crash", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Crash", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Crash", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 ShakerParamList: ShakerParams = {
@@ -1178,7 +1178,7 @@ ShakerParamList: ShakerParams = {
 
 ShakerParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Shaker", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Shaker", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Shaker", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 CowbellParamList: CowbellParams = {
@@ -1211,7 +1211,7 @@ CowbellParamList: CowbellParams = {
 
 CowbellParam: (String, Rational64, Option<u32>, Option<DrumArg>) = {
     <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> =>? drum_number(defs, start, "Cowbell", name, v, Span::new(l, r)),
-    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <src: Name> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Cowbell", name, v, Span::new(l, r), src, d, Span::new(dl, dr)),
+    <start:@L> <name: Name> ":" <l:@L> <v: Const> <r:@R> "~" <sl:@L> <src: Name> <sr:@R> <dl:@L> <d: Const> <dr:@R> =>? drum_around(defs, start, "Cowbell", name, v, Span::new(l, r), src, Span::new(sl, sr), d, Span::new(dl, dr)),
 };
 
 Ints = Comma<Int>;

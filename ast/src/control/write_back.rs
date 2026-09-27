@@ -59,7 +59,15 @@ pub fn write_back(source: &str, surface: &Surface, values: &[f64]) -> Result<Str
         if source.get(start..end) != Some(text.as_str()) || in_number(before) || in_number(after) {
             return Err(CtlError::new(start, format!("`{}`: the source changed under this knob (expected `{text}` at byte {start} of `{def}`); reload before saving", c.id)));
         }
-        edits.push((start, end, rational_text(v, c.step)));
+        // A knob whose values are words writes the word.
+        let text = match &c.choices {
+            Some(words) => match words.get(v.round().max(0.0) as usize) {
+                Some(w) => w.clone(),
+                None => continue,
+            },
+            None => rational_text(v, c.step),
+        };
+        edits.push((start, end, text));
     }
     edits.sort_by(|a, b| b.0.cmp(&a.0));
     let mut out = source.to_string();

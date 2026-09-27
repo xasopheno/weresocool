@@ -195,15 +195,14 @@ drum you want, and the file has it.
 
 `weresocool ui piece.socool [--buffer 1024] [--lookahead 2]`
 
-- A drum's macro can move as it plays. A still one has a `move` button; a
-  moving one (`tone: ^1/2 ~ beat 1/4`) shows, under its knob, what moves it
-  — `still | hit | drift | beat | phrase` — and an **amount** (how far
-  either side of the knob), then a lane of the last four seconds: one bar
-  per hit, up for more and down for less than the knob, so each source has
-  a shape you can see (`beat` repeats, `phrase` climbs, `hit` scatters,
-  `drift` wanders). The knob's thumb is where you set it; a bright line
-  jumps to each hit as it sounds. Changing the source rewrites the argument
-  and reloads; ⌘S writes it.
+- A drum's macro can be modulated as it plays. A plain one has a `mod`
+  button; a modulated one (`tone: ^1/2 ~ accent 1/4`) has a `mod` row under
+  its knob — `off | random | drift | accent | build`, each drawn as its
+  shape — and an **amount** (how far either side of the knob), then a lane
+  of the last four seconds: one bar per hit, up for more and down for less
+  than the knob. The source is a knob of words: switching it is heard on
+  the next hit with nothing reloaded, and ⌘S writes the word. A bright line
+  on the knob jumps to each hit as it sounds.
 - Transport, a scrub track with loop handles (click to seek, drag the
   handles to loop), and one collapsible group per def with a row per knob.
   The piece loops.

@@ -10,7 +10,12 @@ use weresocool_core::interpretable::{InputType, Interpretable};
 use weresocool_ast::drum_presets::{CLAP_PRESETS, HIHAT_PRESETS, KICK_PRESETS, RIMSHOT_PRESETS, SNARE_PRESETS};
 use weresocool_shared::Settings;
 
+/// The knob table is one per process and a render seeds it from its piece,
+/// so two renders at once would turn each other's knobs: one at a time.
+static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn hit(op: &str) -> DrumProfile {
+    let _one = RENDER.lock().unwrap_or_else(|e| e.into_inner());
     Settings::init(48_000.0, 1024);
     let src = format!("{{ f: 60, l: 1, g: 1, p: 0 }}\n\nmain = {{ {op} | Gm 1 }}\n");
     let sw = match InputType::Language(&src).make(RenderType::StereoWaveform, None).expect(op) {
@@ -146,6 +151,7 @@ fn produced_rims_are_a_short_wooden_tock() {
 }
 
 fn render(src_body: &str) -> Vec<f64> {
+    let _one = RENDER.lock().unwrap_or_else(|e| e.into_inner());
     Settings::init(48_000.0, 1024);
     let src = format!("{{ f: 60, l: 1, g: 1, p: 0 }}\n\nmain = {{ {src_body} }}\n");
     match InputType::Language(&src).make(RenderType::StereoWaveform, None).expect(src_body) {
@@ -301,6 +307,7 @@ fn every_macro_moves_its_drum() {
 /// Each hit of a piece rendered in memory, profiled on its own: `n` hits a
 /// `step` of seconds apart.
 fn hits(src_body: &str, header_l: &str, n: usize, step: f64) -> Vec<DrumProfile> {
+    let _one = RENDER.lock().unwrap_or_else(|e| e.into_inner());
     Settings::init(48_000.0, 1024);
     let src = format!("{{ f: 60, l: {header_l}, g: 1, p: 0 }}\n\n{src_body}\n");
     let sw = match InputType::Language(&src).make(RenderType::StereoWaveform, None).expect(src_body) {
@@ -347,26 +354,26 @@ fn a_draw_on_a_macro_rolls_per_hit() {
     assert!(hi > lo * 1.5, "six different lengths: {t:?}");
 }
 
-/// `beat`: the downbeat strongest, then the half bar, the off-steps least.
+/// `accent`: the downbeat strongest, then the half bar, the off-steps least.
 #[test]
-fn a_hat_on_the_beat_is_longest_on_the_one() {
-    let p = hits("bar = { Silence 4 }\n\nmain = { HiHat pop { length: 1/2 ~ beat 2/5 } | Repeat 4 | FitLength bar }", "1", 4, 1.0);
+fn a_hat_on_the_accent_is_longest_on_the_one() {
+    let p = hits("bar = { Silence 4 }\n\nmain = { HiHat pop { length: 1/2 ~ accent 2/5 } | Repeat 4 | FitLength bar }", "1", 4, 1.0);
     let t: Vec<f64> = p.iter().map(|h| h.t40_ms).collect();
     assert!(t[0] > t[2] && t[2] > t[1] && t[2] > t[3], "one > three > two, four: {t:?}");
 }
 
-/// `phrase`: rising across the repeat around the pattern.
+/// `build`: rising across the repeat around the pattern.
 #[test]
-fn a_snare_on_the_phrase_brightens_to_its_end() {
-    let p = hits("main = { Snare pop { tone: 1/2 ~ phrase 2/5 } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
+fn a_snare_on_the_build_brightens_to_its_end() {
+    let p = hits("main = { Snare pop { tone: 1/2 ~ build 2/5 } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
     let c: Vec<f64> = p.iter().map(|h| h.centroid).collect();
     assert!(c.windows(2).all(|w| w[1] > w[0]), "brighter every hit: {c:?}");
 }
 
-/// `hit`: a fresh amount every hit.
+/// `random`: a new value every hit.
 #[test]
-fn a_hat_on_the_hit_is_never_the_same_twice() {
-    let p = hits("main = { HiHat pop { length: 1/2 ~ hit 2/5 } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
+fn a_hat_on_random_is_never_the_same_twice() {
+    let p = hits("main = { HiHat pop { length: 1/2 ~ random 2/5 } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
     let t: Vec<f64> = p.iter().map(|h| h.t40_ms).collect();
     let (lo, hi) = t.iter().fold((f64::MAX, 0.0f64), |(a, b), v| (a.min(*v), b.max(*v)));
     assert!(hi > lo * 1.5, "{t:?}");

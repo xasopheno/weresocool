@@ -1228,6 +1228,8 @@ pub fn alloc_ctl<T>(
         moves: None,
         band: None,
         source: None,
+        picks: None,
+        choices: None,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }
@@ -1283,7 +1285,7 @@ pub fn drum_number<T>(
                 }
             }
         }
-        return Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: None })));
+        return Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: None, pick: None })));
     }
     let mut slots = v.fold_knobs();
     if slots.is_empty() && defs.drum_ctl {
@@ -1322,6 +1324,7 @@ pub fn drum_around<T>(
     mut v: Value,
     span: Span,
     source: String,
+    source_span: Span,
     mut depth: Value,
     depth_span: Span,
 ) -> Result<(String, Rational64, Option<u32>, Option<weresocool_ast::DrumArg>), lalrpop_util::ParseError<usize, T, String>> {
@@ -1350,11 +1353,31 @@ pub fn drum_around<T>(
     if let Some(c) = defs.surface.controls.get_mut(reach as usize) {
         c.path.lfo_key = Some(weresocool_shared::CtlKey::Depth);
     }
+    // The source is a knob too, whose values are the sources' names: the
+    // UI turns it live, and a save writes the word back.
+    let k = weresocool_ast::DRUM_SOURCES.iter().position(|w| *w == source).unwrap_or(0) as i64;
+    let last = weresocool_ast::DRUM_SOURCES.len() as i64 - 1;
+    let decl = CtlOpts {
+        value: Rational64::from(k),
+        value_span: Some(source_span),
+        min: Some(Rational64::from(0)),
+        max: Some(Rational64::from(last)),
+        step: Some(Rational64::from(1)),
+        ..Default::default()
+    };
+    let pick = alloc_ctl(&mut defs.surface, location, &decl)?;
+    defs.surface.name_slots(&[pick], op, Some(&name), None);
+    if let Some(c) = defs.surface.controls.get_mut(pick as usize) {
+        c.path.lfo_key = Some(weresocool_shared::CtlKey::Source);
+        c.choices = Some(weresocool_ast::DRUM_SOURCES.iter().map(|w| w.to_string()).collect());
+    }
     if let Some(c) = defs.surface.controls.get_mut(centre as usize) {
         c.band = Some(reach);
         c.source = Some(source.clone());
+        c.picks = Some(pick);
     }
-    Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: Some((source, depth)) })))
+    let pick = Value::knob(pick, Rational64::from(k));
+    Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: Some((source, depth)), pick: Some(pick) })))
 }
 
 /// A block's arguments, with a knob on every number in them when `all`
