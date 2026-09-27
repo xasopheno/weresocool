@@ -238,9 +238,13 @@ impl App {
         match msg.result {
             Err(e) => self.state.last_reload = Some(ReloadNote::Error(e)),
             Ok(p) => {
-                // As `weresocool watch` does: the new render starts from the
-                // top. Swapping voices in place at the playhead kept the old
-                // bus tails ringing under new instances — an audible seam.
+                // The new render replaces the old one whole (swapping voices
+                // in place at the playhead kept the old bus tails ringing
+                // under new instances — an audible seam), and then the
+                // playhead goes back to where it was, as a seek does: an
+                // edit, a structural knob, a drum put on a source, all carry
+                // on from where you are instead of from the top.
+                let was_at = self.state.scrub.current_samples;
                 {
                     let arc = self.rm.clone();
                     let mut rm = arc.lock().unwrap();
@@ -269,8 +273,12 @@ impl App {
                         }
                         rm.set_loop_region(if self.state.scrub.loop_enabled { self.state.scrub.loop_region } else { None });
                     }
-                    self.state.clock.seek_to(0.0);
-                    self.state.scrub.current_samples = 0;
+                    let resume = if was_at < p.total_samples { was_at } else { 0 };
+                    if resume > 0 {
+                        rm.seek_to_sample(resume);
+                    }
+                    self.state.clock.seek_to(resume as f64 / self.state.scrub.sample_rate.max(1.0));
+                    self.state.scrub.current_samples = resume;
                     self.probe_taggable(&mut rm);
                     self.reapply_gains(&mut rm);
                 }

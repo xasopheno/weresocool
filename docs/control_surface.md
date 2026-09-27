@@ -210,8 +210,8 @@ drum you want, and the file has it.
   samples — 43 ms at the defaults, against a second at the CLI's. The
   underrun count in the transport turns red when the render falls behind;
   `--buffer 2048` if it does.
-- A save, or any edit to the file, reloads the piece from the top, as
-  `weresocool watch` does; turned knobs keep their values.
+- A save, or any edit to the file, reloads the piece and carries on from
+  where the playhead was; turned knobs keep their values.
 - `M`/`S` on a group fade it live through its `#tag` if the def carries
   one, else through its `Gm` knob.
 - Saved beside the piece: `<piece>.socool.ui.json` — window, folded groups,
