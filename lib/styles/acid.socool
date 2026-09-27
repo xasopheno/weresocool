@@ -1,5 +1,3 @@
-import lib/drums/motion.socool
-
 { f: 55, l: 1/2, g: 1, p: 0 }
 
 -- acid: the analog Aphex Twin — a 303-style line at about 130 with its
@@ -25,23 +23,25 @@ tb = {
     | Drive Ctl { gain: 3, out: 1/2, shape: Tanh }
 }
 
--- How much every drum moves: 0 holds each at its knob, 1 is as written,
--- 2 twice as far. Sweep it to hear what the motion is doing.
-movement = ^1 { max: 2, name: "motion" }
+-- Each drum is modulated around its knob as it plays: `centre ~ source
+-- amount` — `random` a new value every hit, `drift` a slow wander,
+-- `accent` strongest on the strong steps, `build` a ramp through the
+-- pattern's repeat. The knob is the centre; the amount is how far either
+-- side.
 
--- The kick breathes with the phrase, longer and shorter over four bars.
-kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^1/2 + (motion.tide - 1/2) * movement / 2 } | Gm 1 }
+-- The kick grows longer across the eight bars, then starts short again.
+kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^1/2 ~ build 1/5 } | Gm 1 }
 
-clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 + (motion.near - 1/2) * movement, tone: 1/2, length: 1/2 } | Gm 3/4 }
+clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 ~ random 1/10, tone: 1/2, length: 1/2 } | Gm 3/4 }
 
 -- The hats open a little on the beat and choke off it, as a hand on a
 -- hat does, and the metal drifts.
-hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 + (motion.drift - 1/2) * movement, length: ^1/3 + (motion.accent - 1/2) * movement / 2 } | Gm 1/2 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 ~ drift 1/4, length: ^1/3 ~ accent 1/6 } | Gm 1/2 }
 
--- The open hat builds across two bars and snaps shut on the downbeat.
-open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/3 + (motion.build - 1/2) * movement / 2 } | Gm 2/5 }
+-- The open hat opens further across the eight bars, then snaps back.
+open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/3 ~ build 1/4 } | Gm 2/5 }
 
-bell = { Cowbell 808 Ctl { tone: ^1/2 + (motion.pick - 1/2) * movement, length: 1/2 } | Gm 1/4 }
+bell = { Cowbell 808 Ctl { tone: ^1/2 ~ random 1/3, length: 1/2 } | Gm 1/4 }
 
 -- The rulers. The swing is `Lm [7, 5]`: each pair of sixteenths split
 -- seven to five, whatever the tempo.

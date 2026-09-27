@@ -1,5 +1,3 @@
-import lib/drums/motion.socool
-
 { f: 55, l: 1/2, g: 1, p: 0, rand_seed: ^7 { max: 99 } }
 
 -- breakcore: in the spirit of Venetian Snares — seven beats to the bar at
@@ -17,18 +15,20 @@ import lib/drums/motion.socool
 --   import lib/styles/breakcore.socool
 --   breakcore.break | Repeat 4
 
--- How much every drum moves: 0 holds each at its knob, 1 is as written,
--- 2 twice as far. Sweep it to hear what the motion is doing.
-movement = ^1 { max: 2, name: "motion" }
+-- Each drum is modulated around its knob as it plays: `centre ~ source
+-- amount` — `random` a new value every hit, `drift` a slow wander,
+-- `accent` strongest on the strong steps, `build` a ramp through the
+-- pattern's repeat. The knob is the centre; the amount is how far either
+-- side.
 
--- How hard the kick is folded leaps bar to bar.
-kick = { Kick 909 Ctl { attack: 3/4, body: ^1/2 + (motion.leap - 1/2) * movement, tone: 1/2, length: 2/5 } | Gm 1 | Drive Ctl { gain: 3, out: 1/2, shape: Fold } }
+-- How hard the kick is folded changes every hit.
+kick = { Kick 909 Ctl { attack: 3/4, body: ^1/2 ~ random 1/3, tone: 1/2, length: 2/5 } | Gm 1 | Drive Ctl { gain: 3, out: 1/2, shape: Fold } }
 
--- Every hit one of three chopped voicings, and now and then a stick that
--- lands soft or hard: a break cut from several records.
-snare = { Snare wsc Ctl { attack: ^3/4 + (motion.rare - 1/2) * movement / 2, wires: 1/2, tone: ^3/5 + (motion.pick - 1/2) * movement, length: 2/5 } | Gm 1 }
+-- Every hit a different voicing and a stick that lands softer or harder:
+-- a break cut from several records.
+snare = { Snare wsc Ctl { attack: ^3/4 ~ random 1/5, wires: 1/2, tone: ^3/5 ~ random 1/3, length: 2/5 } | Gm 1 }
 
-ride = { Ride acoustic Ctl { attack: 1/2, metal: ^1/2 + (motion.wander - 1/2) * movement, length: 1/2 } | Gm 2/5 }
+ride = { Ride acoustic Ctl { attack: 1/2, metal: ^1/2 ~ drift 1/5, length: 1/2 } | Gm 2/5 }
 
 -- The rulers: a beat, the seven-beat bar, the bar short its last beat, and
 -- the eight-bar phrase the melody spans.

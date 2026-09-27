@@ -1,5 +1,3 @@
-import lib/drums/motion.socool
-
 { f: 55, l: 1/2, g: 1, p: 0 }
 
 -- footwork: Chicago footwork the way Machinedrum carried it out of Chicago —
@@ -17,25 +15,26 @@ import lib/drums/motion.socool
 --   import lib/styles/footwork.socool
 --   Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0] | footwork.kick | Repeat 16 | FitLength footwork.bar
 
--- How much every drum moves: 0 holds each at its knob, 1 is as written,
--- 2 twice as far. Sweep it to hear what the motion is doing.
-movement = ^1 { max: 2, name: "motion" }
+-- Each drum is modulated around its knob as it plays: `centre ~ source
+-- amount` — `random` a new value every hit, `drift` a slow wander,
+-- `accent` strongest on the strong steps, `build` a ramp through the
+-- pattern's repeat. The knob is the centre; the amount is how far either
+-- side.
 
--- The kick breathes with the phrase: a little brighter and darker over
--- four bars. Every moving key keeps its knob on its centre.
-kick = { Kick hiphop Ctl { attack: 3/5, body: 1/2, tone: ^1/2 + (motion.tide - 1/2) * movement / 2, length: 1/5 } | Gm 1 }
+-- The kick's tone drifts, a little brighter and darker over the bars.
+kick = { Kick hiphop Ctl { attack: 3/5, body: 1/2, tone: ^1/2 ~ drift 1/5, length: 1/5 } | Gm 1 }
 
 sub = { Kick sub Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/4 } | Gm 1 }
 
 -- The hands land a little differently every time.
-clap = { Clap 808 Ctl { attack: 443/500, spread: ^281/1000 + (motion.near - 1/2) * movement, tone: 333/1000, length: 13/500 } | Gm 3/4 }
+clap = { Clap 808 Ctl { attack: 443/500, spread: ^281/1000 ~ random 1/10, tone: 333/1000, length: 13/500 } | Gm 3/4 }
 
 -- Ghost notes are never the same note twice.
-ghost = { Snare 808 Ctl { attack: 1, wires: 1, tone: ^217/250 - motion.scatter * movement / 2, length: 117/1000 } | Gm 1/4 }
+ghost = { Snare 808 Ctl { attack: 1, wires: 1, tone: ^217/250 ~ random 1/4, length: 117/1000 } | Gm 1/4 }
 
--- The triplet hats flicker down from open toward choked, and their metal
--- drifts up from dark, bar to bar: your tuned hat is where they start.
-hat = { HiHat 808 Ctl { attack: 121/1000, metal: ^9/200 + (motion.drift - 1/6) * movement / 2, length: ^24/25 - (motion.flicker - 1/6) * movement } | Gm 1/2 }
+-- The triplet hats ring on the strong triplets and choke on the weak ones,
+-- and their metal drifts: your tuned hat is the centre.
+hat = { HiHat 808 Ctl { attack: 121/1000, metal: ^9/200 ~ drift 1/6, length: ^24/25 ~ accent 1/3 } | Gm 1/2 }
 
 tom = { Tom 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 }
 

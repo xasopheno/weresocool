@@ -313,7 +313,7 @@ impl Value {
 
     /// Rename every name this value reads, however deep, where `f` says:
     /// how an imported file's values keep reading each other once they
-    /// are `motion.drift` rather than `drift`.
+    /// are `kit.swing` rather than `swing`.
     pub fn rename(&mut self, f: &dyn Fn(&str) -> Option<String>) {
         for l in &mut self.later {
             match &mut l.kind {

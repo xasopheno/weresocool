@@ -91,14 +91,13 @@ surface that write back to the file: a kit is a place to start.
 | `pop` | the produced kit at about 100: `kick` `snare` `clap` `hat` `open` `rim` — held, clipped, measured against records (docs/drums.md, *Produced*) |
 | `hiphop` | the produced kit, half time at about 140: `kick` slammed, `boom` the 808 bass and its `slide`, `snare` `clap` `hat` `open` `roll` |
 | `club` | the produced kit, four on the floor at about 124: `kick` `clap` `snare` `hat` `open` `rim` |
-| `motion` | ways for a drum to move through its own space, as values to import: `drift` `wander` `tide` `build` `leap` `flicker` `near` `scatter` `pick` `rare` `accent` — and a groove where every drum uses one |
 
 ## styles
 
 Whole grooves in styles that live on the interesting edge of electronic
 music — each built around the techniques the style is known for, not just
-its drum sounds. Every drum moves through its own space as it plays, on
-the motions of `lib/drums/motion.socool`, with a knob on each centre. All in
+its drum sounds. Every drum is modulated around its knob as it plays
+(`tone: ^1/2 ~ accent 1/4`: see docs/drums.md, *Macros that move*). All in
 A (`f: 55`), each with `pitch` and `speed` knobs;
 the ones that roll dice have `rand_seed` on a knob, and turning it is another
 take.

@@ -1,5 +1,3 @@
-import lib/drums/motion.socool
-
 { f: 55, l: 1/2, g: 1, p: 0 }
 
 -- brokenbeat: the Brainfeeder side of now — Thundercat's world. About 92,
@@ -13,19 +11,21 @@ import lib/drums/motion.socool
 --   import lib/styles/brokenbeat.socool
 --   brokenbeat.comp([1, 5/4, 3/2, 15/8, 9/4]) | Fm 4
 
--- How much every drum moves: 0 holds each at its knob, 1 is as written,
--- 2 twice as far. Sweep it to hear what the motion is doing.
-movement = ^1 { max: 2, name: "motion" }
+-- Each drum is modulated around its knob as it plays: `centre ~ source
+-- amount` — `random` a new value every hit, `drift` a slow wander,
+-- `accent` strongest on the strong steps, `build` a ramp through the
+-- pattern's repeat. The knob is the centre; the amount is how far either
+-- side.
 
 -- A drummer, not a machine: every hit a little different.
-kick = { Kick acoustic Ctl { attack: 1/2, body: 1/2, tone: ^2/5 + (motion.near - 1/2) * movement, length: 2/5 } | Gm 1 }
+kick = { Kick acoustic Ctl { attack: 1/2, body: 1/2, tone: ^2/5 ~ random 1/10, length: 2/5 } | Gm 1 }
 
-snare = { Snare wsc Ctl { attack: ^1/2 + (motion.near - 1/2) * movement, wires: ^1/2 + (motion.near - 1/2) * movement, tone: ^1/2 + (motion.near - 1/2) * movement, length: 1/2 } | Gm 3/4 }
+snare = { Snare wsc Ctl { attack: ^1/2 ~ random 1/10, wires: ^1/2 ~ random 1/10, tone: ^1/2 ~ random 1/10, length: 1/2 } | Gm 3/4 }
 
-ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: ^1/2 + (motion.scatter - 1/2) * movement / 2, length: 1/2 } | Gm 1/2 }
+ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: ^1/2 ~ random 1/4, length: 1/2 } | Gm 1/2 }
 
 -- The hand on the hat is never quite still.
-hat = { HiHat acoustic Ctl { attack: 1/2, metal: ^1/2 + (motion.wander - 1/2) * movement, length: ^1/3 + (motion.near - 1/2) * movement } | Gm 1/2 }
+hat = { HiHat acoustic Ctl { attack: 1/2, metal: ^1/2 ~ drift 1/5, length: ^1/3 ~ random 1/10 } | Gm 1/2 }
 
 -- Two FM pairs: the tine's body, whose brightness falls as it rings, and the
 -- bell at fourteen times the note that is the Rhodes' bark; a slow tremolo.

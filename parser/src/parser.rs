@@ -835,7 +835,7 @@ pub fn parse_file(
         }
 
         // The import's named values, under its name as its defs are:
-        // `motion.drift`. A value that reads another of the file's own is
+        // `kit.swing`. A value that reads another of the file's own is
         // renamed with it, so it still finds it.
         let own: Vec<String> = parsed_composition
             .defs
@@ -1268,7 +1268,7 @@ pub fn drum_number<T>(
     // each visit, where a cell steps, a draw rolls, and a macro's wave
     // becomes a term the voice reads at each hit (`normalize::drum_visit`).
     if !v.later.is_empty() || v.has_waves() {
-        // A knob written inside it (`tone: ^1/2 + motion.drift`) is the
+        // A knob written inside it (`tone: ^1/2 + kit.wander`) is the
         // centre the motion moves around: named for its drum and key like
         // any drum knob, so the surface shows it. It stays in the value,
         // where the voice reads it with the rest.
@@ -1276,7 +1276,7 @@ pub fn drum_number<T>(
         if !slots.is_empty() {
             defs.surface.name_slots(&slots, op, Some(&name), None);
             // What it moves on, for the surface: an imported name
-            // (`motion.flicker`) if there is one, else the first name.
+            // (`kit.wander`) if there is one, else the first name.
             let names: Vec<String> = v.names().into_iter().map(|(n, _)| n).collect();
             let moves = names.iter().find(|n| n.contains('.')).or(names.first()).cloned();
             for &s in &slots {

@@ -315,15 +315,6 @@ piece clock at the hit's onset and added to what the macro was written as,
 kept inside 0 to 1. Only the macros move; `tune` and the specific overrides
 take a cell or a draw but refuse a wave, because they are read once.
 
-`lib/drums/motion.socool` is a vocabulary of these, as values to import —
-`motion.drift` (a new place every bar, glided to), `wander`, `tide` (in and
-out over four bars), `build` (up across two bars, snapping back on the
-downbeat), `leap` and `flicker` (held, then somewhere else), `near` (every
-hit a little different), `scatter`, `pick` (one of three chosen places),
-`rare` (still, with the odd hit thrown to an edge), `accent` — and a groove
-that uses them. The expressive part is the arithmetic: one value on two
-macros is a gesture, and `1 - motion.tide` is the same tide the other way.
-
 ## Specific overrides (full reference)
 
 **Kick**: `tune`, `pitch_decay` (s), `pitch_range` (start multiple),

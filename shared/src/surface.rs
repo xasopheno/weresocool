@@ -161,7 +161,7 @@ pub struct Control {
     #[serde(default = "yes")]
     pub used: bool,
     /// The motion this knob is the centre of, when it is one: the value a
-    /// drum's macro was written as moving on (`motion.flicker`).
+    /// drum's macro was written as moving on (`kit.wander`).
     #[serde(default)]
     pub moves: Option<String>,
     /// For a drum's centre that moves on a source (`tone: ^1/2 ~ beat 1/3`):
