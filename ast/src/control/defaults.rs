@@ -11,7 +11,6 @@ pub fn default_range(path: &CtlPath, init: f64) -> (f64, f64, &'static str) {
     let (lo, hi, unit): (f64, f64, &str) = match path.lfo_key {
         Some(CtlKey::Rate) => (0.0, 16.0, "cyc/l"),
         Some(CtlKey::Phase) => (0.0, 1.0, "cyc"),
-        Some(CtlKey::Source) => (0.0, (weresocool_shared::DRUM_SOURCES.len() - 1) as f64, ""),
         Some(CtlKey::Depth) => {
             let (_, _, unit) = base_range(op, key);
             (0.0, 2.0 * init.abs().max(1.0), unit)
@@ -37,7 +36,7 @@ pub fn default_scale(path: &CtlPath, min: f64) -> CtlScale {
     let key = path.key.as_deref().unwrap_or("");
     let log = match path.lfo_key {
         Some(CtlKey::Rate) => true,
-        Some(CtlKey::Phase) | Some(CtlKey::Source) => false,
+        Some(CtlKey::Phase) => false,
         Some(CtlKey::Depth) | Some(CtlKey::Base) | None => ratio_slot(op, key),
     };
     if log { CtlScale::Log } else { CtlScale::Linear }

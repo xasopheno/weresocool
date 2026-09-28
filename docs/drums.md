@@ -283,31 +283,36 @@ HiHat pop { length: Rr(0..1) }                  -- a draw: a new length every hi
 Kick pop { length: tide, tone: 1 - tide }       -- a wave: one tide on two macros
 ```
 
-The clearest way to write it is modulation: a centre, a source, and an
-amount — `source → destination, amount`, as any synth's mod matrix says it:
+Written as a synth's mod matrix says it — a centre, a source, an amount —
+it is a knob plus an amount times something that moves, in the value ring
+every number position already has:
 
 ```
-Snare crush { tone: ^3/5 ~ random 2/5, length: ^1/3 ~ build 1/4 }
-HiHat 909 { metal: ^1/2 ~ drift 1/4, length: ^1/4 ~ accent 1/5 }
+drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
+
+Snare crush { tone: ^3/5 + 2/5 * Rr(-1..1), length: ^1/12 + 1/2 * Bar.build }
+HiHat 909 { metal: ^1/2 + 1/4 * drift, length: ^1/6 + 1/3 * Bar.accent }
 ```
 
-Each hit the drum reads `centre + amount × source`, the source running
-from -1 to 1:
-
-| source | what it does |
+| what moves it | what it does |
 |---|---|
-| `off` | no modulation: the drum sits at its knob (and keeps its amount) |
-| `random` | a new random value every hit |
-| `drift` | a slow, smooth random wander |
-| `accent` | where in its pattern the hit falls: strongest on the one, then the half bar, the quarters, weakest off the beat — a drum machine's accent |
-| `build` | a ramp across the repeat around the pattern, starting again each time round |
+| `Rr(-1..1)` | a new random value every hit, either side of the knob |
+| a `Walk` Lfo | a slow, smooth random wander |
+| `Bar.accent` | how strong this step is in its pattern, 0 to 1: 1 on the one, then the half bar, the quarters, the eighths, 0 off every grid — a drum machine's accent |
+| `Bar.build` | how far through the repeat around the pattern, 0 to 1, starting again each time round |
 
-`accent` and `build` count steps, not seconds (the pattern's own `Repeat`,
-and the one around it), so they hold at any tempo. The centre, the amount
-and the source are all knobs, and the source switches on the next hit with
-nothing reloaded; a save writes the word. In the UI a modulated knob has a
-`mod` row — each source as a button with its shape drawn on it, and the
-amount — and a lane of the last four seconds, one bar per hit.
+`Bar.accent` and `Bar.build` are values like any other, so they go anywhere
+a value goes, not only on a drum: `hh | Gm 1/2 + 1/2 * Bar.accent` is
+velocity following the meter, `Lowpass { cutoff: 4 + 6 * Bar.build }` a
+filter opening across the bars. They count steps, not seconds (the
+innermost `Repeat` or `Seq` around the note, and the outermost `Repeat`),
+so they hold at any tempo. See *Values* in `control_surface.md`.
+
+The same draw or wave written twice is two motions; named once (`r =
+Rr(-1..1)`) and used twice, it is one — a snare brighter and shorter
+together. A negative amount inverts it. In the UI a macro that moves has
+its hits drawn on its knob and in a lane under it, the last four seconds
+one bar per hit.
 
 A cell steps and a draw rolls once per visit, as they do everywhere. A wave
 (`name = Lfo { … }`, any shape: `Walk`, `Sh`, `Saw`, `Fn` …) is read on the

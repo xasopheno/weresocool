@@ -27,3 +27,15 @@ fn cells_and_draws_format_idempotently() {
         assert!(once.contains(keep), "{keep} survives: {once}");
     }
 }
+
+/// `Bar.accent` and `Bar.build` print as written, on a drum, a slot, a length.
+#[test]
+fn bar_values_format_idempotently() {
+    let src = "{ f: 60, l: 1, g: 1, p: 0 }\n\nhat = { HiHat pop { length: ^1/2 + 1/3 * Bar.accent } | Gm 1/2 + 1/2 * Bar.accent | Lm 1 + 1/8 * Bar.build }\n\nmain = { hat | Repeat 4 }\n";
+    let once = format_source(src, &FormatConfig::default()).unwrap();
+    let twice = format_source(&once, &FormatConfig::default()).unwrap();
+    assert_eq!(once, twice, "{once}");
+    for keep in ["length: ^1/2 + 1/3 * Bar.accent", "Gm 1/2 + 1/2 * Bar.accent", "Lm 1 + 1/8 * Bar.build"] {
+        assert!(once.contains(keep), "{keep} survives: {once}");
+    }
+}

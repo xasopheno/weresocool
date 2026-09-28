@@ -1226,10 +1226,6 @@ pub fn alloc_ctl<T>(
         structural: false,
         used: true,
         moves: None,
-        band: None,
-        source: None,
-        picks: None,
-        choices: None,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }
@@ -1268,24 +1264,22 @@ pub fn drum_number<T>(
     // each visit, where a cell steps, a draw rolls, and a macro's wave
     // becomes a term the voice reads at each hit (`normalize::drum_visit`).
     if !v.later.is_empty() || v.has_waves() {
-        // A knob written inside it (`tone: ^1/2 + kit.wander`) is the
-        // centre the motion moves around: named for its drum and key like
-        // any drum knob, so the surface shows it. It stays in the value,
-        // where the voice reads it with the rest.
+        // A knob written inside it (`tone: ^1/2 + 1/4 * Bar.accent`) is
+        // named for its drum and key like any drum knob, so the surface
+        // shows it, and told what moves the macro around it, so the surface
+        // can draw the hits under it. It stays in the value, where the voice
+        // reads it with the rest.
         let slots = v.knob_slots();
         if !slots.is_empty() {
             defs.surface.name_slots(&slots, op, Some(&name), None);
-            // What it moves on, for the surface: an imported name
-            // (`kit.wander`) if there is one, else the first name.
-            let names: Vec<String> = v.names().into_iter().map(|(n, _)| n).collect();
-            let moves = names.iter().find(|n| n.contains('.')).or(names.first()).cloned();
+            let moves = what_moves(&v);
             for &s in &slots {
                 if let Some(c) = defs.surface.controls.get_mut(s as usize) {
-                    c.moves = moves.clone();
+                    c.moves = Some(moves.clone());
                 }
             }
         }
-        return Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: None, pick: None })));
+        return Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v })));
     }
     let mut slots = v.fold_knobs();
     if slots.is_empty() && defs.drum_ctl {
@@ -1310,74 +1304,26 @@ pub fn drum_number<T>(
     Ok((name, r, if live { slots.first().copied() } else { None }, None))
 }
 
-/// `tone: ^1/2 ~ beat 1/3`: a drum's macro moving around a centre, on a
-/// source, by a depth (see `weresocool_ast::DrumArg`). Both numbers are
-/// knobs, written or not — the centre is where it sits and the depth is how
-/// far either side it goes, which a host draws as a band on the centre's
-/// knob — and the macro is read at each hit.
-#[allow(clippy::too_many_arguments)]
-pub fn drum_around<T>(
-    defs: &mut Defs,
-    location: usize,
-    op: &str,
-    name: String,
-    mut v: Value,
-    span: Span,
-    source: String,
-    source_span: Span,
-    mut depth: Value,
-    depth_span: Span,
-) -> Result<(String, Rational64, Option<u32>, Option<weresocool_ast::DrumArg>), lalrpop_util::ParseError<usize, T, String>> {
-    if !weresocool_ast::drum_presets::is_macro(op, &name) {
-        return param_error(location, format!("`{name}` is read once when the piece is built and cannot move; a drum's macros can"));
-    }
-    if !weresocool_ast::DRUM_SOURCES.contains(&source.as_str()) {
-        return param_error(location, format!("`{source}` is not something a drum can move on — {}", weresocool_ast::DRUM_SOURCES.join(", ")));
-    }
-    if !v.later.is_empty() || v.has_waves() || !depth.later.is_empty() || depth.has_waves() {
-        return param_error(location, format!("`{name}: centre ~ {source} depth` takes a number (or a knob) for the centre and the depth"));
-    }
-    let knob = |defs: &mut Defs, v: &mut Value, span: Span, min: Option<Rational64>, max: Option<Rational64>| -> Result<u32, lalrpop_util::ParseError<usize, T, String>> {
-        if let Some(s) = v.knob_slots().first() {
-            return Ok(*s);
+/// What moves a drum's macro, in a word or two for the surface: the names
+/// it reads (an imported one first, `kit.wander`; `Bar.accent`), else what
+/// kind of thing it is — a draw, a cell, a wave.
+fn what_moves(v: &Value) -> String {
+    use weresocool_ast::effects::LaterKind;
+    let mut names: Vec<String> = v.names().into_iter().map(|(n, _)| n).collect();
+    for l in &v.later {
+        if let LaterKind::Bar(k) = &l.kind {
+            names.push(k.name().to_string());
         }
-        let decl = CtlOpts { value: v.constant, value_span: Some(span), min, max, ..Default::default() };
-        let s = alloc_ctl(&mut defs.surface, location, &decl)?;
-        *v = Value::knob(s, v.constant);
-        Ok(s)
-    };
-    let (zero, one) = (Some(Rational64::new(0, 1)), Some(Rational64::new(1, 1)));
-    let centre = knob(defs, &mut v, span, None, None)?;
-    let reach = knob(defs, &mut depth, depth_span, zero, one)?;
-    defs.surface.name_slots(&[centre, reach], op, Some(&name), None);
-    if let Some(c) = defs.surface.controls.get_mut(reach as usize) {
-        c.path.lfo_key = Some(weresocool_shared::CtlKey::Depth);
     }
-    // The source is a knob too, whose values are the sources' names: the
-    // UI turns it live, and a save writes the word back.
-    let k = weresocool_ast::DRUM_SOURCES.iter().position(|w| *w == source).unwrap_or(0) as i64;
-    let last = weresocool_ast::DRUM_SOURCES.len() as i64 - 1;
-    let decl = CtlOpts {
-        value: Rational64::from(k),
-        value_span: Some(source_span),
-        min: Some(Rational64::from(0)),
-        max: Some(Rational64::from(last)),
-        step: Some(Rational64::from(1)),
-        ..Default::default()
-    };
-    let pick = alloc_ctl(&mut defs.surface, location, &decl)?;
-    defs.surface.name_slots(&[pick], op, Some(&name), None);
-    if let Some(c) = defs.surface.controls.get_mut(pick as usize) {
-        c.path.lfo_key = Some(weresocool_shared::CtlKey::Source);
-        c.choices = Some(weresocool_ast::DRUM_SOURCES.iter().map(|w| w.to_string()).collect());
+    if let Some(n) = names.iter().find(|n| n.contains('.') && !n.starts_with("Bar.")).or(names.first()) {
+        return n.clone();
     }
-    if let Some(c) = defs.surface.controls.get_mut(centre as usize) {
-        c.band = Some(reach);
-        c.source = Some(source.clone());
-        c.picks = Some(pick);
+    match v.later.first().map(|l| &l.kind) {
+        Some(LaterKind::Range(..) | LaterKind::Choice(_)) => "draw",
+        Some(LaterKind::Cycle(_)) => "cell",
+        _ => "wave",
     }
-    let pick = Value::knob(pick, Rational64::from(k));
-    Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v, around: Some((source, depth)), pick: Some(pick) })))
+    .to_string()
 }
 
 /// A block's arguments, with a knob on every number in them when `all`

@@ -119,10 +119,6 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                             ui.style_mut().visuals.override_text_color = Some(theme::dim());
                         }
                         for slot in &slots {
-                            // A modulated knob's amount and source are drawn on its row.
-                            if state.surface.controls.iter().any(|c| c.band == Some(*slot) || c.picks == Some(*slot)) {
-                                continue;
-                            }
                             control_row(ui, state, *slot as usize, actions);
                         }
                     });
@@ -155,99 +151,33 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
     });
 }
 
-/// A drum's macro: a knob that can move on a source.
-fn can_move(c: &weresocool_shared::Control) -> bool {
-    const DRUMS: &[&str] = &["Kick", "Snare", "HiHat", "OpenHat", "Clap", "Rimshot", "Tom", "Ride", "Crash", "Shaker", "Cowbell"];
-    const MACROS: &[&str] = &["attack", "body", "tone", "length", "wires", "metal", "spread", "density"];
-    c.file.is_none()
-        && c.path.lfo_key.is_none()
-        && DRUMS.contains(&c.path.op.as_str())
-        && c.path.key.as_deref().is_some_and(|k| MACROS.contains(&k))
-}
-
 /// How far back a moving knob's lane reaches.
 const LANE_SPAN: std::time::Duration = std::time::Duration::from_secs(4);
 /// How long a hit's marker stays lit on the knob.
 const MARKER_FADE: f32 = 0.35;
 
-/// The modulation sources, in `DRUM_SOURCES` order, with what each does.
-const SOURCES: [(&str, &str); 5] = [
-    ("off", "no modulation: the drum sits at the knob"),
-    ("random", "a new random value every hit"),
-    ("drift", "a slow, smooth random wander"),
-    ("accent", "strongest on the one, then the half bar, the quarters; weakest off the beat"),
-    ("build", "a ramp: rises to the end of the pattern's repeat, then starts again"),
-];
-
-/// A source's shape, drawn small in `r`: what it does to the knob over a
-/// few hits, so the name is not all there is to go on.
-fn source_icon(painter: &egui::Painter, r: egui::Rect, source: &str, col: egui::Color32) {
-    let stroke = egui::Stroke::new(1.5_f32, col);
-    let at = |x: f32, y: f32| egui::pos2(r.left() + x * r.width(), r.bottom() - y * r.height());
-    let bars = |hs: &[f32]| {
-        for (k, h) in hs.iter().enumerate() {
-            let x = (k as f32 + 0.5) / hs.len() as f32;
-            painter.line_segment([at(x, 0.0), at(x, *h)], stroke);
-        }
-    };
-    match source {
-        "off" => {
-            painter.line_segment([at(0.0, 0.5), at(1.0, 0.5)], stroke);
-        }
-        "random" => bars(&[0.7, 0.25, 0.95, 0.45, 0.15, 0.8]),
-        "drift" => {
-            let pts: Vec<egui::Pos2> = (0..=16).map(|k| {
-                let x = k as f32 / 16.0;
-                at(x, 0.5 + 0.38 * (x * std::f32::consts::TAU * 0.9 + 0.6).sin())
-            }).collect();
-            painter.add(egui::Shape::line(pts, stroke));
-        }
-        "accent" => bars(&[1.0, 0.25, 0.6, 0.25, 0.9, 0.25, 0.6, 0.25]),
-        "build" => bars(&[0.15, 0.3, 0.45, 0.6, 0.75, 0.9]),
-        _ => {}
-    }
-}
-
-/// A source button: its shape, then its name.
-fn source_button(ui: &mut egui::Ui, source: &str, what: &str, selected: bool) -> egui::Response {
-    let font = egui::FontId::proportional(12.0);
-    let text_w = ui.fonts_mut(|f| f.layout_no_wrap(source.to_string(), font.clone(), egui::Color32::WHITE).size().x);
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(24.0 + text_w + 8.0, 20.0), egui::Sense::click());
-    let visuals = ui.style().interact_selectable(&resp, selected);
-    ui.painter().rect_filled(rect, 4.0, visuals.weak_bg_fill);
-    let icon = egui::Rect::from_min_size(rect.left_top() + egui::vec2(5.0, 4.0), egui::vec2(16.0, 12.0));
-    source_icon(ui.painter(), icon, source, visuals.fg_stroke.color);
-    ui.painter().text(egui::pos2(icon.right() + 4.0, rect.center().y), egui::Align2::LEFT_CENTER, source, font, visuals.fg_stroke.color);
-    resp.on_hover_text(what)
-}
-
 fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut Vec<UiAction>) {
     let Some(c) = state.surface.controls.get(i).cloned() else { return };
     let dirty = state.is_dirty(i);
-    // A modulated centre: the indices of its amount knob and its source
-    // knob, both drawn on this row rather than as rows of their own.
-    let band_i = c.band.and_then(|slot| state.surface.controls.iter().position(|d| d.slot == slot));
-    let pick_i = c.picks.and_then(|slot| state.surface.controls.iter().position(|d| d.slot == slot));
-    let moving = band_i.is_some() && pick_i.is_some();
-    let source_now: String = pick_i
-        .and_then(|p| SOURCES.get(state.values[p].round().max(0.0) as usize))
-        .map(|(s, _)| s.to_string())
-        .unwrap_or_else(|| "off".to_string());
+    // A drum macro that moves from hit to hit: the hits are drawn on the
+    // knob and in a lane under it.
+    let moving = c.moves.is_some() && c.style == CtlStyle::Slider;
     let mut slider_rect = None;
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
         let mut label = if c.structural { format!("{} ⟳", c.label) } else { c.label.clone() };
         if let Some(m) = &c.moves {
-            label.push_str(&format!(" ~{}", m.rsplit('.').next().unwrap_or(m)));
+            label.push_str(&format!(" · {m}"));
         }
         let how = if c.structural { "\nstructural: letting go writes the number into the file, which reloads" } else { "" };
+        let what = c.moves.as_deref().map(|m| format!("\nmoves from hit to hit on {m}; the hits show under the knob")).unwrap_or_default();
         ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(label)).truncate())
-            .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
+            .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}{what}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
         let scale = c.scale.unwrap_or_default();
         let value = &mut state.values[i];
         let response = match c.style {
             CtlStyle::Slider => {
-                ui.spacing_mut().slider_width = (ui.available_width() - if can_move(&c) { 170.0 } else { 150.0 }).max(80.0);
+                ui.spacing_mut().slider_width = (ui.available_width() - 150.0).max(80.0);
                 slider(ui, value, c.min..=c.max, scale)
             }
             CtlStyle::Knob => knob(ui, value, c.min..=c.max, c.init, scale),
@@ -270,7 +200,7 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
             }
         }
         let value = *value;
-        if moving && c.style == CtlStyle::Slider {
+        if moving {
             marker(ui, &c, response.rect);
         }
         let readout = if c.unit.is_empty() { fmt_value(value, c.step) } else { format!("{} {}", fmt_value(value, c.step), c.unit) };
@@ -283,38 +213,14 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         if c.structural && (response.drag_stopped() || (changed && !response.dragged())) && state.is_dirty(i) {
             actions.push(UiAction::Released { index: i });
         }
-        if can_move(&c) && !moving && ui.small_button("mod").on_hover_text("modulate this drum around the knob as it plays").clicked() {
-            actions.push(UiAction::SetSource { index: i, source: Some("random".to_string()), depth: 0.25 });
-        }
         if ui.add_enabled(dirty, egui::Button::new("↶").small()).on_hover_text("back to the written value").clicked() {
             state.values[i] = c.init;
             actions.push(UiAction::Reset(i));
         }
     });
-    // Under a moving knob: what moves it, how much, and what it has done.
-    if let (true, Some(bi), Some(pi), Some(rect)) = (moving, band_i, pick_i, slider_rect) {
-        ui.horizontal(|ui| {
-            ui.add_space(24.0);
-            ui.label(egui::RichText::new("mod").weak()).on_hover_text("what moves this drum around its knob as it plays, and how far");
-            for (k, (s, what)) in SOURCES.iter().enumerate() {
-                if source_button(ui, s, what, source_now == *s).clicked() && source_now != *s {
-                    // A knob like any other: heard on the next hit, nothing
-                    // reloaded; ⌘S writes the word into the file.
-                    state.values[pi] = k as f64;
-                    actions.push(UiAction::ParamChanged { index: pi, value: k as f64 });
-                }
-            }
-            ui.add_space(8.0);
-            let mut amount = state.values[bi];
-            let r = ui
-                .add(egui::Slider::new(&mut amount, 0.0..=1.0).show_value(false).text("amount"))
-                .on_hover_text("how far either side of the knob it goes");
-            if r.changed() {
-                state.values[bi] = amount;
-                actions.push(UiAction::ParamChanged { index: bi, value: amount });
-            }
-        });
-        lane(ui, &c, &source_now, state.values[i], state.values[bi], rect.left(), rect.width());
+    // Under a moving knob: where the hits have landed.
+    if let (true, Some(m), Some(rect)) = (moving, &c.moves, slider_rect) {
+        lane(ui, &c, m, state.values[i], rect.left(), rect.width());
     }
 }
 
@@ -334,11 +240,11 @@ fn marker(ui: &mut egui::Ui, c: &weresocool_shared::Control, rect: egui::Rect) {
 }
 
 /// A moving knob's lane: the last few seconds, one bar per hit, drawn from
-/// the knob's value to where the hit landed — up is more, down is less —
-/// with the amount either side as the lane's edges. Each source has a shape
-/// you can see: `accent` a pattern that repeats, `build` a staircase,
-/// `random` a scatter, `drift` a slow wave.
-fn lane(ui: &mut egui::Ui, c: &weresocool_shared::Control, source: &str, centre: f64, amount: f64, left: f32, width: f32) {
+/// the knob's value to where the hit landed — up is more, down is less — in
+/// the knob's own travel, so the lane's edges are the knob's ends. What
+/// moves it has a shape you can see: `Bar.accent` a pattern that repeats,
+/// `Bar.build` a staircase, a draw a scatter, a `Walk` a slow wave.
+fn lane(ui: &mut egui::Ui, c: &weresocool_shared::Control, moves: &str, centre: f64, left: f32, width: f32) {
     let h = 34.0;
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h + 6.0), egui::Sense::hover());
     let lane = egui::Rect::from_min_size(egui::pos2(left, rect.top() + 3.0), egui::vec2(width, h));
@@ -346,23 +252,25 @@ fn lane(ui: &mut egui::Ui, c: &weresocool_shared::Control, source: &str, centre:
     painter.rect_filled(lane, 3.0, theme::dim().gamma_multiply(0.12));
     let mid = lane.center().y;
     let half = h / 2.0 - 2.0;
-    // The knob's value is the line through the middle; the amount is the
-    // lane's height, so a full bar is as far as it goes.
+    let scale = c.scale.unwrap_or_default();
+    let (lo, hi) = (c.min, c.max);
+    let travel = |v: f64| scale.to_travel(v.clamp(lo, hi), lo, hi) as f32;
+    // The knob's value is the line through the middle; a hit at either end
+    // of the knob's range reaches the lane's edge.
     painter.line_segment([egui::pos2(lane.left(), mid), egui::pos2(lane.right(), mid)], egui::Stroke::new(1.0_f32, theme::dim().gamma_multiply(0.6)));
     let hits = weresocool_shared::HitTrail::global().recent(c.slot, LANE_SPAN);
     let span = LANE_SPAN.as_secs_f32();
+    let at = travel(centre);
     for (v, age) in &hits {
         let x = lane.right() - (age / span) * lane.width();
-        let off = if amount > 0.0 { ((v - centre) / amount).clamp(-1.0, 1.0) as f32 } else { 0.0 };
-        let y = mid - off * half;
+        let off = (travel(*v) - at).clamp(-1.0, 1.0);
+        let y = mid - off * 2.0 * half;
         let fresh = *age < MARKER_FADE;
         let col = if fresh { theme::playhead() } else { theme::accent().gamma_multiply(0.85) };
         painter.line_segment([egui::pos2(x, mid), egui::pos2(x, y)], egui::Stroke::new(2.0_f32, col));
         painter.circle_filled(egui::pos2(x, y), 2.0, col);
     }
-    // What the source does, in words, in the lane's corner.
-    let what = SOURCES.iter().find(|(s, _)| *s == source).map(|(_, w)| *w).unwrap_or("");
-    painter.text(egui::pos2(lane.left() + 4.0, lane.top() + 2.0), egui::Align2::LEFT_TOP, format!("{source} — {what}"), egui::FontId::proportional(10.0), theme::dim());
+    painter.text(egui::pos2(lane.left() + 4.0, lane.top() + 2.0), egui::Align2::LEFT_TOP, moves, egui::FontId::proportional(10.0), theme::dim());
     if hits.is_empty() {
         painter.text(lane.center(), egui::Align2::CENTER_CENTER, "hits show here as it plays", egui::FontId::proportional(11.0), theme::dim());
     }
@@ -394,10 +302,6 @@ mod tests {
             structural: false,
             used: true,
             moves: None,
-            band: None,
-            source: None,
-            picks: None,
-            choices: None,
         }
     }
 
@@ -478,30 +382,20 @@ mod tests {
         actions
     }
 
-    /// A drum's centre on `beat`, with its depth knob as slot 1.
-    fn moving_centre() -> UiState {
-        let mut centre = control("snare.Snare.tone", 0.5);
-        centre.max = 1.0;
-        centre.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: None };
-        centre.band = Some(1);
-        centre.picks = Some(2);
-        centre.source = Some("accent".into());
-        let mut depth = control("snare.Snare.tone.depth", 0.2);
-        depth.max = 1.0;
-        depth.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: Some(weresocool_shared::CtlKey::Depth) };
-        let mut pick = control("snare.Snare.tone.source", 3.0);
-        pick.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: Some(weresocool_shared::CtlKey::Source) };
-        pick.choices = Some(["off", "random", "drift", "accent", "build"].iter().map(|s| s.to_string()).collect());
-        state_with(vec![centre, depth, pick])
-    }
-
+    /// A drum macro that moves has its lane under it, and the row after it
+    /// is still drawn below that.
     #[test]
-    fn a_moving_knobs_amount_has_no_row_of_its_own() {
-        let mut state = moving_centre();
+    fn a_moving_knob_has_a_lane_under_it() {
+        let mut moving = control("snare.Snare.tone", 0.5);
+        moving.max = 1.0;
+        moving.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: None };
+        moving.moves = Some("Bar.accent".into());
+        let mut still = control("snare.Snare.length", 0.5);
+        still.max = 1.0;
+        let mut state = state_with(vec![moving, still]);
         drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
-        assert!(state.widget_rects.iter().any(|(i, _)| *i == 0), "the centre has its row");
-        assert!(!state.widget_rects.iter().any(|(i, _)| *i == 1), "the amount sits under its knob, not as a row");
-        assert!(!state.widget_rects.iter().any(|(i, _)| *i == 2), "so does its source");
+        let rect = |i: usize| state.widget_rects.iter().find(|(j, _)| *j == i).map(|(_, r)| *r).expect("drawn");
+        assert!(rect(1).top() - rect(0).bottom() > 30.0, "the lane sits between the two rows: {:?} {:?}", rect(0), rect(1));
     }
 
     #[test]

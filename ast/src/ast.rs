@@ -1029,35 +1029,14 @@ pub enum Distortion {
 #[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Default)]
 pub struct DrumWaves(pub Vec<DrumArg>);
 
-/// One drum argument that is not a plain number: `tone: wander`, or
-/// `tone: ^1/2 ~ accent 1/3` — a centre, a modulation source, and its
-/// amount. Each hit the drum reads `centre + amount × source`, the source
-/// running from -1 to 1:
-///
-/// - `off`: 0 — the drum sits at its centre, and keeps its amount for when
-///   the source is turned on again.
-/// - `random`: a new random value every hit.
-/// - `drift`: a slow, smooth random wander.
-/// - `accent`: where in its pattern the hit falls — the first step
-///   strongest, then the half, the quarters, the eighths, down to the
-///   weakest step, as a drum machine's accent.
-/// - `build`: a ramp across the repeat around the pattern, from -1 at its
-///   start to 1 at its end, and back on the next time round.
+/// One drum argument that is not a plain number: `tone: wander`, `tone:
+/// [0, 1]`, `tone: ^1/2 + 1/4 * Bar.accent` — a value, resolved at each
+/// hit like any value.
 #[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Hash)]
 pub struct DrumArg {
     pub key: String,
-    /// The value as written, or the centre when it moves around one.
     pub value: crate::effects::Value,
-    /// `~ source depth`.
-    #[serde(default)]
-    pub around: Option<(String, crate::effects::Value)>,
-    /// The knob that chooses the source live, as a value: its number is the
-    /// index into `DRUM_SOURCES`. None: the written source, fixed.
-    #[serde(default)]
-    pub pick: Option<crate::effects::Value>,
 }
-
-pub use weresocool_shared::DRUM_SOURCES;
 
 impl std::hash::Hash for DrumWaves {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {

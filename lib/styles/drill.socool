@@ -17,25 +17,23 @@
 --   import lib/styles/drill.socool
 --   Seq [drill.boom, drill.five, drill.back, drill.machine] | Repeat 4
 
--- Each drum is modulated around its knob as it plays: `centre ~ source
--- amount`. The knob is where it sits; the source is what moves it; the
--- amount is how far either side.
---
---   off     no modulation
---   random  a new random value every hit
---   drift   a slow, smooth random wander
---   accent  strongest on the one, weakest off the beat
---   build   a ramp to the end of the repeat around the pattern
+-- A drum's macro takes any value, read at each hit: a knob plus something
+-- that moves it. `Rr(-1..1)` is a new value every hit, `drift` (a `Walk`)
+-- a slow wander, `Bar.accent` how strong this step is (1 on the one, then
+-- the half, the quarters …), `Bar.build` how far through the pattern's
+-- repeat. Each from 0 to 1 but the draw, either side of 0.
+
+drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
 
 -- The kick sits dark and drifts a little over the bars.
-kick = { Kick 909 Ctl { attack: 603/1000, body: 273/1000, tone: ^3/20 ~ drift 3/50, length: 1/3 } | Gm 1 }
+kick = { Kick 909 Ctl { attack: 603/1000, body: 273/1000, tone: ^3/20 + 3/50 * drift, length: 1/3 } | Gm 1 }
 
 -- The edits are timbral as well as rhythmic: every snare is a different
 -- snare, in brightness and in length.
-snare = { Snare crush Ctl { attack: 3/4, wires: 1/2, tone: ^3/5 ~ random 17/25, length: ^1/3 ~ random 67/100 } | Gm 3/4 }
+snare = { Snare crush Ctl { attack: 3/4, wires: 1/2, tone: ^3/5 + 17/25 * Rr(-1..1), length: ^1/3 + 67/100 * Rr(-1..1) } | Gm 3/4 }
 
 -- Every hat a different hat: its metal and its length new each hit.
-hat = { HiHat 909 Ctl { attack: 1/2, metal: ^1/2 ~ random 37/50, length: ^1/4 ~ random 1/5 } | Gm 1/2 }
+hat = { HiHat 909 Ctl { attack: 1/2, metal: ^1/2 + 37/50 * Rr(-1..1), length: ^1/4 + 1/5 * Rr(-1..1) } | Gm 1/2 }
 
 -- The rulers, and then the edits: each one exactly a beat.
 beat = { Silence 1 }

@@ -339,25 +339,6 @@ impl App {
         self.queue_reload();
     }
 
-    /// A drum knob put on a source (or back to still) from its picker: the
-    /// text in hand is rewritten around the knob and parsed again, as a
-    /// structural turn is, and ⌘S writes it to the file.
-    fn set_source(&mut self, index: usize, source_name: Option<&str>, depth: f64) {
-        let Some(source) = self.current_source() else {
-            self.state.last_reload = Some(ReloadNote::Error("cannot read the piece".into()));
-            return;
-        };
-        let Some(c) = self.state.surface.controls.get(index).cloned() else { return };
-        match weresocool_ast::control::set_source(&source, &c, source_name, depth) {
-            Ok(out) => {
-                self.edited = Some(out);
-                self.state.unsaved = true;
-                self.queue_reload();
-            }
-            Err(e) => self.state.last_reload = Some(ReloadNote::Error(e.msg)),
-        }
-    }
-
     /// ⌘S: the piece as the surface has it, onto the disk, once. A save
     /// asked for while a reparse is still running waits for it: the
     /// surface's spans belong to the text it was parsed from, and saving
@@ -388,14 +369,13 @@ impl App {
         if actions.is_empty() {
             return;
         }
-        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_) | UiAction::SetSource { .. }));
+        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_)));
         let arc = self.rm.clone();
         let mut rm = if needs_manager { Some(arc.lock().unwrap()) } else { None };
         for action in actions {
             match action {
                 UiAction::ParamChanged { index, .. } | UiAction::Reset(index) => self.write_param(index),
                 UiAction::Released { index } => self.turn_structural(index),
-                UiAction::SetSource { index, source, depth } => self.set_source(index, source.as_deref(), depth),
                 UiAction::Save => self.save(),
                 UiAction::ToggleCollapsed(_) => {
                     let collapsed: Vec<String> = self.state.collapsed.iter().cloned().collect();

@@ -23,25 +23,27 @@ tb = {
     | Drive Ctl { gain: 3, out: 1/2, shape: Tanh }
 }
 
--- Each drum is modulated around its knob as it plays: `centre ~ source
--- amount` — `random` a new value every hit, `drift` a slow wander,
--- `accent` strongest on the strong steps, `build` a ramp through the
--- pattern's repeat. The knob is the centre; the amount is how far either
--- side.
+-- A drum's macro takes any value, read at each hit: a knob plus something
+-- that moves it. `Rr(-1..1)` is a new value every hit, `drift` (a `Walk`)
+-- a slow wander, `Bar.accent` how strong this step is (1 on the one, then
+-- the half, the quarters …), `Bar.build` how far through the pattern's
+-- repeat. Each from 0 to 1 but the draw, either side of 0.
+
+drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
 
 -- The kick grows longer across the eight bars, then starts short again.
-kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^1/2 ~ build 1/5 } | Gm 1 }
+kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^3/10 + 2/5 * Bar.build } | Gm 1 }
 
-clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 ~ random 1/10, tone: 1/2, length: 1/2 } | Gm 3/4 }
+clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 + 1/10 * Rr(-1..1), tone: 1/2, length: 1/2 } | Gm 3/4 }
 
 -- The hats open a little on the beat and choke off it, as a hand on a
 -- hat does, and the metal drifts.
-hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 ~ drift 1/4, length: ^1/3 ~ accent 1/6 } | Gm 1/2 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 + 1/4 * drift, length: ^1/6 + 1/3 * Bar.accent } | Gm 1/2 }
 
 -- The open hat opens further across the eight bars, then snaps back.
-open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/3 ~ build 1/4 } | Gm 2/5 }
+open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/12 + 1/2 * Bar.build } | Gm 2/5 }
 
-bell = { Cowbell 808 Ctl { tone: ^1/2 ~ random 1/3, length: 1/2 } | Gm 1/4 }
+bell = { Cowbell 808 Ctl { tone: ^1/2 + 1/3 * Rr(-1..1), length: 1/2 } | Gm 1/4 }
 
 -- The rulers. The swing is `Lm [7, 5]`: each pair of sixteenths split
 -- seven to five, whatever the tempo.

@@ -59,72 +59,13 @@ pub fn write_back(source: &str, surface: &Surface, values: &[f64]) -> Result<Str
         if source.get(start..end) != Some(text.as_str()) || in_number(before) || in_number(after) {
             return Err(CtlError::new(start, format!("`{}`: the source changed under this knob (expected `{text}` at byte {start} of `{def}`); reload before saving", c.id)));
         }
-        // A knob whose values are words writes the word.
-        let text = match &c.choices {
-            Some(words) => match words.get(v.round().max(0.0) as usize) {
-                Some(w) => w.clone(),
-                None => continue,
-            },
-            None => rational_text(v, c.step),
-        };
-        edits.push((start, end, text));
+        edits.push((start, end, rational_text(v, c.step)));
     }
     edits.sort_by(|a, b| b.0.cmp(&a.0));
     let mut out = source.to_string();
     for (start, end, text) in edits {
         out.replace_range(start..end, &text);
     }
-    Ok(out)
-}
-
-/// `source` with the drum argument this knob sits in rewritten to move on
-/// `source` (one of `DRUM_SOURCES`) by `depth` either side, or to hold
-/// still at the knob for `None`: `tone: ^1/2 ~ beat 1/4`. The knob stays the
-/// centre and keeps its number. The argument runs from the knob to the next
-/// `,` or `}` outside brackets.
-pub fn set_source(source: &str, c: &weresocool_shared::Control, drum_source: Option<&str>, depth: f64) -> Result<String, CtlError> {
-    if c.file.is_some() {
-        return Err(CtlError::new(0, format!("`{}` is in an imported file; move it there", c.id)));
-    }
-    let (Some(text), Some(off)) = (&c.text, c.def_offset) else {
-        return Err(CtlError::new(0, format!("`{}` has no place in the source to write", c.id)));
-    };
-    let def = c.path.def.as_str();
-    let Some(def_start) = find_def(source, def) else {
-        return Err(CtlError::new(0, format!("`{}`: cannot find `{def} = {{` once in the file", c.id)));
-    };
-    let start = def_start + off;
-    let end = start + text.len();
-    if source.get(start..end) != Some(text.as_str()) {
-        return Err(CtlError::new(start, format!("`{}`: the source changed under this knob; reload first", c.id)));
-    }
-    let arg_start = if source[..start].ends_with('^') { start - 1 } else { start };
-    let mut depth_level = 0i32;
-    let mut arg_end = source.len();
-    for (i, ch) in source[end..].char_indices() {
-        match ch {
-            '(' | '[' | '{' => depth_level += 1,
-            ')' | ']' => depth_level -= 1,
-            '}' if depth_level == 0 => {
-                arg_end = end + i;
-                break;
-            }
-            '}' => depth_level -= 1,
-            ',' if depth_level == 0 => {
-                arg_end = end + i;
-                break;
-            }
-            _ => {}
-        }
-    }
-    let arg_end = start.max(end + source[end..arg_end].trim_end().len());
-    let centre = format!("^{}", source[start..end].trim());
-    let new = match drum_source {
-        None => centre,
-        Some(s) => format!("{centre} ~ {s} {}", rational_text(depth.clamp(0.0, 1.0), Some(1.0 / 100.0))),
-    };
-    let mut out = source.to_string();
-    out.replace_range(arg_start..arg_end, &new);
     Ok(out)
 }
 

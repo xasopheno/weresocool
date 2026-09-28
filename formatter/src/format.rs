@@ -1533,6 +1533,7 @@ fn format_full_value<'a>(
                 let docs: Vec<_> = cs.iter().map(|c| format_rational(arena, c)).collect();
                 arena.text("Rc(").append(arena.intersperse(docs, arena.text(", "))).append(arena.text(")"))
             }
+            LaterKind::Bar(k) => arena.text(k.name()),
         }
     };
     let plain_is_zero = *v.constant.numer() == 0 && v.knobs.is_empty();
@@ -1595,11 +1596,7 @@ fn format_drum_op<'a>(
                 })
                 .collect();
             for a in written {
-                let mut doc = arena.text(a.key.clone()).append(arena.text(": ")).append(format_full_value(arena, surface, &a.value));
-                if let Some((source, depth)) = &a.around {
-                    doc = doc.append(arena.text(format!(" ~ {source} "))).append(format_full_value(arena, surface, depth));
-                }
-                param_docs.push(doc);
+                param_docs.push(arena.text(a.key.clone()).append(arena.text(": ")).append(format_full_value(arena, surface, &a.value)));
             }
             let inner = arena.intersperse(param_docs, arena.text(", "));
             head.append(arena.text(" { "))

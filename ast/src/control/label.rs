@@ -226,9 +226,6 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
 fn drum_values<'a>(w: &'a crate::ast::DrumWaves, f: &mut dyn FnMut(ValueSite<'a>)) {
     for a in &w.0 {
         f(ValueSite::Value(&a.value));
-        if let Some((_, depth)) = &a.around {
-            f(ValueSite::Value(depth));
-        }
     }
 }
 
@@ -436,6 +433,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
     // written in. Both kinds land here, the structural ones and the
     // macros the synth reads live.
     let def_spans: Vec<(String, usize, usize)> = defs.spans.defs.iter().map(|(n, s)| (n.clone(), s.start, s.end)).collect();
+    let mut taken: Vec<String> = defs.surface.controls.iter().map(|c| c.id.clone()).collect();
     for c in defs.surface.controls.iter_mut() {
         if !c.group.is_empty() || c.path.key.is_none() {
             continue;
@@ -446,6 +444,14 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
         c.path.def = name.clone();
         c.text = source.get(a..b).map(str::to_string);
         c.def_offset = Some(a - start);
+        // Two knobs on one argument (`length: ^1/2 + ^1/3 * Bar.accent`),
+        // or on the same key of two drums in a def, are told apart by index.
+        if c.id.is_empty() {
+            while taken.contains(&c.path.to_id()) {
+                c.path.index += 1;
+            }
+            taken.push(c.path.to_id());
+        }
         finish(c);
     }
     // Draws are keyed by def and place, not byte offset.

@@ -61,9 +61,6 @@ pub enum UiAction {
     Reset(usize),
     Save,
     ToggleCollapsed(String),
-    /// Put the drum knob `index` on a source (`None`: still at its knob),
-    /// moving `depth` either side: the host rewrites the piece around it.
-    SetSource { index: usize, source: Option<String>, depth: f64 },
 }
 
 /// A note about the last reload, for the status line.

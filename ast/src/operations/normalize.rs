@@ -1017,24 +1017,7 @@ fn drum_visit<P: crate::ast::DrumArgs + Clone>(
     let mut moves = Vec::new();
     for arg in &p.waves().0 {
         let key = &arg.key;
-        let whole = match (&arg.around, &arg.pick) {
-            (None, _) => arg.value.clone(),
-            (Some((source, depth)), None) => arg.value.add(&depth.mul(&drum_source(source, defs)?)),
-            // The source chosen live: every source, each gated by the pick
-            // knob landing on it, so turning the knob switches the source
-            // on the next hit with nothing parsed again.
-            (Some((_, depth)), Some(pick)) => {
-                let mut moving = crate::effects::Value::constant(Rational64::new(0, 1));
-                for (k, source) in crate::ast::DRUM_SOURCES.iter().enumerate() {
-                    if *source == "off" {
-                        continue;
-                    }
-                    moving = moving.add(&drum_source(source, defs)?.mul(&pick_gate(pick, k)));
-                }
-                arg.value.add(&depth.mul(&moving))
-            }
-        };
-        let r = whole.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+        let r = arg.value.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
         out.set_arg(key, r.constant);
         if !r.knobs.is_empty() {
             let Some(k) = crate::drum_presets::macro_index(key) else {
@@ -1056,90 +1039,3 @@ fn drum_moves(op: &mut crate::PointOp, moves: &[(u8, crate::effects::ModParam)])
     }
 }
 
-/// What a drum argument's modulation source is at this visit, from -1 to 1
-/// (see `DrumArg`). `accent` and `build` are where the hit falls in the
-/// pattern and in the repeat around it — counted in steps, not seconds, so
-/// they hold at any tempo; `random` is a draw, fresh each visit; `drift` a
-/// slow wave on the piece clock.
-fn drum_source(source: &str, defs: &Defs) -> Result<crate::effects::Value, Error> {
-    use crate::effects::{LaterKind, Value};
-    let r = |x: f64| Value::constant(crate::effects::approx_rational(x));
-    Ok(match source {
-        "accent" => {
-            let (i, n) = defs.visit_stack.last().copied().unwrap_or((0, 1));
-            r(2.0 * beat_strength(i, n) - 1.0)
-        }
-        "build" => {
-            let (i, n) = defs.visit_stack.first().copied().unwrap_or((0, 1));
-            r(if n > 1 { 2.0 * i as f64 / (n - 1) as f64 - 1.0 } else { 0.0 })
-        }
-        "off" => r(0.0),
-        "random" => Value::later(0, LaterKind::Range(Rational64::new(-1, 1), Rational64::new(1, 1))),
-        "drift" => {
-            // A new place every two bars at a kit's l = one beat, glided to.
-            let lfo = crate::effects::Lfo {
-                rate: Rational64::new(1, 8),
-                depth: Rational64::new(1, 1),
-                shape: crate::effects::LfoShape::Walk,
-                phase: Rational64::new(0, 1),
-                clock: crate::effects::LfoClock::Piece,
-                ctl: Default::default(),
-            };
-            Value::lfo(Rational64::new(0, 1), &lfo, Vec::new(), Vec::new())
-        }
-        other => return Err(Error::with_msg(format!("`{other}` is not something a drum can move on — {}", crate::ast::DRUM_SOURCES.join(", ")))),
-    })
-}
-
-/// How strong step `i` of `n` is: 1 on the first, then less for each
-/// halving it takes to land on it — the half, the quarters, the eighths,
-/// the sixteenths — and 0 for a step no halving reaches (a triplet's).
-fn beat_strength(i: u64, n: u64) -> f64 {
-    if n == 0 || i % n == 0 {
-        return 1.0;
-    }
-    for k in 1..=5u32 {
-        let parts = 1u64 << k;
-        if (i * parts) % n == 0 {
-            return 1.0 - k as f64 / 5.0;
-        }
-    }
-    0.0
-}
-
-/// 1 when the pick knob is on source `k`, 0 on any other: the Lagrange
-/// basis polynomial through the sources' indices, which is exact at every
-/// whole number the knob can be — a switch written in the knobs' own ring.
-fn pick_gate(pick: &crate::effects::Value, k: usize) -> crate::effects::Value {
-    use crate::effects::Value;
-    let n = crate::ast::DRUM_SOURCES.len();
-    let mut g = Value::constant(Rational64::new(1, 1));
-    for j in 0..n {
-        if j == k {
-            continue;
-        }
-        let factor = pick.add(&Value::constant(Rational64::from(-(j as i64)))).div(Rational64::from(k as i64 - j as i64));
-        g = g.mul(&factor);
-    }
-    g
-}
-
-#[cfg(test)]
-mod pick_gate_tests {
-    use super::*;
-
-    /// Each source's gate is 1 when the source knob is on it and 0 on every
-    /// other source: exactly, at every whole number the knob can be.
-    #[test]
-    fn a_gate_is_one_on_its_source_and_zero_elsewhere() {
-        let n = crate::ast::DRUM_SOURCES.len();
-        for at in 0..n {
-            let pick = crate::effects::Value::knob(7, Rational64::from(at as i64));
-            for k in 0..n {
-                let g = pick_gate(&pick, k).constant;
-                let want = if k == at { Rational64::from(1) } else { Rational64::from(0) };
-                assert_eq!(g, want, "knob on {at}, gate {k}");
-            }
-        }
-    }
-}

@@ -65,11 +65,6 @@ impl CtlScale {
     }
 }
 
-/// What can modulate a drum's macro (`tone: ^1/2 ~ accent 1/3`), in the
-/// order a menu lists them — the standard names for them. See
-/// `weresocool_ast::DrumArg`.
-pub const DRUM_SOURCES: &[&str] = &["off", "random", "drift", "accent", "build"];
-
 /// Which literal of an `Lfo { … }` block a control moves. `Base` is the
 /// value being wobbled — the `ModParam`'s own constant — and is what a bare
 /// literal promotes to.
@@ -80,8 +75,6 @@ pub enum CtlKey {
     Rate,
     Depth,
     Phase,
-    /// A drum's source, chosen live (`~ beat`): its values are words.
-    Source,
 }
 
 /// Where in the source a control's value sits: `pad.Gm`, `bell.Lowpass.cutoff`,
@@ -112,7 +105,6 @@ impl CtlPath {
             Some(CtlKey::Rate) => s.push_str(".rate"),
             Some(CtlKey::Depth) => s.push_str(".depth"),
             Some(CtlKey::Phase) => s.push_str(".phase"),
-            Some(CtlKey::Source) => s.push_str(".source"),
             Some(CtlKey::Base) | None => {}
         }
         s
@@ -160,26 +152,12 @@ pub struct Control {
     /// an imported def the piece never uses. See `Surface::regroup`.
     #[serde(default = "yes")]
     pub used: bool,
-    /// The motion this knob is the centre of, when it is one: the value a
-    /// drum's macro was written as moving on (`kit.wander`).
+    /// What moves this knob's value from hit to hit, when something does:
+    /// the name a drum's macro reads (`kit.wander`, `Bar.accent`), or what
+    /// kind of thing (`draw`, `cell`, `wave`). A host draws the hits under
+    /// the knob.
     #[serde(default)]
     pub moves: Option<String>,
-    /// For a drum's centre that moves on a source (`tone: ^1/2 ~ beat 1/3`):
-    /// the slot of its depth knob — how far either side it moves — which a
-    /// host draws as a band on this knob rather than as a row of its own.
-    #[serde(default)]
-    pub band: Option<u32>,
-    /// What it moves on as written: `still`, `hit`, `drift`, `beat`, `phrase`.
-    #[serde(default)]
-    pub source: Option<String>,
-    /// For a moving centre: the slot of the knob that chooses its source —
-    /// the index into `DRUM_SOURCES` — turned live, like any knob.
-    #[serde(default)]
-    pub picks: Option<u32>,
-    /// A knob whose values are words: `choices[value]` is what "Save to
-    /// source" writes, not the number.
-    #[serde(default)]
-    pub choices: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -374,10 +352,6 @@ mod tests {
             structural: false,
             used: true,
             moves: None,
-            band: None,
-            source: None,
-            picks: None,
-            choices: None,
         }
     }
 

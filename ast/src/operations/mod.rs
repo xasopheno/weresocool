@@ -120,7 +120,8 @@ pub struct Defs {
     /// Outside any of those it is 0.
     pub visit: u64,
     /// Where each enclosing `Repeat` and `Seq` is, outermost first:
-    /// `(which, of how many)`. What `beat` and `phrase` read.
+    /// `(which, of how many)`. What `Bar.accent` (innermost) and
+    /// `Bar.build` (outermost) read.
     pub visit_stack: Vec<(u64, u64)>,
     /// A function's value arguments, one frame per call in progress. A
     /// name resolves innermost frame first, then `values`.
@@ -152,7 +153,7 @@ pub type Values = indexmap::IndexMap<String, crate::effects::Value>;
 
 impl Defs {
     pub fn value_env(&self) -> crate::effects::ValueEnv<'_> {
-        crate::effects::ValueEnv { globals: &self.values, frames: &self.value_frames }
+        crate::effects::ValueEnv { globals: &self.values, frames: &self.value_frames, stack: &self.visit_stack }
     }
 }
 

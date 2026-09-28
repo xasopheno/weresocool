@@ -503,9 +503,10 @@ fn m(off: &[f64; 8], args: Option<&weresocool_ast::DrumWaves>, live: &[(String, 
         Some(&d) if d != 0.0 => (at + d).clamp(0.0, 1.0),
         _ => at,
     };
-    // One moving around a centre (`~ beat 1/3`) tells the surface where
-    // this hit landed, on its centre's knob.
-    if let Some(a) = args.and_then(|w| w.0.iter().find(|a| a.key == key && a.around.is_some())) {
+    // A macro written as something that moves (`tone: ^1/2 + 1/4 *
+    // Bar.accent`) tells the surface where this hit landed, on its first
+    // knob.
+    if let Some(a) = args.and_then(|w| w.0.iter().find(|a| a.key == key)) {
         if let Some(&slot) = a.value.knob_slots().first() {
             weresocool_shared::HitTrail::global().report(slot, v);
         }

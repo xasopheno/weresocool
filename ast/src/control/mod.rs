@@ -37,7 +37,7 @@ mod write_back;
 
 pub use defaults::{default_range, default_scale};
 pub use label::{label, visit_params, visit_values, Site, ValueSite};
-pub use write_back::{set_source, write_back};
+pub use write_back::write_back;
 pub use weresocool_shared::{mic_slot_name, rational_text, Control, CtlKey, CtlPath, CtlScale, CtlStyle, Group, Surface, MIC_F, MIC_G, MIC_ON};
 
 use crate::Span;
@@ -84,7 +84,6 @@ pub fn label_of(path: &CtlPath) -> String {
         Some(CtlKey::Rate) => s.push_str(" rate"),
         Some(CtlKey::Depth) => s.push_str(" depth"),
         Some(CtlKey::Phase) => s.push_str(" phase"),
-        Some(CtlKey::Source) => s.push_str(" mod"),
         _ => {}
     }
     if path.index > 0 {

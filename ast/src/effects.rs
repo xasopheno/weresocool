@@ -125,6 +125,63 @@ pub enum LaterKind {
     Range(Rational64, Rational64),
     /// `Rc(a, b, c)`: one of them.
     Choice(Vec<Rational64>),
+    /// `Bar.accent`, `Bar.build`: where the visit is in the pattern around
+    /// it, read from the stack of enclosing `Repeat`s and `Seq`s.
+    Bar(BarKey),
+}
+
+/// What of the visit's place `Bar.<key>` reads, each from 0 to 1 and counted
+/// in steps rather than seconds, so it holds at any tempo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum BarKey {
+    /// How strong this step is in the innermost `Repeat` or `Seq`: 1 on the
+    /// first, then less for each halving it takes to land on it — the half,
+    /// the quarters, the eighths — and 0 for a step no halving reaches. A
+    /// drum machine's accent.
+    Accent,
+    /// How far through the outermost `Repeat` this is: 0 the first time
+    /// round, 1 the last; 0 when there is none.
+    Build,
+}
+
+impl BarKey {
+    pub fn name(self) -> &'static str {
+        match self {
+            BarKey::Accent => "Bar.accent",
+            BarKey::Build => "Bar.build",
+        }
+    }
+
+    /// The value at this place in the pattern, exact. `stack` is `(which,
+    /// of how many)` for each enclosing `Repeat` and `Seq`, outermost first.
+    pub fn at(self, stack: &[(u64, u64)]) -> Rational64 {
+        match self {
+            BarKey::Accent => {
+                let (i, n) = stack.last().copied().unwrap_or((0, 1));
+                beat_strength(i, n)
+            }
+            BarKey::Build => {
+                let (i, n) = stack.first().copied().unwrap_or((0, 1));
+                if n > 1 { Rational64::new(i as i64, (n - 1) as i64) } else { Rational64::new(0, 1) }
+            }
+        }
+    }
+}
+
+/// How strong step `i` of `n` is: 1 on the first, then less for each
+/// halving it takes to land on it — the half, the quarters, the eighths,
+/// the sixteenths — and 0 for a step no halving reaches (a triplet's).
+pub fn beat_strength(i: u64, n: u64) -> Rational64 {
+    if n == 0 || i % n == 0 {
+        return Rational64::new(1, 1);
+    }
+    for k in 1..=5i64 {
+        let parts = 1u64 << k;
+        if (i * parts) % n == 0 {
+            return Rational64::new(5 - k, 5);
+        }
+    }
+    Rational64::new(0, 1)
 }
 
 /// One unknown times a coefficient. `at` keys a draw: the grammar writes
@@ -139,11 +196,14 @@ pub struct Later {
 }
 
 /// Where names resolve: a function's value arguments, innermost first,
-/// then the piece's value defs.
+/// then the piece's value defs. And where the visit is, for `Bar.*`.
 #[derive(Clone, Copy)]
 pub struct ValueEnv<'a> {
     pub globals: &'a crate::operations::Values,
     pub frames: &'a [std::collections::HashMap<String, Value>],
+    /// Each enclosing `Repeat` and `Seq`, outermost first: `(which, of how
+    /// many)`.
+    pub stack: &'a [(u64, u64)],
 }
 
 impl<'a> ValueEnv<'a> {
@@ -305,6 +365,7 @@ impl Value {
                     let n = std::num::NonZeroUsize::new(cs.len()).expect("a choice has choices");
                     Value::constant(cs[ctx.with_key("value").index(n, l.at as u64)])
                 }
+                LaterKind::Bar(k) => Value::constant(k.at(env.stack)),
             };
             out = out.add(&l.coef.resolve_depth(env, ctx, visit, depth + 1)?.mul(&k));
         }
@@ -375,7 +436,7 @@ impl Value {
                         e.rekey_draws(next);
                     }
                 }
-                LaterKind::Name(_) => {}
+                LaterKind::Name(_) | LaterKind::Bar(_) => {}
             }
             l.coef.rekey_draws(next);
         }
@@ -1825,7 +1886,7 @@ mod control_tests {
         use crate::rand_ctx::RandCtx;
         let ctx = RandCtx::from_u128(5);
         let globals = crate::operations::Values::new();
-        let env = ValueEnv { globals: &globals, frames: &[] };
+        let env = ValueEnv { globals: &globals, frames: &[], stack: &[] };
         let c = Value::later(10, LaterKind::Cycle(vec![Value::constant(r(1, 1)), Value::knob(0, r(3, 2)), Value::constant(r(2, 1))]));
         // 1 + 2 * c: constant 1, one cell scaled by 2.
         let v = Value::constant(r(1, 1)).add(&Value::constant(r(2, 1)).mul(&c));
@@ -1851,6 +1912,41 @@ mod control_tests {
         use std::hash::{Hash, Hasher};
         let h = |x: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| { let mut s = std::collections::hash_map::DefaultHasher::new(); x(&mut s); s.finish() };
         assert_eq!(h(&|s| Const::Fixed(r(3, 2)).hash(s)), h(&|s| r(3, 2).hash(s)));
+    }
+
+    /// `Bar.accent` and `Bar.build` read the stack of enclosing repeats: the
+    /// accent from the innermost, the build from the outermost. A knob times
+    /// one is the knob, scaled — so `^1/4 * Bar.accent` is an amount knob.
+    #[test]
+    fn a_bar_value_reads_where_the_visit_is() {
+        use crate::rand_ctx::RandCtx;
+        let ctx = RandCtx::from_u128(5);
+        let globals = crate::operations::Values::new();
+        let at = |stack: &[(u64, u64)], k: BarKey| {
+            let env = ValueEnv { globals: &globals, frames: &[], stack };
+            Value::later(0, LaterKind::Bar(k)).resolve(&env, &ctx, 0).unwrap().constant
+        };
+        // Sixteen steps: the one, then the half, the quarters, the eighths, and nothing for an odd sixteenth.
+        assert_eq!(at(&[(0, 16)], BarKey::Accent), r(1, 1));
+        assert_eq!(at(&[(8, 16)], BarKey::Accent), r(4, 5));
+        assert_eq!(at(&[(4, 16)], BarKey::Accent), r(3, 5));
+        assert_eq!(at(&[(2, 16)], BarKey::Accent), r(2, 5));
+        assert_eq!(at(&[(1, 16)], BarKey::Accent), r(1, 5));
+        assert_eq!(at(&[(1, 3)], BarKey::Accent), r(0, 1), "a triplet's off-step");
+        // Four times round: 0, 1/3, 2/3, 1 — from the outermost repeat, whatever is inside it.
+        assert_eq!(at(&[(0, 4), (3, 8)], BarKey::Build), r(0, 1));
+        assert_eq!(at(&[(1, 4), (3, 8)], BarKey::Build), r(1, 3));
+        assert_eq!(at(&[(3, 4), (0, 8)], BarKey::Build), r(1, 1));
+        assert_eq!(at(&[(3, 4), (0, 8)], BarKey::Accent), r(1, 1), "the accent is the innermost");
+        // Outside any repeat: on the one, at the start.
+        assert_eq!(at(&[], BarKey::Accent), r(1, 1));
+        assert_eq!(at(&[], BarKey::Build), r(0, 1));
+        // An amount knob on it: 1/2 + ^1/4 * Bar.accent, at the half bar.
+        let env = ValueEnv { globals: &globals, frames: &[], stack: &[(8, 16)] };
+        let v = Value::constant(r(1, 2)).add(&Value::knob(0, r(1, 4)).mul(&Value::later(0, LaterKind::Bar(BarKey::Accent))));
+        let got = v.resolve(&env, &ctx, 0).unwrap();
+        assert_eq!(got.constant, r(1, 2) + r(1, 4) * r(4, 5));
+        assert_eq!(got.knobs, vec![KnobTerm::one(0, r(1, 4)).scaled(r(4, 5))]);
     }
 
     #[test]
