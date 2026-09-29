@@ -994,8 +994,37 @@ pub fn mul_terms(a: &[Term], c_a: Rational64, b: &[Term], c_b: Rational64) -> Ve
             out.push(x.times(y));
         }
     }
+    combine_like(&mut out);
     out.retain(|t| *t.depth.numer() != 0);
     out
+}
+
+/// Add up terms on the same slot with the same waves (in any order), so a
+/// polynomial stays a polynomial: `(c + k)` compounded sixteen times by an
+/// `Accum` is seventeen terms, not two to the sixteenth. A term with no
+/// twin keeps its place and the order of its waves, so a piece that never
+/// had like terms hashes as it did.
+fn combine_like(terms: &mut Vec<Term>) {
+    if terms.len() < 2 {
+        return;
+    }
+    let key = |t: &Term| {
+        let mut w = t.waves.clone();
+        w.sort();
+        (t.target, w)
+    };
+    let mut seen: std::collections::HashMap<(ModTarget, Vec<Wave>), usize> = std::collections::HashMap::new();
+    let mut kept: Vec<Term> = Vec::with_capacity(terms.len());
+    for t in terms.drain(..) {
+        match seen.get(&key(&t)) {
+            Some(&i) => kept[i].depth += t.depth,
+            None => {
+                seen.insert(key(&t), kept.len());
+                kept.push(t);
+            }
+        }
+    }
+    *terms = kept;
 }
 
 /// A parameter as written: a value, optionally `~ Lfo { … }`.
@@ -1906,6 +1935,29 @@ mod control_tests {
         use std::hash::{Hash, Hasher};
         let h = |x: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| { let mut s = std::collections::hash_map::DefaultHasher::new(); x(&mut s); s.finish() };
         assert_eq!(h(&|s| Const::Fixed(r(3, 2)).hash(s)), h(&|s| r(3, 2).hash(s)));
+    }
+
+    /// A knob compounded by an `Accum` is `(c + k)^n`: n + 1 terms, one per
+    /// power of the knob, not 2^n copies of the same products. (Drill's
+    /// machine-gun snare, `Accum 16 [Fm ^33/32]`, went from a quarter of a
+    /// second to render to eighty before like terms were added up.)
+    #[test]
+    fn like_terms_add_up_when_polynomials_multiply() {
+        let k = Term { target: ModTarget::Fm, depth: r(1, 2), waves: vec![Wave::knob(0, r(3, 2))] };
+        let mut acc: Vec<Term> = vec![k.clone()];
+        let mut c = r(3, 2);
+        for n in 2..=16 {
+            acc = mul_terms(&acc, c, &[k.clone()], r(3, 2));
+            c *= r(3, 2);
+            assert_eq!(acc.len(), n, "{n} powers of the knob after {n} steps");
+            let top = acc.iter().find(|t| t.waves.len() == n).expect("the highest power");
+            assert_eq!(top.depth, r(1, 2).pow(n as i32), "its depth is the knob's depth to the {n}");
+        }
+        // Different waves stay apart, in the order they came.
+        let w = Term { target: ModTarget::Fm, depth: r(1, 8), waves: vec![Wave { rate: r(1, 4), shape: LfoShape::Sine, phase: r(0, 1), clock: LfoClock::Piece, ctl: WaveCtl::default() }] };
+        let both = mul_terms(&[k.clone()], r(1, 1), &[w.clone()], r(1, 1));
+        assert_eq!(both.len(), 3, "k, w, k×w");
+        assert_eq!(both[2].waves, vec![k.waves[0].clone(), w.waves[0].clone()]);
     }
 
     #[test]
