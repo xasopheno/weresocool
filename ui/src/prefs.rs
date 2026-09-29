@@ -14,6 +14,10 @@ pub struct UiPrefs {
     pub window: Option<[f32; 2]>,
     #[serde(default)]
     pub collapsed: Vec<String>,
+    /// The moving knobs whose second tier — what moves them, and how far —
+    /// is shown, by control id.
+    #[serde(default)]
+    pub mods_open: Vec<String>,
     #[serde(default)]
     pub loop_region: Option<(usize, usize)>,
     #[serde(default)]
@@ -31,7 +35,7 @@ pub struct UiPrefs {
 
 impl Default for UiPrefs {
     fn default() -> Self {
-        Self { window: None, collapsed: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0, mic_sensitivity: None, mic_level: None }
+        Self { window: None, collapsed: Vec::new(), mods_open: Vec::new(), loop_region: None, loop_enabled: false, volume: 1.0, mic_sensitivity: None, mic_level: None }
     }
 }
 

@@ -241,49 +241,60 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
             state.values[i] = c.init;
             actions.push(UiAction::Reset(i));
         }
+        // A moving knob folds what moves it away until asked.
+        if moving {
+            let open = state.mods_open.contains(&c.id);
+            let what = if open { "hide what moves this knob" } else { "show what moves this knob, and how far" };
+            if ui.small_button(if open { "−" } else { "+" }).on_hover_text(what).clicked() {
+                if open {
+                    state.mods_open.remove(&c.id);
+                } else {
+                    state.mods_open.insert(c.id.clone());
+                }
+                actions.push(UiAction::ToggleMods(c.id.clone()));
+            }
+        }
     });
-    // Under a moving knob: how far each thing moves it, then where the hits
-    // have landed.
+    // Under a moving knob, when opened: the knobs on what moves it, then
+    // where the hits have landed.
     let Some(rect) = slider_rect else { return };
-    if !moving {
+    if !moving || !state.mods_open.contains(&c.id) {
         return;
     }
-    for ai in amounts {
-        amount_row(ui, state, ai, rect, actions);
+    if !amounts.is_empty() {
+        ui.horizontal(|ui| {
+            ui.add_space((rect.left() - ui.cursor().left()).max(0.0));
+            for ai in amounts {
+                amount_knob(ui, state, ai, actions);
+                ui.add_space(12.0);
+            }
+        });
     }
     if let Some(m) = &c.moves {
         lane(ui, &c, m, state.values[i], rect.left(), rect.width());
     }
 }
 
-/// One thing that moves a macro, and how far: `amount [slider] 0.68 × draw`,
-/// with the slider under the centre's, so the two line up. Bipolar: below
-/// zero it pulls the other way.
-fn amount_row(ui: &mut egui::Ui, state: &mut UiState, ai: usize, centre_rect: egui::Rect, actions: &mut Vec<UiAction>) {
+/// One thing that moves a macro, and how far, as a knob: the knob, its
+/// number, and `× draw` under it. Bipolar: below zero it pulls the other
+/// way. Double-click puts it back.
+fn amount_knob(ui: &mut egui::Ui, state: &mut UiState, ai: usize, actions: &mut Vec<UiAction>) {
     let Some(a) = state.surface.controls.get(ai).cloned() else { return };
-    let dirty = state.is_dirty(ai);
     let mover = a.moves.clone().unwrap_or_default();
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
-        ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new("    amount").weak()).truncate())
-            .on_hover_text(format!("{}\nhow far `{mover}` moves the knob either side; below zero it pulls the other way\ninit {}   range {} … {}", a.id, fmt_value(a.init, None), fmt_value(a.min, None), fmt_value(a.max, None)));
-        // The same width as the centre's slider, so its travel reads against it.
-        let pad = (centre_rect.left() - ui.cursor().left()).max(0.0);
-        ui.add_space(pad);
-        ui.spacing_mut().slider_width = centre_rect.width();
+    let dirty = state.is_dirty(ai);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
         let value = &mut state.values[ai];
-        let response = slider(ui, value, a.min..=a.max, a.scale.unwrap_or_default());
+        let response = knob(ui, value, a.min..=a.max, a.init, a.scale.unwrap_or_default())
+            .on_hover_text(format!("{}\nhow far `{mover}` moves the knob either side; below zero it pulls the other way\ninit {}   range {} … {}\ndouble-click: back to the written value", a.id, fmt_value(a.init, None), fmt_value(a.min, None), fmt_value(a.max, None)));
         let changed = response.changed();
         state.widget_rects.push((ai, response.rect));
         let value = *value;
-        ui.add_sized([72.0, 18.0], egui::Label::new(egui::RichText::new(fmt_value(value, a.step)).monospace()));
-        ui.label(egui::RichText::new(format!("× {mover}")).weak()).on_hover_text(what_is(&mover));
+        let col = if dirty { theme::accent() } else { theme::panel_text_color() };
+        ui.label(egui::RichText::new(fmt_value(value, a.step)).monospace().small().color(col));
+        ui.label(egui::RichText::new(format!("× {mover}")).weak().small()).on_hover_text(what_is(&mover));
         if changed {
             actions.push(UiAction::ParamChanged { index: ai, value });
-        }
-        if ui.add_enabled(dirty, egui::Button::new("↶").small()).on_hover_text("back to the written value").clicked() {
-            state.values[ai] = a.init;
-            actions.push(UiAction::Reset(ai));
         }
     });
 }
@@ -456,11 +467,11 @@ mod tests {
         actions
     }
 
-    /// A drum macro that moves has its amount and its lane under it, and
-    /// the row after it is drawn below those; the amount has no row of its
-    /// own.
+    /// A drum macro that moves folds what moves it away; opened, the
+    /// amount knob and the lane sit under it, and the next row below those.
+    /// The amount never has a row of its own.
     #[test]
-    fn a_moving_knob_has_its_amount_and_a_lane_under_it() {
+    fn a_moving_knob_folds_its_amount_and_lane_under_it() {
         let path = |lfo_key| CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key };
         let mut moving = control("snare.Snare.tone", 0.5);
         moving.max = 1.0;
@@ -474,12 +485,17 @@ mod tests {
         amount.path = path(Some(weresocool_shared::CtlKey::Depth));
         amount.moves = Some("draw".into());
         let mut state = state_with(vec![moving, still, amount]);
+        // Folded: the centre and the next row, nothing between, no row for the amount.
+        drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
+        assert!(!state.widget_rects.iter().any(|(j, _)| *j == 2), "folded away, and not a row of its own");
+        // Opened: the amount knob under its centre, then the lane, then the next row.
+        state.mods_open.insert("snare.Snare.tone".into());
         drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
         let rect = |i: usize| state.widget_rects.iter().find(|(j, _)| *j == i).map(|(_, r)| *r).expect("drawn");
         assert!(rect(2).top() > rect(0).bottom(), "the amount sits under its centre: {:?} {:?}", rect(0), rect(2));
         assert!(rect(1).top() - rect(2).bottom() > 30.0, "then the lane, then the next row: {:?} {:?}", rect(2), rect(1));
-        assert!((rect(2).left() - rect(0).left()).abs() < 2.0, "the two sliders line up: {:?} {:?}", rect(0), rect(2));
-        assert_eq!(state.widget_rects.iter().filter(|(j, _)| *j == 2).count(), 1, "the amount is drawn once, not also as a row");
+        assert!(rect(2).left() >= rect(0).left() - 2.0, "under the slider, not the label: {:?} {:?}", rect(0), rect(2));
+        assert_eq!(state.widget_rects.iter().filter(|(j, _)| *j == 2).count(), 1, "the amount is drawn once");
     }
 
     #[test]

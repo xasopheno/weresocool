@@ -61,6 +61,8 @@ pub enum UiAction {
     Reset(usize),
     Save,
     ToggleCollapsed(String),
+    /// Show or hide what moves the knob `id`, and how far.
+    ToggleMods(String),
 }
 
 /// A note about the last reload, for the status line.
@@ -85,6 +87,9 @@ pub struct UiState {
     pub levels: Levels,
     pub last_reload: Option<ReloadNote>,
     pub collapsed: HashSet<String>,
+    /// Moving knobs with their second tier shown — what moves them, and
+    /// how far — by control id. Folded by default.
+    pub mods_open: HashSet<String>,
     /// The piece's name, for the title row.
     pub title: String,
     /// A structural knob has been turned and not yet written to the file.

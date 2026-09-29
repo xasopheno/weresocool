@@ -196,14 +196,15 @@ drum you want, and the file has it.
 `weresocool ui piece.socool [--buffer 1024] [--lookahead 2]`
 
 - A drum's macro written as something that moves (`tone: ^1/2 + ^1/4 *
-  strong`, `length: ^1/3 + ^1/5 * Rr(-1..1)`) says so on its row. The
-  knob on the plain part is the centre; a knob that scales a moving term
-  is that term's **amount**, drawn on a row under the centre with its
-  slider lined up beneath — `amount [───●───] 0.25 × draw` — bipolar, so
-  below zero it pulls the other way. Under those, a lane of the last four
-  seconds: one bar per hit, up for more and down for less than the knob,
-  in the knob's own travel. A bright line on the knob jumps to each hit as
-  it sounds. Every `^` is live; a plain number is a number.
+  strong`, `length: ^1/3 + ^1/5 * Rr(-1..1)`) says so on its row, and a
+  bright line on its slider jumps to each hit as it sounds. What moves it
+  is folded away behind a `+` on the row. Opened: one small knob per
+  moving term — the knob that scales it, its **amount**, bipolar, so
+  below zero it pulls the other way — labelled `× draw`, `× drift`, `×
+  strong` in the language's own word; then a lane of the last four
+  seconds, one bar per hit, up for more and down for less than the knob,
+  in the knob's own travel. Which are open is remembered per piece. Every
+  `^` is live; a plain number is a number.
 - Transport, a scrub track with loop handles (click to seek, drag the
   handles to loop), and one collapsible group per def with a row per knob.
   The piece loops.

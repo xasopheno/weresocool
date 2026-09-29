@@ -102,6 +102,7 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Resul
     state.stats.playing = true;
     state.set_surface(prepared.surface, &ParamTable::global().snapshot(256));
     state.collapsed = prefs.prefs.collapsed.iter().cloned().collect::<HashSet<_>>();
+    state.mods_open = prefs.prefs.mods_open.iter().cloned().collect::<HashSet<_>>();
     state.stats.volume = prefs.prefs.volume;
     if let Some(region) = prefs.prefs.loop_region {
         state.scrub.loop_region = Some(region);
@@ -369,7 +370,7 @@ impl App {
         if actions.is_empty() {
             return;
         }
-        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_)));
+        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_) | UiAction::ToggleMods(_)));
         let arc = self.rm.clone();
         let mut rm = if needs_manager { Some(arc.lock().unwrap()) } else { None };
         for action in actions {
@@ -380,6 +381,10 @@ impl App {
                 UiAction::ToggleCollapsed(_) => {
                     let collapsed: Vec<String> = self.state.collapsed.iter().cloned().collect();
                     self.prefs.update(|p| p.collapsed = collapsed);
+                }
+                UiAction::ToggleMods(_) => {
+                    let open: Vec<String> = self.state.mods_open.iter().cloned().collect();
+                    self.prefs.update(|p| p.mods_open = open);
                 }
                 UiAction::Seek(t) => {
                     let rm = rm.as_mut().unwrap();
