@@ -222,3 +222,18 @@ fn a_placed_note_releases_without_a_click() {
         "a placed 55 Hz sine should be as smooth as an unplaced one: {placed:.4} vs {plain:.4}"
     );
 }
+
+/// A drum is a voice like any other: placed, it reaches the near ear louder,
+/// and a draw on its place puts each hit somewhere new.
+#[test]
+fn a_drum_is_placed_like_any_note_and_a_draw_moves_each_hit() {
+    let (l, r) = render("Snare crush | Xa 1 | Binaural | Lm 1/2");
+    assert!(rms(&r) > rms(&l) * 1.4, "on the right: l {} r {}", rms(&l), rms(&r));
+    let (l, r) = render("Snare crush | Xa -1 | Binaural | Lm 1/2");
+    assert!(rms(&l) > rms(&r) * 1.4, "on the left: l {} r {}", rms(&l), rms(&r));
+    let (l, r) = render("Snare crush | Xa Rr(-1..1) | Binaural | Lm 1/2 | Repeat 6");
+    let n = 24_000;
+    let sides: Vec<f64> = (0..6).map(|h| rms(&r[h * n..(h + 1) * n]) / rms(&l[h * n..(h + 1) * n])).collect();
+    assert!(sides.iter().any(|s| *s > 1.2) && sides.iter().any(|s| *s < 1.0 / 1.2), "some hits left, some right: {sides:?}");
+}
+

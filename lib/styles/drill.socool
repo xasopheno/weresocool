@@ -26,18 +26,27 @@
 -- The edits are sized by `FitLength`, so the numbers inside them are
 -- proportions of a beat. The three slow voices each end in a `Gm` knob: that
 -- is their fader, and the M by it takes the voice out.
+--
+-- The drums are placed, for headphones: `Xa` is where a hit is, left to
+-- right, and `Binaural` takes it to the ears. The kick stays dead ahead. The
+-- snare sways, slowly, on a `Walk`; every hat lands somewhere new. The edits
+-- move as they play: the machine-gun crosses the head left to right, the
+-- sevens cross it the other way as they die, the fives fall off to the left,
+-- the dive falls from above. `throw` catches all of it after.
 
 drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
 
+sway = Lfo { rate: ^1/16, depth: 1, shape: Walk }
+
 -- The kick sits dark and drifts a little over the bars.
-kick = { Kick 909 Ctl { attack: 603/1000, body: 273/1000, tone: ^3/20 + ^3/50 * drift, length: ^1/3 } | Gm 1 }
+kick = { Kick 909 Ctl { attack: 603/1000, body: 273/1000, tone: ^3/20 + ^3/50 * drift, length: ^1/3 } | Gm 1 | Binaural }
 
 -- The edits are timbral as well as rhythmic: every snare is a different
 -- snare, in brightness and in length.
-snare = { Snare crush Ctl { attack: 3/4, wires: 1/2, tone: ^3/5 + ^17/25 * Rr(^-1..^1), length: ^1/3 + ^67/100 * Rr(^-1..^1) } | Gm 3/4 }
+snare = { Snare crush Ctl { attack: 3/4, wires: 1/2, tone: ^3/5 + ^17/25 * Rr(^-1..^1), length: ^1/3 + ^67/100 * Rr(^-1..^1) } | Gm 3/4 | Xa ^1/2 { max: 1, name: "sway" } * sway | Binaural }
 
 -- Every hat a different hat: its metal and its length new each hit.
-hat = { HiHat 909 Ctl { attack: 1/2, metal: ^1/2 + ^37/50 * Rr(^-1..^1), length: ^1/4 + ^1/5 * Rr(^-1..^1) } | Gm 1/2 }
+hat = { HiHat 909 Ctl { attack: 1/2, metal: ^1/2 + ^37/50 * Rr(^-1..^1), length: ^1/4 + ^1/5 * Rr(^-1..^1) } | Gm 1/2 | Xa ^3/4 { max: 3/2, name: "scatter" } * Rr(^-1..^1) | Binaural }
 
 -- The rulers, and then the edits: each one exactly a beat.
 beat = { Silence 1 }
@@ -68,16 +77,23 @@ back = {
     ]
 }
 
-five = { Overlay [beat, snare | Accum 5 [Fm 15/16 | Gm 7/8] | FitLength beat, beat] }
+five = { Overlay [beat, snare | Accum 5 [Fm 15/16 | Gm 7/8 | Xa -1/4] | FitLength beat, beat] }
 
-seven = { Overlay [beat, beat, hat | Accum 7 [Gm 4/5] | FitLength beat] }
+seven = { Overlay [beat, beat, hat | Xa 1 | Accum 7 [Gm 4/5 | Xa -2/7] | FitLength beat] }
 
-machine = { Overlay [beat, snare | Gm 3/5 | Accum 16 [Fm 33/32] | FitLength beat, beat] }
+machine = { Overlay [beat, snare | Gm 3/5 | Xa -1 | Accum 16 [Fm 33/32 | Xa 1/8] | FitLength beat, beat] }
 
 dive = {
     Overlay [
         beat,
-        Seq [snare | Fm Lfo { base: 1, rate: 4, depth: 2, shape: Env [1, 0], clock: Note } | Lm 3, Silence 1] | FitLength beat,
+        Seq [
+            snare
+            | Fm Lfo { base: 1, rate: 4, depth: 2, shape: Env [1, 0], clock: Note }
+            | Ya Lfo { base: 3/2, rate: 4, depth: -2, shape: Env [1, 0], clock: Note }
+            | Lm 3,
+            Silence 1,
+        ]
+        | FitLength beat,
         Seq [Silence 3, hat] | FitLength beat,
     ]
 }
