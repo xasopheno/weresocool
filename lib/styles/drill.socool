@@ -18,20 +18,26 @@
 --   Seq [drill.boom, drill.five, drill.back, drill.machine] | Repeat 4
 
 -- A drum's macro takes any value, read at each hit: a knob plus something
--- that moves it. `Rr(-1..1)` is a new value every hit, either side of the
--- knob; `drift` (a `Walk`) a slow wander.
+-- that moves it. `Rr(lo..hi)` is a new value every hit, between two ends
+-- that are knobs too — pull one end in and the drum leans, mostly one way,
+-- now and then the other; `drift` (a `Walk`) is a slow wander whose rate is
+-- a knob. In the UI each moving knob has a `+`: what moves it, and how far.
+--
+-- The edits are sized by `FitLength`, so the numbers inside them are
+-- proportions: a `Lm ^2` inside a beat is two parts of that beat, and
+-- turning it reshapes the edit without moving the beat.
 
-drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
 
 -- The kick sits dark and drifts a little over the bars.
-kick = { Kick 909 Ctl { attack: 603/1000, body: 273/1000, tone: ^3/20 + ^3/50 * drift, length: 1/3 } | Gm 1 }
+kick = { Kick 909 Ctl { attack: 603/1000, body: 273/1000, tone: ^3/20 + ^3/50 * drift, length: ^1/3 } | Gm 1 }
 
 -- The edits are timbral as well as rhythmic: every snare is a different
 -- snare, in brightness and in length.
-snare = { Snare crush Ctl { attack: 3/4, wires: 1/2, tone: ^3/5 + ^17/25 * Rr(-1..1), length: ^1/3 + ^67/100 * Rr(-1..1) } | Gm 3/4 }
+snare = { Snare crush Ctl { attack: 3/4, wires: 1/2, tone: ^3/5 + ^17/25 * Rr(^-1..^1), length: ^1/3 + ^67/100 * Rr(^-1..^1) } | Gm 3/4 }
 
 -- Every hat a different hat: its metal and its length new each hit.
-hat = { HiHat 909 Ctl { attack: 1/2, metal: ^1/2 + ^37/50 * Rr(-1..1), length: ^1/4 + ^1/5 * Rr(-1..1) } | Gm 1/2 }
+hat = { HiHat 909 Ctl { attack: 1/2, metal: ^1/2 + ^37/50 * Rr(^-1..^1), length: ^1/4 + ^1/5 * Rr(^-1..^1) } | Gm 1/2 }
 
 -- The rulers, and then the edits: each one exactly a beat.
 beat = { Silence 1 }
@@ -48,8 +54,8 @@ four = { Silence 16 }
 -- be mixed apart. A lane with nothing in it is a silent beat.
 boom = {
     Overlay [
-        Seq [kick | Lm 2, Silence 1, kick | Gm 2/3] | FitLength beat,
-        Seq [Silence 2, snare | Gm 1/3, Silence 1] | FitLength beat,
+        Seq [kick | Lm ^2, Silence ^1, kick | Gm ^2/3] | FitLength beat,
+        Seq [Silence ^2, snare | Gm ^1/3, Silence ^1] | FitLength beat,
         beat,
     ]
 }
@@ -57,28 +63,28 @@ boom = {
 back = {
     Overlay [
         beat,
-        Seq [Silence 2, snare | Lm 2] | FitLength beat,
-        Seq [hat, hat | Gm 1/2, Silence 2] | FitLength beat,
+        Seq [Silence ^2, snare | Lm ^2] | FitLength beat,
+        Seq [hat, hat | Gm ^1/2, Silence ^2] | FitLength beat,
     ]
 }
 
-five = { Overlay [beat, snare | Accum 5 [Fm 15/16 | Gm 7/8] | FitLength beat, beat] }
+five = { Overlay [beat, snare | Accum 5 [Fm ^15/16 | Gm ^7/8] | FitLength beat, beat] }
 
-seven = { Overlay [beat, beat, hat | Accum 7 [Gm 4/5] | FitLength beat] }
+seven = { Overlay [beat, beat, hat | Accum 7 [Gm ^4/5] | FitLength beat] }
 
-machine = { Overlay [beat, snare | Gm 3/5 | Accum 16 [Fm 33/32] | FitLength beat, beat] }
+machine = { Overlay [beat, snare | Gm ^3/5 | Accum 16 [Fm ^33/32] | FitLength beat, beat] }
 
 dive = {
     Overlay [
         beat,
-        Seq [snare | Fm Lfo { base: 1, rate: 4, depth: 2, shape: Env [1, 0], clock: Note } | Lm 3, Silence 1] | FitLength beat,
-        Seq [Silence 3, hat] | FitLength beat,
+        Seq [snare | Fm Lfo { base: 1, rate: ^4, depth: ^2, shape: Env [1, 0], clock: Note } | Lm ^3, Silence ^1] | FitLength beat,
+        Seq [Silence ^3, hat] | FitLength beat,
     ]
 }
 
 triple = { Overlay [kick | Repeat 3 | FitLength beat, beat, beat] }
 
-gap = { Overlay [Seq [kick, Silence 3] | FitLength beat, beat, beat] }
+gap = { Overlay [Seq [kick, Silence ^3] | FitLength beat, beat, beat] }
 
 pad = {
     Overlay [Tri | Pa -1/2, Tri | Fm 1004/1000 | Pa 1/2]
