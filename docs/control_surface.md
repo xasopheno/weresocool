@@ -253,7 +253,10 @@ ones. Nothing has to be written for it — the points remember the defs
 they came through — though a `#tag` is matched the same way, and a
 group whose def has a `Gm` knob is muted through that knob instead. A
 voice is muted whole: if one voice plays `Seq [a, b]`, muting `a` takes
-`b` with it.
+`b` with it. A voice under several defs (`bell | echo`) is decided by all
+of them at once: muted if any is muted, heard under a solo if any is
+soloed. So soloing `bell` keeps its echo, and muting `echo` takes out
+what came through it.
 
 ## Switching a stage off
 

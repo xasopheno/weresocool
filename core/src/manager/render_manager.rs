@@ -510,6 +510,12 @@ impl RenderManager {
         self.audio_engine.set_gain_for_tagged_voices(tag, gain)
     }
 
+    /// Every voice's gain from all the tags it carries at once; see
+    /// `AudioEngine::set_gains_by_tags`.
+    pub fn set_gains_by_tags(&mut self, gain_of: &dyn Fn(&[&str]) -> f64) {
+        self.audio_engine.set_gains_by_tags(gain_of)
+    }
+
     /// Hot-swap the current render's voices in place, preserving the playhead
     /// and emitting NO render events. See `AudioEngine::swap_current_render`.
     ///

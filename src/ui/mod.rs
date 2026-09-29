@@ -188,15 +188,15 @@ impl App {
     }
 
     fn reapply_gains(&mut self, rm: &mut RenderManager) {
+        // Tagged voices, all at once: a voice under `bell | echo` carries
+        // both, and is decided by both.
+        let groups = self.state.groups.clone();
+        rm.set_gains_by_tags(&|tags| weresocool_ui::gain_for_tags(tags, &groups));
+        // A group the engine cannot fade is muted through its `Gm` knob.
         let any_solo = self.state.groups.iter().any(|g| g.soloed);
-        let groups: Vec<(String, bool, bool, Option<usize>)> =
-            self.state.groups.iter().map(|g| (g.name.clone(), g.taggable, g.muted || (any_solo && !g.soloed), g.gm_control)).collect();
-        for (name, taggable, silenced, gm) in groups {
-            if taggable {
-                rm.set_gain_for_tagged_voices(&name, if silenced { 0.0 } else { 1.0 });
-            } else if let Some(i) = gm {
-                self.write_param(i);
-            }
+        let via_gm: Vec<usize> = self.state.groups.iter().filter(|g| !g.taggable && (g.muted || any_solo)).filter_map(|g| g.gm_control).collect();
+        for i in via_gm {
+            self.write_param(i);
         }
     }
 

@@ -170,6 +170,22 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
     });
 }
 
+/// What a voice carrying `tags` (the defs it came through) plays at: nothing
+/// if any of them is muted, or if something is soloed and none of them is;
+/// otherwise as written. One voice, every tag, one answer — `bell | echo` is
+/// out when either is muted and in when either is soloed.
+pub fn gain_for_tags(tags: &[&str], groups: &[GroupMeta]) -> f64 {
+    let has = |name: &str| tags.iter().any(|t| *t == name);
+    if groups.iter().any(|g| g.taggable && g.muted && has(&g.name)) {
+        return 0.0;
+    }
+    let any_solo = groups.iter().any(|g| g.soloed);
+    if any_solo && !groups.iter().any(|g| g.soloed && has(&g.name)) {
+        return 0.0;
+    }
+    1.0
+}
+
 /// How far back a moving knob's lane reaches.
 const LANE_SPAN: std::time::Duration = std::time::Duration::from_secs(4);
 /// How long a hit's marker stays lit on the knob.
@@ -667,6 +683,28 @@ mod tests {
         set_bypass(&mut state, 1, true, &mut actions);
         assert_eq!(actions.last(), Some(&UiAction::Bypass { id: "throw.Delay.mix".into(), on: true }));
         assert!(!state.bypassed.contains("throw.Delay.mix"));
+    }
+
+    /// A voice under two defs is decided by both at once: muting the echo
+    /// takes the bell with it, soloing the bell keeps it though the echo is
+    /// not soloed, and muting the bell holds however many defs come after.
+    #[test]
+    fn a_voice_under_two_defs_is_muted_by_either_and_soloed_by_either() {
+        let meta = |name: &str, muted: bool, soloed: bool| GroupMeta { name: name.into(), taggable: true, gm_control: None, muted, soloed };
+        let quiet = [meta("bell", false, false), meta("echo", false, false), meta("reese", false, false)];
+        assert_eq!(gain_for_tags(&["bell", "echo"], &quiet), 1.0);
+        let bell_muted = [meta("bell", true, false), meta("echo", false, false), meta("reese", false, false)];
+        assert_eq!(gain_for_tags(&["bell", "echo"], &bell_muted), 0.0, "muted, whatever comes after it");
+        assert_eq!(gain_for_tags(&["reese"], &bell_muted), 1.0);
+        let echo_muted = [meta("bell", false, false), meta("echo", true, false), meta("reese", false, false)];
+        assert_eq!(gain_for_tags(&["bell", "echo"], &echo_muted), 0.0, "an effect def's mute takes what came through it");
+        let bell_solo = [meta("bell", false, true), meta("echo", false, false), meta("reese", false, false)];
+        assert_eq!(gain_for_tags(&["bell", "echo"], &bell_solo), 1.0, "soloed: heard though its echo is not");
+        assert_eq!(gain_for_tags(&["reese"], &bell_solo), 0.0);
+        let mut untaggable = quiet.clone();
+        untaggable[0].taggable = false;
+        untaggable[0].muted = true;
+        assert_eq!(gain_for_tags(&["bell", "echo"], &untaggable), 1.0, "a group the engine cannot fade is muted through its Gm, not here");
     }
 
     #[test]

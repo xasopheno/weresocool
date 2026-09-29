@@ -545,6 +545,21 @@ impl AudioEngine {
         matched
     }
 
+    /// Set every current voice's `gain_mul` from the tags it carries — the
+    /// `names` and `groups` of its ops, together. One pass, one answer per
+    /// voice: a voice under two defs (`bell | echo`) is muted if either is,
+    /// and heard under a solo if either is soloed. Setting tag by tag cannot
+    /// say that: the last tag written wins.
+    pub fn set_gains_by_tags(&mut self, gain_of: &dyn Fn(&[&str]) -> f64) {
+        if let Some(voices) = self.current_render().as_mut() {
+            for voice in voices.iter_mut() {
+                let tags: Vec<&str> = voice.ops.iter().flat_map(|op| op.names.iter().chain(op.groups.iter())).map(String::as_str).collect();
+                let gain = gain_of(&tags);
+                voice.gain_mul = gain;
+            }
+        }
+    }
+
     /// Replace the *current* render's voices in place, preserving the playhead
     /// (`samples_processed`). Each new voice is seeked to the current render
     /// position so the timeline continues uninterrupted — used for live mix

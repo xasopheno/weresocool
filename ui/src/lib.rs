@@ -28,7 +28,7 @@ pub mod widgets;
 
 pub use clock::PlayClock;
 pub use meters::{meter, Level, Levels};
-pub use panels::{rebind_values, surface_panels, GroupMeta};
+pub use panels::{gain_for_tags, rebind_values, surface_panels, GroupMeta};
 pub use prefs::UiPrefs;
 pub use timeline::{timeline, Geometry, ScrubDrag, ScrubState};
 pub use transport::{hotkeys, transport, MicStats, Stats};
