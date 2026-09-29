@@ -195,8 +195,22 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         }
         let how = if c.structural { "\nstructural: letting go writes the number into the file, which reloads" } else { "" };
         let what = c.moves.as_deref().map(|m| format!("\nmoves from hit to hit on {m}; the hits show under the knob")).unwrap_or_default();
-        ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(label)).truncate())
+        // A moving knob folds what moves it away until asked: `+` by its name.
+        let label_w = if moving { 98.0 } else { 120.0 };
+        ui.add_sized([label_w, 18.0], egui::Label::new(egui::RichText::new(label)).truncate())
             .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}{what}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
+        if moving {
+            let open = state.mods_open.contains(&c.id);
+            let hint = if open { "hide what moves this knob" } else { "show what moves this knob, and how far" };
+            if ui.add_sized([18.0, 18.0], egui::Button::new(if open { "−" } else { "+" }).small()).on_hover_text(hint).clicked() {
+                if open {
+                    state.mods_open.remove(&c.id);
+                } else {
+                    state.mods_open.insert(c.id.clone());
+                }
+                actions.push(UiAction::ToggleMods(c.id.clone()));
+            }
+        }
         let scale = c.scale.unwrap_or_default();
         let value = &mut state.values[i];
         let response = match c.style {
@@ -240,19 +254,6 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         if ui.add_enabled(dirty, egui::Button::new("↶").small()).on_hover_text("back to the written value").clicked() {
             state.values[i] = c.init;
             actions.push(UiAction::Reset(i));
-        }
-        // A moving knob folds what moves it away until asked.
-        if moving {
-            let open = state.mods_open.contains(&c.id);
-            let what = if open { "hide what moves this knob" } else { "show what moves this knob, and how far" };
-            if ui.small_button(if open { "−" } else { "+" }).on_hover_text(what).clicked() {
-                if open {
-                    state.mods_open.remove(&c.id);
-                } else {
-                    state.mods_open.insert(c.id.clone());
-                }
-                actions.push(UiAction::ToggleMods(c.id.clone()));
-            }
         }
     });
     // Under a moving knob, when opened: the knobs on what moves it, then
