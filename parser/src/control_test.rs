@@ -724,8 +724,8 @@ fn a_knob_can_declare_its_scale() {
 }
 
 /// A drum macro written as a knob plus something that moves — a cell, a
-/// draw — says so to the surface, and a knob on the amount is the macro's
-/// second knob.
+/// draw — says so to the surface, and a knob on the amount is a `depth` on
+/// the macro's path, either side of the centre.
 #[test]
 fn a_moving_macro_says_what_moves_it() {
     let s = surface(
@@ -735,7 +735,10 @@ fn a_moving_macro_says_what_moves_it() {
     let len = by("hat.HiHat.length");
     assert_eq!(len.moves.as_deref(), Some("strong"));
     assert!(!len.structural, "a macro is read at each hit");
-    assert_eq!(by("hat.HiHat.length[1]").moves.as_deref(), Some("strong"), "the amount knob is the macro's too");
+    let amount = by("hat.HiHat.length.depth");
+    assert_eq!(amount.moves.as_deref(), Some("strong"), "the amount knob says what it scales");
+    assert_eq!(amount.path.lfo_key, Some(CtlKey::Depth));
+    assert_eq!((amount.min, amount.max, amount.init), (-1.0, 1.0, 1.0 / 3.0));
     assert_eq!(by("hat.HiHat.tone").moves.as_deref(), Some("draw"));
     // A macro with no knob has no row.
     assert!(!s.controls.iter().any(|c| c.id.contains("metal")));

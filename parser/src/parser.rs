@@ -1264,19 +1264,41 @@ pub fn drum_number<T>(
     // each visit, where a cell steps, a draw rolls, and a macro's wave
     // becomes a term the voice reads at each hit (`normalize::drum_visit`).
     if !v.later.is_empty() || v.has_waves() {
-        // A knob written inside it (`tone: ^1/2 + 1/4 * Rr(-1..1)`) is
+        // A knob written inside it (`tone: ^1/2 + ^1/4 * Rr(-1..1)`) is
         // named for its drum and key like any drum knob, so the surface
-        // shows it, and told what moves the macro around it, so the surface
-        // can draw the hits under it. It stays in the value, where the voice
-        // reads it with the rest.
-        let slots = v.knob_slots();
-        if !slots.is_empty() {
-            defs.surface.name_slots(&slots, op, Some(&name), None);
+        // shows it, and told what moves the macro, so the surface can draw
+        // the hits under it. A knob on the plain part is the centre; one
+        // that scales a moving term — inside a cell's or draw's coefficient,
+        // or riding a wave — is that term's amount, either side of the
+        // centre, so it is a `depth` on the same path. Both stay in the
+        // value, where the voice reads them with the rest.
+        let centre: Vec<u32> = v.knobs.iter().filter(|k| k.waves.is_empty()).flat_map(|k| k.slots.iter().map(|(s, _)| *s)).collect();
+        let mut amounts: Vec<(u32, String)> = v.knobs.iter().filter(|k| !k.waves.is_empty()).flat_map(|k| k.slots.iter().map(|(s, _)| (*s, "wave".to_string()))).collect();
+        for l in &v.later {
+            let term = Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: vec![l.clone()] };
+            let mover = what_moves(&term);
+            amounts.extend(l.coef.knob_slots().into_iter().map(|s| (s, mover.clone())));
+        }
+        if !centre.is_empty() {
+            defs.surface.name_slots(&centre, op, Some(&name), None);
             let moves = what_moves(&v);
-            for &s in &slots {
+            for &s in &centre {
                 if let Some(c) = defs.surface.controls.get_mut(s as usize) {
                     c.moves = Some(moves.clone());
                 }
+            }
+        }
+        for (s, mover) in amounts {
+            defs.surface.name_slots(&[s], op, Some(&name), None);
+            if let Some(c) = defs.surface.controls.get_mut(s as usize) {
+                c.path.lfo_key = Some(weresocool_shared::CtlKey::Depth);
+                if !c.min.is_finite() {
+                    c.min = -1.0;
+                }
+                if !c.max.is_finite() {
+                    c.max = 1.0;
+                }
+                c.moves = Some(mover);
             }
         }
         return Ok((name.clone(), Rational64::new(0, 1), None, Some(weresocool_ast::DrumArg { key: name, value: v })));

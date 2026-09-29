@@ -18,14 +18,14 @@
 drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
 
 -- A drummer, not a machine: every hit a little different.
-kick = { Kick acoustic Ctl { attack: 1/2, body: 1/2, tone: ^2/5 + 1/10 * Rr(-1..1), length: 2/5 } | Gm 1 }
+kick = { Kick acoustic Ctl { attack: 1/2, body: 1/2, tone: ^2/5 + ^1/10 * Rr(-1..1), length: 2/5 } | Gm 1 }
 
-snare = { Snare wsc Ctl { attack: ^1/2 + 1/10 * Rr(-1..1), wires: ^1/2 + 1/10 * Rr(-1..1), tone: ^1/2 + 1/10 * Rr(-1..1), length: 1/2 } | Gm 3/4 }
+snare = { Snare wsc Ctl { attack: ^1/2 + ^1/10 * Rr(-1..1), wires: ^1/2 + ^1/10 * Rr(-1..1), tone: ^1/2 + ^1/10 * Rr(-1..1), length: 1/2 } | Gm 3/4 }
 
-ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: ^1/2 + 1/4 * Rr(-1..1), length: 1/2 } | Gm 1/2 }
+ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: ^1/2 + ^1/4 * Rr(-1..1), length: 1/2 } | Gm 1/2 }
 
 -- The hand on the hat is never quite still.
-hat = { HiHat acoustic Ctl { attack: 1/2, metal: ^1/2 + 1/5 * drift, length: ^1/3 + 1/10 * Rr(-1..1) } | Gm 1/2 }
+hat = { HiHat acoustic Ctl { attack: 1/2, metal: ^1/2 + ^1/5 * drift, length: ^1/3 + ^1/10 * Rr(-1..1) } | Gm 1/2 }
 
 -- Two FM pairs: the tine's body, whose brightness falls as it rings, and the
 -- bell at fourteen times the note that is the Rhodes' bark; a slow tremolo.

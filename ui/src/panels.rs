@@ -119,6 +119,10 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                             ui.style_mut().visuals.override_text_color = Some(theme::dim());
                         }
                         for slot in &slots {
+                            // A moving macro's amount is drawn under its centre.
+                            if state.surface.controls.get(*slot as usize).is_some_and(is_amount) {
+                                continue;
+                            }
                             control_row(ui, state, *slot as usize, actions);
                         }
                     });
@@ -156,12 +160,32 @@ const LANE_SPAN: std::time::Duration = std::time::Duration::from_secs(4);
 /// How long a hit's marker stays lit on the knob.
 const MARKER_FADE: f32 = 0.35;
 
+/// The knob on how far a moving macro moves (`^1/2 + ^1/4 * Rr(-1..1)`: the
+/// `1/4`), a `depth` on the macro's path. Drawn under the centre's row.
+fn is_amount(c: &weresocool_shared::Control) -> bool {
+    c.moves.is_some() && c.path.lfo_key == Some(weresocool_shared::CtlKey::Depth)
+}
+
+/// The amounts that belong under this centre: same def, drum and key.
+fn amounts_of(state: &UiState, c: &weresocool_shared::Control) -> Vec<usize> {
+    state
+        .surface
+        .controls
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| is_amount(a) && a.path.def == c.path.def && a.path.op == c.path.op && a.path.key == c.path.key && a.path.index == c.path.index)
+        .map(|(i, _)| i)
+        .collect()
+}
+
 fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut Vec<UiAction>) {
     let Some(c) = state.surface.controls.get(i).cloned() else { return };
     let dirty = state.is_dirty(i);
     // A drum macro that moves from hit to hit: the hits are drawn on the
-    // knob and in a lane under it.
+    // knob and in a lane under it, with the amount of each thing that moves
+    // it between the two.
     let moving = c.moves.is_some() && c.style == CtlStyle::Slider;
+    let amounts = if moving { amounts_of(state, &c) } else { Vec::new() };
     let mut slider_rect = None;
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
@@ -218,9 +242,59 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
             actions.push(UiAction::Reset(i));
         }
     });
-    // Under a moving knob: where the hits have landed.
-    if let (true, Some(m), Some(rect)) = (moving, &c.moves, slider_rect) {
+    // Under a moving knob: how far each thing moves it, then where the hits
+    // have landed.
+    let Some(rect) = slider_rect else { return };
+    if !moving {
+        return;
+    }
+    for ai in amounts {
+        amount_row(ui, state, ai, rect, actions);
+    }
+    if let Some(m) = &c.moves {
         lane(ui, &c, m, state.values[i], rect.left(), rect.width());
+    }
+}
+
+/// One thing that moves a macro, and how far: `amount [slider] 0.68 × draw`,
+/// with the slider under the centre's, so the two line up. Bipolar: below
+/// zero it pulls the other way.
+fn amount_row(ui: &mut egui::Ui, state: &mut UiState, ai: usize, centre_rect: egui::Rect, actions: &mut Vec<UiAction>) {
+    let Some(a) = state.surface.controls.get(ai).cloned() else { return };
+    let dirty = state.is_dirty(ai);
+    let mover = a.moves.clone().unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
+        ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new("    amount").weak()).truncate())
+            .on_hover_text(format!("{}\nhow far `{mover}` moves the knob either side; below zero it pulls the other way\ninit {}   range {} … {}", a.id, fmt_value(a.init, None), fmt_value(a.min, None), fmt_value(a.max, None)));
+        // The same width as the centre's slider, so its travel reads against it.
+        let pad = (centre_rect.left() - ui.cursor().left()).max(0.0);
+        ui.add_space(pad);
+        ui.spacing_mut().slider_width = centre_rect.width();
+        let value = &mut state.values[ai];
+        let response = slider(ui, value, a.min..=a.max, a.scale.unwrap_or_default());
+        let changed = response.changed();
+        state.widget_rects.push((ai, response.rect));
+        let value = *value;
+        ui.add_sized([72.0, 18.0], egui::Label::new(egui::RichText::new(fmt_value(value, a.step)).monospace()));
+        ui.label(egui::RichText::new(format!("× {mover}")).weak()).on_hover_text(what_is(&mover));
+        if changed {
+            actions.push(UiAction::ParamChanged { index: ai, value });
+        }
+        if ui.add_enabled(dirty, egui::Button::new("↶").small()).on_hover_text("back to the written value").clicked() {
+            state.values[ai] = a.init;
+            actions.push(UiAction::Reset(ai));
+        }
+    });
+}
+
+/// A line on what moves a macro, in the language's own terms.
+fn what_is(mover: &str) -> String {
+    match mover {
+        "draw" => "a draw (`Rr`, `Rc`): a new value every hit, under `rand_seed`".to_string(),
+        "cell" => "a cell `[a, b, c]`: one value per step, round and round with the Repeat".to_string(),
+        "wave" => "an Lfo: read on the piece clock where each hit falls".to_string(),
+        name => format!("the value `{name}`, as it is at each hit"),
     }
 }
 
@@ -382,20 +456,30 @@ mod tests {
         actions
     }
 
-    /// A drum macro that moves has its lane under it, and the row after it
-    /// is still drawn below that.
+    /// A drum macro that moves has its amount and its lane under it, and
+    /// the row after it is drawn below those; the amount has no row of its
+    /// own.
     #[test]
-    fn a_moving_knob_has_a_lane_under_it() {
+    fn a_moving_knob_has_its_amount_and_a_lane_under_it() {
+        let path = |lfo_key| CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key };
         let mut moving = control("snare.Snare.tone", 0.5);
         moving.max = 1.0;
-        moving.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: None };
-        moving.moves = Some("cell".into());
+        moving.path = path(None);
+        moving.moves = Some("draw".into());
         let mut still = control("snare.Snare.length", 0.5);
         still.max = 1.0;
-        let mut state = state_with(vec![moving, still]);
+        let mut amount = control("snare.Snare.tone.depth", 0.25);
+        amount.min = -1.0;
+        amount.max = 1.0;
+        amount.path = path(Some(weresocool_shared::CtlKey::Depth));
+        amount.moves = Some("draw".into());
+        let mut state = state_with(vec![moving, still, amount]);
         drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
         let rect = |i: usize| state.widget_rects.iter().find(|(j, _)| *j == i).map(|(_, r)| *r).expect("drawn");
-        assert!(rect(1).top() - rect(0).bottom() > 30.0, "the lane sits between the two rows: {:?} {:?}", rect(0), rect(1));
+        assert!(rect(2).top() > rect(0).bottom(), "the amount sits under its centre: {:?} {:?}", rect(0), rect(2));
+        assert!(rect(1).top() - rect(2).bottom() > 30.0, "then the lane, then the next row: {:?} {:?}", rect(2), rect(1));
+        assert!((rect(2).left() - rect(0).left()).abs() < 2.0, "the two sliders line up: {:?} {:?}", rect(0), rect(2));
+        assert_eq!(state.widget_rects.iter().filter(|(j, _)| *j == 2).count(), 1, "the amount is drawn once, not also as a row");
     }
 
     #[test]

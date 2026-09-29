@@ -22,13 +22,13 @@
 drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
 
 -- How hard the kick is folded changes every hit.
-kick = { Kick 909 Ctl { attack: 3/4, body: ^1/2 + 1/3 * Rr(-1..1), tone: 1/2, length: 2/5 } | Gm 1 | Drive Ctl { gain: 3, out: 1/2, shape: Fold } }
+kick = { Kick 909 Ctl { attack: 3/4, body: ^1/2 + ^1/3 * Rr(-1..1), tone: 1/2, length: 2/5 } | Gm 1 | Drive Ctl { gain: 3, out: 1/2, shape: Fold } }
 
 -- Every hit a different voicing and a stick that lands softer or harder:
 -- a break cut from several records.
-snare = { Snare wsc Ctl { attack: ^3/4 + 1/5 * Rr(-1..1), wires: 1/2, tone: ^3/5 + 1/3 * Rr(-1..1), length: 2/5 } | Gm 1 }
+snare = { Snare wsc Ctl { attack: ^3/4 + ^1/5 * Rr(-1..1), wires: 1/2, tone: ^3/5 + ^1/3 * Rr(-1..1), length: 2/5 } | Gm 1 }
 
-ride = { Ride acoustic Ctl { attack: 1/2, metal: ^1/2 + 1/5 * drift, length: 1/2 } | Gm 2/5 }
+ride = { Ride acoustic Ctl { attack: 1/2, metal: ^1/2 + ^1/5 * drift, length: 1/2 } | Gm 2/5 }
 
 -- The rulers: a beat, the seven-beat bar, the bar short its last beat, and
 -- the eight-bar phrase the melody spans.

@@ -36,18 +36,18 @@ strong = [1, 1/3, 2/3, 1/3]
 build = Lfo { rate: 1/32, depth: 1, shape: Saw }
 
 -- The kick grows longer across the eight bars, then starts short again.
-kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^1/2 + 1/5 * build } | Gm 1 }
+kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^1/2 + ^1/5 * build } | Gm 1 }
 
-clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 + 1/10 * Rr(-1..1), tone: 1/2, length: 1/2 } | Gm 3/4 }
+clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 + ^1/10 * Rr(-1..1), tone: 1/2, length: 1/2 } | Gm 3/4 }
 
 -- The hats open a little on the beat and choke off it, as a hand on a
 -- hat does, and the metal drifts.
-hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 + 1/4 * drift, length: ^1/6 + 1/3 * strong } | Gm 1/2 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 + ^1/4 * drift, length: ^1/6 + ^1/3 * strong } | Gm 1/2 }
 
 -- The open hat opens further across the eight bars, then snaps back.
-open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/3 + 1/4 * build } | Gm 2/5 }
+open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/3 + ^1/4 * build } | Gm 2/5 }
 
-bell = { Cowbell 808 Ctl { tone: ^1/2 + 1/3 * Rr(-1..1), length: 1/2 } | Gm 1/4 }
+bell = { Cowbell 808 Ctl { tone: ^1/2 + ^1/3 * Rr(-1..1), length: 1/2 } | Gm 1/4 }
 
 -- The rulers. The swing is `Lm [7, 5]`: each pair of sixteenths split
 -- seven to five, whatever the tempo.
