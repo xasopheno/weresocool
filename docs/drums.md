@@ -299,7 +299,7 @@ Gm strong | HiHat 909 { metal: ^1/2 + 1/4 * drift, length: ^1/6 + 1/3 * strong }
 
 | what moves it | what it does |
 |---|---|
-| a draw, `Rr(-1..1)` | a new random value every hit, either side of the knob |
+| a draw, `Rr(-1..1)` | a new random value every hit, either side of the knob; `Rr(^-1..^1/4)` puts a knob on each end, so it leans — mostly one way, now and then the other |
 | a cell, `[1, 1/3, 2/3, 1/3]` | one value per step, round and round with the `Repeat`: the accent row, written — and the same cell on `Gm` is the velocity that goes with it |
 | a `Walk` Lfo | a slow, smooth random wander |
 | a `Saw` Lfo at a slow rate | a ramp across a section, starting again each time round |

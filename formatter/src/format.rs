@@ -1528,7 +1528,7 @@ fn format_full_value<'a>(
                 let docs: Vec<_> = items.iter().map(|i| format_full_value(arena, surface, i)).collect();
                 arena.text("[").append(arena.intersperse(docs, arena.text(", "))).append(arena.text("]"))
             }
-            LaterKind::Range(lo, hi) => arena.text("Rr(").append(format_rational(arena, lo)).append(arena.text("..")).append(format_rational(arena, hi)).append(arena.text(")")),
+            LaterKind::Range(lo, hi) => arena.text("Rr(").append(format_full_value(arena, surface, lo)).append(arena.text("..")).append(format_full_value(arena, surface, hi)).append(arena.text(")")),
             LaterKind::Choice(cs) => {
                 let docs: Vec<_> = cs.iter().map(|c| format_rational(arena, c)).collect();
                 arena.text("Rc(").append(arena.intersperse(docs, arena.text(", "))).append(arena.text(")"))

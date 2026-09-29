@@ -742,7 +742,24 @@ fn a_moving_macro_says_what_moves_it() {
     assert_eq!(by("hat.HiHat.tone").moves.as_deref(), Some("draw"));
     // A macro with no knob has no row.
     assert!(!s.controls.iter().any(|c| c.id.contains("metal")));
+    // Knobs on a draw's ends: how far it goes each way, live, under the centre.
+    let s2 = surface("hat = { HiHat pop { length: ^1/2 + ^1/3 * Rr(^-1..^1/2), tone: Rr(^1/4..^3/4) } }\nmain = { hat }\n");
+    let by2 = |id: &str| s2.controls.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id} in {:?}", s2.controls.iter().map(|c| &c.id).collect::<Vec<_>>())).clone();
+    assert_eq!(by2("hat.HiHat.length.depth").moves.as_deref(), Some("draw"));
+    let (from, to) = (by2("hat.HiHat[1].length.depth"), by2("hat.HiHat[2].length.depth"));
+    assert_eq!((from.moves.as_deref(), from.init, from.min), (Some("draw from"), -1.0, -1.0));
+    assert_eq!((to.moves.as_deref(), to.init, to.max), (Some("draw to"), 0.5, 1.0));
+    // With no centre, the ends are the macro's own knobs, each a row.
+    let (a, b) = (by2("hat.HiHat.tone"), by2("hat.HiHat[1].tone"));
+    assert!(a.path.lfo_key.is_none() && b.path.lfo_key.is_none());
+    assert_eq!((a.moves.as_deref(), b.moves.as_deref()), (Some("draw"), Some("draw")));
     // `tune` is read once: a draw is fine, a wave is refused.
     assert!(parse("hat = { HiHat pop { tune: 1 + Rr(0..1) } }\nmain = { hat }\n").is_ok(), "tune takes a draw");
     assert!(parse("w = Lfo { rate: 1, depth: 1, shape: Walk }\nhat = { HiHat pop { tune: 1 + w } }\nmain = { hat }\n").is_err(), "tune refuses a wave");
+    // A named wave's own knobs belong to it, named for it.
+    let s3 = surface("drift = Lfo { rate: ^1/8, depth: ^1, shape: Walk }\nkick = { Kick pop { tone: ^1/2 + ^1/4 * drift } }\nmain = { kick }\n");
+    let by3 = |id: &str| s3.controls.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id} in {:?}", s3.controls.iter().map(|c| &c.id).collect::<Vec<_>>())).clone();
+    assert_eq!((by3("drift.rate").group.as_str(), by3("drift.rate").label.as_str(), by3("drift.rate").path.lfo_key), ("drift", "drift rate", Some(CtlKey::Rate)));
+    assert_eq!((by3("drift.depth").group.as_str(), by3("drift.depth").label.as_str(), by3("drift.depth").path.lfo_key), ("drift", "drift depth", Some(CtlKey::Depth)));
+    assert_eq!(by3("kick.Kick.tone.depth").moves.as_deref(), Some("drift"));
 }

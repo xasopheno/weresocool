@@ -88,7 +88,10 @@ and `Cycle [ … ]` is `Choose` by the visit: whole ops as elements, `Cycle
 **Randomness.** `Rr(lo..hi)` and `Rc(a, b, c)` are values that draw when the
 piece is normalized: fresh per visit, like `Choose`, pinned by `rand_seed`
 and by where they are written. `Gm Rc(1, 1/2, 0) | Repeat 16` rolls sixteen
-times; `k = Rc(1, 2)` then `Fm k | Gm k` agree within a visit. Live
+times; `k = Rc(1, 2)` then `Fm k | Gm k` agree within a visit. The ends of
+a range are values: `Rr(^-1..^1)` puts a knob on each, so how far the draw
+can go each way is turned live — the roll is where between the ends, and
+`lo + (hi − lo) × roll` is a value like any other. Live
 randomness is the `Sh`/`Walk` shapes and `sh()` in a `Fn`, whose knobs scale
 it; a reload re-rolls the rest. A `Fn` that names a cell or a draw reads
 that visit's element or roll.
@@ -201,10 +204,13 @@ drum you want, and the file has it.
   is folded away behind a `+` on the row. Opened: one small knob per
   moving term — the knob that scales it, its **amount**, bipolar, so
   below zero it pulls the other way — labelled `× draw`, `× drift`, `×
-  strong` in the language's own word; then a lane of the last four
-  seconds, one bar per hit, up for more and down for less than the knob,
-  in the knob's own travel. Which are open is remembered per piece. Every
-  `^` is live; a plain number is a number.
+  strong` in the language's own word — and beside it every other knob
+  in the moving term (`draw from`, `draw to` for a draw's ends) and the
+  knobs of a named mover (`drift rate`, `drift depth`), the same knobs as
+  in that value's own group, shown again where they are heard; then a lane
+  of the last four seconds, one bar per hit, up for more and down for less
+  than the knob, in the knob's own travel. Which are open is remembered
+  per piece. Every `^` is live; a plain number is a number.
 - Transport, a scrub track with loop handles (click to seek, drag the
   handles to loop), and one collapsible group per def with a row per knob.
   The piece loops.

@@ -38,4 +38,12 @@ fn moving_drum_macros_format_idempotently() {
     for keep in ["length: ^1/2 + 1/3 * strong", "metal: ^1/2 + 1/4 * Rr(-1..1)", "Gm strong"] {
         assert!(once.contains(keep), "{keep} survives: {once}");
     }
+    // A draw's ends can be knobs, and print as such.
+    let src = "{ f: 60, l: 1, g: 1, p: 0 }\n\nhat = { HiHat pop { length: ^1/2 + ^1/3 * Rr(^-1..^1/2) } | Gm Rr(^1/2..1) }\n\nmain = { hat | Repeat 4 }\n";
+    let once = format_source(src, &FormatConfig::default()).unwrap();
+    let twice = format_source(&once, &FormatConfig::default()).unwrap();
+    assert_eq!(once, twice, "{once}");
+    for keep in ["Rr(^-1..^1/2)", "Gm Rr(^1/2..1)"] {
+        assert!(once.contains(keep), "{keep} survives: {once}");
+    }
 }

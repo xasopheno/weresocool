@@ -273,7 +273,9 @@ ValueLit: (Value, Option<Span>) = {
         }
         Ok((Value::later(start, LaterKind::Cycle(items.into_iter().map(|i| i.0).collect())), None))
     },
-    <start:@L> "Rr" "(" <lo: Number> ".." <hi: Number> ")" => (Value::later(start, LaterKind::Range(lo, hi)), None),
+    // The ends of a range are values: `Rr(^-1..^1)` is a draw whose
+    // spread and lean are knobs.
+    <start:@L> "Rr" "(" <lo: ValueExpr> ".." <hi: ValueExpr> ")" => (Value::later(start, LaterKind::Range(lo.0, hi.0)), None),
     <start:@L> "Rc" "(" <choices: Comma<Number>> ")" =>? {
         if choices.is_empty() {
             return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Rc needs at least one choice", start) });

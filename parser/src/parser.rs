@@ -1278,6 +1278,25 @@ pub fn drum_number<T>(
             let term = Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: vec![l.clone()] };
             let mover = what_moves(&term);
             amounts.extend(l.coef.knob_slots().into_iter().map(|s| (s, mover.clone())));
+            // A knob on either end of a draw's range: how far it can go
+            // that way (`Rr(^-1..^1)`).
+            if let weresocool_ast::effects::LaterKind::Range(lo, hi) = &l.kind {
+                amounts.extend(lo.knob_slots().into_iter().map(|s| (s, format!("{mover} from"))));
+                amounts.extend(hi.knob_slots().into_iter().map(|s| (s, format!("{mover} to"))));
+            }
+        }
+        // With no centre there is no row to fold them under: every knob is
+        // a knob of the macro, side by side.
+        if centre.is_empty() && !amounts.is_empty() {
+            let all: Vec<u32> = amounts.iter().map(|(s, _)| *s).collect();
+            defs.surface.name_slots(&all, op, Some(&name), None);
+            let moves = what_moves(&v);
+            for &s in &all {
+                if let Some(c) = defs.surface.controls.get_mut(s as usize) {
+                    c.moves = Some(moves.clone());
+                }
+            }
+            amounts.clear();
         }
         if !centre.is_empty() {
             defs.surface.name_slots(&centre, op, Some(&name), None);

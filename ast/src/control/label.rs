@@ -370,25 +370,49 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
     for name in value_names {
         let Some(v) = defs.values.get(&name).cloned() else { continue };
         let def_start = defs.spans.get_def(&name).map(|s| s.start);
+        let surface = &mut defs.surface;
+        let mut fill = |slot: u32, lfo_key: Option<CtlKey>| {
+            let Some(c) = surface.controls.get_mut(slot as usize) else { return };
+            if !c.group.is_empty() {
+                return;
+            }
+            c.group = name.clone();
+            c.path = CtlPath { def: name.clone(), op: "value".to_string(), index: 0, key: None, lfo_key };
+            let suffix = match lfo_key {
+                Some(CtlKey::Rate) => " rate",
+                Some(CtlKey::Depth) => " depth",
+                Some(CtlKey::Phase) => " phase",
+                _ => "",
+            };
+            if c.label.is_empty() {
+                c.label = format!("{name}{suffix}");
+            }
+            if c.id.is_empty() {
+                c.id = format!("{name}{}", suffix.replace(' ', "."));
+            }
+            if let Some((a, b)) = c.span {
+                c.text = source.get(a..b).map(str::to_string);
+                c.def_offset = def_start.map(|d| a.saturating_sub(d));
+            }
+            finish(c);
+        };
         for k in &v.knobs {
             for (slot, _) in &k.slots {
-                let Some(c) = defs.surface.controls.get_mut(*slot as usize) else { continue };
-                if !c.group.is_empty() {
-                    continue;
+                fill(*slot, None);
+            }
+            // `w = Lfo { rate: ^1/8, depth: ^1, … }`: the wave's own knobs
+            // are the def's too. A depth knob is a `Ctl` wave in the term
+            // (`Value::lfo`), the rate and phase knobs ride the wave.
+            for w in &k.waves {
+                if let crate::effects::LfoShape::Ctl { slot, .. } = &w.shape {
+                    fill(*slot, Some(CtlKey::Depth));
                 }
-                c.group = name.clone();
-                c.path = CtlPath { def: name.clone(), op: "value".to_string(), index: 0, key: None, lfo_key: None };
-                if c.label.is_empty() {
-                    c.label = name.clone();
+                for s in crate::effects::LfoCtl::key_slots(&w.ctl.rate, &[]) {
+                    fill(s, Some(CtlKey::Rate));
                 }
-                if c.id.is_empty() {
-                    c.id = name.clone();
+                for s in crate::effects::LfoCtl::key_slots(&w.ctl.phase, &[]) {
+                    fill(s, Some(CtlKey::Phase));
                 }
-                if let Some((a, b)) = c.span {
-                    c.text = source.get(a..b).map(str::to_string);
-                    c.def_offset = def_start.map(|d| a.saturating_sub(d));
-                }
-                finish(c);
             }
         }
     }

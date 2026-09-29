@@ -166,14 +166,15 @@ fn is_amount(c: &weresocool_shared::Control) -> bool {
     c.moves.is_some() && c.path.lfo_key == Some(weresocool_shared::CtlKey::Depth)
 }
 
-/// The amounts that belong under this centre: same def, drum and key.
+/// The amounts that belong under this centre: same def, drum and key. (Not
+/// the index: a second knob on one argument is told apart by it.)
 fn amounts_of(state: &UiState, c: &weresocool_shared::Control) -> Vec<usize> {
     state
         .surface
         .controls
         .iter()
         .enumerate()
-        .filter(|(_, a)| is_amount(a) && a.path.def == c.path.def && a.path.op == c.path.op && a.path.key == c.path.key && a.path.index == c.path.index)
+        .filter(|(_, a)| is_amount(a) && a.path.def == c.path.def && a.path.op == c.path.op && a.path.key == c.path.key)
         .map(|(i, _)| i)
         .collect()
 }
@@ -262,11 +263,12 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
     if !moving || !state.mods_open.contains(&c.id) {
         return;
     }
-    if !amounts.is_empty() {
+    let tier = tier_of(state, &c, &amounts);
+    if !tier.is_empty() {
         ui.horizontal(|ui| {
             ui.add_space((rect.left() - ui.cursor().left()).max(0.0));
-            for ai in amounts {
-                amount_knob(ui, state, ai, actions);
+            for (ti, label, what) in tier {
+                tier_knob(ui, state, ti, &label, &what, actions);
                 ui.add_space(12.0);
             }
         });
@@ -276,26 +278,58 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
     }
 }
 
-/// One thing that moves a macro, and how far, as a knob: the knob, its
-/// number, and `× draw` under it. Bipolar: below zero it pulls the other
-/// way. Double-click puts it back.
-fn amount_knob(ui: &mut egui::Ui, state: &mut UiState, ai: usize, actions: &mut Vec<UiAction>) {
-    let Some(a) = state.surface.controls.get(ai).cloned() else { return };
-    let mover = a.moves.clone().unwrap_or_default();
-    let dirty = state.is_dirty(ai);
+/// The knobs that describe how a macro moves: its own amounts (`× draw`,
+/// `draw from`, `draw to`), then the knobs of every named thing that moves
+/// it (`drift rate`, `drift depth`) — the same knobs as in that value's
+/// group, shown again here where they are heard. Each with its label and a
+/// line on what it is.
+fn tier_of(state: &UiState, c: &weresocool_shared::Control, amounts: &[usize]) -> Vec<(usize, String, String)> {
+    let mut tier: Vec<(usize, String, String)> = Vec::new();
+    let mut movers: Vec<String> = c.moves.iter().cloned().collect();
+    for &ai in amounts {
+        let Some(a) = state.surface.controls.get(ai) else { continue };
+        let m = a.moves.clone().unwrap_or_default();
+        let base = m.strip_suffix(" from").or_else(|| m.strip_suffix(" to")).unwrap_or(&m).to_string();
+        let label = if m == base { format!("× {m}") } else { m.clone() };
+        let what = if m == base {
+            format!("how far `{base}` moves the knob either side; below zero it pulls the other way")
+        } else {
+            format!("the {} end of the draw's range", if m.ends_with(" from") { "low" } else { "high" })
+        };
+        tier.push((ai, label, what));
+        if !movers.contains(&base) {
+            movers.push(base);
+        }
+    }
+    for m in movers {
+        for (j, d) in state.surface.controls.iter().enumerate() {
+            if d.used && d.group == m && !is_amount(d) && !tier.iter().any(|(t, _, _)| *t == j) {
+                tier.push((j, d.label.clone(), format!("a knob of `{m}`, as in its own group")));
+            }
+        }
+    }
+    tier
+}
+
+/// One knob of a macro's motion: the knob, its number, and its label under
+/// it. Double-click puts it back.
+fn tier_knob(ui: &mut egui::Ui, state: &mut UiState, ti: usize, label: &str, what: &str, actions: &mut Vec<UiAction>) {
+    let Some(a) = state.surface.controls.get(ti).cloned() else { return };
+    let dirty = state.is_dirty(ti);
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
-        let value = &mut state.values[ai];
+        let value = &mut state.values[ti];
         let response = knob(ui, value, a.min..=a.max, a.init, a.scale.unwrap_or_default())
-            .on_hover_text(format!("{}\nhow far `{mover}` moves the knob either side; below zero it pulls the other way\ninit {}   range {} … {}\ndouble-click: back to the written value", a.id, fmt_value(a.init, None), fmt_value(a.min, None), fmt_value(a.max, None)));
+            .on_hover_text(format!("{}\n{what}\ninit {}   range {} … {}\ndouble-click: back to the written value", a.id, fmt_value(a.init, None), fmt_value(a.min, None), fmt_value(a.max, None)));
         let changed = response.changed();
-        state.widget_rects.push((ai, response.rect));
+        state.widget_rects.push((ti, response.rect));
         let value = *value;
         let col = if dirty { theme::accent() } else { theme::panel_text_color() };
         ui.label(egui::RichText::new(fmt_value(value, a.step)).monospace().small().color(col));
-        ui.label(egui::RichText::new(format!("× {mover}")).weak().small()).on_hover_text(what_is(&mover));
+        let base = a.moves.as_deref().map(|m| m.strip_suffix(" from").or_else(|| m.strip_suffix(" to")).unwrap_or(m).to_string()).unwrap_or_else(|| a.group.clone());
+        ui.label(egui::RichText::new(label).weak().small()).on_hover_text(what_is(&base));
         if changed {
-            actions.push(UiAction::ParamChanged { index: ai, value });
+            actions.push(UiAction::ParamChanged { index: ti, value });
         }
     });
 }
@@ -497,6 +531,27 @@ mod tests {
         assert!(rect(1).top() - rect(2).bottom() > 30.0, "then the lane, then the next row: {:?} {:?}", rect(2), rect(1));
         assert!(rect(2).left() >= rect(0).left() - 2.0, "under the slider, not the label: {:?} {:?}", rect(0), rect(2));
         assert_eq!(state.widget_rects.iter().filter(|(j, _)| *j == 2).count(), 1, "the amount is drawn once");
+    }
+
+    /// A macro moved by a named value shows that value's knobs in its tier
+    /// as well as in their own group.
+    #[test]
+    fn a_named_movers_knobs_show_under_the_macro_too() {
+        let mut moving = control("kick.Kick.tone", 0.5);
+        moving.max = 1.0;
+        moving.path = CtlPath { def: "kick".into(), op: "Kick".into(), index: 0, key: Some("tone".into()), lfo_key: None };
+        moving.moves = Some("drift".into());
+        let mut rate = control("drift.rate", 0.125);
+        rate.group = "drift".into();
+        rate.label = "drift rate".into();
+        rate.path = CtlPath { def: "drift".into(), op: "value".into(), index: 0, key: None, lfo_key: Some(weresocool_shared::CtlKey::Rate) };
+        let mut state = state_with(vec![moving, rate]);
+        state.mods_open.insert("kick.Kick.tone".into());
+        drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
+        let rects: Vec<egui::Rect> = state.widget_rects.iter().filter(|(j, _)| *j == 1).map(|(_, r)| *r).collect();
+        assert_eq!(rects.len(), 2, "in its own group and under the kick: {rects:?}");
+        let centre = state.widget_rects.iter().find(|(j, _)| *j == 0).map(|(_, r)| *r).unwrap();
+        assert!(rects.iter().any(|r| r.top() > centre.bottom() && r.left() >= centre.left() - 2.0), "one of them under the kick's knob");
     }
 
     #[test]

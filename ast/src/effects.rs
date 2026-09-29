@@ -114,17 +114,42 @@ impl KnobTerm {
 /// What a value cannot know until the piece is normalized: a cell steps
 /// through its list by the visit (the `Repeat` iteration, the `Seq` child,
 /// the `Accum` step), a draw rolls under the piece's seed, fresh per visit.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize)]
 pub enum LaterKind {
     /// `speed`: a named value, looked up when the piece is normalized, so
     /// a value may be defined below its use and a function may take one.
     Name(String),
     /// `[a, b, c]`: element `visit mod 3`.
     Cycle(Vec<Value>),
-    /// `Rr(lo..hi)`: uniform in the range, to a millionth.
-    Range(Rational64, Rational64),
+    /// `Rr(lo..hi)`: uniform in the range, to a millionth. The ends are
+    /// values — `Rr(^-1..^1)` puts a knob on each, so the spread and the
+    /// lean of the draw are turned live: the roll is where between them,
+    /// and `lo + (hi − lo) × roll` rides the ring like any value.
+    Range(Value, Value),
     /// `Rc(a, b, c)`: one of them.
     Choice(Vec<Rational64>),
+}
+
+/// As the derive would hash it, except that a range between two plain
+/// numbers hashes as the two numbers, as it did before the ends were
+/// values: the snapshot suite hashes the AST.
+impl std::hash::Hash for LaterKind {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(self).hash(state);
+        match self {
+            LaterKind::Name(n) => n.hash(state),
+            LaterKind::Cycle(v) => v.hash(state),
+            LaterKind::Range(lo, hi) if lo.is_constant() && hi.is_constant() => {
+                lo.constant.hash(state);
+                hi.constant.hash(state);
+            }
+            LaterKind::Range(lo, hi) => {
+                lo.hash(state);
+                hi.hash(state);
+            }
+            LaterKind::Choice(c) => c.hash(state),
+        }
+    }
 }
 
 /// One unknown times a coefficient. `at` keys a draw: the grammar writes
@@ -297,9 +322,12 @@ impl Value {
                 },
                 LaterKind::Cycle(elems) => elems[visit as usize % elems.len()].resolve_depth(env, ctx, visit, depth + 1)?,
                 LaterKind::Range(lo, hi) => {
-                    let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
-                    let (lo, hi) = (f(*lo), f(*hi));
-                    Value::constant(approx_rational(ctx.with_key("value").uniform_f64(lo.min(hi), lo.max(hi), l.at as u64)))
+                    // The roll is where between the ends, so knobs on the
+                    // ends stay knobs: `lo + (hi − lo) × roll`.
+                    let (lo, hi) = (lo.resolve_depth(env, ctx, visit, depth + 1)?, hi.resolve_depth(env, ctx, visit, depth + 1)?);
+                    let (lo, hi) = if lo.is_constant() && hi.is_constant() && lo.constant > hi.constant { (hi, lo) } else { (lo, hi) };
+                    let roll = approx_rational(ctx.with_key("value").uniform_f64(0.0, 1.0, l.at as u64));
+                    lo.add(&hi.add(&lo.neg()).mul(&Value::constant(roll)))
                 }
                 LaterKind::Choice(cs) => {
                     let n = std::num::NonZeroUsize::new(cs.len()).expect("a choice has choices");
@@ -327,6 +355,10 @@ impl Value {
                         e.rename(f);
                     }
                 }
+                LaterKind::Range(lo, hi) => {
+                    lo.rename(f);
+                    hi.rename(f);
+                }
                 _ => {}
             }
             l.coef.rename(f);
@@ -344,6 +376,10 @@ impl Value {
                         out.extend(e.names());
                     }
                 }
+                LaterKind::Range(lo, hi) => {
+                    out.extend(lo.names());
+                    out.extend(hi.names());
+                }
                 _ => {}
             }
             out.extend(l.coef.names());
@@ -356,10 +392,17 @@ impl Value {
         let mut out: Vec<u32> = self.knobs.iter().flat_map(|k| k.slots.iter().map(|(s, _)| *s)).collect();
         for l in &self.later {
             out.extend(l.coef.knob_slots());
-            if let LaterKind::Cycle(elems) = &l.kind {
-                for e in elems {
-                    out.extend(e.knob_slots());
+            match &l.kind {
+                LaterKind::Cycle(elems) => {
+                    for e in elems {
+                        out.extend(e.knob_slots());
+                    }
                 }
+                LaterKind::Range(lo, hi) => {
+                    out.extend(lo.knob_slots());
+                    out.extend(hi.knob_slots());
+                }
+                _ => {}
             }
         }
         out
@@ -369,7 +412,12 @@ impl Value {
     pub fn rekey_draws(&mut self, next: &mut dyn FnMut() -> usize) {
         for l in &mut self.later {
             match &mut l.kind {
-                LaterKind::Range(..) | LaterKind::Choice(_) => l.at = next(),
+                LaterKind::Range(lo, hi) => {
+                    l.at = next();
+                    lo.rekey_draws(next);
+                    hi.rekey_draws(next);
+                }
+                LaterKind::Choice(_) => l.at = next(),
                 LaterKind::Cycle(elems) => {
                     for e in elems {
                         e.rekey_draws(next);
@@ -388,10 +436,17 @@ impl Value {
         self.knobs.clear();
         for l in &mut self.later {
             l.coef.fold_knobs();
-            if let LaterKind::Cycle(elems) = &mut l.kind {
-                for e in elems {
-                    e.fold_knobs();
+            match &mut l.kind {
+                LaterKind::Cycle(elems) => {
+                    for e in elems {
+                        e.fold_knobs();
+                    }
                 }
+                LaterKind::Range(lo, hi) => {
+                    lo.fold_knobs();
+                    hi.fold_knobs();
+                }
+                _ => {}
             }
         }
         slots
@@ -1840,7 +1895,7 @@ mod control_tests {
         assert_eq!(d.resolve(&env, &ctx, 0).unwrap(), d.resolve(&env, &ctx, 0).unwrap());
         let picks: Vec<_> = (0..16u64).map(|k| d.resolve(&env, &ctx.child_ord(k), 0).unwrap().constant).collect();
         assert!(picks.iter().any(|p| *p != picks[0]), "{picks:?}");
-        let rng = Value::later(30, LaterKind::Range(r(-1, 1), r(1, 1))).resolve(&env, &ctx, 0).unwrap().constant;
+        let rng = Value::later(30, LaterKind::Range(Value::constant(r(-1, 1)), Value::constant(r(1, 1)))).resolve(&env, &ctx, 0).unwrap().constant;
         assert!(rng >= r(-1, 1) && rng <= r(1, 1));
         // Knobs fold out of a cell's elements; the constant is what was written.
         let mut folded = v.clone();
