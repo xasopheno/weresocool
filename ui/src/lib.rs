@@ -105,6 +105,8 @@ pub struct UiState {
     /// Where each control's widget landed this frame, by control index —
     /// for tests that drive the panel with a pointer.
     pub widget_rects: Vec<(usize, egui::Rect)>,
+    /// Where each group header's `⏻` landed this frame, by group name.
+    pub switch_rects: Vec<(String, egui::Rect)>,
 }
 
 impl UiState {

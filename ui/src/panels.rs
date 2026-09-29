@@ -65,6 +65,7 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
     let any_solo = state.groups.iter().any(|g| g.soloed);
 
     state.widget_rects.clear();
+    state.switch_rects.clear();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let group_names: Vec<String> = state.surface.groups.iter().map(|g| g.name.clone()).collect();
         for gname in group_names {
@@ -118,9 +119,11 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                     if !mixes.is_empty() {
                         let mut on = !mixes.iter().all(|i| state.bypassed.contains(&state.surface.controls[*i].id));
                         let hint = if on { "switch every stage in this group off: dry, knobs stay" } else { "switch the stages back on" };
-                        if ui.toggle_value(&mut on, "⏻").on_hover_text(hint).changed() {
+                        let r = ui.toggle_value(&mut on, "⏻").on_hover_text(hint);
+                        state.switch_rects.push((gname.clone(), r.rect));
+                        if r.changed() {
                             for i in mixes {
-                                set_bypass(state, i, !on, actions);
+                                set_bypass(state, i, on, actions);
                             }
                         }
                     }
@@ -640,9 +643,27 @@ mod tests {
         // The panel draws with rows switched off, and the knob is still there to turn.
         drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
         assert!(state.widget_rects.iter().any(|(j, _)| *j == 1), "an off stage's knob is drawn");
+        // The header's switch throws the group: off, then on again.
+        let click = |state: &mut UiState| {
+            let r = state.switch_rects.iter().find(|(g, _)| g == "throw").map(|(_, r)| *r).expect("a switch in throw's header");
+            drag_between(state, r.center(), r.center())
+        };
+        for i in mixes_of(&state, "throw") {
+            set_bypass(&mut state, i, true, &mut actions);
+        }
+        drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
+        let acts = click(&mut state);
+        assert_eq!(acts, [UiAction::Bypass { id: "throw.Delay.mix".into(), on: false }, UiAction::Bypass { id: "throw.Reverb.mix".into(), on: false }], "one click, both off");
+        assert!(state.bypassed.contains("throw.Delay.mix") && state.bypassed.contains("throw.Reverb.mix"));
+        assert!(!state.bypassed.contains("hall.Reverb.mix"), "not the hall's");
+        let acts = click(&mut state);
+        assert!(acts.iter().all(|a| matches!(a, UiAction::Bypass { on: true, .. })) && acts.len() == 2, "and back on: {acts:?}");
+        assert!(state.bypassed.is_empty());
         // Switching off twice is one action; back on is another.
+        let mut actions = Vec::new();
         set_bypass(&mut state, 1, false, &mut actions);
-        assert_eq!(actions.len(), 2, "already off");
+        set_bypass(&mut state, 1, false, &mut actions);
+        assert_eq!(actions.len(), 1, "already off");
         set_bypass(&mut state, 1, true, &mut actions);
         assert_eq!(actions.last(), Some(&UiAction::Bypass { id: "throw.Delay.mix".into(), on: true }));
         assert!(!state.bypassed.contains("throw.Delay.mix"));
