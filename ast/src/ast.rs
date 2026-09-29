@@ -1030,7 +1030,7 @@ pub enum Distortion {
 pub struct DrumWaves(pub Vec<DrumArg>);
 
 /// One drum argument that is not a plain number: `tone: wander`, `tone:
-/// [0, 1]`, `tone: ^1/2 + 1/4 * Bar.accent` — a value, resolved at each
+/// [0, 1]`, `tone: ^1/2 + 1/4 * Rr(-1..1)` — a value, resolved at each
 /// hit like any value.
 #[derive(Clone, Debug, PartialEq, Eq, Ord, PartialOrd, Serialize, Deserialize, Hash)]
 pub struct DrumArg {

@@ -242,8 +242,8 @@ fn marker(ui: &mut egui::Ui, c: &weresocool_shared::Control, rect: egui::Rect) {
 /// A moving knob's lane: the last few seconds, one bar per hit, drawn from
 /// the knob's value to where the hit landed — up is more, down is less — in
 /// the knob's own travel, so the lane's edges are the knob's ends. What
-/// moves it has a shape you can see: `Bar.accent` a pattern that repeats,
-/// `Bar.build` a staircase, a draw a scatter, a `Walk` a slow wave.
+/// moves it has a shape you can see: a cell a pattern that repeats, a draw
+/// a scatter, a `Walk` a slow wave.
 fn lane(ui: &mut egui::Ui, c: &weresocool_shared::Control, moves: &str, centre: f64, left: f32, width: f32) {
     let h = 34.0;
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h + 6.0), egui::Sense::hover());
@@ -389,7 +389,7 @@ mod tests {
         let mut moving = control("snare.Snare.tone", 0.5);
         moving.max = 1.0;
         moving.path = CtlPath { def: "snare".into(), op: "Snare".into(), index: 0, key: Some("tone".into()), lfo_key: None };
-        moving.moves = Some("Bar.accent".into());
+        moving.moves = Some("cell".into());
         let mut still = control("snare.Snare.length", 0.5);
         still.max = 1.0;
         let mut state = state_with(vec![moving, still]);

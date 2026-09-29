@@ -285,28 +285,25 @@ Kick pop { length: tide, tone: 1 - tide }       -- a wave: one tide on two macro
 
 Written as a synth's mod matrix says it — a centre, a source, an amount —
 it is a knob plus an amount times something that moves, in the value ring
-every number position already has:
+every number position already has, and everything that can move is
+something the language already had:
 
 ```
-drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
+drift  = Lfo { rate: 1/8, depth: 1, shape: Walk }
+strong = [1, 1/3, 2/3, 1/3]
+build  = Lfo { rate: 1/32, depth: 1, shape: Saw }
 
-Snare crush { tone: ^3/5 + 2/5 * Rr(-1..1), length: ^1/12 + 1/2 * Bar.build }
-HiHat 909 { metal: ^1/2 + 1/4 * drift, length: ^1/6 + 1/3 * Bar.accent }
+Snare crush { tone: ^3/5 + 2/5 * Rr(-1..1), length: ^1/2 + 1/5 * build }
+Gm strong | HiHat 909 { metal: ^1/2 + 1/4 * drift, length: ^1/6 + 1/3 * strong }
 ```
 
 | what moves it | what it does |
 |---|---|
-| `Rr(-1..1)` | a new random value every hit, either side of the knob |
+| a draw, `Rr(-1..1)` | a new random value every hit, either side of the knob |
+| a cell, `[1, 1/3, 2/3, 1/3]` | one value per step, round and round with the `Repeat`: the accent row, written — and the same cell on `Gm` is the velocity that goes with it |
 | a `Walk` Lfo | a slow, smooth random wander |
-| `Bar.accent` | how strong this step is in its pattern, 0 to 1: 1 on the one, then the half bar, the quarters, the eighths, 0 off every grid — a drum machine's accent |
-| `Bar.build` | how far through the repeat around the pattern, 0 to 1, starting again each time round |
-
-`Bar.accent` and `Bar.build` are values like any other, so they go anywhere
-a value goes, not only on a drum: `hh | Gm 1/2 + 1/2 * Bar.accent` is
-velocity following the meter, `Lowpass { cutoff: 4 + 6 * Bar.build }` a
-filter opening across the bars. They count steps, not seconds (the
-innermost `Repeat` or `Seq` around the note, and the outermost `Repeat`),
-so they hold at any tempo. See *Values* in `control_surface.md`.
+| a `Saw` Lfo at a slow rate | a ramp across a section, starting again each time round |
+| `Accum n [ … ]` | the build as structure: each step compounds the last |
 
 The same draw or wave written twice is two motions; named once (`r =
 Rr(-1..1)`) and used twice, it is one — a snare brighter and shorter

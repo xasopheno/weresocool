@@ -444,7 +444,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
         c.path.def = name.clone();
         c.text = source.get(a..b).map(str::to_string);
         c.def_offset = Some(a - start);
-        // Two knobs on one argument (`length: ^1/2 + ^1/3 * Bar.accent`),
+        // Two knobs on one argument (`length: ^1/2 + ^1/3 * Rr(-1..1)`),
         // or on the same key of two drums in a def, are told apart by index.
         if c.id.is_empty() {
             while taken.contains(&c.path.to_id()) {

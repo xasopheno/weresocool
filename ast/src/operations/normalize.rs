@@ -591,14 +591,10 @@ impl Normalize for Op {
                 let saved_rand_ctx = defs.rand_ctx;
                 let saved_visit = defs.visit;
                 let last_i = operations.len().saturating_sub(1);
-                defs.visit_stack.push((0, operations.len() as u64));
                 for (i, op) in operations.iter().enumerate() {
                     // Each sequence item gets a unique rand_ctx based on its index
                     defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
                     defs.visit = i as u64;
-                    if let Some(top) = defs.visit_stack.last_mut() {
-                        top.0 = i as u64;
-                    }
                     // For the final iteration, move `input` instead of cloning —
                     // we overwrite it with `result` immediately after the loop.
                     let mut working = if i == last_i {
@@ -635,7 +631,6 @@ impl Normalize for Op {
                 }
                 defs.rand_ctx = saved_rand_ctx;
                 defs.visit = saved_visit;
-                defs.visit_stack.pop();
 
                 *input = result
             }
@@ -864,14 +859,10 @@ impl Normalize for Op {
                 let saved_visit = defs.visit;
 
                 let last_i = count.saturating_sub(1);
-                defs.visit_stack.push((0, count as u64));
                 for i in 0..count {
                     // Bump epoch for each iteration so Choose gets fresh randomness
                     defs.rand_ctx = defs.rand_ctx.bump_epoch();
                     defs.visit = i as u64;
-                    if let Some(top) = defs.visit_stack.last_mut() {
-                        top.0 = i as u64;
-                    }
                     // For the final iteration, move `input` instead of cloning —
                     // we overwrite it with `result` immediately after the loop.
                     let mut working = if i == last_i {
@@ -889,7 +880,6 @@ impl Normalize for Op {
 
                 defs.rand_ctx = saved_rand_ctx;
                 defs.visit = saved_visit;
-                defs.visit_stack.pop();
                 *input = result
             }
 

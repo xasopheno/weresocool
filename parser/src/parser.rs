@@ -1264,7 +1264,7 @@ pub fn drum_number<T>(
     // each visit, where a cell steps, a draw rolls, and a macro's wave
     // becomes a term the voice reads at each hit (`normalize::drum_visit`).
     if !v.later.is_empty() || v.has_waves() {
-        // A knob written inside it (`tone: ^1/2 + 1/4 * Bar.accent`) is
+        // A knob written inside it (`tone: ^1/2 + 1/4 * Rr(-1..1)`) is
         // named for its drum and key like any drum knob, so the surface
         // shows it, and told what moves the macro around it, so the surface
         // can draw the hits under it. It stays in the value, where the voice
@@ -1304,18 +1304,13 @@ pub fn drum_number<T>(
     Ok((name, r, if live { slots.first().copied() } else { None }, None))
 }
 
-/// What moves a drum's macro, in a word or two for the surface: the names
-/// it reads (an imported one first, `kit.wander`; `Bar.accent`), else what
-/// kind of thing it is — a draw, a cell, a wave.
+/// What moves a drum's macro, in a word for the surface: the name it
+/// reads (an imported one first, `kit.wander`), else what kind of thing it
+/// is — a draw, a cell, a wave.
 fn what_moves(v: &Value) -> String {
     use weresocool_ast::effects::LaterKind;
-    let mut names: Vec<String> = v.names().into_iter().map(|(n, _)| n).collect();
-    for l in &v.later {
-        if let LaterKind::Bar(k) = &l.kind {
-            names.push(k.name().to_string());
-        }
-    }
-    if let Some(n) = names.iter().find(|n| n.contains('.') && !n.starts_with("Bar.")).or(names.first()) {
+    let names: Vec<String> = v.names().into_iter().map(|(n, _)| n).collect();
+    if let Some(n) = names.iter().find(|n| n.contains('.')).or(names.first()) {
         return n.clone();
     }
     match v.later.first().map(|l| &l.kind) {

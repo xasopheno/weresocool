@@ -196,7 +196,7 @@ drum you want, and the file has it.
 `weresocool ui piece.socool [--buffer 1024] [--lookahead 2]`
 
 - A drum's macro written as something that moves (`tone: ^1/2 + 1/4 *
-  Bar.accent`, `length: ^1/3 + 1/5 * Rr(-1..1)`) says so on its row, and
+  strong`, `length: ^1/3 + 1/5 * Rr(-1..1)`) says so on its row, and
   has a lane under its knob of the last four seconds: one bar per hit, up
   for more and down for less than the knob, in the knob's own travel. A
   bright line on the knob jumps to each hit as it sounds. Every number in

@@ -1533,7 +1533,6 @@ fn format_full_value<'a>(
                 let docs: Vec<_> = cs.iter().map(|c| format_rational(arena, c)).collect();
                 arena.text("Rc(").append(arena.intersperse(docs, arena.text(", "))).append(arena.text(")"))
             }
-            LaterKind::Bar(k) => arena.text(k.name()),
         }
     };
     let plain_is_zero = *v.constant.numer() == 0 && v.knobs.is_empty();

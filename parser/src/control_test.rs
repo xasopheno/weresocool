@@ -723,20 +723,23 @@ fn a_knob_can_declare_its_scale() {
     assert!(parse("x = ^1 { scale: Slider }\nmain = { Sine | Gm x }\n").is_err());
 }
 
-/// `Bar.accent` and `Bar.build` are values: they go anywhere a value goes,
-/// with a knob on the amount, and a drum macro written on one says so to the
-/// surface.
+/// A drum macro written as a knob plus something that moves — a cell, a
+/// draw — says so to the surface, and a knob on the amount is the macro's
+/// second knob.
 #[test]
-fn a_bar_value_goes_anywhere_a_value_goes() {
+fn a_moving_macro_says_what_moves_it() {
     let s = surface(
-        "hat = { HiHat pop { length: ^1/2 + ^1/3 * Bar.accent, metal: 1/2 + Rr(-1..1) / 4 } | Gm 1/2 + 1/2 * Bar.accent | Lowpass { cutoff: 4 + 6 * Bar.build } }\nmain = { hat }\n",
+        "strong = [1, 1/3, 2/3, 1/3]\nhat = { HiHat pop { length: ^1/2 + ^1/3 * strong, metal: 1/2 + Rr(-1..1) / 4, tone: ^1/2 + 1/5 * Rr(-1..1) } }\nmain = { hat }\n",
     );
     let by = |id: &str| s.controls.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id} in {:?}", s.controls.iter().map(|c| &c.id).collect::<Vec<_>>())).clone();
     let len = by("hat.HiHat.length");
-    assert_eq!(len.moves.as_deref(), Some("Bar.accent"));
+    assert_eq!(len.moves.as_deref(), Some("strong"));
     assert!(!len.structural, "a macro is read at each hit");
-    assert_eq!(by("hat.HiHat.length[1]").moves.as_deref(), Some("Bar.accent"), "the amount knob is the macro's too");
-    // A macro with no knob has no row; `tune` is read once and refuses to move.
+    assert_eq!(by("hat.HiHat.length[1]").moves.as_deref(), Some("strong"), "the amount knob is the macro's too");
+    assert_eq!(by("hat.HiHat.tone").moves.as_deref(), Some("draw"));
+    // A macro with no knob has no row.
     assert!(!s.controls.iter().any(|c| c.id.contains("metal")));
-    assert!(parse("hat = { HiHat pop { tune: 1 + Bar.accent } }\nmain = { hat }\n").is_err(), "tune does not move");
+    // `tune` is read once: a draw is fine, a wave is refused.
+    assert!(parse("hat = { HiHat pop { tune: 1 + Rr(0..1) } }\nmain = { hat }\n").is_ok(), "tune takes a draw");
+    assert!(parse("w = Lfo { rate: 1, depth: 1, shape: Walk }\nhat = { HiHat pop { tune: 1 + w } }\nmain = { hat }\n").is_err(), "tune refuses a wave");
 }

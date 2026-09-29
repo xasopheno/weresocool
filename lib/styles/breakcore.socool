@@ -16,10 +16,8 @@
 --   breakcore.break | Repeat 4
 
 -- A drum's macro takes any value, read at each hit: a knob plus something
--- that moves it. `Rr(-1..1)` is a new value every hit, `drift` (a `Walk`)
--- a slow wander, `Bar.accent` how strong this step is (1 on the one, then
--- the half, the quarters …), `Bar.build` how far through the pattern's
--- repeat. Each from 0 to 1 but the draw, either side of 0.
+-- that moves it. `Rr(-1..1)` is a new value every hit, either side of the
+-- knob; `drift` (a `Walk`) a slow wander.
 
 drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
 

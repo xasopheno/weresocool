@@ -41,7 +41,7 @@ use weresocool_ast::{
 };
 use weresocool_ast::color::*;
 use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
-use weresocool_ast::effects::{Value, LaterKind, BarKey};
+use weresocool_ast::effects::{Value, LaterKind};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::{CtlScale, CtlStyle};
 use weresocool_ast::DrumArg;
@@ -257,12 +257,6 @@ ValueLit: (Value, Option<Span>) = {
     "Mic.f" => (Value::knob(weresocool_shared::MIC_F, Rational64::new(1, 1)), None),
     "Mic.g" => (Value::knob(weresocool_shared::MIC_G, Rational64::new(1, 1)), None),
     "Mic.on" => (Value::knob(weresocool_shared::MIC_ON, Rational64::new(0, 1)), None),
-    // Where the visit is in the pattern around it, 0 to 1: how strong this
-    // step is in the innermost `Repeat` or `Seq` (1 on the one, then the
-    // half, the quarters …), and how far through the outermost `Repeat`.
-    // `Gm 1/2 + 1/2 * Bar.accent` is velocity following the meter.
-    <start:@L> "Bar.accent" => (Value::later(start, LaterKind::Bar(BarKey::Accent)), None),
-    <start:@L> "Bar.build" => (Value::later(start, LaterKind::Bar(BarKey::Build)), None),
     // What is not known until the visit. A cell `[a, b, c]` steps through
     // its list, one element per time around (`Repeat`, a `Seq` child, an
     // `Accum` step). `Rr(lo..hi)` and `Rc(a, b, c)` draw, fresh per visit,

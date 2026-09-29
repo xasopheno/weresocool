@@ -119,10 +119,6 @@ pub struct Defs {
     /// in a slot steps through its list by it; a draw is fresh per visit.
     /// Outside any of those it is 0.
     pub visit: u64,
-    /// Where each enclosing `Repeat` and `Seq` is, outermost first:
-    /// `(which, of how many)`. What `Bar.accent` (innermost) and
-    /// `Bar.build` (outermost) read.
-    pub visit_stack: Vec<(u64, u64)>,
     /// A function's value arguments, one frame per call in progress. A
     /// name resolves innermost frame first, then `values`.
     pub value_frames: Vec<std::collections::HashMap<String, crate::effects::Value>>,
@@ -153,7 +149,7 @@ pub type Values = indexmap::IndexMap<String, crate::effects::Value>;
 
 impl Defs {
     pub fn value_env(&self) -> crate::effects::ValueEnv<'_> {
-        crate::effects::ValueEnv { globals: &self.values, frames: &self.value_frames, stack: &self.visit_stack }
+        crate::effects::ValueEnv { globals: &self.values, frames: &self.value_frames }
     }
 }
 
@@ -188,7 +184,6 @@ impl Default for Defs {
             wgsl: WgslMap::new(),
             rand_ctx: RandCtx::from_u128(random_seed),
             visit: 0,
-            visit_stack: Vec::new(),
             value_frames: Vec::new(),
             spans: SpanMap::new(),
             recordings: RecordingRegistry::new(),

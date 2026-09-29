@@ -39,14 +39,7 @@ into number positions, made it a sort.
   once per visit under `rand_seed`, keyed by where it is written — the same
   clock `Choose` reads. Cells and draws count visits, never points, so
   `Repeat n` is the take and the composer wrote it. `Accum n [step]`
-  compounds its steps and each step is a visit: the walk. And a value can
-  read *where* the visit is: `Bar.accent` is how strong this step is in
-  the innermost `Repeat` or `Seq` (1 on the one, then the half, the
-  quarters …), `Bar.build` how far through the outermost `Repeat`, each
-  0 to 1. So `Gm 1/2 + 1/2 * Bar.accent` is velocity following the meter,
-  on any voice — the third kind of thing a value waits for, beside the
-  cell and the draw, and the whole of what a drum machine's accent and a
-  sequencer's build are.
+  compounds its steps and each step is a visit: the walk.
 - **Randomness has two clocks.** Draws at normalization (`Rr`, `Rc`,
   `Choose`) are fixed by `rand_seed` and position. Draws at play (`Sh`,
   `Walk`, `sh()` in a `Fn`) are seeded by the cycle index. A knob scales the

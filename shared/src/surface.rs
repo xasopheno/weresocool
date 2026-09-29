@@ -153,9 +153,8 @@ pub struct Control {
     #[serde(default = "yes")]
     pub used: bool,
     /// What moves this knob's value from hit to hit, when something does:
-    /// the name a drum's macro reads (`kit.wander`, `Bar.accent`), or what
-    /// kind of thing (`draw`, `cell`, `wave`). A host draws the hits under
-    /// the knob.
+    /// the name a drum's macro reads (`kit.wander`), or what kind of thing
+    /// (`draw`, `cell`, `wave`). A host draws the hits under the knob.
     #[serde(default)]
     pub moves: Option<String>,
 }

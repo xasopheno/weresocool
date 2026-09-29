@@ -504,7 +504,7 @@ fn m(off: &[f64; 8], args: Option<&weresocool_ast::DrumWaves>, live: &[(String, 
         _ => at,
     };
     // A macro written as something that moves (`tone: ^1/2 + 1/4 *
-    // Bar.accent`) tells the surface where this hit landed, on its first
+    // Rr(-1..1)`) tells the surface where this hit landed, on its first
     // knob.
     if let Some(a) = args.and_then(|w| w.0.iter().find(|a| a.key == key)) {
         if let Some(&slot) = a.value.knob_slots().first() {

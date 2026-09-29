@@ -330,22 +330,6 @@ fn render_piece(src_body: &str, header_l: &str) -> (Vec<f64>, Vec<f64>, f64) {
     (sw.l_buffer, sw.r_buffer, Settings::global().sample_rate)
 }
 
-/// The level each of `n` notes a `step` of seconds apart has reached by
-/// its end (the last tenth), in dB against the first. A voice glides its
-/// gain across a note from the note before, so the end is where it has
-/// arrived.
-fn levels(src_body: &str, header_l: &str, n: usize, step: f64) -> Vec<f64> {
-    let (l, _, sr) = render_piece(src_body, header_l);
-    let rms: Vec<f64> = (0..n)
-        .map(|i| {
-            let a = ((i as f64 + 0.88) * step * sr) as usize;
-            let b = ((i as f64 + 0.98) * step * sr) as usize;
-            (l[a..b].iter().map(|x| x * x).sum::<f64>() / (b - a) as f64).sqrt()
-        })
-        .collect();
-    rms.iter().map(|r| 20.0 * (r / rms[0]).log10()).collect()
-}
-
 /// A cell on a macro steps once per hit, like any cell.
 #[test]
 fn a_cell_on_a_macro_steps_per_hit() {
@@ -374,34 +358,6 @@ fn a_draw_on_a_macro_rolls_per_hit() {
     let t: Vec<f64> = p.iter().map(|h| h.t40_ms).collect();
     let (lo, hi) = t.iter().fold((f64::MAX, 0.0f64), |(a, b), v| (a.min(*v), b.max(*v)));
     assert!(hi > lo * 1.5, "six different lengths: {t:?}");
-}
-
-/// `Bar.accent` on a macro: the downbeat strongest, then the half bar, the
-/// off-steps least.
-#[test]
-fn a_hat_on_the_accent_is_longest_on_the_one() {
-    let p = hits("bar = { Silence 4 }\n\nmain = { HiHat pop { length: 1/4 + 3/5 * Bar.accent } | Repeat 4 | FitLength bar }", "1", 4, 1.0);
-    let t: Vec<f64> = p.iter().map(|h| h.t40_ms).collect();
-    assert!(t[0] > t[2] && t[2] > t[1] && t[2] > t[3], "one > three > two, four: {t:?}");
-}
-
-/// `Bar.accent` on the gain: velocity following the meter, on any voice.
-/// Over four steps the accent is 1, 3/5, 4/5, 3/5, so `1/4 + 3/4 × accent`
-/// is 1, 7/10, 17/20, 7/10 — the one, then the three, then the two and the
-/// four alike (the glide into each note leaves it a little short of the
-/// number itself).
-#[test]
-fn a_voice_on_the_accent_is_loudest_on_the_one() {
-    let db = levels("bar = { Silence 4 }\n\nmain = { Sine | Gm 1/4 + 3/4 * Bar.accent | Repeat 4 | FitLength bar }", "1", 4, 1.0);
-    assert!(db[0] > db[2] + 0.5 && db[2] > db[1] + 0.8 && (db[1] - db[3]).abs() < 0.3, "one > three > two = four: {db:?}");
-}
-
-/// `Bar.build`: rising across the repeat around the pattern.
-#[test]
-fn a_snare_on_the_build_brightens_to_its_end() {
-    let p = hits("main = { Snare pop { tone: 1/10 + 4/5 * Bar.build } | Lm 1/2 | Repeat 6 }", "1", 6, 0.5);
-    let c: Vec<f64> = p.iter().map(|h| h.centroid).collect();
-    assert!(c.windows(2).all(|w| w[1] > w[0]), "brighter every hit: {c:?}");
 }
 
 /// A draw either side of a knob: a new value every hit.
