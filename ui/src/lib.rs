@@ -63,6 +63,10 @@ pub enum UiAction {
     ToggleCollapsed(String),
     /// Show or hide what moves the knob `id`, and how far.
     ToggleMods(String),
+    /// A stage's `mix` knob `id` reads zero (`on: false`) or its value again:
+    /// the stage is dry while the knob stays where it was. The host writes
+    /// the slot.
+    Bypass { id: String, on: bool },
 }
 
 /// A note about the last reload, for the status line.
@@ -90,6 +94,10 @@ pub struct UiState {
     /// Moving knobs with their second tier shown — what moves them, and
     /// how far — by control id. Folded by default.
     pub mods_open: HashSet<String>,
+    /// Stages switched off, by the id of their `mix` knob: the table reads
+    /// zero there while the knob keeps its value. An effect's "off" is its
+    /// `mix: 0`, so nothing is written and nothing reloads.
+    pub bypassed: HashSet<String>,
     /// The piece's name, for the title row.
     pub title: String,
     /// A structural knob has been turned and not yet written to the file.

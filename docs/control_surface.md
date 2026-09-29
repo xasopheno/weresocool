@@ -255,6 +255,20 @@ group whose def has a `Gm` knob is muted through that knob instead. A
 voice is muted whole: if one voice plays `Seq [a, b]`, muting `a` takes
 `b` with it.
 
+## Switching a stage off
+
+An effect's off is its `mix: 0`: the language already says so, and the
+surface makes it a switch. A row whose knob is a stage's `mix` (`Delay`,
+`Reverb`, `Crush`, `Comb`, `Grain`, `Resonator`) has a `⏻` by its name;
+off, the table reads zero there and the stage is dry while the knob keeps
+its value and the row dims. A group with such stages has a `⏻` in its
+header that throws them all. Nothing is written and nothing reloads, and
+the stage keeps hearing its input while off, so an echo switched back on
+mid-phrase answers what already played. A `Filter`, a `Drive`, a `Limit`
+have no `mix` and no dry to fall back to, so no switch. Muting a group is
+a different thing: it silences every voice that came through the def,
+which for an effect def is every voice it colours.
+
 ## Meters
 
 Every group's header carries a level bar, and the transport carries the

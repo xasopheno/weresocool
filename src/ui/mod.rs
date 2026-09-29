@@ -218,7 +218,8 @@ impl App {
         if c.structural {
             return;
         }
-        let v = if self.silenced_via_gm(index) { 0.0 } else { self.state.values[index] };
+        // A switched-off stage's mix reads zero: dry, the knob where it was.
+        let v = if self.silenced_via_gm(index) || self.state.bypassed.contains(&c.id) { 0.0 } else { self.state.values[index] };
         ParamTable::global().set(c.slot, v);
     }
 
@@ -370,7 +371,7 @@ impl App {
         if actions.is_empty() {
             return;
         }
-        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_) | UiAction::ToggleMods(_)));
+        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_) | UiAction::ToggleMods(_) | UiAction::Bypass { .. }));
         let arc = self.rm.clone();
         let mut rm = if needs_manager { Some(arc.lock().unwrap()) } else { None };
         for action in actions {
@@ -385,6 +386,11 @@ impl App {
                 UiAction::ToggleMods(_) => {
                     let open: Vec<String> = self.state.mods_open.iter().cloned().collect();
                     self.prefs.update(|p| p.mods_open = open);
+                }
+                UiAction::Bypass { id, .. } => {
+                    if let Some(i) = self.state.surface.controls.iter().position(|c| c.id == id) {
+                        self.write_param(i);
+                    }
                 }
                 UiAction::Seek(t) => {
                     let rm = rm.as_mut().unwrap();

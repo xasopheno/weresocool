@@ -112,6 +112,18 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                             actions.push(UiAction::Solo { group: gname.clone(), on: s });
                         }
                     }
+                    // A group with stages that have a `mix` can be switched
+                    // off whole: every stage dry, every knob where it was.
+                    let mixes = mixes_of(state, &gname);
+                    if !mixes.is_empty() {
+                        let mut on = !mixes.iter().all(|i| state.bypassed.contains(&state.surface.controls[*i].id));
+                        let hint = if on { "switch every stage in this group off: dry, knobs stay" } else { "switch the stages back on" };
+                        if ui.toggle_value(&mut on, "⏻").on_hover_text(hint).changed() {
+                            for i in mixes {
+                                set_bypass(state, i, !on, actions);
+                            }
+                        }
+                    }
                 });
                 if open {
                     ui.indent("body", |ui| {
@@ -166,6 +178,28 @@ fn is_amount(c: &weresocool_shared::Control) -> bool {
     c.moves.is_some() && c.path.lfo_key == Some(weresocool_shared::CtlKey::Depth)
 }
 
+/// A stage's `mix` knob is its switch: at zero the stage is dry, which is
+/// what "off" is for a `Delay`, a `Reverb`, a `Crush`. (Not a `mix` Lfo's
+/// depth, and not a `Filter`, which has no dry to fall back to.)
+pub fn is_switch(c: &weresocool_shared::Control) -> bool {
+    c.path.key.as_deref() == Some("mix") && c.path.lfo_key.is_none()
+}
+
+/// The `mix` knobs in a group, by control index: the stages its `⏻` throws.
+pub fn mixes_of(state: &UiState, group: &str) -> Vec<usize> {
+    state.surface.controls.iter().enumerate().filter(|(_, c)| c.group == group && is_switch(c)).map(|(i, _)| i).collect()
+}
+
+/// Switch the stage whose `mix` is control `i` off (`on: false`) or back on,
+/// and ask the host to write the slot. The value is untouched.
+pub fn set_bypass(state: &mut UiState, i: usize, on: bool, actions: &mut Vec<UiAction>) {
+    let Some(c) = state.surface.controls.get(i) else { return };
+    let changed = if on { state.bypassed.remove(&c.id) } else { state.bypassed.insert(c.id.clone()) };
+    if changed {
+        actions.push(UiAction::Bypass { id: c.id.clone(), on });
+    }
+}
+
 /// The amounts that belong under this centre: same def, drum and key. (Not
 /// the index: a second knob on one argument is told apart by it.)
 fn amounts_of(state: &UiState, c: &weresocool_shared::Control) -> Vec<usize> {
@@ -188,7 +222,13 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
     let moving = c.moves.is_some() && c.style == CtlStyle::Slider;
     let amounts = if moving { amounts_of(state, &c) } else { Vec::new() };
     let mut slider_rect = None;
+    // A stage's mix is its switch; off, the row dims and the knob stays.
+    let switch = is_switch(&c);
+    let off = switch && state.bypassed.contains(&c.id);
     ui.horizontal(|ui| {
+        if off {
+            ui.style_mut().visuals.override_text_color = Some(theme::dim());
+        }
         ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
         let mut label = if c.structural { format!("{} ⟳", c.label) } else { c.label.clone() };
         if let Some(m) = &c.moves {
@@ -197,9 +237,17 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         let how = if c.structural { "\nstructural: letting go writes the number into the file, which reloads" } else { "" };
         let what = c.moves.as_deref().map(|m| format!("\nmoves from hit to hit on {m}; the hits show under the knob")).unwrap_or_default();
         // A moving knob folds what moves it away until asked: `+` by its name.
-        let label_w = if moving { 98.0 } else { 120.0 };
+        let label_w = if moving || switch { 98.0 } else { 120.0 };
         ui.add_sized([label_w, 18.0], egui::Label::new(egui::RichText::new(label)).truncate())
             .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}{what}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
+        if switch {
+            let mut on = !off;
+            let hint = if on { "switch this stage off: dry, the knob stays" } else { "switch this stage back on" };
+            if ui.add_sized([18.0, 18.0], egui::Button::selectable(on, "⏻").small()).on_hover_text(hint).clicked() {
+                on = !on;
+                set_bypass(state, i, on, actions);
+            }
+        }
         if moving {
             let open = state.mods_open.contains(&c.id);
             let hint = if open { "hide what moves this knob" } else { "show what moves this knob, and how far" };
@@ -552,6 +600,52 @@ mod tests {
         assert_eq!(rects.len(), 2, "in its own group and under the kick: {rects:?}");
         let centre = state.widget_rects.iter().find(|(j, _)| *j == 0).map(|(_, r)| *r).unwrap();
         assert!(rects.iter().any(|r| r.top() > centre.bottom() && r.left() >= centre.left() - 2.0), "one of them under the kick's knob");
+    }
+
+    /// A stage with a `mix` has a switch; its group has one that throws
+    /// every stage in it. Off, the knob keeps its value: the host reads
+    /// zero, the surface reads what was turned.
+    #[test]
+    fn a_stage_with_a_mix_switches_off_dry_and_its_group_throws_them_all() {
+        use crate::UiAction;
+        let stage = |def: &str, op: &str, key: &str, lfo_key: Option<weresocool_shared::CtlKey>| {
+            let suffix = if lfo_key.is_some() { ".depth" } else { "" };
+            let mut c = control(&format!("{def}.{op}.{key}{suffix}"), 0.5);
+            c.group = def.into();
+            c.max = 1.0;
+            c.path = CtlPath { def: def.into(), op: op.into(), index: 0, key: Some(key.into()), lfo_key };
+            c
+        };
+        let mut state = state_with(vec![
+            stage("throw", "Delay", "time", None),
+            stage("throw", "Delay", "mix", None),
+            stage("throw", "Reverb", "mix", None),
+            stage("throw", "Reverb", "mix", Some(weresocool_shared::CtlKey::Depth)),
+            stage("hall", "Reverb", "mix", None),
+            stage("hall", "Filter", "cutoff", None),
+        ]);
+        let ids = |v: Vec<usize>| v.into_iter().map(|i| state.surface.controls[i].id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(mixes_of(&state, "throw")), ["throw.Delay.mix", "throw.Reverb.mix"], "the mixes, not a time nor a mix's depth");
+        assert_eq!(ids(mixes_of(&state, "hall")), ["hall.Reverb.mix"]);
+        assert!(!state.surface.controls.iter().any(|c| c.path.key.as_deref() == Some("cutoff") && is_switch(c)), "a filter has no dry to fall back to");
+
+        let mut actions = Vec::new();
+        for i in mixes_of(&state, "throw") {
+            set_bypass(&mut state, i, false, &mut actions);
+        }
+        assert_eq!(actions, [UiAction::Bypass { id: "throw.Delay.mix".into(), on: false }, UiAction::Bypass { id: "throw.Reverb.mix".into(), on: false }]);
+        assert!(state.bypassed.contains("throw.Reverb.mix") && !state.bypassed.contains("hall.Reverb.mix"), "the group's own, no other's");
+        assert_eq!(state.values[1], 0.5, "the knob keeps its value");
+        assert!(!state.is_dirty(1), "and is not a turn to save");
+        // The panel draws with rows switched off, and the knob is still there to turn.
+        drag_between(&mut state, egui::pos2(-10.0, -10.0), egui::pos2(-10.0, -10.0));
+        assert!(state.widget_rects.iter().any(|(j, _)| *j == 1), "an off stage's knob is drawn");
+        // Switching off twice is one action; back on is another.
+        set_bypass(&mut state, 1, false, &mut actions);
+        assert_eq!(actions.len(), 2, "already off");
+        set_bypass(&mut state, 1, true, &mut actions);
+        assert_eq!(actions.last(), Some(&UiAction::Bypass { id: "throw.Delay.mix".into(), on: true }));
+        assert!(!state.bypassed.contains("throw.Delay.mix"));
     }
 
     #[test]
