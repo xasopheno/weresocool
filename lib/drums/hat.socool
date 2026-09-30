@@ -1,35 +1,48 @@
-{ f: 220, l: 1/2, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0, rand_seed: ^29 { max: 99 } }
 
 -- hat: the cymbal voices. `closed` and `open` are the hat, `tight` the
 -- trap tick, `dark` the 808's, `ride` and `crash` the big ones, `shaker`
 -- a shaker. Unpitched: `Fm` barely moves them.
 --
+-- Cymbals sit where they sit on a kit, heard from the stool: the hat out
+-- to the left, the ride to the right, the crash up and left, the machine
+-- hats nearer the middle, and the shaker in a hand that moves. The hat's
+-- metal drifts and its length is never quite the same. `Binaural` takes it
+-- to the ears; headphones. `rand_seed` is the take.
+--
 --   import lib/drums/hat.socool
---   Gm [1, 1/2, 3/4, 1/2] | hat.closed | Lm 1/4 | Repeat 16
+--   Seq [hat.closed, hat.closed | Gm 1/2, hat.closed | Gm 3/4, hat.closed | Gm 1/2] | Repeat 4 | FitLength hat.bar
 
-closed = { HiHat Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/2 }
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
 
-open = { OpenHat Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/2 }
+closed = { HiHat Ctl { attack: 1/2, metal: ^1/2 + ^1/8 * drift, length: ^1/2 + ^1/8 * Rr(^-1..^1) } | Gm 3/2 | Xa ^-2/3 { min: -3/2, max: 3/2, name: "hat place" } | Binaural }
 
-tight = { HiHat trap Ctl { attack: 7/10, metal: 1/2, length: 1/2 } | Gm 1 }
+open = { OpenHat Ctl { attack: 1/2, metal: ^1/2 + ^1/8 * drift, length: 1/2 } | Gm 3/2 | Xa ^-2/3 { min: -3/2, max: 3/2, name: "open place" } | Binaural }
 
-dark = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
+tight = { HiHat trap Ctl { attack: 7/10, metal: 1/2, length: ^1/2 + ^1/8 * Rr(^-1..^1) } | Gm 1 | Xa ^1/3 { min: -1, max: 1, name: "tight place" } | Binaural }
 
-ride = { Ride Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/4 }
+dark = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 | Xa ^-1/3 { min: -1, max: 1, name: "dark place" } | Binaural }
 
-crash = { Crash Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2 }
+ride = { Ride Ctl { attack: 1/2, metal: ^1/2 + ^1/8 * drift, length: 1/2 } | Gm 3/4 | Xa ^2/3 { min: -3/2, max: 3/2, name: "ride place" } | Binaural }
 
-shaker = { Shaker Ctl { attack: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+crash = { Crash Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2 | Xa ^-1/2 { min: -3/2, max: 3/2, name: "crash place" } | Ya 1/2 | Binaural }
+
+shaker = { Shaker Ctl { attack: 1/2, tone: ^1/2 + ^1/8 * Rr(^-1..^1), length: 1/2 } | Gm 1 | Xa ^1/2 { min: -3/2, max: 3/2, name: "shaker place" } + ^1/4 * Rr(^-1..^1) | Binaural }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 0] | closed | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 1] | open | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2] | tight | Lm 1/8 | Repeat 64,
-        Gm [0, 0, 1, 0, 0, 0, 1, 0] | dark | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 1, 1, 0, 1, 0, 1] | ride | Lm 1/2 | Repeat 16,
-        Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | crash | Lm 1/2 | Repeat 16,
-        Gm [1, 1/2, 1, 1/2] | shaker | Lm 1/4 | Repeat 32,
+        Seq [closed, closed | Gm 1/2, closed | Gm 3/4, closed | Gm 1/2, closed, closed | Gm 1/2, closed | Gm 3/4, Silence 1] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 7, open] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 16, Seq [tight, tight | Gm 1/2] | Repeat 8] | FitLength two,
+        Seq [Silence 2, dark, Silence 3, dark, Silence 1] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [ride | Lm 2, ride, ride | Lm 2, ride | Lm 2, ride] | FitLength bar | Repeat 2,
+        crash | FitLength two,
+        Seq [shaker, shaker | Gm 1/2, shaker, shaker | Gm 1/2] | Repeat 4 | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

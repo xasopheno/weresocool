@@ -1,31 +1,44 @@
-{ f: 55, l: 1/2, g: 1, p: 0 }
+{ f: 55, l: 1/2, g: 1, p: 0, rand_seed: ^17 { max: 99 } }
 
 -- electro: the machine. An 808 kick, snare, hats, clap and cowbell, the
 -- presets as they are, on a straight beat at 120.
 --
+-- A machine, so the places are fixed: kick and snare dead ahead, the hat a
+-- little left, the open hat a little right, the cowbell further right, and
+-- only the clap moves — hands, not a chip. The kick's tone drifts as the
+-- machine warms up; the cowbell's tone is a shade different each hit.
+-- `Binaural` takes it to the ears; headphones. `rand_seed` is the take.
+--
 --   import lib/drums/electro.socool
---   Gm [1, 0, 0, 3/5] | electro.kick | Lm 1/2 | Repeat 8
+--   Seq [electro.kick, Silence 2, electro.kick | Gm 3/5] | FitLength electro.bar
 
-kick = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 2 }
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
 
-snare = { Snare 808 Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+kick = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: ^1/2 + ^1/20 * drift, length: 1/2 } | Gm 2 | Binaural }
 
-hat = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
+snare = { Snare 808 Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 | Binaural }
 
-open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 | Xa ^-1/3 { min: -1, max: 1, name: "hat place" } | Binaural }
 
-clap = { Clap 808 Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 3/2 }
+open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 | Xa ^1/3 { min: -1, max: 1, name: "open place" } | Binaural }
 
-cowbell = { Cowbell 808 Ctl { tone: 1/2, length: 1/2 } | Gm 1 }
+clap = { Clap 808 Ctl { attack: 1/2, spread: ^1/2 + ^1/10 * Rr(^-1..^1), tone: 1/2, length: 1/2 } | Gm 3/2 | Xa ^1/4 { max: 1, name: "clap scatter" } * Rr(^-1..^1) | Binaural }
+
+cowbell = { Cowbell 808 Ctl { tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 1/2 } | Gm 1 | Xa ^2/3 { min: -3/2, max: 3/2, name: "cowbell place" } | Binaural }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Gm [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/2] | snare | Lm 1/4 | Repeat 32,
-        Gm [1, 1/2, 3/4, 1/2] | hat | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 1] | open | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | clap | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1] | cowbell | Lm 1/4 | Repeat 32,
+        Seq [kick, Silence 5, kick, Silence 3, kick, Silence 5] | FitLength bar | Repeat 2,
+        Seq [Silence 4, snare, Silence 7, snare, Silence 2, snare | Gm 1/2] | FitLength bar | Repeat 2,
+        Seq [hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2] | Repeat 4 | FitLength bar | Repeat 2,
+        Seq [Silence 7, open] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 4, clap, Silence 7, clap, Silence 3] | FitLength bar | Repeat 2,
+        Seq [Silence 2, cowbell, Silence 3, cowbell, Silence 3, cowbell, Silence 3, cowbell, cowbell] | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

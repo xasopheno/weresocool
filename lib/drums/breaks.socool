@@ -1,28 +1,42 @@
-{ f: 110, l: 1/2, g: 1, p: 0 }
+{ f: 110, l: 1/2, g: 1, p: 0, rand_seed: ^7 { max: 99 } }
 
 -- breaks: a dusty kit off a record. Everything through the same lowpass
 -- and crusher, with the needle underneath. `kick` `snare` `hat` `ghost`
 -- (a quiet snare) and `vinyl` (the noise floor, a note long).
 --
+-- A record is a narrow thing: the kit sits close to the middle, the hat a
+-- little left, the snare a hair right, the ghost notes wandering. Every
+-- hit is a different hit — the kick's tone, the snare's, the hat's metal
+-- — the way a break cut from a record is never the same hit twice.
+-- `Binaural` takes the places to the ears; headphones. `rand_seed` is the
+-- take.
+--
 --   import lib/drums/breaks.socool
---   Overlay [Gm [1, 0, 0, 1] | breaks.kick, …] | Lm 1/2 | Repeat 8
+--   Overlay [Seq [breaks.kick, Silence 3] | FitLength breaks.bar, …]
+
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
 
 dust = { Lowpass Ctl { cutoff: 30, q: 1/2 } | Crush Ctl { bits: 9, rate: 0, mix: 1 } | Drive Ctl { gain: 3/2, out: 4/5, shape: Tanh } }
 
-kick = { Kick dust Ctl { attack: 1/2, body: 1/2, tone: 3/10, length: 2/5 } | Fm 1/2 | Gm 3/2 | dust }
+kick = { Kick dust Ctl { attack: 1/2, body: 1/2, tone: ^3/10 + ^1/10 * Rr(^-1..^1), length: 2/5 } | Fm 1/2 | Gm 3/2 | Binaural | dust }
 
-snare = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: 1/2, length: 1/2 } | Gm 1 | Highpass Ctl { cutoff: 3, q: 1 } | dust }
+snare = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: ^1/2 + ^1/8 * Rr(^-1..^1), length: 1/2 } | Gm 1 | Xa ^1/8 { min: -1, max: 1, name: "snare place" } | Binaural | Highpass Ctl { cutoff: 3, q: 1 } | dust }
 
-ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: 1/2, length: 1/2 } | Gm 2/3 | Highpass Ctl { cutoff: 6, q: 1 } | dust }
+ghost = { Snare brush Ctl { attack: 7/20, wires: 2/5, tone: ^1/2 + ^1/5 * Rr(^-1..^1), length: 1/2 } | Gm 2/3 | Xa ^-1/6 { min: -1, max: 1, name: "ghost place" } + ^1/4 * Rr(^-1..^1) | Binaural | Highpass Ctl { cutoff: 6, q: 1 } | dust }
 
-hat = { HiHat 909 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 4 | dust }
+hat = { HiHat 909 Ctl { attack: 1/2, metal: ^1/2 + ^1/8 * drift, length: 1/2 } | Gm 4 | Xa ^-1/3 { min: -1, max: 1, name: "hat place" } | Binaural | dust }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Gm [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1] | ghost | Lm 1/2 | Repeat 16,
-        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 3/4] | hat | Lm 1/4 | Repeat 32,
+        Seq [kick, Silence 5, kick, Silence 3, kick, Silence 5] | FitLength two,
+        Seq [Silence 4, snare, Silence 7, snare, Silence 3] | FitLength two,
+        Seq [Silence 2, ghost, Silence 4, ghost, Silence 1, ghost, Silence 5, ghost] | FitLength two,
+        Seq [hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 3/4] | Repeat 2 | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

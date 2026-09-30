@@ -1,57 +1,75 @@
-{ f: 55, l: 1/2, g: 1, p: 0 }
+{ f: 55, l: 1/2, g: 1, p: 0, rand_seed: ^37 { max: 99 } }
 
 -- industrial: a kick folded past itself, a snare crushed, a sheet of
 -- metal, a pipe, a stomp from a loop past unity, a hiss. Slow, and in a
 -- big hard room.
 --
+-- A big hard room, so the things in it are far apart: the kick, the snare
+-- and the stomp dead ahead, the sheet of metal high up on the left and a
+-- way off, the pipe off to the right and a way off, the hiss from anywhere.
+-- The kick's and the snare's tone, and how hard the metal and the pipe are
+-- struck, change every hit. `Binaural` takes it to the ears; headphones.
+-- `rand_seed` is the take.
+--
 --   import lib/drums/industrial.socool
---   Gm [1, 0, 1, 0] | industrial.kick | Lm 1/2 | Repeat 8
+--   Seq [industrial.kick, Silence 1] | Repeat 2 | FitLength industrial.bar
 
 kick = {
-    Kick crush Ctl { attack: 7/10, body: 9/10, tone: 3/5, length: 9/20 } | Gm 1
+    Kick crush Ctl { attack: 7/10, body: 9/10, tone: ^3/5 + ^1/10 * Rr(^-1..^1), length: 9/20 } | Gm 1
     | Drive Ctl { gain: 3, out: 1/2, shape: Fold }
     | Resonator Ctl { fm: 3, modes: 4, decay: 1/3, bright: 1/2, spread: 3/2, mix: 1/3 }
+    | Binaural
 }
 
 snare = {
-    Snare crush Ctl { attack: 7/10, wires: 3/5, tone: 11/20, length: 1/2 } | Gm 1
+    Snare crush Ctl { attack: 7/10, wires: 3/5, tone: ^11/20 + ^1/10 * Rr(^-1..^1), length: 1/2 } | Gm 1
     | Drive Ctl { gain: 4, out: 1/2, shape: Clip }
+    | Binaural
 }
 
 slam = {
-    Strike { hard: 1 } | Gm 1/3
+    Strike { hard: 1 } | Gm ^1/3 + ^1/10 * Rr(^-1..^1)
     | Body Ctl { ratios: Bar, modes: 12, decay: 1, bright: 9/10, fm: 3, spread: 6/5, mix: 1, strike: 1/17, drive: 6, shape: Clip }
+    | Xa ^-1 { min: -2, max: 2, name: "slam place" } | Ya 1/2 | Za 1 | Binaural
 }
 
 hiss = {
     Noise | Gm 1/3 | AD(1/256, 1/24, 1)
     | Comb Ctl { fm: 9, feedback: 9/10, damp: 0, mix: 1, drive: 2 }
     | Highpass Ctl { cutoff: 40, q: 1 }
+    | Xa ^1 { max: 2, name: "hiss scatter" } * Rr(^-1..^1) | Binaural
 }
 
 pipe = {
-    Strike { hard: 4/5 } | Gm 1
+    Strike { hard: 4/5 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Body Ctl { ratios: Free, modes: 6, decay: 2, bright: 3/4, fm: 4, spread: 2, mix: 1, strike: 1/5 }
+    | Xa ^1 { min: -2, max: 2, name: "pipe place" } | Za 1 | Binaural
 }
 
 stomp = {
     Strike { hard: 1 } | Gm 1/2 | Lm 1/8 | Seq [AsIs, Silence 3]
     | Loop [Drive { gain: 2, shape: Fold }] Ctl { fm: 1/2, gain: 11/10, damp: 1/2, drive: 2 }
     | Lowpass Ctl { cutoff: 12, q: 1 }
+    | Binaural
 }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Gm [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0] | kick | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | slam | Lm 1/4 | Repeat 32,
-        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 1] | hiss | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1] | Fm [1, 3/2] | pipe | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | stomp | Lm 1/4 | Repeat 32,
+        Seq [kick, Silence 3, kick, Silence 3, kick, Silence 3, kick, Silence 1, kick, Silence 1] | FitLength bar | Repeat 2,
+        Seq [Silence 4, snare, Silence 7, snare, Silence 3] | FitLength bar | Repeat 2,
+        Seq [Silence 28, slam | Lm 4] | FitLength two,
+        Seq [hiss, hiss | Gm 1/2, hiss, hiss | Gm 1/2, hiss, hiss | Gm 1/2, hiss, hiss] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 3, pipe | Lm 10, pipe | Fm 3/2 | Lm 2, pipe] | FitLength bar | Repeat 2,
+        Seq [stomp, Silence 15] | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
-    | Reverb { mix: 1/5, size: 4/5, high: 1/2 }
+    | Reverb Ctl { mix: 1/5, size: 4/5, high: 1/2 }
     | Limit { ceiling: 9/10 }
 }

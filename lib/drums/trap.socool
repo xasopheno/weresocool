@@ -1,34 +1,57 @@
-{ f: 55, l: 1/2, g: 1, p: 0 }
+{ f: 55, l: 1/2, g: 1, p: 0, rand_seed: ^73 { max: 99 } }
 
 -- trap: an 808 that slides, the trap snare and its rimshot, hats that
 -- tick and roll, an open one on the and. Half time, hats in 32nds.
 --
+-- Placed for headphones: the 808 is not placed at all — nothing in it for
+-- the ears to place — the snare sits dead ahead, the rim off to the right,
+-- the open hat off to the left, the ticking hats from a slightly different
+-- place every time, and the roll crossing the head left to right. The
+-- snare's and the rim's tone and the hat's length move from hit to hit;
+-- the 808's tone drifts. `rand_seed` is the take.
+--
 --   import lib/drums/trap.socool
---   Fm [1, 3/4] | Gm [1, 0, 0, 1] | trap.boom | Lm 1/2 | Repeat 8
+--   Seq [trap.boom | Lm 3, trap.boom | Fm 3/4 | Lm 5] | FitLength trap.bar
+
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
 
 boom = {
-    Kick 808 Ctl { attack: 17/50, body: 39/250, tone: 27/40, length: 3/25 } | Gm 2
+    Kick 808 Ctl { attack: 17/50, body: 39/250, tone: ^27/40 + ^1/20 * drift, length: 3/25 } | Gm 2
     | Fm Lfo { base: 1, rate: 1, depth: 1/4, shape: Env [1, 1, 0, 0, 0, 0, 0, 0], clock: Note }
 }
 
-snare = { Snare trap Ctl { attack: 681/1000, wires: 301/1000, tone: 233/250, length: 207/250 } | Gm 1 }
+snare = { Snare trap Ctl { attack: 681/1000, wires: 301/1000, tone: ^233/250 + ^1/20 * Rr(^-1..^1), length: 207/250 } | Gm 1 | Binaural }
 
-rim = { Rimshot 808 Ctl { tone: 743/1000, length: 1 } | Gm 3/4 }
+rim = { Rimshot 808 Ctl { tone: ^743/1000 + ^1/10 * Rr(^-1..^1), length: 1 } | Gm 3/4 | Xa ^1/2 { min: -1, max: 1, name: "rim place" } | Binaural }
 
-hat = { HiHat trap Ctl { attack: 29/40, metal: 609/1000, length: 951/1000 } | Gm 3/4 }
+hat = { HiHat trap Ctl { attack: 29/40, metal: 609/1000, length: ^951/1000 + ^1/20 * Rr(^-1..^1) } | Gm 3/4 | Xa ^1/3 { max: 1, name: "hat scatter" } * Rr(^-1..^1) | Binaural }
 
-openhat = { OpenHat trap Ctl { attack: 683/1000, metal: 763/1000, length: 87/100 } | Gm 3/4 }
+openhat = { OpenHat trap Ctl { attack: 683/1000, metal: 763/1000, length: 87/100 } | Gm 3/4 | Xa ^-1/2 { min: -1, max: 1, name: "open place" } | Binaural }
 
-roll = { Seq [hat, hat | Gm 4/5, hat | Gm 3/5, hat | Gm 2/5] | Lm 1/4 }
+-- Four hats dying away and crossing the head, the length of one step.
+roll = { Seq [hat | Xa -1/2, hat | Gm 4/5 | Xa -1/6, hat | Gm 3/5 | Xa 1/6, hat | Gm 2/5 | Xa 1/2] | Lm 1/4 }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
+
+-- The 808 line, two bars: the notes hold their slot and slide into it.
+booms = {
+    Seq [
+        Seq [boom | Lm 3, boom | Lm 3, boom | Fm 3/4 | Lm 2, boom | Lm 4, boom | Lm 4] | FitLength bar,
+        Seq [boom | Fm 2/3 | Lm 3, boom | Lm 3, boom | Lm 2, boom | Fm 3/4 | Lm 4, boom | Lm 4] | FitLength bar,
+    ]
+}
 
 main = {
     Overlay [
-        Fm [1, 1, 3/4, 1, 1, 2/3, 1, 1] | Gm [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0] | boom | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1/3] | snare | Lm 1/4 | Repeat 32,
-        Gm [1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2, 1, 1/2, 0, 0, 1, 1] | hat | Lm 1/8 | Repeat 64,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0] | roll | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 1] | openhat | Lm 1/4 | Repeat 32,
-        Gm [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0] | rim | Lm 1/4 | Repeat 32,
+        booms,
+        Seq [Silence 8, snare, Silence 6, snare | Gm 1/3] | FitLength bar | Repeat 2,
+        Seq [hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, Silence 2, hat, hat] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 12, roll, roll, Silence 2] | FitLength bar | Repeat 2,
+        Seq [Silence 7, openhat] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 1, rim, Silence 3, rim, Silence 4, rim, Silence 2, rim, Silence 2] | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^547/200 { min: 1/4, max: 4, name: "speed" }

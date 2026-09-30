@@ -1,4 +1,4 @@
-{ f: 60, l: 1/2, g: 1, p: 0 }
+{ f: 60, l: 1/2, g: 1, p: 0, rand_seed: ^61 { max: 99 } }
 
 -- pop: the produced kit, at about 100. A kick that holds and is cut, a snare
 -- with a clap stacked on it for the two and four, eighth-note hats with a
@@ -6,33 +6,41 @@
 --
 -- These are the `pop` presets: synthesized to measure like the one-shots on
 -- a record rather than like a drum in a room — see docs/drums.md, "Produced".
+-- Placed as a record is mixed: kick and snare dead ahead, the hats a little
+-- right and the open hat a little left, the rim further right, the clap
+-- from a slightly different place each time. The hat's length, the snare's
+-- tone, the clap's spread and the rim's tone move from hit to hit; the
+-- kick's tone drifts. `Binaural` takes it to the ears; headphones.
+-- `rand_seed` is the take.
 --
 --   import lib/drums/pop.socool
---   Gm [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0] | pop.kick | Repeat 16 | FitLength pop.bar
+--   Seq [pop.kick | Lm 8, pop.kick | Lm 2, pop.kick | Lm 6] | FitLength pop.bar
 
-kick = { Kick pop Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
 
-snare = { Snare pop Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+kick = { Kick pop Ctl { attack: 1/2, body: 1/2, tone: ^1/2 + ^1/20 * drift, length: 1/2 } | Gm 1 | Binaural }
 
-clap = { Clap pop Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 2/3 }
+snare = { Snare pop Ctl { attack: 1/2, wires: 1/2, tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 1/2 } | Gm 1 | Binaural }
 
-hat = { HiHat pop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 3/5 }
+clap = { Clap pop Ctl { attack: 1/2, spread: ^1/2 + ^1/10 * Rr(^-1..^1), tone: 1/2, length: 1/2 } | Gm 2/3 | Xa ^1/4 { max: 1, name: "clap scatter" } * Rr(^-1..^1) | Binaural }
 
-open = { OpenHat pop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 }
+hat = { HiHat pop Ctl { attack: 1/2, metal: 1/2, length: ^1/2 + ^1/8 * Rr(^-1..^1) } | Gm 3/5 | Xa ^1/3 { min: -1, max: 1, name: "hat place" } | Binaural }
 
-rim = { Rimshot pop Ctl { tone: 1/2, length: 1/2 } | Gm 2/5 }
+open = { OpenHat pop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 | Xa ^-1/3 { min: -1, max: 1, name: "open place" } | Binaural }
+
+rim = { Rimshot pop Ctl { tone: ^1/2 + ^1/8 * Rr(^-1..^1), length: 1/2 } | Gm 2/5 | Xa ^1/2 { min: -1, max: 1, name: "rim place" } | Binaural }
 
 -- Four beats. Every lane is its steps fitted to this, so none can drift.
 bar = { Silence 4 }
 
 main = {
     Overlay [
-        Gm [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0] | kick | Repeat 16 | FitLength bar,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Repeat 16 | FitLength bar,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | clap | Repeat 16 | FitLength bar,
-        Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 0] | hat | Repeat 8 | FitLength bar,
-        Gm [0, 0, 0, 0, 0, 0, 0, 1] | open | Repeat 8 | FitLength bar,
-        Gm [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1/2] | rim | Repeat 16 | FitLength bar,
+        Seq [kick, Silence 7, kick, Silence 1, kick, Silence 5] | FitLength bar,
+        Seq [Silence 4, snare, Silence 7, snare, Silence 3] | FitLength bar,
+        Seq [Silence 4, clap, Silence 7, clap, Silence 3] | FitLength bar,
+        Seq [hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, hat, hat | Gm 1/2, hat | Gm 3/4, Silence 1] | FitLength bar,
+        Seq [Silence 7, open] | FitLength bar,
+        Seq [Silence 3, rim, Silence 9, rim, Silence 1, rim | Gm 1/2] | FitLength bar,
     ]
     | Repeat 8
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }

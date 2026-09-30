@@ -1,35 +1,54 @@
-{ f: 110, l: 1/2, g: 1, p: 0 }
+{ f: 110, l: 1/2, g: 1, p: 0, rand_seed: ^41 { max: 99 } }
 
 -- kick: four kicks, all an octave under `f`, so at 110 they sit at 55.
 -- `sub` is the 808's long boom, `punch` a knock with a snap on top,
 -- `boom` a doom kick ringing a bar of metal, `click` the 909.
 --
+-- Kicks are not placed: there is nothing in the low end for the ears to
+-- place, and they belong dead ahead. What moves is the sound — the sub's
+-- tone drifts, the punch and the boom are a little different every hit,
+-- the bar of metal on the boom brightens and dulls — and the sub and the
+-- boom ring their whole slot. `rand_seed` is the take.
+--
 --   import lib/drums/kick.socool
---   Gm [1, 0, 0, 3/5] | kick.punch | Lm 1/2 | Repeat 8
+--   Seq [kick.punch, Silence 2, kick.punch | Gm 3/5] | FitLength kick.bar
 
-sub = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Fm 1/2 | Gm 2 }
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
+
+sub = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: ^1/2 + ^1/20 * drift, length: 1/2 } | Fm 1/2 | Gm 2 }
 
 punch = {
-    Overlay [Kick knock Ctl { attack: 1/2, body: 7/10, tone: 1/2, length: 9/20 } | Fm 1/2 | Gm 3/2, Kick snap Ctl { attack: 17/20, body: 1/2, tone: 3/5, length: 3/20 } | Gm 1/2]
+    Overlay [
+        Kick knock Ctl { attack: 1/2, body: 7/10, tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 9/20 } | Fm 1/2 | Gm 3/2,
+        Kick snap Ctl { attack: ^17/20 + ^1/10 * Rr(^-1..^1), body: 1/2, tone: 3/5, length: 3/20 } | Gm 1/2,
+    ]
     | Gm 1
 }
 
 boom = {
-    Kick doom Ctl { attack: 1/2, body: 7/10, tone: 1/5, length: 17/20 } | Fm 1/2 | Gm 2
-    | Resonator Ctl { fm: 3, modes: 7, decay: 3/2, bright: 3/5, spread: 3/2, mix: 2/5 }
+    Kick doom Ctl { attack: 1/2, body: 7/10, tone: ^1/5 + ^1/10 * Rr(^-1..^1), length: 17/20 } | Fm 1/2 | Gm 2
+    | Resonator Ctl { fm: 3, modes: 7, decay: 3/2, bright: ^3/5 + ^1/10 * drift, spread: 3/2, mix: 2/5 }
 }
 
 click = {
-    Overlay [Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Fm 1/2 | Gm 3/2, Strike { hard: 1 } | Gm 1/40 | Body { ratios: Bar, modes: 3, decay: 1/32, fm: 8, mix: 1 }]
+    Overlay [
+        Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Fm 1/2 | Gm 3/2,
+        Strike { hard: 1 } | Gm 1/40 | Body { ratios: Bar, modes: 3, decay: 1/32, fm: 8, mix: 1 },
+    ]
     | Gm 1
 }
 
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
+
 main = {
     Overlay [
-        Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3/5, 0, 0, 0, 0, 0] | sub | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3/5, 0] | punch | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | boom | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1/2] | click | Lm 1/4 | Repeat 32,
+        Seq [sub | Lm 10, sub | Gm 3/5 | Lm 6] | FitLength bar | Repeat 2,
+        Seq [Silence 8, punch, Silence 5, punch | Gm 3/5, Silence 1] | FitLength bar | Repeat 2,
+        Seq [Silence 4, boom | Lm 12] | FitLength bar | Repeat 2,
+        Seq [Silence 6, click, Silence 5, click, Silence 2, click | Gm 1/2] | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

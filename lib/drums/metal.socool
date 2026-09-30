@@ -1,48 +1,64 @@
-{ f: 220, l: 1/2, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0, rand_seed: ^47 { max: 99 } }
 
 -- metal: a gamelan. `gong` a big bell body driven so it swells,
 -- `kenong` a pot, `saron` a bar struck at its edge, `anvil` a short
 -- bright bar with a fold, `cymbal` noise through a bar body ringing
 -- long.
 --
+-- A gamelan is laid out low to high, and so is this: the gong a way off
+-- and dead ahead, the kenong on the left and the saron on the right, the
+-- anvil far right, the cymbal far left and up. Every stroke lands a little
+-- harder or softer, and the gong and the cymbal ring their whole slot.
+-- `Binaural` takes it to the ears; headphones. `rand_seed` is the take.
+--
 --   import lib/drums/metal.socool
---   Fm [1, 9/8, 5/4] | metal.saron | Lm 1/2 | Repeat 8
+--   Seq [metal.saron, metal.saron | Fm 9/8, metal.saron | Fm 5/4, metal.saron | Fm 3/2] | FitLength metal.bar
 
 gong = {
-    Strike { hard: 1/4 } | Gm 1/3
+    Strike { hard: 1/4 } | Gm ^1/3 + ^1/12 * Rr(^-1..^1)
     | Body Ctl { ratios: Bell, modes: 14, decay: 10, bright: 9/10, fm: 1/2, mix: 1, strike: 1/11, drive: 2 }
+    | Za 1 | Binaural
 }
 
 kenong = {
-    Strike { hard: 1/2 } | Gm 3/2
+    Strike { hard: 1/2 } | Gm ^3/2 + ^1/4 * Rr(^-1..^1)
     | Body Ctl { ratios: Drum, modes: 7, decay: 3, bright: 3/5, fm: 1, mix: 1, strike: 1/4 }
+    | Xa ^-1/2 { min: -3/2, max: 3/2, name: "kenong place" } | Binaural
 }
 
 saron = {
-    Strike { hard: 4/5 } | Gm 2
+    Strike { hard: 4/5 } | Gm ^2 + ^1/3 * Rr(^-1..^1)
     | Body Ctl { ratios: Bar, modes: 6, decay: 3/2, bright: 4/5, fm: 2, mix: 1, strike: 1/9 }
+    | Xa ^1/2 { min: -3/2, max: 3/2, name: "saron place" } | Binaural
 }
 
 anvil = {
-    Strike { hard: 1 } | Gm 1
+    Strike { hard: 1 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Body Ctl { ratios: Bar, modes: 8, decay: 1/2, bright: 9/10, fm: 4, mix: 1, strike: 1/13, drive: 3, shape: Fold }
+    | Xa ^1 { min: -2, max: 2, name: "anvil place" } | Ya 1/4 | Binaural
 }
 
 cymbal = {
     Noise | Gm 4/3 | AD(1/128, 1/32, 1)
     | Body Ctl { ratios: Bar, modes: 12, decay: 4, bright: 19/20, fm: 6, spread: 11/10, mix: 1, strike: 1/17 }
+    | Xa ^-1 { min: -2, max: 2, name: "cymbal place" } | Ya 1/2 | Binaural
 }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] | gong | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | Fm [1, 5/4] | kenong | Lm 1/2 | Repeat 16,
-        Fm [1, 9/8, 5/4, 3/2, 5/4, 9/8, 1, 9/8] | Gm [1, 3/4, 1, 3/4, 1, 3/4, 1, 3/4] | saron | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 1, 0, 0, 0, 1, 0] | anvil | Gm 1/2 | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 1] | cymbal | Lm 1/2 | Repeat 16,
+        gong | FitLength two,
+        Seq [Silence 4, kenong | Lm 8, kenong | Fm 5/4 | Lm 4] | FitLength two,
+        Seq [saron, saron | Fm 9/8 | Gm 3/4, saron | Fm 5/4, saron | Fm 3/2 | Gm 3/4, saron | Fm 5/4, saron | Fm 9/8 | Gm 3/4, saron, saron | Fm 9/8 | Gm 3/4] | FitLength bar | Repeat 2,
+        Seq [Silence 2, anvil, Silence 3, anvil, Silence 1] | Gm 1/2 | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 7, cymbal] | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
-    | Reverb { mix: 1/4, size: 3/5 }
+    | Reverb Ctl { mix: 1/4, size: 3/5 }
 }

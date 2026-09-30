@@ -64,10 +64,14 @@ so they show in the ui under `file.def`. Library files use `^` and inline
 
 ## drums
 
-Every kit runs at 120 (`l: 1/2`, 16ths at `Lm 1/4`) and its `main`
-carries `pitch` and `speed` knobs. Every preset drum is written `Ctl {
-… }` with its preset's own macro values, so each has knobs on the
-surface that write back to the file: a kit is a place to start.
+Every kit runs at 120 (`l: 1/2`) with every lane a `Seq` fitted to a
+`bar` or `two` ruler, and its `main` carries `pitch` and `speed` knobs.
+Every preset drum is written `Ctl { … }` with its preset's own macro
+values, so each has knobs on the surface that write back to the file: a
+kit is a place to start. Each kit is placed for headphones the way its
+instruments would stand (`Xa … | Binaural`, a knob for where), and every
+drum moves a little from hit to hit — a tone or a length on a draw or a
+`Walk`, a stroke landing harder or softer — with `rand_seed` as the take.
 
 | file | defs |
 |---|---|

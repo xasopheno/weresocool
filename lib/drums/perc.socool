@@ -1,42 +1,56 @@
-{ f: 110, l: 1/2, g: 1, p: 0 }
+{ f: 110, l: 1/2, g: 1, p: 0, rand_seed: ^53 { max: 99 } }
 
 -- perc: things to hit that are not a kit. `tom` a drum body with a
 -- pitch fall, `conga` a membrane struck off-center, `wood` a block,
 -- `gong` a bell body driven so it swells.
 --
+-- The tom on the left and the conga on the right, the block up high and
+-- further right, the gong a way off, dead ahead, ringing its whole slot.
+-- Every stroke lands a little harder or softer. `Binaural` takes it to the
+-- ears; headphones. `rand_seed` is the take.
+--
 --   import lib/drums/perc.socool
---   Fm [1, 3/2, 2] | perc.tom | Lm 1/2 | Repeat 8
+--   Seq [perc.tom, perc.tom | Fm 3/2, perc.tom | Fm 2, perc.tom | Fm 3/2] | FitLength perc.bar
 
 tom = {
-    Strike { hard: 1/2 } | Gm 1
+    Strike { hard: 1/2 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Fm Lfo { base: 1, rate: 1, depth: 1/3, shape: Env [1, 0, 0], clock: Note }
     | Body Ctl { ratios: Drum, modes: 6, decay: 3/4, bright: 3/5, fm: 2, mix: 1, strike: 1/3 }
+    | Xa ^-1/2 { min: -3/2, max: 3/2, name: "tom place" } | Binaural
 }
 
 conga = {
-    Strike { hard: 7/10 } | Gm 1
+    Strike { hard: 7/10 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Body Ctl { ratios: Drum, modes: 8, decay: 1/2, bright: 4/5, fm: 3, mix: 1, strike: 1/5 }
+    | Xa ^1/2 { min: -3/2, max: 3/2, name: "conga place" } | Binaural
 }
 
 wood = {
-    Strike { hard: 4/5 } | Gm 1
+    Strike { hard: 4/5 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Body Ctl { ratios: Bar, modes: 3, decay: 1/10, bright: 1/2, fm: 6, mix: 1, strike: 1/3 }
+    | Xa ^3/4 { min: -3/2, max: 3/2, name: "wood place" } | Ya 1/2 | Binaural
 }
 
 gong = {
-    Strike { hard: 1/5 } | Gm 1/3
+    Strike { hard: 1/5 } | Gm ^1/3 + ^1/12 * Rr(^-1..^1)
     | Body Ctl { ratios: Bell, modes: 12, decay: 6, bright: 9/10, fm: 1, mix: 1, strike: 1/9, drive: 2 }
+    | Za 1 | Binaural
 }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Fm [1, 1, 3/2, 2, 3/2, 1, 4/3, 1] | Gm [1, 1/2, 1, 1, 0, 1, 1/2, 1] | tom | Lm 1/2 | Repeat 16,
-        Fm [1, 1, 5/4, 1] | Gm [1, 1/2, 1, 0, 1, 1, 0, 1/2] | conga | Gm 3/4 | Lm 1/4 | Repeat 32,
-        Fm [2, 3, 2, 5/2] | Gm [1, 0, 1, 1, 0, 1, 0, 1] | wood | Gm 3/4 | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 0, 0, 0, 0, 0, 0] | gong | Gm 3/4 | Lm 1/2 | Repeat 16,
+        Seq [tom, tom | Gm 1/2, tom | Fm 3/2, tom | Fm 2 | Lm 2, tom, tom | Fm 4/3 | Gm 1/2, tom] | FitLength bar | Repeat 2,
+        Seq [conga, conga | Gm 1/2, conga | Fm 5/4, Silence 1, conga, conga, Silence 1, conga | Gm 1/2] | Gm 3/4 | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [wood | Fm 2, Silence 1, wood | Fm 2, wood | Fm 5/2, Silence 1, wood | Fm 3, Silence 1, wood | Fm 5/2] | Gm 3/4 | Repeat 2 | FitLength bar | Repeat 2,
+        gong | Gm 3/4 | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 4
-    | Reverb { mix: 1/5, size: 1/2 }
+    | Reverb Ctl { mix: 1/5, size: 1/2 }
 }

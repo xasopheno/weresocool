@@ -1,20 +1,29 @@
-{ f: 55, l: 1/2, g: 1, p: 0 }
+{ f: 55, l: 1/2, g: 1, p: 0, rand_seed: ^13 { max: 99 } }
 
 -- dub: a kit with its rooms. The snare and rim go to a spring, the hat
 -- to a tape, the kick stays dry and deep. A send is a copy at a gain
 -- into a shared stage: `Overlay [x, x | Gm 1/2 | spring]`. `mix` is the
 -- whole thing, ready to overlay with a bass.
 --
+-- Placed for headphones: the kick is not placed at all — there is nothing
+-- in a deep 808 for the ears to place — the snare sits dead ahead, the rim
+-- off to the right and the hat off to the left, so the spring and the tape
+-- answer from opposite sides. The rim is struck a little harder or softer
+-- each time, the snare's tone and the hat's metal move. `rand_seed` is the
+-- take.
+--
 --   import lib/drums/dub.socool
 --   Overlay [dub.mix, bass | …]
 
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
+
 kick = { Kick 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 2 | Lowpass Ctl { cutoff: 6, q: 1 } }
 
-snare = { Snare 808 Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+snare = { Snare 808 Ctl { attack: 1/2, wires: 1/2, tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 1/2 } | Gm 1 | Binaural }
 
-rim = { Strike { hard: 1 } | Gm 1 | Body { ratios: Bar, modes: 3, decay: 1/10, fm: 8, mix: 1 } }
+rim = { Strike { hard: 1 } | Gm ^1 + ^1/6 * Rr(^-1..^1) | Body { ratios: Bar, modes: 3, decay: 1/10, fm: 8, mix: 1 } | Xa ^1/2 { min: -3/2, max: 3/2, name: "rim place" } | Binaural }
 
-hat = { HiHat 808 Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 + ^1/8 * drift, length: 1/2 } | Gm 1 | Xa ^-1/2 { min: -3/2, max: 3/2, name: "hat place" } | Binaural }
 
 spring = {
     Filter Ctl { cutoff: 20, res: 1/4, mode: Highpass }
@@ -24,13 +33,18 @@ spring = {
 
 tape = { Delay Ctl { time: 3/8, feedback: 3/5, mix: 1, damp: 3/4, cross: 1 } }
 
-kicks = { Gm [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Lm 1/2 | Repeat 16 }
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
 
-snares = { Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | snare | Lm 1/2 | Repeat 16 }
+two = { Silence 8 }
 
-rims = { Gm [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0] | rim | Lm 1/2 | Repeat 16 }
+kicks = { Seq [kick, Silence 5, kick, Silence 3, kick, Silence 5] | FitLength two }
 
-hats = { Gm [0, 1, 0, 1, 0, 1, 0, 1] | hat | Lm 1/2 | Repeat 16 }
+snares = { Seq [Silence 4, snare, Silence 7, snare, Silence 3] | FitLength two }
+
+rims = { Seq [Silence 2, rim, Silence 4, rim, Silence 2, rim, Silence 2, rim, Silence 2] | FitLength two }
+
+hats = { Seq [Silence 1, hat] | Repeat 8 | FitLength two }
 
 kit = { Overlay [kicks, snares, rims, hats] }
 

@@ -1,58 +1,76 @@
-{ f: 110, l: 1/2, g: 1, p: 0 }
+{ f: 110, l: 1/2, g: 1, p: 0, rand_seed: ^71 { max: 99 } }
 
 -- toms: skins with pitch. `roto` sweeps down a fifth, `timbale` a
 -- shallow shell, bright and short, `taiko` a huge skin with a slow
 -- boom, `rack` and `floor` a pair tuned a fourth apart, `bongo` tiny.
 --
+-- Placed as they stand: the roto on the left, the rack tom a little left
+-- and the floor tom right, the timbale further right, the bongo far right
+-- and up, the taiko a way off dead ahead. Every stroke lands a little
+-- harder or softer, and the taiko rings its whole slot. `Binaural` takes it
+-- to the ears; headphones. `rand_seed` is the take.
+--
 --   import lib/drums/toms.socool
---   Fm [1, 3/4, 1, 2/3] | toms.roto | Lm 1/2 | Repeat 8
+--   Seq [toms.roto, toms.roto | Fm 3/4, toms.roto, toms.roto | Fm 2/3] | FitLength toms.bar
 
 roto = {
-    Strike { hard: 1/2 } | Gm 1
+    Strike { hard: 1/2 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Fm Lfo { base: 1, rate: 1, depth: 1/2, shape: Env [1, 0, 0, 0, 0], clock: Note }
     | Body Ctl { ratios: Drum, modes: 6, decay: 3/4, bright: 3/5, fm: 3/2, mix: 1, strike: 1/3 }
+    | Xa ^-1/2 { min: -3/2, max: 3/2, name: "roto place" } | Binaural
 }
 
 timbale = {
-    Strike { hard: 4/5 } | Gm 1
+    Strike { hard: 4/5 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Body Ctl { ratios: Drum, modes: 8, decay: 1/3, bright: 4/5, fm: 3, mix: 1, strike: 1/6 }
     | Highpass Ctl { cutoff: 2, q: 1 }
+    | Xa ^2/3 { min: -3/2, max: 3/2, name: "timbale place" } | Binaural
 }
 
 taiko = {
-    Strike { hard: 1/4 } | Gm 1/5
+    Strike { hard: 1/4 } | Gm ^1/5 + ^1/20 * Rr(^-1..^1)
     | Fm Lfo { base: 1, rate: 1, depth: 1/6, shape: Env [1, 0, 0], clock: Note }
     | Body Ctl { ratios: Drum, modes: 7, decay: 2, bright: 1/3, fm: 1/2, mix: 1, strike: 1/3 }
     | Drive Ctl { gain: 3/2, out: 1, shape: Tanh }
+    | Za 1 | Binaural
 }
 
 rack = {
-    Strike { hard: 2/5 } | Gm 1
+    Strike { hard: 2/5 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Fm Lfo { base: 1, rate: 1, depth: 1/5, shape: Env [1, 0, 0, 0], clock: Note }
     | Body Ctl { ratios: Drum, modes: 6, decay: 1/2, bright: 1/2, fm: 2, mix: 1, strike: 1/3 }
+    | Xa ^-1/3 { min: -3/2, max: 3/2, name: "rack place" } | Binaural
 }
 
 floor = {
-    Strike { hard: 2/5 } | Gm 1/2
+    Strike { hard: 2/5 } | Gm ^1/2 + ^1/12 * Rr(^-1..^1)
     | Fm Lfo { base: 1, rate: 1, depth: 1/5, shape: Env [1, 0, 0, 0], clock: Note }
     | Body Ctl { ratios: Drum, modes: 6, decay: 3/4, bright: 2/5, fm: 3/2, mix: 1, strike: 1/3 }
+    | Xa ^1/2 { min: -3/2, max: 3/2, name: "floor place" } | Binaural
 }
 
 bongo = {
-    Strike { hard: 4/5 } | Gm 1
+    Strike { hard: 4/5 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Body Ctl { ratios: Drum, modes: 5, decay: 1/4, bright: 4/5, fm: 6, mix: 1, strike: 1/4 }
+    | Xa ^1 { min: -2, max: 2, name: "bongo place" } | Ya 1/2 | Binaural
 }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Fm [1, 3/4, 1, 2/3, 1, 3/4, 1/2, 1] | Gm [1, 0, 1, 0, 0, 1, 0, 1] | roto | Lm 1/2 | Repeat 16,
-        Fm [1, 1, 5/4, 1, 1, 3/2, 1, 5/4] | Gm [1, 1/2, 1, 1/2, 1, 3/4, 1/2, 1] | timbale | Gm 3/4 | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 0, 0, 0, 0, 1/2, 0, 1, 0, 0, 0, 0, 0, 0, 0] | taiko | Lm 1/2 | Repeat 16,
-        Seq [rack, rack, floor, floor, rack, floor, rack | Gm 1/2, floor] | Gm 3/4 | Lm 1/2 | Repeat 4,
-        Fm [1, 1, 4/3, 1, 1, 1, 4/3, 4/3] | Gm [0, 1/2, 0, 1/2, 0, 1, 1/2, 1] | bongo | Gm 3/4 | Lm 1/4 | Repeat 32,
+        Seq [roto | Lm 2, roto | Lm 3, roto | Fm 3/4 | Lm 2, roto] | FitLength bar | Repeat 2,
+        Seq [timbale, timbale | Gm 1/2, timbale | Fm 5/4, timbale | Gm 1/2, timbale, timbale | Fm 3/2 | Gm 3/4, timbale | Gm 1/2, timbale | Fm 5/4] | Gm 3/4 | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [taiko | Lm 6, taiko | Gm 1/2 | Lm 2, taiko | Lm 8] | FitLength two,
+        Seq [rack, rack, floor, floor, rack, floor, rack | Gm 1/2, floor] | Gm 3/4 | FitLength bar | Repeat 2,
+        Seq [Silence 1, bongo | Gm 1/2, Silence 1, bongo | Gm 1/2, Silence 1, bongo, bongo | Fm 4/3 | Gm 1/2, bongo | Fm 4/3] | Gm 3/4 | Repeat 2 | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 4
-    | Reverb { mix: 1/5, size: 2/5 }
+    | Reverb Ctl { mix: 1/5, size: 2/5 }
+    | Limit { ceiling: 9/10 }
 }

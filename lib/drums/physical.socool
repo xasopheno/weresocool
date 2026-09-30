@@ -1,50 +1,67 @@
-{ f: 220, l: 1/2, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0, rand_seed: ^59 { max: 99 } }
 
 -- physical: percussion that is all loops — a click into a short
 -- delay with something in the string. `block` a wood block, two loops,
 -- `bottle` a blown bottle, `spring_hit` a coil, `ping` a ruler on a
 -- desk with a pitch fall, `hollow` a log.
 --
+-- Things on a table, heard from across it: the block on the right, the
+-- bottle on the left, the spring further right and back, the ruler up on
+-- the left, the log in the middle. The block, the ruler and the log are
+-- struck a little harder or softer each time; the bottle, the spring and
+-- the log ring their whole slot. `Binaural` takes it to the ears;
+-- headphones. `rand_seed` is the take.
+--
 --   import lib/drums/physical.socool
---   Gm [1, 0, 1, 1] | physical.block | Lm 1/4 | Repeat 8
+--   Seq [physical.block, Silence 1, physical.block, physical.block] | FitLength physical.bar
 
 block = {
-    Strike { hard: 1 } | Gm 1/2
+    Strike { hard: 1 } | Gm ^1/2 + ^1/8 * Rr(^-1..^1)
     | Loop [Filter { cutoff: 20, mode: Lowpass, res: 1/2 }] Ctl { fm: 8, gain: 9/10, damp: 1/2 }
     | Lm 1/8 | Seq [AsIs, Silence 1]
+    | Xa ^1/2 { min: -3/2, max: 3/2, name: "block place" } | Binaural
 }
 
 bottle = {
     Noise | Gm 1/4 | AD(1/32, 1/8, 1)
     | Loop [Filter { cutoff: 8, mode: Lowpass, res: 1/3 }] Ctl { fm: 3, gain: 97/100, damp: 1/3 }
+    | Xa ^-1/2 { min: -3/2, max: 3/2, name: "bottle place" } | Binaural
 }
 
 spring_hit = {
     Strike { hard: 1 } | Gm 3/2
     | Loop [Filter { cutoff: 30, mode: Highshelf, gain: 1/2 }, Ring { fm: 1/9, depth: 1/3 }] Ctl { time: 1/96, gain: 96/100, damp: 1/8 }
+    | Xa ^3/4 { min: -3/2, max: 3/2, name: "spring place" } | Za 1/2 | Binaural
 }
 
 ping = {
-    Strike { hard: 1 } | Gm 3/2
+    Strike { hard: 1 } | Gm ^3/2 + ^1/4 * Rr(^-1..^1)
     | Fm Lfo { base: 1, rate: 1, depth: 1/2, shape: Env [1, 0, 0], clock: Note }
     | Loop [Filter { cutoff: 16, mode: Lowpass, res: 1/4 }] Ctl { fm: 4, gain: 95/100, damp: 1/3 }
+    | Xa ^-3/4 { min: -3/2, max: 3/2, name: "ping place" } | Ya 1/2 | Binaural
 }
 
 hollow = {
-    Strike { hard: 1/2 } | Gm 3/2
+    Strike { hard: 1/2 } | Gm ^3/2 + ^1/4 * Rr(^-1..^1)
     | Loop [Filter { cutoff: 4, mode: Lowpass, res: 2/5 }, Drive { gain: 3/2, shape: Tanh }] Ctl { fm: 1/2, gain: 9/10, damp: 3/5 }
+    | Binaural
 }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Gm [1, 0, 1, 1, 0, 1, 0, 1] | Fm [1, 1, 5/4] | block | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 1, 0, 0, 0] | bottle | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1] | spring_hit | Lm 1/2 | Repeat 16,
-        Gm [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] | ping | Lm 1/2 | Repeat 16,
-        Gm [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] | hollow | Lm 1/2 | Repeat 16,
+        Seq [block, Silence 1, block | Fm 5/4, block, Silence 1, block | Fm 5/4, Silence 1, block] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 4, bottle | Lm 4] | FitLength bar | Repeat 2,
+        Seq [Silence 6, spring_hit | Lm 9, spring_hit] | FitLength two,
+        Seq [ping | Lm 10, ping | Lm 6] | FitLength two,
+        Seq [Silence 2, hollow | Lm 6, hollow | Lm 8] | FitLength two,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
-    | Reverb { mix: 1/6, size: 2/5 }
+    | Reverb Ctl { mix: 1/6, size: 2/5 }
 }

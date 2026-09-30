@@ -1,4 +1,4 @@
-{ f: 60, l: 1/2, g: 1, p: 0 }
+{ f: 60, l: 1/2, g: 1, p: 0, rand_seed: ^31 { max: 99 } }
 
 -- hiphop: the produced kit, half time at about 140. A slammed kick doubled by
 -- an 808 that holds the bass line and slides into the last note, a snare and
@@ -8,10 +8,19 @@
 -- These are the `hiphop` presets, and `Kick sub` — the long tuned 808 bass.
 -- Its notes are the bass line: `Fm` moves it like any pitched voice.
 --
+-- Placed for headphones: kick and snare dead ahead, the 808 not placed at
+-- all (nothing in it for the ears to place), the hats a little right and
+-- the open hat a little left, the clap from a slightly different place each
+-- time, and the roll crossing the head left to right. The hat's length and
+-- the snare's tone move from hit to hit; the kick's tone drifts.
+-- `rand_seed` is the take.
+--
 --   import lib/drums/hiphop.socool
---   Fm [1, 1, 3/4, 1] | Gm [1, 0, 0, 1] | hiphop.boom | Repeat 4 | FitLength hiphop.bar
+--   Seq [hiphop.boom | Lm 7, hiphop.boom | Lm 3, hiphop.boom | Fm 3/4 | Lm 4, hiphop.slide | Fm 9/8 | Lm 2] | FitLength hiphop.bar
 
-kick = { Kick hiphop Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+drift = Lfo { rate: ^1/8, depth: 1, shape: Walk }
+
+kick = { Kick hiphop Ctl { attack: 1/2, body: 1/2, tone: ^1/2 + ^1/20 * drift, length: 1/2 } | Gm 1 | Binaural }
 
 -- The 808: a sub that holds a second and a half. `slide` is the same note
 -- falling into place from a fourth above over its first seventh of a second.
@@ -19,27 +28,28 @@ boom = { Kick sub Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 1 
 
 slide = { boom | Fm Lfo { base: 1, rate: 1, depth: 1/3, shape: Env [1, 0, 0, 0, 0, 0, 0, 0], clock: Note } }
 
-snare = { Snare hiphop Ctl { attack: 1/2, wires: 1/2, tone: 1/2, length: 1/2 } | Gm 1 }
+snare = { Snare hiphop Ctl { attack: 1/2, wires: 1/2, tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 1/2 } | Gm 1 | Binaural }
 
-clap = { Clap hiphop Ctl { attack: 1/2, spread: 1/2, tone: 1/2, length: 1/2 } | Gm 3/5 }
+clap = { Clap hiphop Ctl { attack: 1/2, spread: ^1/2 + ^1/10 * Rr(^-1..^1), tone: 1/2, length: 1/2 } | Gm 3/5 | Xa ^1/4 { max: 1, name: "clap scatter" } * Rr(^-1..^1) | Binaural }
 
-hat = { HiHat hiphop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 1/2 }
+hat = { HiHat hiphop Ctl { attack: 1/2, metal: 1/2, length: ^1/2 + ^1/8 * Rr(^-1..^1) } | Gm 1/2 | Xa ^1/3 { min: -1, max: 1, name: "hat place" } | Binaural }
 
-open = { OpenHat hiphop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2/5 }
+open = { OpenHat hiphop Ctl { attack: 1/2, metal: 1/2, length: 1/2 } | Gm 2/5 | Xa ^-1/3 { min: -1, max: 1, name: "open place" } | Binaural }
 
-roll = { Seq [hat, hat | Gm 4/5, hat | Gm 3/5, hat | Gm 2/5] }
+-- Four hats dying away and crossing the head, the length of one step.
+roll = { Seq [hat | Xa -1/2, hat | Gm 4/5 | Xa -1/6, hat | Gm 3/5 | Xa 1/6, hat | Gm 2/5 | Xa 1/2] | Lm 1/4 }
 
 bar = { Silence 4 }
 
 main = {
     Overlay [
-        Gm [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0] | kick | Repeat 16 | FitLength bar,
-        Seq [Fm 1 | boom | Lm 7, Fm 1 | boom | Lm 3, Fm 3/4 | boom | Lm 4, Fm 9/8 | slide | Lm 2] | FitLength bar,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] | snare | Repeat 16 | FitLength bar,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] | clap | Repeat 16 | FitLength bar,
-        Gm [1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 1/2, 0, 0, 1, 1/2] | hat | Repeat 16 | FitLength bar,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0] | roll | Repeat 16 | FitLength bar,
-        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] | open | Repeat 16 | FitLength bar,
+        Seq [kick, Silence 6, kick, Silence 2, kick, Silence 5] | FitLength bar,
+        Seq [boom | Lm 7, boom | Lm 3, boom | Fm 3/4 | Lm 4, slide | Fm 9/8 | Lm 2] | FitLength bar,
+        Seq [Silence 8, snare, Silence 7] | FitLength bar,
+        Seq [Silence 8, clap, Silence 7] | FitLength bar,
+        Seq [hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, Silence 2, hat, hat | Gm 1/2] | FitLength bar,
+        Seq [Silence 12, roll, roll, Silence 2] | FitLength bar,
+        Seq [Silence 6, open | Lm 10] | FitLength bar,
     ]
     | Repeat 8
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }

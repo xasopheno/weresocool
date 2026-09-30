@@ -1,59 +1,75 @@
-{ f: 220, l: 1/2, g: 1, p: 0 }
+{ f: 220, l: 1/2, g: 1, p: 0, rand_seed: ^43 { max: 99 } }
 
 -- latin: a percussion section. Clave, cowbell, agogo, congas and a
 -- bongo, timbales, cabasa and a shaker, a guiro on the note. At 120,
 -- son clave under it all.
 --
+-- A section stands in a line, so it is placed like one: the clave left of
+-- centre and the cowbell right of it, the congas and the timbales out on
+-- the left, the bongo and the agogo (up high) on the right, the cabasa and
+-- the shaker at the ends in hands that move, the guiro further back. Every
+-- stroke lands a little harder or softer. `Binaural` takes it to the ears;
+-- headphones. `rand_seed` is the take.
+--
 --   import lib/drums/latin.socool
---   Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0] | latin.clave | Lm 1/4 | Repeat 16
+--   Seq [latin.clave | Lm 3, latin.clave | Lm 3, latin.clave | Lm 4, latin.clave | Lm 2, latin.clave | Lm 4] | FitLength latin.bar
 
 clave = {
-    Strike { hard: 1 } | Gm 3/2
+    Strike { hard: 1 } | Gm ^3/2 + ^1/4 * Rr(^-1..^1)
     | Body Ctl { ratios: Bar, modes: 2, decay: 1/8, bright: 3/5, fm: 8, mix: 1, strike: 1/3 }
+    | Xa ^-1/2 { min: -3/2, max: 3/2, name: "clave place" } | Binaural
 }
 
-cowbell = { Cowbell acoustic Ctl { tone: 3/5, length: 13/20 } | Gm 1 }
+cowbell = { Cowbell acoustic Ctl { tone: ^3/5 + ^1/10 * Rr(^-1..^1), length: 13/20 } | Gm 1 | Xa ^1/2 { min: -3/2, max: 3/2, name: "cowbell place" } | Binaural }
 
 agogo = {
-    Strike { hard: 4/5 } | Gm 3/2
+    Strike { hard: 4/5 } | Gm ^3/2 + ^1/4 * Rr(^-1..^1)
     | Body Ctl { ratios: Bell, modes: 6, decay: 1/2, bright: 4/5, fm: 8, mix: 1, strike: 1/9 }
+    | Xa ^1 { min: -2, max: 2, name: "agogo place" } | Ya 1/2 | Binaural
 }
 
-conga = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: 1/2, length: 3/10 } | Fm 1/2 | Gm 1 }
+conga = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 3/10 } | Fm 1/2 | Gm 1 | Xa ^-1/3 { min: -3/2, max: 3/2, name: "conga place" } | Binaural }
 
-slap = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: 1/2, length: 3/10 } | Fm 1/2 | Gm 1 | Highpass Ctl { cutoff: 4, q: 1 } }
+slap = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 3/10 } | Fm 1/2 | Gm 1 | Highpass Ctl { cutoff: 4, q: 1 } | Xa ^-1/3 { min: -3/2, max: 3/2, name: "slap place" } | Binaural }
 
-bongo = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: 1/2, length: 3/10 } | Gm 3/4 }
+bongo = { Tom conga Ctl { attack: 7/10, body: 7/20, tone: ^1/2 + ^1/10 * Rr(^-1..^1), length: 3/10 } | Gm 3/4 | Xa ^1/3 { min: -3/2, max: 3/2, name: "bongo place" } | Binaural }
 
 timbale = {
-    Strike { hard: 4/5 } | Gm 1
+    Strike { hard: 4/5 } | Gm ^1 + ^1/6 * Rr(^-1..^1)
     | Body Ctl { ratios: Drum, modes: 8, decay: 1/3, bright: 4/5, fm: 3/2, mix: 1, strike: 1/6 }
+    | Xa ^-2/3 { min: -3/2, max: 3/2, name: "timbale place" } | Binaural
 }
 
-cabasa = { Shaker cabasa Ctl { attack: 3/4, tone: 7/10, length: 1/2 } | Gm 1 }
+cabasa = { Shaker cabasa Ctl { attack: 3/4, tone: 7/10, length: 1/2 } | Gm 1 | Xa ^3/4 { min: -3/2, max: 3/2, name: "cabasa place" } + ^1/6 * Rr(^-1..^1) | Binaural }
 
-shaker = { Shaker maraca Ctl { attack: 1/2, tone: 3/10, length: 7/20 } | Gm 3/4 }
+shaker = { Shaker maraca Ctl { attack: 1/2, tone: 3/10, length: 7/20 } | Gm 3/4 | Xa ^-3/4 { min: -3/2, max: 3/2, name: "shaker place" } + ^1/6 * Rr(^-1..^1) | Binaural }
 
 guiro = {
     Strike { hard: 1 } | Gm 4
     | Grain Ctl { size: 1/64, density: 64, pitch: Lfo { base: 1, rate: 1, depth: -1/2, shape: Env [0, 1], clock: Note }, spray: 1/32, mix: 1 }
     | Bandpass Ctl { cutoff: 20, q: 2 }
+    | Za 1 | Binaural
 }
+
+-- The rulers every lane is fitted to.
+bar = { Silence 4 }
+
+two = { Silence 8 }
 
 main = {
     Overlay [
-        Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0] | clave | Lm 1/4 | Repeat 32,
-        Gm [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1] | cowbell | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0] | Fm [1, 4/3] | agogo | Lm 1/4 | Repeat 32,
-        Seq [conga, conga | Gm 1/2, slap, Silence 1, conga | Fm 5/4, slap, conga, slap | Gm 1/2] | Lm 1/4 | Repeat 16,
-        Gm [0, 1, 0, 1, 0, 1, 1, 0] | Fm [1, 5/4] | bongo | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1] | Fm [1, 1, 3/4, 3/4] | timbale | Lm 1/4 | Repeat 32,
-        Gm [1, 1/2, 1, 1/2] | cabasa | Lm 1/4 | Repeat 32,
-        Gm [0, 1, 0, 1] | shaker | Lm 1/4 | Repeat 32,
-        Gm [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0] | guiro | Lm 1/4 | Repeat 32,
+        Seq [clave, Silence 2, clave, Silence 2, clave, Silence 3, clave, Silence 1, clave, Silence 3] | FitLength bar | Repeat 2,
+        Seq [cowbell, Silence 1, cowbell, Silence 1, cowbell, Silence 1, cowbell, Silence 1, cowbell, Silence 1, cowbell, Silence 1, cowbell, Silence 1, cowbell, cowbell] | FitLength bar | Repeat 2,
+        Seq [Silence 2, agogo | Lm 4, agogo | Fm 4/3 | Lm 5, agogo | Lm 3, agogo | Fm 4/3 | Lm 2] | FitLength bar | Repeat 2,
+        Seq [conga, conga | Gm 1/2, slap, Silence 1, conga | Fm 5/4, slap, conga, slap | Gm 1/2] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 1, bongo, Silence 1, bongo | Fm 5/4, Silence 1, bongo, bongo | Fm 5/4, Silence 1] | Repeat 2 | FitLength bar | Repeat 2,
+        Seq [Silence 12, timbale, timbale, timbale | Fm 3/4, timbale | Fm 3/4] | FitLength bar | Repeat 2,
+        Seq [cabasa, cabasa | Gm 1/2, cabasa, cabasa | Gm 1/2] | Repeat 4 | FitLength bar | Repeat 2,
+        Seq [Silence 1, shaker] | Repeat 8 | FitLength bar | Repeat 2,
+        Seq [Silence 6, guiro | Lm 2, Silence 6, guiro | Lm 2] | FitLength bar | Repeat 2,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
-    | Reverb { mix: 1/6, size: 1/3 }
+    | Reverb Ctl { mix: 1/6, size: 1/3 }
 }
