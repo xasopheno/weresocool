@@ -16,30 +16,38 @@
 --   Gm [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0] | footwork.kick | Repeat 16 | FitLength footwork.bar
 
 -- A drum's macro takes any value, read at each hit: a knob plus something
--- that moves it. `Rr(-1..1)` is a new value every hit, either side of the
+-- that moves it. `Rr(^-1..^1)` is a new value every hit, either side of the
 -- knob; `drift` (a `Walk`) a slow wander; `strong` is the cell the hats'
 -- gain steps through, so their length steps with it.
+--
+-- The drums are placed, for headphones: `Xa` is where a hit is, left to
+-- right, `Ya` how high, and `Binaural` takes it to the ears. The kick is
+-- dead ahead; the sub is not placed at all, since there is nothing in it
+-- for the ears to place. The hands clap from slightly different places, the
+-- ghost notes sit off to the left, the triplet hats go round — right, left,
+-- middle — with `strong`, and the toms tumble down and across, right to
+-- left, on a cell.
 
 drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
 
 strong = [1, 1/3, 2/3]
 
 -- The kick's tone drifts, a little brighter and darker over the bars.
-kick = { Kick hiphop Ctl { attack: 3/5, body: 1/2, tone: ^1/2 + ^1/5 * drift, length: 1/5 } | Gm 1 }
+kick = { Kick hiphop Ctl { attack: 3/5, body: 1/2, tone: ^1/2 + ^1/5 * drift, length: 1/5 } | Gm 1 | Binaural }
 
 sub = { Kick sub Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/4 } | Gm 1 }
 
 -- The hands land a little differently every time.
-clap = { Clap 808 Ctl { attack: 443/500, spread: ^281/1000 + ^1/10 * Rr(-1..1), tone: 333/1000, length: 13/500 } | Gm 3/4 }
+clap = { Clap 808 Ctl { attack: 443/500, spread: ^281/1000 + ^1/10 * Rr(^-1..^1), tone: 333/1000, length: 13/500 } | Gm 3/4 | Xa ^1/4 { max: 1, name: "clap scatter" } * Rr(^-1..^1) | Binaural }
 
 -- Ghost notes are never the same note twice.
-ghost = { Snare 808 Ctl { attack: 1, wires: 1, tone: ^217/250 + ^1/4 * Rr(-1..1), length: 117/1000 } | Gm 1/4 }
+ghost = { Snare 808 Ctl { attack: 1, wires: 1, tone: ^217/250 + ^1/4 * Rr(^-1..^1), length: 117/1000 } | Gm 1/4 | Xa ^-1/2 { min: -3/2, max: 3/2, name: "ghost place" } + ^1/4 * Rr(^-1..^1) | Binaural }
 
 -- The triplet hats ring on the strong triplets and choke on the weak ones,
 -- and their metal drifts: your tuned hat is the centre.
-hat = { HiHat 808 Ctl { attack: 121/1000, metal: ^9/200 + ^1/6 * drift, length: ^1/3 + ^2/3 * strong } | Gm 1/2 }
+hat = { HiHat 808 Ctl { attack: 121/1000, metal: ^9/200 + ^1/6 * drift, length: ^1/3 + ^2/3 * strong } | Gm 1/2 | Xa ^-2/3 { min: -2, max: 2, name: "hat round" } + ^1 * strong | Binaural }
 
-tom = { Tom 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 }
+tom = { Tom 808 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: 1/2 } | Gm 3/4 | Binaural }
 
 -- Two saws a few cents apart, darkened, and a gain envelope on every beat
 -- that starts at a fifth and swells to full: the sidechain duck, written.
@@ -47,7 +55,7 @@ pad = {
     Overlay [Saw | Pa -1/2, Saw | Fm 1003/1000 | Pa 1/2]
     | Lowpass Ctl { cutoff: 20, q: 1/2 }
     | Gm Lfo { base: 0, depth: 1, shape: Env [1/5, 1, 1, 9/10], rate: 2, clock: Note }
-    | Gm 1/5
+    | Gm ^1/5 { max: 1/2 }
 }
 
 -- The rulers every lane is fitted to.
@@ -71,7 +79,7 @@ main = {
         Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | clap | Repeat 16 | FitLength bar | Repeat 16,
         Gm [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0] | ghost | Repeat 16 | FitLength bar | Repeat 16,
         Gm strong | hat | Repeat 12 | FitLength bar | Repeat 16,
-        Seq [Silence 14, Fm [3, 5/2, 2, 5/3, 3/2, 4/3] | tom | Repeat 6 | FitLength half] | Repeat 4,
+        Seq [Silence 14, Fm [3, 5/2, 2, 5/3, 3/2, 4/3] | Xa [1, 3/5, 1/5, -1/5, -3/5, -1] | Ya [1, 4/5, 3/5, 2/5, 1/5, 0] | tom | Repeat 6 | FitLength half] | Repeat 4,
         Seq [
             Overlay [Fm 1, Fm 6/5, Fm 3/2, Fm 9/5, Fm 9/4] | pad | Repeat 4 | FitLength bar,
             Overlay [Fm 4/5, Fm 1, Fm 6/5, Fm 3/2] | pad | Repeat 4 | FitLength bar,

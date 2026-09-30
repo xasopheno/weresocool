@@ -97,10 +97,12 @@ surface that write back to the file: a kit is a place to start.
 Whole grooves in styles that live on the interesting edge of electronic
 music — each built around the techniques the style is known for, not just
 its drum sounds. Every drum moves from hit to hit around its knob
-(`tone: ^1/2 + 1/4 * Rr(-1..1)`: see docs/drums.md, *Macros that move*). All in
-A (`f: 55`), each with `pitch` and `speed` knobs;
-the ones that roll dice have `rand_seed` on a knob, and turning it is another
-take.
+(`tone: ^1/2 + ^1/4 * Rr(^-1..^1)`: see docs/drums.md, *Macros that move*), and
+every kit is placed for headphones — the kick dead ahead, the rest where the
+style puts them and moving as it plays (`Xa … | Binaural`: see *Where a drum
+is*), with a knob on how far. All in A (`f: 55`), each with `pitch` and
+`speed` knobs and a `Gm` fader on each slow voice; the ones that roll dice
+have `rand_seed` on a knob, and turning it is another take.
 
 | file | in the spirit of | what it does |
 |---|---|---|

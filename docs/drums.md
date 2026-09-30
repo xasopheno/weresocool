@@ -317,6 +317,27 @@ piece clock at the hit's onset and added to what the macro was written as,
 kept inside 0 to 1. Only the macros move; `tune` and the specific overrides
 take a cell or a draw but refuse a wave, because they are read once.
 
+## Where a drum is
+
+A drum is a point, so it is placed like one: `Xa` puts a hit left or right,
+`Ya` up or down, `Za` further off, and `Binaural` takes it to the ears (see
+`effects.md`, "Position"). The place is a slot like any other, so it takes
+what a macro takes:
+
+```
+kick  = { Kick 909 | Binaural }                                   -- dead ahead
+snare = { Snare wsc | Xa ^1/2 { name: "sway" } * sway | Binaural } -- sways on a Walk
+hat   = { HiHat 808 | Xa ^3/4 * Rr(^-1..^1) | Binaural }          -- every hit somewhere new
+hat | Xa -2/3 + 1 * strong                                        -- round with the accent cell
+tom | Xa [1, 3/5, 1/5, -1/5, -3/5, -1] | Repeat 6                 -- tumbles across
+snare | Xa -1 | Accum 16 [Fm 33/32 | Xa 1/8]                      -- a roll that crosses the head
+```
+
+Headphones. Keep the kick and anything sub-heavy dead ahead or unplaced:
+there is nothing in a low sine for the ears to place, and `Binaural` at the
+reference position is a little quieter than the plain note. Every style in
+`lib/styles` places its kit this way.
+
 ## Specific overrides (full reference)
 
 **Kick**: `tune`, `pitch_decay` (s), `pitch_range` (start multiple),

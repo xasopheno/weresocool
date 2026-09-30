@@ -19,35 +19,45 @@ tb = {
     | Lowpass { cutoff: Lfo { base: 6, rate: 6, depth: 30, shape: Env [1, 1/4, 0], clock: Note }, q: 6 }
     | Lowpass { cutoff: Lfo { base: 14, rate: 1/8, depth: 8, shape: Walk }, q: 1/2 }
     | AD(1/512, 1/3, 1)
-    | Gm 1/4
+    | Gm ^1/4 { max: 1 }
     | Drive Ctl { gain: 3, out: 1/2, shape: Tanh }
 }
 
 -- A drum's macro takes any value, read at each hit: a knob plus something
--- that moves it. `Rr(-1..1)` is a new value every hit, either side of the
+-- that moves it. `Rr(^-1..^1)` is a new value every hit, either side of the
 -- knob; `drift` (a `Walk`) a slow wander; `strong` is the cell the hats'
 -- gain already steps through, so their length steps with it; `build` a
 -- saw across the eight bars, read where each hit falls on it.
+--
+-- The drums are placed, for headphones: `Xa` is where a hit is, left to
+-- right, and `Binaural` takes it to the ears. The kick is dead ahead. The
+-- hand on the knob is on the pan too: the clap sways on a slow `Walk`, the
+-- hats lean with their accent, the open hat walks out to the right across
+-- the eight bars with `build` and snaps back, the cowbell is off to the left
+-- and never quite in the same place, and the roll into every fourth bar
+-- crosses the head.
 
 drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
+
+sway = Lfo { rate: ^1/16, depth: 1, shape: Walk }
 
 strong = [1, 1/3, 2/3, 1/3]
 
 build = Lfo { rate: 1/32, depth: 1, shape: Saw }
 
 -- The kick grows longer across the eight bars, then starts short again.
-kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^1/2 + ^1/5 * build } | Gm 1 }
+kick = { Kick 909 Ctl { attack: 1/2, body: 1/2, tone: 1/2, length: ^1/2 + ^1/5 * build } | Gm 1 | Binaural }
 
-clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 + ^1/10 * Rr(-1..1), tone: 1/2, length: 1/2 } | Gm 3/4 }
+clap = { Clap 909 Ctl { attack: 1/2, spread: ^1/2 + ^1/10 * Rr(^-1..^1), tone: 1/2, length: 1/2 } | Gm 3/4 | Xa ^1/3 { max: 1, name: "clap sway" } * sway | Binaural }
 
 -- The hats open a little on the beat and choke off it, as a hand on a
 -- hat does, and the metal drifts.
-hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 + ^1/4 * drift, length: ^1/6 + ^1/3 * strong } | Gm 1/2 }
+hat = { HiHat 808 Ctl { attack: 1/2, metal: ^1/2 + ^1/4 * drift, length: ^1/6 + ^1/3 * strong } | Gm 1/2 | Xa ^-1/3 { min: -1, max: 1, name: "hat place" } + ^1/2 * strong | Binaural }
 
 -- The open hat opens further across the eight bars, then snaps back.
-open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/3 + ^1/4 * build } | Gm 2/5 }
+open = { OpenHat 808 Ctl { attack: 1/2, metal: 1/2, length: ^1/3 + ^1/4 * build } | Gm 2/5 | Xa ^1/4 { min: -1, max: 1, name: "open place" } + ^3/4 * build | Binaural }
 
-bell = { Cowbell 808 Ctl { tone: ^1/2 + ^1/3 * Rr(-1..1), length: 1/2 } | Gm 1/4 }
+bell = { Cowbell 808 Ctl { tone: ^1/2 + ^1/3 * Rr(^-1..^1), length: 1/2 } | Gm 1/4 | Xa ^-3/4 { min: -3/2, max: 3/2, name: "bell place" } + ^1/2 * Rr(^-1..^1) | Binaural }
 
 -- The rulers. The swing is `Lm [7, 5]`: each pair of sixteenths split
 -- seven to five, whatever the tempo.
@@ -64,7 +74,7 @@ main = {
         Gm [0, 1] | clap | Repeat 4 | FitLength bar | Repeat 8,
         Gm strong | hat | Lm [7, 5] | Repeat 16 | FitLength bar | Repeat 8,
         Gm [0, 1] | open | Repeat 8 | FitLength bar | Repeat 8,
-        Seq [Silence 15, hat | Accum 8 [Gm 9/8] | FitLength beat] | Repeat 2,
+        Seq [Silence 15, hat | Xa -1 | Accum 8 [Gm 9/8 | Xa 1/4] | FitLength beat] | Repeat 2,
         Gm [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0] | bell | Fm 2 | Lm [7, 5] | Repeat 16 | FitLength bar | Repeat 8,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
