@@ -568,14 +568,16 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
 /// Reachability is read off the source: within a def's own text, any word
 /// that names another def is a reference. It is a superset (a name in a
 /// comment counts) and errs toward showing a knob rather than hiding one.
+///
+/// An imported def's text is in the other file. Its file read it when it
+/// parsed, and the import brought the result in as `defs.refs` under its
+/// prefix, so a `drill.boom` that reaches `drill.kick` still does.
 fn mark_reachable(defs: &mut Defs, source: &str) {
     use std::collections::{HashMap, HashSet};
     let mut names: HashSet<String> = global_names(defs).into_iter().collect();
     names.extend(defs.values.keys().cloned());
-    if !names.contains("main") {
-        return;
-    }
-    // What each def mentions.
+    // What each def mentions: read off this file's text, and for what is
+    // not in this file, what its own file read.
     let mut refs: HashMap<String, Vec<String>> = HashMap::new();
     for name in &names {
         let Some(span) = defs.spans.get_def(name) else { continue };
@@ -590,6 +592,13 @@ fn mark_reachable(defs: &mut Defs, source: &str) {
             }
         }
         refs.insert(name.clone(), out);
+    }
+    for (name, out) in &defs.refs {
+        refs.entry(name.clone()).or_insert_with(|| out.clone());
+    }
+    defs.refs = refs.clone();
+    if !names.contains("main") {
+        return;
     }
     // Everything `main` reaches, transitively.
     let mut seen: HashSet<String> = HashSet::new();

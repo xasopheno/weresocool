@@ -195,6 +195,7 @@ fn process_op_table(mut defs: &mut Defs) -> Result<Defs, Error> {
     result.surface = defs.surface.clone();
     result.values = defs.values.clone();
     result.spans = defs.spans.clone();
+    result.refs = defs.refs.clone();
 
     Ok(result)
 }
@@ -849,6 +850,16 @@ pub fn parse_file(
             let mut v = v.clone();
             v.rename(&|x: &str| own.iter().any(|o| o == x).then(|| format!("{import_name}.{x}")));
             defs.values.insert(format!("{import_name}.{n}"), v);
+        }
+
+        // The import's reference graph, under its name: what its defs
+        // reach in its own text, which is not here to be read. Its keys
+        // that were already ours came from an earlier import, prefixed.
+        let own_refs: Vec<String> = parsed_composition.defs.refs.keys().filter(|k| !defs.refs.contains_key(k.as_str())).cloned().collect();
+        let prefixed = |x: &str| if own_refs.iter().any(|o| o == x) { format!("{import_name}.{x}") } else { x.to_string() };
+        for k in &own_refs {
+            let out: Vec<String> = parsed_composition.defs.refs[k].iter().map(|r| prefixed(r)).collect();
+            defs.refs.insert(prefixed(k), out);
         }
 
         // The import's knobs: it parsed with our surface as its start, so

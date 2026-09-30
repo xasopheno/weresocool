@@ -652,6 +652,24 @@ fn an_import_puts_only_what_the_piece_uses_on_the_surface() {
     assert!(!used.contains(&"kit.ride".to_string()), "nor a def it does not touch: {used:?}");
 }
 
+/// A def an import reaches only from inside its own file still counts:
+/// `drill.boom` is written here, `drill.kick` only in drill, and the kick's
+/// knobs are the piece's. So are the value defs the kick reads.
+#[test]
+fn an_imports_own_references_reach_through_it() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let src = "import lib/styles/drill.socool\n\n{ f: 55, l: 1/2, g: 1, p: 0 }\n\nmain = { Seq [drill.boom, drill.back] }\n";
+    let defs = parse_file(language_to_vec_string(src), None, Some(root), None).map(|p| p.defs).unwrap();
+    let groups: Vec<String> = defs.surface.groups.iter().map(|g| g.name.clone()).collect();
+    for g in ["drill.kick", "drill.snare", "drill.hat", "drill.drift", "drill.sway"] {
+        assert!(groups.contains(&g.to_string()), "{g} reached through drill.boom: {groups:?}");
+    }
+    for g in ["drill.bell", "drill.throw", "drill.main"] {
+        assert!(!groups.contains(&g.to_string()), "{g} is not reached: {groups:?}");
+    }
+    assert!(defs.refs.get("drill.boom").is_some_and(|r| r.iter().any(|x| x == "drill.kick")), "{:?}", defs.refs.get("drill.boom"));
+}
+
 /// A shape on its own is the wave: one cycle per `l`, its own numbers as
 /// the value, and the clock the shape is for. It is exactly the `Lfo`
 /// block it stands for, and prints back as itself.

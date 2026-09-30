@@ -240,8 +240,10 @@ multi-pass safe. Unit tests that touch the table use slots at or above
 A piece's surface is what the piece uses. An `import` brings a whole
 file's knobs with it, including the library's own audition `main`, and
 none of that is yours unless you reach it: a knob is drawn only when
-`main` can get to the def that wrote it, transitively. An unused import
-costs nothing on the panel. The knob still exists, still holds its
+`main` can get to the def that wrote it, transitively, and through the
+import's own defs: a piece that plays `drill.boom` shows `drill.kick`,
+which only drill's text names. An unused import costs nothing on the
+panel. The knob still exists, still holds its
 written number and still seeds a print; it is only not shown.
 
 ## Mute and solo

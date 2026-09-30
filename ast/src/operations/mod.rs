@@ -142,6 +142,11 @@ pub struct Defs {
     /// Value defs, `speed = ^2 { max: 4 }` or `bright = 8 + 30 * speed`, by
     /// name in definition order. A value is defined before it is used.
     pub values: Values,
+    /// What each def and value mentions, by name: the reference graph the
+    /// control surface reads to find what `main` reaches. Filled by the
+    /// labeller; an import brings its file's in under its prefix, since
+    /// that file's text is not here to be read.
+    pub refs: HashMap<String, Vec<String>>,
 }
 
 /// Value defs by name, in definition order.
@@ -192,6 +197,7 @@ impl Default for Defs {
             surface: weresocool_shared::Surface::default(),
             drum_ctl: false,
             values: indexmap::IndexMap::new(),
+            refs: HashMap::new(),
         }
     }
 }
