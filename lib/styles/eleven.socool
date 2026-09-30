@@ -1,0 +1,105 @@
+import lib/styles/drill.socool
+
+{ f: 55, l: 1/2, g: 1, p: 0, rand_seed: ^11 { max: 99 } }
+
+-- eleven: drill 'n' bass in eleven. The kit, the edits and the rooms are
+-- drill's, imported; what is new is the bar. Eleven beats, grouped, and the
+-- grouping turns over across a four-bar phrase:
+--
+--   4 4 3 | 4 4 3 | 4 3 4 | 3 4 4
+--
+-- Every group opens on the boom, drill's anchor, and answers with the back;
+-- between them the dice. A group of four is boom, roll, back, roll — half a
+-- drill bar. A group of three is boom, roll, back, and the next boom lands
+-- straight on its heels: that stumble is where the eleven lives. The melody
+-- and the chords are written to the same groupings, so the ear is told the
+-- bar three ways at once.
+--
+--   import lib/styles/eleven.socool
+--   eleven.b434 | Repeat 4
+
+-- A roll of the dice, drill's edits. A new roll every time it is played.
+roll = { Choose [drill.five, drill.seven, drill.machine, drill.dive, drill.triple, drill.gap, drill.boom] }
+
+-- The two groups, and the three bars they make.
+four = { Seq [drill.boom, roll, drill.back, roll] }
+
+three = { Seq [drill.boom, roll, drill.back] }
+
+b443 = { Seq [four, four, three] }
+
+b434 = { Seq [four, three, four] }
+
+b344 = { Seq [three, four, four] }
+
+-- The rulers: the eleven-beat bar and the four-bar phrase.
+bar = { Silence 11 }
+
+phrase = { Silence 44 }
+
+-- The phrase as the drums play it.
+drums = { Seq [b443, b443, b434, b344] | FitLength phrase }
+
+-- The music box, a note a beat, written bar by bar to the groupings: a
+-- note on every boom, so the melody counts the bar with the drums.
+m443 = {
+    Seq [
+        Fm 2, Silence 1, Fm 5/2, Fm 45/16,
+        Fm 3, Silence 1, Fm 5/2, Fm 9/4,
+        Fm 2, Fm 15/8, Silence 1,
+    ]
+    | FitLength bar
+}
+
+m443b = {
+    Seq [
+        Fm 9/4, Silence 1, Fm 3, Fm 10/3,
+        Fm 3, Silence 1, Fm 5/2, Fm 45/16,
+        Fm 3, Fm 9/4, Silence 1,
+    ]
+    | FitLength bar
+}
+
+m434 = {
+    Seq [
+        Fm 5/2, Silence 1, Fm 3, Fm 15/4,
+        Fm 10/3, Fm 3, Silence 1,
+        Fm 5/2, Silence 1, Fm 2, Fm 15/8,
+    ]
+    | FitLength bar
+}
+
+m344 = {
+    Seq [
+        Fm 2, Fm 9/4, Silence 1,
+        Fm 3, Silence 1, Fm 5/2, Fm 9/4,
+        Fm 2, Silence 1, Fm 9/4, Silence 1,
+    ]
+    | FitLength bar
+}
+
+melody = { Seq [m443, m443b, m434, m344] | drill.bell | Fm 2 | FitLength phrase }
+
+-- A chord a bar, eleven beats long, the two Lydian chords in turn.
+chords = {
+    Seq [
+        Overlay [Fm 1, Fm 5/4, Fm 3/2, Fm 15/8, Fm 45/16] | drill.pad | FitLength bar,
+        Overlay [Fm 9/8, Fm 45/32, Fm 27/16, Fm 9/4] | drill.pad | FitLength bar,
+    ]
+    | Fm 2 | Repeat 2 | FitLength phrase
+}
+
+main = {
+    Overlay [
+        drums
+        | Repeat 2
+        | Crush Ctl { bits: 10, rate: 0, mix: 1/3 }
+        | drill.throw,
+        chords | Repeat 2 | drill.hall,
+        melody | Repeat 2 | drill.echo,
+        Seq [Fm 1 | drill.reese | FitLength bar, Fm 9/8 | drill.reese | FitLength bar] | Repeat 2 | FitLength phrase | Repeat 2,
+    ]
+    | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
+    | Lm ^24/35 { min: 1/4, max: 4, name: "speed" }
+    | Limit { ceiling: 9/10 }
+}

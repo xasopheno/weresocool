@@ -26,7 +26,7 @@
 -- for the ears to place. The hands clap from slightly different places, the
 -- ghost notes sit off to the left, the triplet hats go round — right, left,
 -- middle — with `strong`, and the toms tumble down and across, right to
--- left, on a cell.
+-- left.
 
 drift = Lfo { rate: 1/8, depth: 1, shape: Walk }
 
@@ -79,7 +79,20 @@ main = {
         Gm [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] | clap | Repeat 16 | FitLength bar | Repeat 16,
         Gm [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0] | ghost | Repeat 16 | FitLength bar | Repeat 16,
         Gm strong | hat | Repeat 12 | FitLength bar | Repeat 16,
-        Seq [Silence 14, Fm [3, 5/2, 2, 5/3, 3/2, 4/3] | Xa [1, 3/5, 1/5, -1/5, -3/5, -1] | Ya [1, 4/5, 3/5, 2/5, 1/5, 0] | tom | Repeat 6 | FitLength half] | Repeat 4,
+        Seq [
+            Silence 14,
+            Seq [
+                Fm 3 | Xa 1 | Ya 1,
+                Fm 5/2 | Xa 3/5 | Ya 4/5,
+                Fm 2 | Xa 1/5 | Ya 3/5,
+                Fm 5/3 | Xa -1/5 | Ya 2/5,
+                Fm 3/2 | Xa -3/5 | Ya 1/5,
+                Fm 4/3 | Xa -1 | Ya 0,
+            ]
+            | tom
+            | FitLength half,
+        ]
+        | Repeat 4,
         Seq [
             Overlay [Fm 1, Fm 6/5, Fm 3/2, Fm 9/5, Fm 9/4] | pad | Repeat 4 | FitLength bar,
             Overlay [Fm 4/5, Fm 1, Fm 6/5, Fm 3/2] | pad | Repeat 4 | FitLength bar,
