@@ -322,7 +322,7 @@ fn draw_key(def: &str, ordinal: usize) -> usize {
         h ^= b as u64;
         h = h.wrapping_mul(0x100000001b3);
     }
-    (h.wrapping_add(ordinal as u64 * 0x9e3779b97f4a7c15)) as usize
+    (h.wrapping_add((ordinal as u64).wrapping_mul(0x9e3779b97f4a7c15))) as usize
 }
 
 /// Fill a control's range and label from its path, keeping what was written

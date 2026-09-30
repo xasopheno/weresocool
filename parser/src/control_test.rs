@@ -670,6 +670,14 @@ fn an_imports_own_references_reach_through_it() {
     assert!(defs.refs.get("drill.boom").is_some_and(|r| r.iter().any(|x| x == "drill.kick")), "{:?}", defs.refs.get("drill.boom"));
 }
 
+/// A def may hold any number of draws: the third one's key wraps rather
+/// than overflowing.
+#[test]
+fn a_def_with_many_draws_keys_them_all() {
+    let defs = parse("snare = { Snare crush Ctl { tone: ^1/2 + ^1/10 * Rr(-1..1), length: ^1/2 + ^1/10 * Rr(-1..1), wires: ^1/2 + ^1/10 * Rr(-1..1), attack: ^1/2 + ^1/10 * Rr(-1..1) } }\nmain = { snare }\n").unwrap();
+    assert_eq!(defs.surface.controls.iter().filter(|c| c.group == "snare").count(), 8, "four centres and four amounts, none lost to an overflowing key");
+}
+
 /// A shape on its own is the wave: one cycle per `l`, its own numbers as
 /// the value, and the clock the shape is for. It is exactly the `Lfo`
 /// block it stands for, and prints back as itself.
