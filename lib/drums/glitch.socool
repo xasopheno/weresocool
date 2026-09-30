@@ -62,14 +62,20 @@ bar = { Silence 4 }
 
 two = { Silence 8 }
 
+-- A stutter on everything but the grain, every number a knob. Mix to 0 and it is dry.
+stutter = { Delay Ctl { time: 1/16, feedback: 3/5, mix: 1/4, damp: 0, cross: 1 } }
+
 main = {
     Overlay [
-        Seq [tick, Silence 1, tick, tick, Silence 1, tick, Silence 1, tick, tick, tick, Silence 1, tick, Silence 2, tick, Silence 1] | FitLength bar | Repeat 2,
-        Seq [Silence 4, zap, Silence 7, zap, Silence 2, zap] | FitLength bar | Repeat 2,
-        Seq [Silence 1, bit, Silence 3, bit, Silence 3, bit, bit, Silence 2, bit, Silence 2] | FitLength bar | Repeat 2,
         Seq [grain, Silence 7, grain, Silence 5, grain, Silence 1] | Fm 1/4 | FitLength bar | Repeat 2,
-        Seq [Silence 3, blip, Silence 7, blip, Silence 4] | FitLength bar | Repeat 2,
-        Seq [Silence 6, crackle, Silence 8, crackle] | FitLength bar | Repeat 2,
+        Overlay [
+            Seq [tick, Silence 1, tick, tick, Silence 1, tick, Silence 1, tick, tick, tick, Silence 1, tick, Silence 2, tick, Silence 1] | FitLength bar | Repeat 2,
+            Seq [Silence 4, zap, Silence 7, zap, Silence 2, zap] | FitLength bar | Repeat 2,
+            Seq [Silence 1, bit, Silence 3, bit, Silence 3, bit, bit, Silence 2, bit, Silence 2] | FitLength bar | Repeat 2,
+            Seq [Silence 3, blip, Silence 7, blip, Silence 4] | FitLength bar | Repeat 2,
+            Seq [Silence 6, crackle, Silence 8, crackle] | FitLength bar | Repeat 2,
+        ]
+        | stutter,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

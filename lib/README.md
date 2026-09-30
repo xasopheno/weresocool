@@ -72,6 +72,10 @@ kit is a place to start. Each kit is placed for headphones the way its
 instruments would stand (`Xa … | Binaural`, a knob for where), and every
 drum moves a little from hit to hit — a tone or a length on a draw or a
 `Walk`, a stroke landing harder or softer — with `rand_seed` as the take.
+Each kit has its room or its echo as a def of its own (`room`, `plate`,
+`slap`, `hall`, `stutter`, `air`), every number a knob and a `⏻` on its
+mix, put where the style would put it: on the snare and the clap and not
+the kick, on everything but the grain.
 
 | file | defs |
 |---|---|

@@ -60,6 +60,9 @@ bar = { Silence 4 }
 
 two = { Silence 8 }
 
+-- The kit's room, every number a knob. Mix to 0 and it is dry.
+room = { Reverb Ctl { mix: 1/5, size: 2/5 } }
+
 main = {
     Overlay [
         Seq [roto | Lm 2, roto | Lm 3, roto | Fm 3/4 | Lm 2, roto] | FitLength bar | Repeat 2,
@@ -71,6 +74,6 @@ main = {
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 4
-    | Reverb Ctl { mix: 1/5, size: 2/5 }
+    | room
     | Limit { ceiling: 9/10 }
 }

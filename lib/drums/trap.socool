@@ -44,14 +44,20 @@ booms = {
     ]
 }
 
+-- A hall on the snare, the rim and the open hat; the 808 and the hats stay dry, every number a knob. Mix to 0 and it is dry.
+hall = { Reverb Ctl { size: 3/5, damp: 1/2, mix: 1/4, predelay: 1/16 } }
+
 main = {
     Overlay [
         booms,
-        Seq [Silence 8, snare, Silence 6, snare | Gm 1/3] | FitLength bar | Repeat 2,
         Seq [hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, hat, hat | Gm 1/2, Silence 2, hat, hat] | Repeat 2 | FitLength bar | Repeat 2,
         Seq [Silence 12, roll, roll, Silence 2] | FitLength bar | Repeat 2,
-        Seq [Silence 7, openhat] | Repeat 2 | FitLength bar | Repeat 2,
-        Seq [Silence 1, rim, Silence 3, rim, Silence 4, rim, Silence 2, rim, Silence 2] | FitLength bar | Repeat 2,
+        Overlay [
+            Seq [Silence 8, snare, Silence 6, snare | Gm 1/3] | FitLength bar | Repeat 2,
+            Seq [Silence 7, openhat] | Repeat 2 | FitLength bar | Repeat 2,
+            Seq [Silence 1, rim, Silence 3, rim, Silence 4, rim, Silence 2, rim, Silence 2] | FitLength bar | Repeat 2,
+        ]
+        | hall,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^547/200 { min: 1/4, max: 4, name: "speed" }

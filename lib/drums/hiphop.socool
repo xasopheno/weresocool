@@ -41,15 +41,21 @@ roll = { Seq [hat | Xa -1/2, hat | Gm 4/5 | Xa -1/6, hat | Gm 3/5 | Xa 1/6, hat 
 
 bar = { Silence 4 }
 
+-- A room on the snare, the clap and the open hat; the kick, the 808 and the hats stay dry, every number a knob. Mix to 0 and it is dry.
+room = { Reverb Ctl { size: 2/5, damp: 1/2, mix: 1/5, predelay: 1/32 } }
+
 main = {
     Overlay [
         Seq [kick, Silence 6, kick, Silence 2, kick, Silence 5] | FitLength bar,
         Seq [boom | Lm 7, boom | Lm 3, boom | Fm 3/4 | Lm 4, slide | Fm 9/8 | Lm 2] | FitLength bar,
-        Seq [Silence 8, snare, Silence 7] | FitLength bar,
-        Seq [Silence 8, clap, Silence 7] | FitLength bar,
         Seq [hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, Silence 2, hat, hat | Gm 1/2] | FitLength bar,
         Seq [Silence 12, roll, roll, Silence 2] | FitLength bar,
-        Seq [Silence 6, open | Lm 10] | FitLength bar,
+        Overlay [
+            Seq [Silence 8, snare, Silence 7] | FitLength bar,
+            Seq [Silence 8, clap, Silence 7] | FitLength bar,
+            Seq [Silence 6, open | Lm 10] | FitLength bar,
+        ]
+        | room,
     ]
     | Repeat 8
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }

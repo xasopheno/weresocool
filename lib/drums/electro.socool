@@ -31,14 +31,20 @@ bar = { Silence 4 }
 
 two = { Silence 8 }
 
+-- A slapback on the snare, the clap and the cowbell; the kick and the hats stay dry, every number a knob. Mix to 0 and it is dry.
+slap = { Delay Ctl { time: 1/8, feedback: 1/4, mix: 1/5, damp: 1/2, cross: 1 } }
+
 main = {
     Overlay [
         Seq [kick, Silence 5, kick, Silence 3, kick, Silence 5] | FitLength bar | Repeat 2,
-        Seq [Silence 4, snare, Silence 7, snare, Silence 2, snare | Gm 1/2] | FitLength bar | Repeat 2,
         Seq [hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2] | Repeat 4 | FitLength bar | Repeat 2,
         Seq [Silence 7, open] | Repeat 2 | FitLength bar | Repeat 2,
-        Seq [Silence 4, clap, Silence 7, clap, Silence 3] | FitLength bar | Repeat 2,
-        Seq [Silence 2, cowbell, Silence 3, cowbell, Silence 3, cowbell, Silence 3, cowbell, cowbell] | FitLength bar | Repeat 2,
+        Overlay [
+            Seq [Silence 4, snare, Silence 7, snare, Silence 2, snare | Gm 1/2] | FitLength bar | Repeat 2,
+            Seq [Silence 4, clap, Silence 7, clap, Silence 3] | FitLength bar | Repeat 2,
+            Seq [Silence 2, cowbell, Silence 3, cowbell, Silence 3, cowbell, Silence 3, cowbell, cowbell] | FitLength bar | Repeat 2,
+        ]
+        | slap,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

@@ -33,14 +33,20 @@ rim = { Rimshot pop Ctl { tone: ^1/2 + ^1/8 * Rr(^-1..^1), length: 1/2 } | Gm 2/
 -- Four beats. Every lane is its steps fitted to this, so none can drift.
 bar = { Silence 4 }
 
+-- A short plate on the snare, the clap and the rim; the kick and the hats stay dry, every number a knob. Mix to 0 and it is dry.
+plate = { Reverb Ctl { size: 1/3, damp: 1/2, mix: 1/5, predelay: 1/32 } }
+
 main = {
     Overlay [
         Seq [kick, Silence 7, kick, Silence 1, kick, Silence 5] | FitLength bar,
-        Seq [Silence 4, snare, Silence 7, snare, Silence 3] | FitLength bar,
-        Seq [Silence 4, clap, Silence 7, clap, Silence 3] | FitLength bar,
         Seq [hat, hat | Gm 1/2, hat | Gm 3/4, hat | Gm 1/2, hat, hat | Gm 1/2, hat | Gm 3/4, Silence 1] | FitLength bar,
         Seq [Silence 7, open] | FitLength bar,
-        Seq [Silence 3, rim, Silence 9, rim, Silence 1, rim | Gm 1/2] | FitLength bar,
+        Overlay [
+            Seq [Silence 4, snare, Silence 7, snare, Silence 3] | FitLength bar,
+            Seq [Silence 4, clap, Silence 7, clap, Silence 3] | FitLength bar,
+            Seq [Silence 3, rim, Silence 9, rim, Silence 1, rim | Gm 1/2] | FitLength bar,
+        ]
+        | plate,
     ]
     | Repeat 8
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }

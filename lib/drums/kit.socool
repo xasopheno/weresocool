@@ -28,14 +28,20 @@ bar = { Silence 4 }
 
 two = { Silence 8 }
 
+-- A room on the snare, the clap and the ride; the kick and the hats stay dry, every number a knob. Mix to 0 and it is dry.
+room = { Reverb Ctl { size: 2/5, damp: 1/2, mix: 1/6 } }
+
 main = {
     Overlay [
         kick([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0]) | Repeat 16 | FitLength bar | Repeat 2,
-        snare([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/3]) | Repeat 16 | FitLength bar | Repeat 2,
         hat([1, 1/2, 3/4, 1/2, 1, 1/2, 3/4, 0]) | Repeat 16 | FitLength bar | Repeat 2,
         open([0, 0, 0, 0, 0, 0, 0, 1]) | Repeat 16 | FitLength bar | Repeat 2,
-        clap([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]) | Repeat 16 | FitLength bar | Repeat 2,
-        ride([1, 0, 1, 0, 1, 0, 1, 1]) | Repeat 8 | FitLength bar | Repeat 2,
+        Overlay [
+            snare([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1/3]) | Repeat 16 | FitLength bar | Repeat 2,
+            clap([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]) | Repeat 16 | FitLength bar | Repeat 2,
+            ride([1, 0, 1, 0, 1, 0, 1, 1]) | Repeat 8 | FitLength bar | Repeat 2,
+        ]
+        | room,
     ]
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }

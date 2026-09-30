@@ -35,6 +35,9 @@ bar = { Silence 4 }
 
 two = { Silence 8 }
 
+-- The room the snares are in, every number a knob. Mix to 0 and it is dry.
+room = { Reverb Ctl { size: 2/5, damp: 1/2, mix: 1/5 } }
+
 main = {
     Overlay [
         Seq [Silence 4, tight, Silence 7, tight, Silence 3] | FitLength bar | Repeat 2,
@@ -44,6 +47,7 @@ main = {
         Seq [Silence 2, ghost, Silence 4, ghost, Silence 1, ghost, Silence 5, ghost] | FitLength bar | Repeat 2,
         Seq [rim, Silence 2, rim, Silence 2, rim, Silence 1] | Repeat 2 | FitLength bar | Repeat 2,
     ]
+    | room
     | Fm ^1 { min: 1/2, max: 2, name: "pitch" }
     | Lm ^1 { min: 1/4, max: 4, name: "speed" }
     | Repeat 2
