@@ -1283,25 +1283,12 @@ pub fn drum_number<T>(
         // or riding a wave — is that term's amount, either side of the
         // centre, so it is a `depth` on the same path. Both stay in the
         // value, where the voice reads them with the rest.
-        let centre: Vec<u32> = v.knobs.iter().filter(|k| k.waves.is_empty()).flat_map(|k| k.slots.iter().map(|(s, _)| *s)).collect();
-        let mut amounts: Vec<(u32, String)> = v.knobs.iter().filter(|k| !k.waves.is_empty()).flat_map(|k| k.slots.iter().map(|(s, _)| (*s, "wave".to_string()))).collect();
-        for l in &v.later {
-            let term = Value { constant: Rational64::new(0, 1), knobs: Vec::new(), later: vec![l.clone()] };
-            let mover = what_moves(&term);
-            amounts.extend(l.coef.knob_slots().into_iter().map(|s| (s, mover.clone())));
-            // A knob on either end of a draw's range: how far it can go
-            // that way (`Rr(^-1..^1)`).
-            if let weresocool_ast::effects::LaterKind::Range(lo, hi) = &l.kind {
-                amounts.extend(lo.knob_slots().into_iter().map(|s| (s, format!("{mover} from"))));
-                amounts.extend(hi.knob_slots().into_iter().map(|s| (s, format!("{mover} to"))));
-            }
-        }
+        let weresocool_ast::control::KnobRoles { centre, mut amounts, moves } = weresocool_ast::control::knob_roles(&v).expect("it moves");
         // With no centre there is no row to fold them under: every knob is
         // a knob of the macro, side by side.
         if centre.is_empty() && !amounts.is_empty() {
             let all: Vec<u32> = amounts.iter().map(|(s, _)| *s).collect();
             defs.surface.name_slots(&all, op, Some(&name), None);
-            let moves = what_moves(&v);
             for &s in &all {
                 if let Some(c) = defs.surface.controls.get_mut(s as usize) {
                     c.moves = Some(moves.clone());
@@ -1311,7 +1298,6 @@ pub fn drum_number<T>(
         }
         if !centre.is_empty() {
             defs.surface.name_slots(&centre, op, Some(&name), None);
-            let moves = what_moves(&v);
             for &s in &centre {
                 if let Some(c) = defs.surface.controls.get_mut(s as usize) {
                     c.moves = Some(moves.clone());
@@ -1354,23 +1340,6 @@ pub fn drum_number<T>(
         .map(|r| r.constant)
         .map_err(|m| lalrpop_util::ParseError::User { error: format!("{}:param:{} (this number is read at parse: define it above)", location, m) })?;
     Ok((name, r, if live { slots.first().copied() } else { None }, None))
-}
-
-/// What moves a drum's macro, in a word for the surface: the name it
-/// reads (an imported one first, `kit.wander`), else what kind of thing it
-/// is — a draw, a cell, a wave.
-fn what_moves(v: &Value) -> String {
-    use weresocool_ast::effects::LaterKind;
-    let names: Vec<String> = v.names().into_iter().map(|(n, _)| n).collect();
-    if let Some(n) = names.iter().find(|n| n.contains('.')).or(names.first()) {
-        return n.clone();
-    }
-    match v.later.first().map(|l| &l.kind) {
-        Some(LaterKind::Range(..) | LaterKind::Choice(_)) => "draw",
-        Some(LaterKind::Cycle(_)) => "cell",
-        _ => "wave",
-    }
-    .to_string()
 }
 
 /// A block's arguments, with a knob on every number in them when `all`

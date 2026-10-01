@@ -341,7 +341,10 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         });
     }
     if let Some(m) = &c.moves {
-        lane(ui, &c, m, state.values[i], rect.left(), rect.width());
+        // The lane shows hits, and only a drum's macro reports them.
+        if c.path.key.is_some() {
+            lane(ui, &c, m, state.values[i], rect.left(), rect.width());
+        }
     }
 }
 

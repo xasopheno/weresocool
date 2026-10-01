@@ -422,7 +422,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
         let def_start = defs.spans.get_def(&name).map(|s| s.start);
         let surface = &mut defs.surface;
         visit_params(&mut term, &mut HashMap::new(), &mut |site, p| {
-            let mut fill = |slot: u32, lfo_key: Option<CtlKey>| {
+            let mut fill = |slot: u32, lfo_key: Option<CtlKey>, moves: Option<&str>, amount: bool| {
                 let Some(c) = surface.controls.get_mut(slot as usize) else { return };
                 if !c.group.is_empty() {
                     return;
@@ -433,21 +433,52 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
                     c.text = source.get(a..b).map(str::to_string);
                     c.def_offset = def_start.map(|d| a.saturating_sub(d));
                 }
+                // An amount is bipolar: below zero it pulls the other way.
+                if amount {
+                    if !c.min.is_finite() {
+                        c.min = -1.0;
+                    }
+                    if !c.max.is_finite() {
+                        c.max = 1.0;
+                    }
+                }
+                c.moves = moves.map(str::to_string);
                 finish(c);
             };
             use crate::effects::LfoCtl;
-            for s in p.knob_slots() {
-                fill(s, None);
+            // A slot that moves (`Gm ^3/2 + ^1/4 * Rr(^-1..^1)`) is a centre
+            // with its amounts under it, the same as a drum's macro.
+            let value = crate::effects::Value { constant: p.base, knobs: p.knobs.clone(), later: p.later.clone() };
+            match super::movers::knob_roles(&value) {
+                Some(roles) if !roles.centre.is_empty() => {
+                    for s in roles.centre {
+                        fill(s, None, Some(&roles.moves), false);
+                    }
+                    for (s, mover) in roles.amounts {
+                        fill(s, Some(CtlKey::Depth), Some(&mover), true);
+                    }
+                }
+                Some(roles) => {
+                    // No centre, nothing to fold under: every knob a row.
+                    for s in p.knob_slots() {
+                        fill(s, None, Some(&roles.moves), false);
+                    }
+                }
+                None => {
+                    for s in p.knob_slots() {
+                        fill(s, None, None, false);
+                    }
+                }
             }
             if let Some(l) = &p.lfo {
                 for s in LfoCtl::key_slots(&l.ctl.rate, &l.ctl.rate_later) {
-                    fill(s, Some(CtlKey::Rate));
+                    fill(s, Some(CtlKey::Rate), None, false);
                 }
                 for s in LfoCtl::key_slots(&l.ctl.depth, &l.ctl.depth_later) {
-                    fill(s, Some(CtlKey::Depth));
+                    fill(s, Some(CtlKey::Depth), None, false);
                 }
                 for s in LfoCtl::key_slots(&l.ctl.phase, &l.ctl.phase_later) {
-                    fill(s, Some(CtlKey::Phase));
+                    fill(s, Some(CtlKey::Phase), None, false);
                 }
             }
         });

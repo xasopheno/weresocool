@@ -200,8 +200,10 @@ drum you want, and the file has it.
 
 - A drum's macro written as something that moves (`tone: ^1/2 + ^1/4 *
   strong`, `length: ^1/3 + ^1/5 * Rr(-1..1)`) says so on its row, and a
-  bright line on its slider jumps to each hit as it sounds. What moves it
-  is folded away behind a `+` on the row. Opened: one small knob per
+  bright line on its slider jumps to each hit as it sounds. So does a
+  point slot written the same way (`Gm ^3/2 + ^1/4 * Rr(^-1..^1)`): one
+  `Gm` row, not four. What moves it is folded away behind a `+` on the
+  row. Opened: one small knob per
   moving term — the knob that scales it, its **amount**, bipolar, so
   below zero it pulls the other way — labelled `× draw`, `× drift`, `×
   strong` in the language's own word — and beside it every other knob

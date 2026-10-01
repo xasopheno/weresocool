@@ -670,6 +670,28 @@ fn an_imports_own_references_reach_through_it() {
     assert!(defs.refs.get("drill.boom").is_some_and(|r| r.iter().any(|x| x == "drill.kick")), "{:?}", defs.refs.get("drill.boom"));
 }
 
+/// A point slot that moves folds like a drum's macro: one `Gm` row for
+/// the centre, its amount and the draw's ends under it as depths.
+#[test]
+fn a_point_slot_on_a_draw_folds_like_a_macro() {
+    let defs = parse("ping = { Strike { hard: 1 } | Gm ^3/2 + ^1/4 * Rr(^-1..^1) | Lm 1/2 }\nmain = { ping }\n").unwrap();
+    let gms: Vec<_> = defs.surface.controls.iter().filter(|c| c.group == "ping" && c.path.op == "Gm").collect();
+    assert_eq!(gms.len(), 4, "{gms:?}");
+    let centre: Vec<_> = gms.iter().filter(|c| c.path.lfo_key.is_none()).collect();
+    assert_eq!(centre.len(), 1, "one row: {gms:?}");
+    assert_eq!((centre[0].init, centre[0].moves.as_deref()), (1.5, Some("draw")));
+    let mut amounts: Vec<(String, f64, f64, f64)> = gms
+        .iter()
+        .filter(|c| c.path.lfo_key == Some(weresocool_shared::CtlKey::Depth))
+        .map(|c| (c.moves.clone().unwrap(), c.init, c.min, c.max))
+        .collect();
+    amounts.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(amounts, vec![("draw".to_string(), 0.25, -1.0, 1.0), ("draw from".to_string(), -1.0, -1.0, 1.0), ("draw to".to_string(), 1.0, -1.0, 1.0)]);
+    // A plain knob on a slot is just a knob.
+    let plain = parse("pad = { Saw | Gm ^1/2 }\nmain = { pad }\n").unwrap();
+    assert!(plain.surface.controls.iter().all(|c| c.moves.is_none()));
+}
+
 /// A def may hold any number of draws: the third one's key wraps rather
 /// than overflowing.
 #[test]

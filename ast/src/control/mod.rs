@@ -33,10 +33,12 @@
 
 mod defaults;
 mod label;
+mod movers;
 mod write_back;
 
 pub use defaults::{default_range, default_scale};
 pub use label::{label, visit_params, visit_values, Site, ValueSite};
+pub use movers::{knob_roles, what_moves, KnobRoles};
 pub use write_back::write_back;
 pub use weresocool_shared::{mic_slot_name, rational_text, Control, CtlKey, CtlPath, CtlScale, CtlStyle, Group, Surface, MIC_F, MIC_G, MIC_ON};
 
