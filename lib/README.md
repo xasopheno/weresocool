@@ -143,6 +143,12 @@ have `rand_seed` on a knob, and turning it is another take.
 Thirteen ways to put a floor a long way below you. Not thirteen flavours of
 drone: thirteen different mechanisms, one per file, each of which has been measured to
 do what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
+Every number worth turning is a knob, and where one number drives many voices
+it is one named value they all read — `endless`'s `bob`, `span` and `detune`
+turn all fourteen voices together and the loop's identity holds; `air`'s two
+combs share one `fall`; `choir`'s ten breaths share one `weather`. Each voice
+has its fader, each room is a knob group with a switch, and the pieces with a
+draw in them (`floor`'s knocks, `sink`'s passes) have `rand_seed` as the take.
 
 | file | mechanism | defs |
 |---|---|---|

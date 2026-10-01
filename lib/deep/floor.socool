@@ -1,4 +1,4 @@
-{ f: 55, l: 1, g: 1, p: 0 }
+{ f: 55, l: 1, g: 1, p: 0, rand_seed: ^5 { max: 99 } }
 
 -- floor: the ground drops away beneath you, and you hear it in the echo.
 --
@@ -14,8 +14,12 @@
 -- Its tail is longer than any note in the piece, so you are never in a room
 -- whose size you have finished measuring.
 --
+-- Every knock lands a little harder or softer than the last — `rand_seed` is
+-- the take — and the delay, the room and the darkening are knob groups with a
+-- switch, so each cue can be taken out to hear what the others do alone.
+--
 --   import lib/deep/floor.socool
---   Fm 1 | floor.knock | Lm 4 | Repeat 16 | floor.receding | floor.void
+--   Seq [floor.knock, floor.knock | Gm 2/3] | FitLength floor.piece | floor.receding | floor.void
 
 -- Two bodies, a thousandth of a semitone apart and struck differently hard, so
 -- the modes of one drift against the modes of the other and the knock has a
@@ -25,12 +29,14 @@ knock = {
         Strike { hard: 1/5 } | Body { ratios: Drum, fm: 1, modes: 7, decay: 2, bright: 3/5, spread: 1, mix: 1 },
         Strike { hard: 1/12 } | Body { ratios: Drum, fm: 1001/1000, modes: 5, decay: 7/2, bright: 1/2, spread: 1, mix: 1 } | Gm 2/3,
     ]
-    | Lowpass { cutoff: 8, q: 1 }
+    -- Struck a little harder or softer each time.
+    | Gm ^1 { max: 2, name: "knock" } + ^1/5 * Rr(^-1..^1)
+    | Lowpass { cutoff: ^8 { min: 2, max: 24, name: "knock top" }, q: 1 }
 }
 
 -- The reflector, walking away. `time` is in `l`, so this is 1/40 s out to 2 s.
 receding = {
-    Delay {
+    Delay Ctl {
         time: Lfo { base: 1/40, depth: 79/40, shape: Env [0, 1], rate: 1/120 },
         feedback: Lfo { base: 1/2, depth: 1/4, shape: Env [0, 1], rate: 1/120 },
         damp: Lfo { base: 1/3, depth: 1/2, shape: Env [0, 1], rate: 1/120 },
@@ -38,19 +44,33 @@ receding = {
     }
 }
 
-void = { Reverb { size: 1, decay: 39/40, mix: 2/5, predelay: 2/3, low: 1/10, high: 3/5, width: 1 } }
+void = { Reverb Ctl { size: 1, decay: 39/40, mix: 2/5, predelay: 2/3, low: 1/10, high: 3/5, width: 1 } }
 
 -- And the other half of the illusion: the top of the sound leaving. Going
 -- down is losing the light, and in sound that is losing the highs — a cutoff
 -- that falls four octaves across the piece, on the whole mix.
-sinking = { Filter { cutoff: Lfo { base: 24, depth: -45/2, shape: Env [0, 1], rate: 1/120 }, res: 1/3, mode: Lowpass } }
+sinking = { Filter Ctl { cutoff: Lfo { base: 24, depth: -45/2, shape: Env [0, 1], rate: 1/120 }, res: 1/3, mode: Lowpass } }
+
+-- The floor you are standing on while it goes: a low fifth breathing once
+-- every twenty-three seconds, in after eight.
+bed = {
+    Overlay [Sine | Fm 1/2, Sine | Fm 501/1000 | Gm 4/5, Sine | Fm 3/4 | Gm 1/2, Sine | Fm 1 | Gm 1/4, Saw | Fm 1/4 | Gm 1/12]
+    | Gm ^1/4 { max: 1, name: "bed" }
+    | Gm Lfo { base: 6/7, depth: 1/7, shape: Tri, rate: 1/23 }
+    | AD(4, 8, 1)
+}
+
+-- The ruler: two minutes.
+piece = { Silence 120 }
 
 main = {
     Overlay [
-        Fm [1, 1, 3/4, 1, 1, 5/6, 1, 2/3] | Gm [1, 0, 0, 0, 2/3, 0, 0, 0] | knock | Lm 2 | Repeat 60,
-        Seq [Silence 8,
-            Overlay [Sine | Fm 1/2, Sine | Fm 501/1000 | Gm 4/5, Sine | Fm 3/4 | Gm 1/2, Sine | Fm 1 | Gm 1/4, Saw | Fm 1/4 | Gm 1/12]
-            | Gm 1/4 | Gm Lfo { base: 6/7, depth: 1/7, shape: Tri, rate: 1/23 } | AD(4, 8, 1) | Lm 112],
+        -- Sixteen knocks across the piece, every other one softer, a few
+        -- of them lower.
+        Seq [knock, knock | Gm 2/3, knock | Fm 3/4, knock | Gm 2/3, knock, knock | Fm 5/6 | Gm 2/3, knock, knock | Fm 2/3 | Gm 2/3]
+        | Repeat 2
+        | FitLength piece,
+        Seq [Silence 8, bed | Lm 112],
     ]
     | receding
     | sinking

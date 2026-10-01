@@ -1,4 +1,4 @@
-{ f: 55, l: 1, g: 1, p: 0 }
+{ f: 55, l: 1, g: 1, p: 0, rand_seed: ^3 { max: 99 } }
 
 -- sink: you, going down. HEADPHONES — this one is placed for a head and
 -- means nothing through speakers.
@@ -18,10 +18,13 @@
 -- down, which is the only honest way to sink while sitting still. `pass`
 -- drops things past your ears one at a time.
 --
+-- Where each thing in `pass` falls from is a draw, and `rand_seed` is the
+-- take; `hall` is how much room is sent, and each voice has its fader.
+--
 --   import lib/deep/sink.socool
---   Fm 1 | sink.dive | Lm 60
+--   sink.dive | Lm 60
 
-hall = { Overlay [Gm 1, Gm 1/12 | Room { size: 19/20, damp: 1/3 }] }
+hall = { Overlay [Gm 1, Gm ^1/12 { max: 1/3, name: "hall" } | Room Ctl { size: 19/20, damp: 1/3 }] }
 
 -- Rich rather than clean: every partial is a pair a thousandth apart, so each
 -- beats on its own slow cycle — a seventeenth of a hertz at the bottom, a
@@ -39,7 +42,7 @@ body = {
         Sine | Fm 5 | Gm 1/14,
         Saw | Fm 1 | Gm 1/12,
     ]
-    | Gm 3/5
+    | Gm ^3/5 { max: 1, name: "body" }
     | Gm Lfo { base: 6/7, depth: 1/7, shape: Sine, rate: 1/17 }
 }
 
@@ -55,12 +58,12 @@ dive = {
 -- way up: the field is rigid and you are the thing that moves.
 rise = {
     Overlay [
-        body | Fm 1   | Gm 1/3 | Xa -3   | Ya Lfo { base: -8, depth: 16, shape: Env [0, 1], rate: 1/54, clock: Note } | Za 3,
-        body | Fm 3/2 | Gm 1/4 | Xa 2    | Ya Lfo { base: -9, depth: 16, shape: Env [0, 1], rate: 1/50, clock: Note } | Za 2,
-        body | Fm 2   | Gm 1/5 | Xa -1   | Ya Lfo { base: -7, depth: 16, shape: Env [0, 1], rate: 1/58, clock: Note } | Za 4,
-        body | Fm 5/2 | Gm 1/6 | Xa 3    | Ya Lfo { base: -10, depth: 16, shape: Env [0, 1], rate: 1/46, clock: Note } | Za 2,
-        body | Fm 3   | Gm 1/7 | Xa -2   | Ya Lfo { base: -6, depth: 16, shape: Env [0, 1], rate: 1/62, clock: Note } | Za 5,
-        body | Fm 4   | Gm 1/8 | Xa 1    | Ya Lfo { base: -11, depth: 16, shape: Env [0, 1], rate: 1/42, clock: Note } | Za 3,
+        body | Fm 1 | Gm 1/3 | Xa -3 | Ya Lfo { base: -8, depth: 16, shape: Env [0, 1], rate: 1/54, clock: Note } | Za 3,
+        body | Fm 3/2 | Gm 1/4 | Xa 2 | Ya Lfo { base: -9, depth: 16, shape: Env [0, 1], rate: 1/50, clock: Note } | Za 2,
+        body | Fm 2 | Gm 1/5 | Xa -1 | Ya Lfo { base: -7, depth: 16, shape: Env [0, 1], rate: 1/58, clock: Note } | Za 4,
+        body | Fm 5/2 | Gm 1/6 | Xa 3 | Ya Lfo { base: -10, depth: 16, shape: Env [0, 1], rate: 1/46, clock: Note } | Za 2,
+        body | Fm 3 | Gm 1/7 | Xa -2 | Ya Lfo { base: -6, depth: 16, shape: Env [0, 1], rate: 1/62, clock: Note } | Za 5,
+        body | Fm 4 | Gm 1/8 | Xa 1 | Ya Lfo { base: -11, depth: 16, shape: Env [0, 1], rate: 1/42, clock: Note } | Za 3,
     ]
     | Gm Lfo { base: 0, depth: 1, shape: Fn `smoothstep(0, 4, t) * (1 - smoothstep(50, 58, t))`, rate: 1, clock: Note }
     | Binaural | hall
@@ -78,6 +81,9 @@ pass = {
     Strike { hard: 1/4 }
     | Body { ratios: Free, fm: 1, modes: 5, decay: 3, bright: 1/2, spread: 1, mix: 1 }
     | Ya Lfo { base: 6, depth: -18, shape: Env [0, 1], rate: 1/9, clock: Note }
+    -- From somewhere new across the width each time, up to `pass spread`
+    -- either side.
+    | Xa ^3 { max: 6, name: "pass spread" } * Rr(^-1..^1)
     | Za 2 | Binaural | hall
 }
 
@@ -85,14 +91,14 @@ pass = {
 -- further away, so everything else is measured against it.
 ground = {
     Overlay [Sine | Fm 1/2, Sine | Fm 501/1000 | Gm 4/5, Sine | Fm 3/4 | Gm 1/2, Saw | Fm 1/4 | Gm 1/10]
-    | Gm 2/5 | AD(4, 6, 1) | Xa 0 | Ya -2 | Za 1 | Binaural | hall
+    | Gm ^2/5 { max: 1, name: "ground" } | AD(4, 6, 1) | Xa 0 | Ya -2 | Za 1 | Binaural | hall
 }
 
 main = {
     Overlay [
-        Fm [1, 3/4] | dive | Lm 60 | Repeat 1,
-        Seq [Silence 60, rise | Lm 60],
-        Seq [Silence 20, Fm [2, 5/2, 3, 4, 3/2] | Xa [-3, 2, -1, 3, 0] | pass | Lm 9 | Repeat 10],
+        dive | Gm ^1 { max: 2, name: "dive" } | Lm 60,
+        Seq [Silence 60, rise | Gm ^1 { max: 2, name: "rise" } | Lm 60],
+        Seq [Silence 20, Seq [pass | Fm 2, pass | Fm 5/2, pass | Fm 3, pass | Fm 4, pass | Fm 3/2] | Gm ^1 { max: 2, name: "pass" } | Lm 9 | Repeat 2],
         ground | Lm 120,
     ]
     | Gm 2

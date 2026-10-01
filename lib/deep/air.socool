@@ -19,17 +19,19 @@
 -- combs: each one's `fm` falls an octave a minute, the spacing shrinks, the
 -- invented bottom slides with it, and it never stops.
 --
--- The fall is a number, not a knob, and it is the same number in both combs on
--- purpose. A comb is tuned when the piece is built, from the header's `f`, so
--- an `Fm` on the noise cannot carry it; each comb needs its own descent. Two
--- knobs would let the combs drift apart and the pitch smear into two, and one
--- knob cannot be named twice. To change the speed, change both `1/60`s.
+-- The fall is one value, `fall`, and both combs read it. A comb is tuned when
+-- the piece is built, from the header's `f`, so an `Fm` on the noise cannot
+-- carry it; each comb needs its own descent, and the two must agree or the
+-- pitch smears into two. A named value is how they agree, and it is the knob.
 --
 -- Two things measured while building this. One comb is a colour and two are a
 -- pitch: with one, the brightness measured 0.93, which is raw noise; with two in
 -- series, 0.09. And past about 49/50 of feedback the loop stops being driven by
 -- what you put into it and sets its own level — at which point the `air` knob
 -- does nothing and the limiter decides the volume. `ring` is kept below that.
+
+-- Octaves per second, for both combs at once.
+fall = ^1/60 { min: 1/600, max: 1/10, name: "fall" }
 
 air = {
     Noise
@@ -43,13 +45,13 @@ air = {
     | Comb {
         -- `fm: 2` to ring on the 40 Hz fundamental: a comb's peaks come out an
         -- octave below what its ratio says, measured.
-        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: 1/60 },
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: fall },
         feedback: ^9/10 { min: 1/2, max: 49/50, name: "ring" },
         damp: ^1/8 { max: 1, name: "air damp" },
         mix: ^4/5 { max: 1, name: "air mix" }
     }
     | Comb {
-        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: 1/60 },
+        fm: Lfo { base: 2, depth: 2, shape: Fn `pow(2, -k) - 1`, rate: fall },
         feedback: ^17/20 { min: 1/2, max: 49/50, name: "ring 2" },
         damp: ^1/6 { max: 1, name: "air damp 2" },
         mix: ^3/5 { max: 1, name: "air mix 2" }
