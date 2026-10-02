@@ -9,6 +9,14 @@
 -- breath of the noise still on it — the only one of these you might mistake for
 -- a recording of a place.
 --
+-- HEADPHONES. Every voice is placed for a head: `Za` out, `Ya` up or down,
+-- `Ry` round, `Binaural` to the ears. The harmonics stand in a ring about
+-- you, the higher the higher up, and the whole ring turns once every
+-- ninety seconds (`turn`). As the pitch falls the ring sinks below you
+-- (`sink`), by the same octaves, and like the pitch it never arrives. The
+-- room is a send that keeps its level while the direct sound goes, which
+-- is the strongest distance cue there is (`hall`).
+--
 --   import lib/deep/air.socool
 --   air.air | Lm 180
 --
@@ -59,6 +67,11 @@ air = {
     | Highpass { cutoff: ^3 { min: 2, max: 12, name: "cut the bottom" }, q: 1 }
     -- Air, not hiss: everything above the 20th harmonic goes.
     | Lowpass { cutoff: ^20 { min: 6, max: 60, name: "air top" }, q: 1 }
+    -- Out in front and a little below, turning, sinking with its pitch.
+    | Za 2 | Ya -1/2
+    | down
+    | turn
+    | Binaural
 }
 
 -- One tone that does not move, on a harmonic of the same absent fundamental.
@@ -68,16 +81,26 @@ anchor = {
     Sine
     | Fm ^6 { min: 1, max: 16, step: 1, name: "anchor" }
     | Gm ^1/6 { max: 1/2, name: "anchor level" }
+    | Binaural
 }
 
-space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 } }
+-- The room you are in: a send that keeps its level while the direct sound
+-- sinks away from you.
+hall = { Overlay [Gm 1, Gm ^1/6 { max: 1/2, name: "hall" } | Room Ctl { size: 19/20, damp: 1/3 }] }
+
+-- The whole field turning about you, once every ninety seconds.
+turn = { Ry Lfo { rate: ^1/90 { min: 1/600, max: 1/10, name: "turn" }, depth: 1/2, shape: Saw } }
+
+-- The floor sinking as the pitch falls: the same octaves, as units below
+-- you, and like the pitch it never arrives.
+down = { Ya Lfo { base: 0, depth: ^-3 { min: -8, max: 0, name: "sink" }, shape: Fn `1 - pow(2, -k)`, rate: fall, clock: Note } }
 
 main = {
     Overlay [
         air | Lm 180,
         anchor | Gm 1/2 | Lm 180,
     ]
-    | space
-    | Gm 3/2
+    | hall
+    | Gm 3
     | Limit { ceiling: 9/10 }
 }

@@ -12,6 +12,14 @@
 -- harmonics of the same spacing is more evidence for the same fundamental. This
 -- is the one to reach for when the eight-partial version sounds thin.
 --
+-- HEADPHONES. Every voice is placed for a head: `Za` out, `Ya` up or down,
+-- `Ry` round, `Binaural` to the ears. The harmonics stand in a ring about
+-- you, the higher the higher up, and the whole ring turns once every
+-- ninety seconds (`turn`). As the pitch falls the ring sinks below you
+-- (`sink`), by the same octaves, and like the pitch it never arrives. The
+-- room is a send that keeps its level while the direct sound goes, which
+-- is the strongest distance cue there is (`hall`).
+--
 --   import lib/deep/bloom.socool
 --   Fm 1 | bloom.bloom | Lm 180
 --
@@ -25,26 +33,26 @@
 bloom = {
     Sine
     | Overlay [
-        Fm 3 | Gm 1/3 | Pa -3/5,
-        Fm 4 | Gm 1/4 | Pa 2/5,
-        Fm 5 | Gm 1/5 | Pa -1/5,
-        Fm 6 | Gm 1/6 | Pa 3/5,
-        Fm 7 | Gm 1/7 | Pa 0,
-        Fm 8 | Gm 1/8 | Pa -2/5,
-        Fm 9 | Gm 1/9 | Pa 1/5,
-        Fm 10 | Gm 1/10 | Pa -3/5,
-        Fm 11 | Gm 1/11 | Pa 4/5,
-        Fm 12 | Gm 1/12 | Pa -4/5,
-        Fm 13 | Gm 1/13 | Pa -3/5,
-        Fm 14 | Gm 1/14 | Pa 2/5,
-        Fm 15 | Gm 1/15 | Pa -1/5,
-        Fm 16 | Gm 1/16 | Pa 3/5,
-        Fm 17 | Gm 1/17 | Pa 0,
-        Fm 18 | Gm 1/18 | Pa -2/5,
-        Fm 19 | Gm 1/19 | Pa 1/5,
-        Fm 20 | Gm 1/20 | Pa -3/5,
-        Fm 21 | Gm 1/21 | Pa 4/5,
-        Fm 22 | Gm 1/22 | Pa -4/5
+        Fm 3 | Gm 1/3 | Za 2 | Ya -11/12,
+        Fm 4 | Gm 1/4 | Za 2 | Ry 1/12 | Ya -2/3,
+        Fm 5 | Gm 1/5 | Za 2 | Ry 1/10 | Ya -5/11,
+        Fm 6 | Gm 1/6 | Za 2 | Ry 1/7 | Ya -3/11,
+        Fm 7 | Gm 1/7 | Za 2 | Ry 1/5 | Ya -1/8,
+        Fm 8 | Gm 1/8 | Za 2 | Ry 1/4 | Ya 0,
+        Fm 9 | Gm 1/9 | Za 2 | Ry 3/10 | Ya 1/9,
+        Fm 10 | Gm 1/10 | Za 2 | Ry 4/11 | Ya 2/9,
+        Fm 11 | Gm 1/11 | Za 2 | Ry 2/5 | Ya 3/10,
+        Fm 12 | Gm 1/12 | Za 2 | Ry 5/11 | Ya 2/5,
+        Fm 13 | Gm 1/13 | Za 2 | Ry 1/2 | Ya 5/11,
+        Fm 14 | Gm 1/14 | Za 2 | Ry 6/11 | Ya 6/11,
+        Fm 15 | Gm 1/15 | Za 2 | Ry 3/5 | Ya 3/5,
+        Fm 16 | Gm 1/16 | Za 2 | Ry 7/11 | Ya 2/3,
+        Fm 17 | Gm 1/17 | Za 2 | Ry 7/10 | Ya 8/11,
+        Fm 18 | Gm 1/18 | Za 2 | Ry 3/4 | Ya 7/9,
+        Fm 19 | Gm 1/19 | Za 2 | Ry 4/5 | Ya 5/6,
+        Fm 20 | Gm 1/20 | Za 2 | Ry 6/7 | Ya 7/8,
+        Fm 21 | Gm 1/21 | Za 2 | Ry 9/10 | Ya 11/12,
+        Fm 22 | Gm 1/22 | Za 2 | Ry 11/12 | Ya 1,
     ]
     | Gm ^1 { max: 2, name: "bloom" }
     | Filter {
@@ -53,14 +61,20 @@ bloom = {
         mode: Bandpass
     }
     | fall
+    | down
+    | turn
+    | Binaural
 }
+
+-- Octaves per second: the pitch's descent and the floor's.
+descent = ^1/60 { min: 1/600, max: 1/10, name: "fall" }
 
 fall = {
     Fm Lfo {
         base: 1,
         depth: 1,
         shape: Fn `pow(2, -k) - 1`,
-        rate: ^1/60 { min: 1/600, max: 1/10, name: "fall" },
+        rate: descent,
         clock: Note
     }
 }
@@ -72,16 +86,26 @@ anchor = {
     Sine
     | Fm ^6 { min: 1, max: 16, step: 1, name: "anchor" }
     | Gm ^1/6 { max: 1/2, name: "anchor level" }
+    | Binaural
 }
 
-space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/5, low: 1/4, predelay: 1/8 } }
+-- The room you are in: a send that keeps its level while the direct sound
+-- sinks away from you.
+hall = { Overlay [Gm 1, Gm ^1/6 { max: 1/2, name: "hall" } | Room Ctl { size: 19/20, damp: 1/3 }] }
+
+-- The whole field turning about you, once every ninety seconds.
+turn = { Ry Lfo { rate: ^1/90 { min: 1/600, max: 1/10, name: "turn" }, depth: 1/2, shape: Saw } }
+
+-- The floor sinking as the pitch falls: the same octaves, as units below
+-- you, and like the pitch it never arrives.
+down = { Ya Lfo { base: 0, depth: ^-3 { min: -8, max: 0, name: "sink" }, shape: Fn `1 - pow(2, -k)`, rate: descent, clock: Note } }
 
 main = {
     Overlay [
         bloom | Lm 180,
         anchor | Gm 3/4 | Lm 180,
     ]
-    | space
-    | Gm 5/2
+    | hall
+    | Gm 3
     | Limit { ceiling: 9/10 }
 }

@@ -20,6 +20,14 @@
 -- fifth of an octave up and down around that line every fifty seconds. It
 -- goes down; it does not only go down.
 --
+-- HEADPHONES. Every voice is placed for a head: `Za` out, `Ya` up or down,
+-- `Ry` round, `Binaural` to the ears. The harmonics stand in a ring about
+-- you, the higher the higher up, and the whole ring turns once every
+-- ninety seconds (`turn`). As the pitch falls the ring sinks below you
+-- (`sink`), by the same octaves, and like the pitch it never arrives. The
+-- room is a send that keeps its level while the direct sound goes, which
+-- is the strongest distance cue there is (`hall`).
+--
 --   import lib/deep/choir.socool
 --   Fm 1 | choir.choir | Lm 240
 --
@@ -38,33 +46,36 @@ weather = ^1/3 { max: 2/3, name: "weather" }
 -- the one below, then level from the 9th up so the top is not lost.
 stack = {
     Overlay [
-        Fm 4 | Pa -1/2 | Gm 1/4 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/11, phase: 0 },
-        Fm 5 | Pa 0 | Gm 1/5 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/13, phase: 1/10 },
-        Fm 6 | Pa 1/2 | Gm 1/6 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/17, phase: 1/5 },
-        Fm 7 | Pa -1/6 | Gm 1/7 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/19, phase: 3/10 },
-        Fm 8 | Pa 1/3 | Gm 1/8 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/23, phase: 2/5 },
-        Fm 9 | Pa -1/3 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/29, phase: 1/2 },
-        Fm 10 | Pa 1/6 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/31, phase: 3/5 },
-        Fm 11 | Pa -1/2 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/37, phase: 7/10 },
-        Fm 12 | Pa 0 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/41, phase: 4/5 },
-        Fm 13 | Pa 1/2 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/43, phase: 9/10 },
+        Fm 4 | Za 2 | Ya -2/3 | Gm 1/4 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/11, phase: 0 },
+        Fm 5 | Za 2 | Ry 1/10 | Ya -5/11 | Gm 1/5 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/13, phase: 1/10 },
+        Fm 6 | Za 2 | Ry 1/5 | Ya -3/11 | Gm 1/6 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/17, phase: 1/5 },
+        Fm 7 | Za 2 | Ry 3/10 | Ya -1/8 | Gm 1/7 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/19, phase: 3/10 },
+        Fm 8 | Za 2 | Ry 2/5 | Ya 0 | Gm 1/8 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/23, phase: 2/5 },
+        Fm 9 | Za 2 | Ry 1/2 | Ya 1/9 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/29, phase: 1/2 },
+        Fm 10 | Za 2 | Ry 3/5 | Ya 2/9 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/31, phase: 3/5 },
+        Fm 11 | Za 2 | Ry 7/10 | Ya 3/10 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/37, phase: 7/10 },
+        Fm 12 | Za 2 | Ry 4/5 | Ya 2/5 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/41, phase: 4/5 },
+        Fm 13 | Za 2 | Ry 9/10 | Ya 5/11 | Gm 1/9 | Gm Lfo { base: 2/3, depth: weather, shape: Sine, rate: 1/43, phase: 9/10 },
     ]
 }
 
 -- One voice of the stack: a pair of saws, the second pushed sharp by `width`.
 pair = {
     Overlay [
-        Saw | Pa -1/3,
-        Saw | Fm ^1003/1000 { min: 1, max: 1010/1000, name: "width" } | Pa 1/3,
+        Saw | Xa -1/4,
+        Saw | Fm ^1003/1000 { min: 1, max: 1010/1000, name: "width" } | Xa 1/4,
     ]
 }
+
+-- Octaves per second: the pitch's descent and the floor's.
+descent = ^1/120 { min: 1/1200, max: 1/20, name: "fall" }
 
 fall = {
     Fm Lfo {
         base: 1,
         depth: 1,
         shape: Fn `pow(2, -k + 0.2 * sin(tau * t / 50)) - 1`,
-        rate: ^1/120 { min: 1/1200, max: 1/20, name: "fall" },
+        rate: descent,
         clock: Note
     }
 }
@@ -75,6 +86,9 @@ choir = {
     | Lowpass { cutoff: ^16 { min: 6, max: 60, name: "glow" }, q: 1 }
     | Gm ^1/5 { max: 1/2, name: "choir" }
     | fall
+    | down
+    | turn
+    | Binaural
 }
 
 -- One tone that does not move, on a harmonic of the same absent fundamental:
@@ -83,15 +97,26 @@ anchor = {
     Tri
     | Fm ^8 { min: 1, max: 16, step: 1, name: "anchor" }
     | Gm ^1/10 { max: 1/2, name: "anchor level" }
+    | Binaural
 }
 
-space = { Reverb Ctl { size: 9/10, decay: 4/5, mix: 1/4, low: 1/4, predelay: 1/8 } }
+-- The room you are in: a send that keeps its level while the direct sound
+-- sinks away from you.
+hall = { Overlay [Gm 1, Gm ^1/6 { max: 1/2, name: "hall" } | Room Ctl { size: 19/20, damp: 1/3 }] }
+
+-- The whole field turning about you, once every ninety seconds.
+turn = { Ry Lfo { rate: ^1/90 { min: 1/600, max: 1/10, name: "turn" }, depth: 1/2, shape: Saw } }
+
+-- The floor sinking as the pitch falls: the same octaves, as units below
+-- you, and like the pitch it never arrives.
+down = { Ya Lfo { base: 0, depth: ^-3 { min: -8, max: 0, name: "sink" }, shape: Fn `1 - pow(2, -k)`, rate: descent, clock: Note } }
 
 main = {
     Overlay [
         choir | Lm 240,
         anchor | Lm 240,
     ]
-    | space
+    | hall
+    | Gm 6/5
     | Limit { ceiling: 9/10 }
 }

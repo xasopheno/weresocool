@@ -142,7 +142,13 @@ have `rand_seed` on a knob, and turning it is another take.
 
 Thirteen ways to put a floor a long way below you. Not thirteen flavours of
 drone: thirteen different mechanisms, one per file, each of which has been measured to
-do what its comment says. HEADPHONES for `sink`; loud and dark for the rest.
+do what its comment says. HEADPHONES, all of it: every voice is placed for a
+head (`Xa` `Ya` `Za` `Ry` `Binaural`), the harmonics in a ring about you with
+the higher ones higher up, the whole ring turning once every ninety seconds
+(`turn`), and where the pitch falls the ring sinks below you by the same
+octaves (`sink`) and never arrives; the room is a `Room` send that keeps its
+level while the direct sound goes (`hall`), which is the strongest distance
+cue there is. Loud and dark still.
 Every number worth turning is a knob, and where one number drives many voices
 it is one named value they all read — `endless`'s `bob`, `span` and `detune`
 turn all fourteen voices together and the loop's identity holds; `air`'s two

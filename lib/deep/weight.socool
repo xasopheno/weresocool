@@ -29,6 +29,11 @@
 -- `sag` is how many seconds the mass takes to settle a quarter tone; the
 -- mass, the contact and the float each have a fader.
 --
+-- HEADPHONES. Placed for a head: the mass and the contact are two units
+-- below you; the weightless sines hang two units above in a ring that
+-- turns (`turn`). Heavy is under you; weightless is over you and nowhere
+-- in particular.
+--
 --   import lib/deep/weight.socool
 --   weight.lifting | Lm 160
 
@@ -48,6 +53,7 @@ mass = {
     | Fm Lfo { base: 1, depth: 1, shape: Fn `pow(2, -t / sag) - 1`, rate: 1, clock: Note }
     | Gm ^1/2 { max: 1, name: "mass" }
     | Lowpass { cutoff: 5, q: 1 }
+    | Ya -2 | Za 1 | Binaural
 }
 
 -- The contact. Hard enough to be heard as an impact, low enough to be heard
@@ -56,6 +62,7 @@ contact = {
     Strike { hard: 1/6 }
     | Body { ratios: Drum, fm: 1/2, modes: 8, decay: 4, bright: 2/3, spread: 1, mix: 1 }
     | Lowpass { cutoff: 6, q: 1 }
+    | Ya -2 | Za 1 | Binaural
 }
 
 heavy = {
@@ -71,20 +78,25 @@ heavy = {
 -- fundamental, no transient, and the level never reaches zero.
 float = {
     Overlay [
-        Sine | Fm 6,
-        Sine | Fm 601/100 | Gm 4/5,
-        Sine | Fm 9 | Gm 3/5,
-        Sine | Fm 902/100 | Gm 1/2,
-        Sine | Fm 27/2 | Gm 2/5,
-        Sine | Fm 1353/100 | Gm 1/3,
-        Sine | Fm 18 | Gm 1/4,
+        Sine | Fm 6 | Ya 2 | Za 2,
+        Sine | Fm 601/100 | Gm 4/5 | Ya 2 | Za 2 | Ry 1/7,
+        Sine | Fm 9 | Gm 3/5 | Ya 2 | Za 2 | Ry 2/7,
+        Sine | Fm 902/100 | Gm 1/2 | Ya 2 | Za 2 | Ry 3/7,
+        Sine | Fm 27/2 | Gm 2/5 | Ya 2 | Za 2 | Ry 4/7,
+        Sine | Fm 1353/100 | Gm 1/3 | Ya 2 | Za 2 | Ry 5/7,
+        Sine | Fm 18 | Gm 1/4 | Ya 2 | Za 2 | Ry 6/7,
     ]
     | Gm ^3/5 { max: 1, name: "float" }
     | Gm Lfo { base: 7/8, depth: 1/8, shape: Sine, rate: 1/23 }
     | Highpass { cutoff: 3, q: 1 }
+    | turn
+    | Binaural
 }
 
 weightless = { float }
+
+-- The whole field turning about you, once every ninety seconds.
+turn = { Ry Lfo { rate: ^1/90 { min: 1/600, max: 1/10, name: "turn" }, depth: 1/2, shape: Saw } }
 
 -- ── the crossing ─────────────────────────────────────────────────────
 -- One shape, written twice with opposite senses. `smoothstep` has no corners,
@@ -124,6 +136,6 @@ main = {
         Seq [Seq [contact | Fm 1/2, contact | Fm 1/2, contact | Fm 2/3, contact | Fm 1/2, contact | Fm 1/2, contact | Fm 1/2] | Gm 2/5 | Lm 16, Silence 64],
     ]
     | opening
-    | Gm 1
+    | Gm 5/2
     | Limit { ceiling: 9/10 }
 }

@@ -21,6 +21,12 @@
 -- against itself, lower strands more slowly, and the whole thing is never
 -- still although no pitch moves.
 --
+-- HEADPHONES. Placed for a head: the strands hang in a ring about you at
+-- the HEIGHT of their pitch — the 320 two units above you, the 40 two
+-- below — so the rope is paid out downward in space as it is in pitch, and
+-- the ring turns once every ninety seconds (`turn`). The room is a send
+-- that keeps its level however far down a strand is (`hall`).
+--
 --   import lib/deep/undertow.socool
 --   undertow.undertow
 --
@@ -32,39 +38,47 @@
 -- One strand: two saws a thousandth apart.
 voice = {
     Overlay [
-        Saw | Pa -1/3,
-        Saw | Fm ^1001/1000 { min: 1, max: 101/100, name: "width" } | Pa 1/3,
+        Saw | Xa -1/4,
+        Saw | Fm ^1001/1000 { min: 1, max: 101/100, name: "width" } | Xa 1/4,
     ]
     | Gm 1/6
 }
 
 undertow = {
     Overlay [
-        voice | Fm 8 | Pa -3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 300,
-        Seq [Silence 14, voice | Fm 16/3 | Pa 1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 286],
-        Seq [Silence 28, voice | Fm 4 | Pa -1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 272],
-        Seq [Silence 42, voice | Fm 16/5 | Pa 3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 258],
-        Seq [Silence 56, voice | Fm 8/3 | Pa -1/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 244],
-        Seq [Silence 70, voice | Fm 16/7 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 230],
-        Seq [Silence 84, voice | Fm 2 | Pa 0 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 216],
-        Seq [Silence 98, voice | Fm 16/9 | Pa -1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 202],
-        Seq [Silence 112, voice | Fm 8/5 | Pa 1/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 188],
-        Seq [Silence 126, voice | Fm 16/11 | Pa -3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 174],
-        Seq [Silence 140, voice | Fm 4/3 | Pa 1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 160],
-        Seq [Silence 154, voice | Fm 16/13 | Pa -1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 146],
-        Seq [Silence 168, voice | Fm 8/7 | Pa 3/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 132],
-        Seq [Silence 182, voice | Fm 16/15 | Pa -1/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 118],
-        Seq [Silence 196, voice | Fm 1 | Pa 1/2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 104],
+        voice | Fm 8 | Za 2 | Ry -3/16 | Ya 2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 300,
+        Seq [Silence 14, voice | Fm 16/3 | Za 2 | Ry 1/8 | Ya 11/9 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 286],
+        Seq [Silence 28, voice | Fm 4 | Za 2 | Ry -1/8 | Ya 2/3 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 272],
+        Seq [Silence 42, voice | Fm 16/5 | Za 2 | Ry 3/16 | Ya 1/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 258],
+        Seq [Silence 56, voice | Fm 8/3 | Za 2 | Ry -1/16 | Ya -1/9 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 244],
+        Seq [Silence 70, voice | Fm 16/7 | Za 2 | Ry 1/4 | Ya -5/12 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 230],
+        Seq [Silence 84, voice | Fm 2 | Za 2 | Ya -2/3 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 216],
+        Seq [Silence 98, voice | Fm 16/9 | Za 2 | Ry -1/4 | Ya -8/9 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 202],
+        Seq [Silence 112, voice | Fm 8/5 | Za 2 | Ry 1/16 | Ya -11/10 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 188],
+        Seq [Silence 126, voice | Fm 16/11 | Za 2 | Ry -3/16 | Ya -9/7 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 174],
+        Seq [Silence 140, voice | Fm 4/3 | Za 2 | Ry 1/8 | Ya -13/9 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 160],
+        Seq [Silence 154, voice | Fm 16/13 | Za 2 | Ry -1/8 | Ya -8/5 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 146],
+        Seq [Silence 168, voice | Fm 8/7 | Za 2 | Ry 3/16 | Ya -7/4 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 132],
+        Seq [Silence 182, voice | Fm 16/15 | Za 2 | Ry -1/16 | Ya -15/8 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 118],
+        Seq [Silence 196, voice | Fm 1 | Za 2 | Ry 1/4 | Ya -2 | Gm Lfo { base: 0, depth: 1, shape: Env [0, 1], rate: 1/20, clock: Note } | Lm 104],
     ]
     | Peak { cutoff: 16, q: 4, gain: ^2 { min: 1, max: 4, name: "ceiling" } }
     | Lowpass { cutoff: ^24 { min: 8, max: 64, name: "glow" }, q: 1 }
     | Gm ^1/2 { max: 1, name: "undertow" }
+    | turn
+    | Binaural
 }
 
-space = { Reverb Ctl { size: 19/20, decay: 17/20, mix: 3/10, low: 1/5, predelay: 1/6 } }
+-- The room you are in: a send that keeps its level while the direct sound
+-- sinks away from you.
+hall = { Overlay [Gm 1, Gm ^1/6 { max: 1/2, name: "hall" } | Room Ctl { size: 19/20, damp: 1/3 }] }
+
+-- The whole field turning about you, once every ninety seconds.
+turn = { Ry Lfo { rate: ^1/90 { min: 1/600, max: 1/10, name: "turn" }, depth: 1/2, shape: Saw } }
 
 main = {
     undertow
-    | space
+    | hall
+    | Gm 5/3
     | Limit { ceiling: 9/10 }
 }

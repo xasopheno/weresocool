@@ -18,6 +18,10 @@
 -- the take — and the delay, the room and the darkening are knob groups with a
 -- switch, so each cue can be taken out to hear what the others do alone.
 --
+-- HEADPHONES. The knock is placed for a head, below you and sinking from
+-- half a unit to two units down across the piece, so the floor does not
+-- only sound further away: it is. The bed stays two units under you.
+--
 --   import lib/deep/floor.socool
 --   Seq [floor.knock, floor.knock | Gm 2/3] | FitLength floor.piece | floor.receding | floor.void
 
@@ -32,6 +36,8 @@ knock = {
     -- Struck a little harder or softer each time.
     | Gm ^1 { max: 2, name: "knock" } + ^1/5 * Rr(^-1..^1)
     | Lowpass { cutoff: ^8 { min: 2, max: 24, name: "knock top" }, q: 1 }
+    | Za 1 | Ya Lfo { base: -1/2, depth: ^-3/2 { min: -6, max: 0, name: "sink" }, shape: Env [0, 1], rate: 1/120 }
+    | Binaural
 }
 
 -- The reflector, walking away. `time` is in `l`, so this is 1/40 s out to 2 s.
@@ -58,6 +64,7 @@ bed = {
     | Gm ^1/4 { max: 1, name: "bed" }
     | Gm Lfo { base: 6/7, depth: 1/7, shape: Tri, rate: 1/23 }
     | AD(4, 8, 1)
+    | Ya -2 | Za 1 | Binaural
 }
 
 -- The ruler: two minutes.
@@ -75,6 +82,6 @@ main = {
     | receding
     | sinking
     | void
-    | Gm 7/5
+    | Gm 9/4
     | Limit { ceiling: 9/10 }
 }
