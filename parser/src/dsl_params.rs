@@ -63,7 +63,8 @@ pub fn expand(source: &str) -> Result<String, String> {
         // may contain further calls, expanded on later iterations.
         if generated.insert(spec.clone()) {
             let body = substitute(&t.body, &t.params, &call.args);
-            src.push_str(&format!("\n{} {}{}{{{}}}\n", t.keyword, spec, t.header_tail, body));
+            let kw = if t.keyword.is_empty() { String::new() } else { format!("{} ", t.keyword) };
+            src.push_str(&format!("\n{}{}{}{{{}}}\n", kw, spec, t.header_tail, body));
         }
         src.replace_range(call.span.0..call.span.1, &spec);
     }
@@ -76,6 +77,7 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>)
     let bytes = source.as_bytes();
     let mut templates: HashMap<String, Template> = HashMap::new();
     let mut cut: Vec<(usize, usize)> = Vec::new();
+    let visual = visual_def_names(source);
     let mut i = 0;
     while i < bytes.len() {
         // Never match keywords inside a line comment (a `warp Seq(…)` mention in
@@ -86,12 +88,20 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>)
             }
             continue;
         }
-        let kw = KEYWORDS.iter().find(|kw| matches_keyword(bytes, i, kw.as_bytes()));
-        let Some(kw) = kw else {
-            i += 1;
-            continue;
+        // A visual keyword template (`warp glow(a) = {`), or an AUDIO function
+        // at the start of a line (`pen(colour) = {`) — the latter is only taken
+        // when its body routes to a visual def (checked below), because those
+        // routes are what the per-DSL preprocessors can't see inside a function.
+        // Every other weresocool function stays native.
+        let kw: &str = match KEYWORDS.iter().find(|kw| matches_keyword(bytes, i, kw.as_bytes())) {
+            Some(kw) => kw,
+            None if (i == 0 || bytes[i - 1] == b'\n') && is_ident_start(bytes[i]) => "",
+            None => {
+                i += 1;
+                continue;
+            }
         };
-        let j = skip_ws(bytes, i + kw.len());
+        let j = if kw.is_empty() { i } else { skip_ws(bytes, i + kw.len()) };
         if j >= bytes.len() || !is_ident_start(bytes[j]) {
             i += 1;
             continue;
@@ -134,6 +144,10 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>)
         }
         let Some(body_close) = find_matching_brace(bytes, brace) else { i += 1; continue };
         let name = source[j..k].to_string();
+        if kw.is_empty() && !routes_to_visual(&source[brace + 1..body_close], &visual) {
+            i = body_close + 1;
+            continue;
+        }
         let tmpl = Template {
             keyword: kw.to_string(),
             params,
@@ -254,6 +268,44 @@ fn substitute(body: &str, params: &[String], args: &[String]) -> String {
     }
     out.push_str(&body[last..]);
     out
+}
+
+/// Names declared by a visual def keyword anywhere in the source
+/// (`draw mark = {`, `warp wet = {`, `canvas leaf = {` …).
+fn visual_def_names(source: &str) -> HashSet<String> {
+    const VISUAL: [&str; 7] = ["draw", "warp", "surface", "canvas", "light", "layer", "text"];
+    let bytes = source.as_bytes();
+    let mut names = HashSet::new();
+    for (i, _) in source.char_indices() {
+        if i > 0 && bytes[i - 1] != b'\n' {
+            continue;
+        }
+        let i = skip_ws(bytes, i);
+        for kw in VISUAL {
+            if matches_keyword(bytes, i, kw.as_bytes()) {
+                let j = skip_ws(bytes, i + kw.len());
+                let mut k = j;
+                while k < bytes.len() && is_ident_byte(bytes[k]) {
+                    k += 1;
+                }
+                if k > j {
+                    names.insert(source[j..k].to_string());
+                }
+            }
+        }
+    }
+    names
+}
+
+/// Does an audio function body pipe into a visual def (`| mark`) or carry an
+/// inline visual block (`| wgsl {`, `| draw {`)?
+fn routes_to_visual(body: &str, visual: &HashSet<String>) -> bool {
+    body.split('|').skip(1).any(|clause| {
+        let c = clause.trim_start();
+        let end = c.find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_')).unwrap_or(c.len());
+        let word = &c[..end];
+        visual.contains(word) || matches!(word, "wgsl" | "draw" | "warp")
+    })
 }
 
 fn is_line_comment(bytes: &[u8], i: usize) -> bool {
@@ -380,6 +432,25 @@ mod tests {
         let src = "warp g(amp) = { Prev | CurlFlow { amp: amp, freq: 6 } }\nmain = { g(0.01) }";
         let out = expand(src).unwrap();
         assert!(out.contains("CurlFlow { amp: (0.01), freq: 6 }"), "key kept, value expanded: {out}");
+    }
+
+    #[test]
+    fn audio_function_routing_to_a_visual_def_is_specialized() {
+        let src = "draw mark = { Point }\n\
+                   pen(colour) = { AsIs | colour | mark }\n\
+                   ink = { pen(Color [#000000]) }\n\
+                   main = { Fm 1 | ink }";
+        let out = expand(src).unwrap();
+        assert!(!out.contains("pen(colour)"), "template removed: {out}");
+        assert!(out.contains("\npen__"), "specialized at line start, no keyword: {out}");
+        assert!(out.contains("| (Color [#000000]) | mark"), "arg substituted: {out}");
+        assert!(out.contains("ink = { pen__"), "call rewritten: {out}");
+    }
+
+    #[test]
+    fn plain_audio_function_stays_native() {
+        let src = "melody(a) = { a | Repeat 3 }\nmain = { melody(Fm 1) }";
+        assert_eq!(expand(src).unwrap(), src);
     }
 
     #[test]

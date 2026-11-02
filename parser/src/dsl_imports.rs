@@ -23,7 +23,54 @@ pub fn resolve(source: &str, base_dir: &Path) -> Result<String, String> {
         return Ok(source.to_string());
     }
     let mut visited = HashSet::new();
-    resolve_inner(source, base_dir, &mut visited, 0)
+    // The origin `{ f: …, l: …, g: …, p: … }` must stay the first thing the
+    // audio parser reads, or an imported AUDIO def (a pen, a timbre) lands
+    // above it and the piece fails to parse. Keep the origin on top and
+    // inline the imports right after it.
+    let (origin, body) = split_origin(source);
+    let resolved = resolve_inner(body, base_dir, &mut visited, 0)?;
+    Ok(format!("{origin}{resolved}"))
+}
+
+/// Split off a leading origin block: everything up to and including the
+/// `}` that closes the first top-level `{`, when that `{` is the first
+/// non-comment, non-blank content. Returns `("", source)` otherwise.
+fn split_origin(source: &str) -> (&str, &str) {
+    let mut i = 0;
+    let b = source.as_bytes();
+    while i < b.len() {
+        match b[i] {
+            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+            b'-' if b.get(i + 1) == Some(&b'-') => {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'{' => {
+                let mut depth = 0usize;
+                for (j, &c) in b.iter().enumerate().skip(i) {
+                    if c == b'{' {
+                        depth += 1;
+                    } else if c == b'}' {
+                        depth -= 1;
+                        if depth == 0 {
+                            // keep the rest of the origin's line with it
+                            let end = source[j..].find('\n').map_or(source.len(), |n| j + n + 1);
+                            return (&source[..end], &source[end..]);
+                        }
+                    }
+                }
+                return ("", source);
+            }
+            _ => return ("", source),
+        }
+    }
+    ("", source)
 }
 
 fn resolve_inner(
@@ -137,6 +184,20 @@ mod tests {
     fn no_imports_is_unchanged() {
         let src = "main = { Prev | Decay 0.9 }";
         assert_eq!(resolve(src, Path::new(".")).unwrap(), src);
+    }
+
+    #[test]
+    fn imports_land_after_the_origin() {
+        let dir = std::env::temp_dir().join("kintaro_imports_test_origin");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pens.socool"), "-- a pen\nink = { AsIs }\n").unwrap();
+        let main = "-- piece\n{ f: 220, l: 1, g: 1, p: 0 }\n\nuse \"pens\"\n\nmain = { ink }";
+        let out = resolve(main, &dir).unwrap();
+        let origin = out.find("{ f: 220").unwrap();
+        let pen = out.find("ink = { AsIs }").unwrap();
+        assert!(origin < pen, "origin stays first: {out}");
+        assert!(out.find("main =").unwrap() > pen, "defs before main: {out}");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
