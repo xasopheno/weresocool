@@ -4,6 +4,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Op4D {
     pub t: f64,
+    /// How far into the note this op begins, in seconds. A note rendered live
+    /// arrives as many chunks, one per audio buffer, and every chunk carries
+    /// the NOTE's `t` (its onset) and `l` (its whole length) — only this
+    /// moves. So `t + dt` is the moment this chunk sounds, which is where a
+    /// renderer should place it. Zero for a whole note and for its first
+    /// chunk, and for every op of an export, so a piece exports as it did.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub dt: f64,
     pub voice: usize,
     pub event: usize,
     pub x: f64,
@@ -32,6 +40,7 @@ impl std::default::Default for Op4D {
     fn default() -> Self {
         Self {
             t: 0.0,
+            dt: 0.0,
             l: 0.0,
             y: 0.0,
             x: 0.0,
@@ -66,6 +75,10 @@ impl Op4D {
             event: self.event,
         }
     }
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 pub fn normalize_value(value: f64, min: f64, max: f64) -> f64 {

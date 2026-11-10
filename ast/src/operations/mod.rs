@@ -10,6 +10,7 @@ pub mod ext;
 mod get_length_ratio;
 pub mod helpers;
 mod normalize;
+pub mod steps_by_visit;
 pub mod substitute;
 
 pub use ext::{Ext, ExtensionPayload, MidiExt, VisualExt};
@@ -117,7 +118,9 @@ pub struct Defs {
     /// Which time around this is: the `Repeat` iteration, the `Seq`/`Overlay`
     /// child ordinal, the `Accum` step — innermost wins. A cell `[a, b, c]`
     /// in a slot steps through its list by it; a draw is fresh per visit.
-    /// Outside any of those it is 0.
+    /// Outside any of those it is 0. An op with a cell written before a
+    /// `Seq`/`Overlay`/`Accum` in a pipe is applied inside it, per child,
+    /// so the cell reads the child: see `Op::Compose` in `normalize.rs`.
     pub visit: u64,
     /// A function's value arguments, one frame per call in progress. A
     /// name resolves innermost frame first, then `values`.

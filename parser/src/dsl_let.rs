@@ -10,7 +10,7 @@
 //!     let base = 0.356 - Note.y
 //!     Point
 //!     | Ya(base)
-//!     | Lerp { to: Ya(0.74 * h), n: 40 }
+//!     | Overlay 40 [Ya 0..0.74 * h]
 //! }
 //! ```
 //!
@@ -246,7 +246,7 @@ fn substitute(text: &str, binds: &[(String, String)]) -> String {
             // `name:` is a named-arg KEY, never a value.
             let is_key = k < bytes.len() && bytes[k] == b':';
             // `a.b` — only substitute a bare head, never a field access.
-            let is_field = i > 0 && bytes[i - 1] == b'.';
+            let is_field = i > 0 && bytes[i - 1] == b'.' && !(i > 1 && bytes[i - 2] == b'.');
             if !is_key && !is_field {
                 if let Some((_, expr)) = binds.iter().find(|(n, _)| n == &text[i..k]) {
                     out.push_str(&text[last..i]);
@@ -291,24 +291,30 @@ mod tests {
 
     #[test]
     fn bindings_are_sequential() {
-        let src = "warp w = {\n    let a = 2\n    let b = a * 3\n    Prev | Gain(b)\n}\n";
+        let src = "warp w = {\n    let a = 2\n    let b = a * 3\n    Prev | Bm(b)\n}\n";
         let out = expand(src).unwrap();
-        assert!(out.contains("Gain(((2) * 3))"), "{out}");
+        assert!(out.contains("Bm(((2) * 3))"), "{out}");
     }
 
     #[test]
     fn named_arg_keys_survive() {
-        let src = "draw a = {\n    let n = 4\n    Point | Lerp { to: Ya(n), n: 12 }\n}\n";
+        let src = "draw a = {\n    let n = 4\n    Lerp { to: Ya(n), n: 12 }\n}\n";
         let out = expand(src).unwrap();
         assert!(out.contains("n: 12"), "key must not be substituted: {out}");
         assert!(out.contains("Ya((4))"), "{out}");
     }
 
     #[test]
+    fn a_range_end_is_substituted_not_taken_for_a_field() {
+        let out = expand("draw a = {\n    let len = 0.2\n    Overlay 8 [Xa 0..len]\n}\n").unwrap();
+        assert!(out.contains("0..(0.2)") || out.contains("0..((0.2))"), "{out}");
+    }
+
+    #[test]
     fn raw_bodies_are_left_alone() {
-        let src = "warp w = {\n    let g = 0.5\n    Prev | Gain(g)\n    | Raw { let g = 1.0; color = vec4<f32>(g, g, g, 1.0); }\n}\n";
+        let src = "warp w = {\n    let g = 0.5\n    Prev | Bm(g)\n    | Raw { let g = 1.0; color = vec4<f32>(g, g, g, 1.0); }\n}\n";
         let out = expand(src).unwrap();
-        assert!(out.contains("Gain((0.5))"), "{out}");
+        assert!(out.contains("Bm((0.5))"), "{out}");
         assert!(out.contains("let g = 1.0; color = vec4<f32>(g, g, g, 1.0);"), "raw untouched: {out}");
     }
 
@@ -327,9 +333,9 @@ mod tests {
 
     #[test]
     fn anonymous_layer_body_works() {
-        let src = "layer {\n    let k = 0.25\n    Osc { freq: 3 } | Gain(k)\n}\n";
+        let src = "layer {\n    let k = 0.25\n    Osc { freq: 3 } | Bm(k)\n}\n";
         let out = expand(src).unwrap();
-        assert!(out.contains("Gain((0.25))"), "{out}");
+        assert!(out.contains("Bm((0.25))"), "{out}");
     }
 
     #[test]

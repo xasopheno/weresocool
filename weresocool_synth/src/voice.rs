@@ -310,7 +310,13 @@ impl Voice {
         let any_drum = is_drum || old_is_drum;
         // Soft-choke decay: ~3 ms to 1/e at any sample rate.
         let choke_coef = (-1.0 / (0.003 * sample_rate)).exp();
-        let drum_base = if op_is_drum {
+        // A silence op that carries the drum (`Kick 808 | Seq [Fm 1, Fm 0]`)
+        // is not a hit: it did not reset the state above, and it must not
+        // restart the note clock either. Starting it at 0 here replayed the
+        // whole attack inside the rest, faded only by the gain smoother —
+        // a 10 ms burst of hihat or kick body, heard as a click on every
+        // rest after every hit.
+        let drum_base = if op_is_drum && !silence_now {
             op_sample_index
         } else {
             self.drum_state.note_sample

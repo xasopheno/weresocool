@@ -123,6 +123,7 @@ pub mod tests {
         let expected = vec![
             Op4D {
                 t: 0.0,
+                dt: 0.0,
                 l: 1.5,
                 voice: 0,
                 event: 0,
@@ -138,6 +139,7 @@ pub mod tests {
             },
             Op4D {
                 t: 1.5,
+                dt: 0.0,
                 l: 1.5,
                 voice: 0,
                 event: 0,

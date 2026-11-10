@@ -182,6 +182,11 @@ struct DefInfo {
     body_start: usize,
     body_end: usize,
     has_color: bool,
+    /// For each warp tag (parallel to `warp_tags`), which of this def's
+    /// `Color` clauses it applies to — indices into the def's own colours.
+    tag_colors: Vec<Vec<usize>>,
+    /// How many `Color` clauses the def writes. Each is its own brush.
+    n_colors: usize,
     /// All `| <warp>` / `| warp { ... }` clauses in this def's body, in order
     /// of appearance. Multiple tags compose (cascade) — each one's output is
     /// the next one's scene input. Just like multiple `wgsl { ... }` blocks
@@ -220,7 +225,7 @@ fn strip_chain_warp_ops(
                         let body = &source[k + 1..body_end];
                         // Placeholder for now; refs filled in below once we
                         // know all def names.
-                        let (stripped_body, warp_tags, has_color) = scan_def_body(body, warp_names);
+                        let (stripped_body, warp_tags, has_color, tag_colors, n_colors) = scan_def_body(body, warp_names);
                         if !defs.contains_key(&name) {
                             def_order.push(name.clone());
                         }
@@ -228,6 +233,8 @@ fn strip_chain_warp_ops(
                             body_start: k + 1,
                             body_end,
                             has_color,
+                            tag_colors,
+                            n_colors,
                             warp_tags,
                             refs: Vec::new(),
                             stripped_body,
@@ -252,12 +259,18 @@ fn strip_chain_warp_ops(
     // Pass 3: assign brush indices in source order — every def with a Color
     // clause gets the next sequential index. This matches weresocool's own
     // ordering, which is what `BrushIdentifier` ends up holding.
+    //
+    // EVERY `Color` CLAUSE IS ITS OWN BRUSH. A def that writes two (one per
+    // item of a `Seq`, say) owns two indices, and the defs after it are
+    // numbered from there. Counting one per def gave a def's warp to its
+    // first colour whichever item it was written in, and shifted every later
+    // def's routing by one.
     let mut name_to_brush_idx: HashMap<String, u32> = HashMap::new();
     let mut next_idx = 0u32;
     for name in &def_order {
-        if defs.get(name).map_or(false, |d| d.has_color) {
+        if let Some(d) = defs.get(name).filter(|d| d.has_color) {
             name_to_brush_idx.insert(name.clone(), next_idx);
-            next_idx += 1;
+            next_idx += d.n_colors.max(1) as u32;
         }
     }
 
@@ -315,12 +328,12 @@ fn strip_chain_warp_ops(
     for leaf_name in &def_order {
         let Some(leaf_info) = defs.get(leaf_name) else { continue };
         if !leaf_info.has_color { continue }
-        let Some(&idx) = name_to_brush_idx.get(leaf_name) else { continue };
+        let Some(&first_idx) = name_to_brush_idx.get(leaf_name) else { continue };
+        let own = names_for_def.get(leaf_name).cloned().unwrap_or_default();
 
-        let mut chain: Vec<String> = names_for_def.get(leaf_name).cloned().unwrap_or_default();
-
-        // Append warps from every composition def that transitively reaches
-        // this leaf (in source order, so ordering is deterministic).
+        // Warps from every composition def that transitively reaches this
+        // leaf (in source order, so ordering is deterministic).
+        let mut inherited: Vec<String> = Vec::new();
         for comp_name in &def_order {
             if comp_name == leaf_name { continue }
             let Some(comp_info) = defs.get(comp_name) else { continue };
@@ -328,12 +341,23 @@ fn strip_chain_warp_ops(
             let comp_names = names_for_def.get(comp_name);
             if comp_names.map_or(true, |v| v.is_empty()) { continue }
             if reaches(comp_name, leaf_name, &defs) {
-                chain.extend(comp_names.unwrap().iter().cloned());
+                inherited.extend(comp_names.unwrap().iter().cloned());
             }
         }
 
-        if !chain.is_empty() {
-            index_to_chain.insert(idx.to_string(), chain);
+        // One chain per colour the def writes: the def's own warps that are
+        // written where that colour flows, then the inherited ones.
+        for c in 0..leaf_info.n_colors.max(1) {
+            let mut chain: Vec<String> = own
+                .iter()
+                .enumerate()
+                .filter(|(t, _)| leaf_info.tag_colors.get(*t).map_or(true, |cs| cs.contains(&c)))
+                .map(|(_, n)| n.clone())
+                .collect();
+            chain.extend(inherited.iter().cloned());
+            if !chain.is_empty() {
+                index_to_chain.insert((first_idx + c as u32).to_string(), chain);
+            }
         }
     }
 
@@ -373,12 +397,17 @@ fn reaches(from: &str, to: &str, defs: &HashMap<String, DefInfo>) -> bool {
 /// Scan a def's body for warp clauses. Returns (stripped_body, tags_in_order, has_color).
 /// Tags are APPENDED, not overwritten — multiple `| warp { ... }` / `| NAME`
 /// blocks in the same chain compose, each one becoming a stage in the cascade.
-fn scan_def_body(body: &str, warp_names: &HashSet<String>) -> (String, Vec<WarpTagSource>, bool) {
+fn scan_def_body(body: &str, warp_names: &HashSet<String>) -> (String, Vec<WarpTagSource>, bool, Vec<Vec<usize>>, usize) {
     let scan = crate::dsl_extract::scan_def_body(body, b"warp", warp_names, /* allow_inline = */ true);
     let mut warp_tags = Vec::with_capacity(scan.tags.len());
-    for t in scan.tags {
+    let mut tag_colors: Vec<Vec<usize>> = Vec::with_capacity(scan.tags.len());
+    for (t, at) in scan.tags.into_iter().zip(scan.tag_pos.iter().copied()) {
+        let scope = crate::dsl_extract::colors_in_scope(body, at, &scan.color_pos);
         match t {
-            crate::dsl_extract::RefTag::Named(n) => warp_tags.push(WarpTagSource::Named(n)),
+            crate::dsl_extract::RefTag::Named(n) => {
+                warp_tags.push(WarpTagSource::Named(n));
+                tag_colors.push(scope);
+            }
             // Inline `| warp { … }`. `body_span` stays relative to this def's
             // body slice (materialization lifts it to a global span via
             // `def.body_start`); `open+1 .. close` is the inner range.
@@ -388,11 +417,12 @@ fn scan_def_body(body: &str, warp_names: &HashSet<String>) -> (String, Vec<WarpT
                         pipeline: pipe,
                         body_span: (open + 1, close),
                     });
+                    tag_colors.push(scope);
                 }
             }
         }
     }
-    (scan.stripped, warp_tags, scan.has_color)
+    (scan.stripped, warp_tags, scan.has_color, tag_colors, scan.color_pos.len())
 }
 
 pub fn rawify_raw_blocks(body: &str) -> String {

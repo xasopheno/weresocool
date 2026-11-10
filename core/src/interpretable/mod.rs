@@ -258,6 +258,15 @@ pub fn preprocess_for_audio(
         Error::with_msg("text block failed to parse (see report above)")
     })?;
     let source = text_pre.stripped;
+    // The camera is a leaf too: where the eye stands has no sound. Without
+    // this, `print --json` (and every other audio-only door) read a piece
+    // with a `camera` def — its own or an imported one — as audio and died on
+    // `camera main`.
+    let camera_pre = weresocool_parser::camera::extract_cameras(&source).map_err(|e| {
+        e.display(false);
+        Error::with_msg("camera block failed to parse (see report above)")
+    })?;
+    let source = camera_pre.stripped;
     // And the surfaces the words and the marks are painted ON. A leaf for the
     // same reason: only `Paint(name)` inside a warp body refers to one, and
     // that body is already gone by the time this runs.

@@ -6,7 +6,7 @@ pub mod renderable;
 // Re-export types from weresocool_synth
 pub use weresocool_synth::{
     Basis, Oscillator, StereoWaveform, Normalize, Voice, SynthOp, Offset,
-    oscillator::VisualFrame,
+    oscillator::VisualFrame, ModTarget,
 };
 
 // Re-export instrument-specific types (bridge layer)

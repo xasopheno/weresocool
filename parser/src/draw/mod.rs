@@ -6,6 +6,7 @@
 //! lives in the kintaro crate.
 
 pub mod ast;
+pub mod migrate;
 pub mod parser_lalrpop;
 pub mod preprocess;
 

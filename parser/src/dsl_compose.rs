@@ -6,17 +6,15 @@
 //! sequence of operations, and its name stands for that sequence.
 //!
 //! ```text
-//! draw thicken = { Spawn { n: 3, by: Xa(0.02) } }   -- a fragment of ops
-//! draw shaft   = { Point | Lerp { to: Ya(0.3), n: 12 } }
-//! draw tower   = { shaft | thicken }                -- composition
+//! draw thicken = { Overlay 3 [Xa 0.02] }     -- a fragment of ops
+//! draw shaft   = { Overlay 12 [Ya 0..0.3] }
+//! draw tower   = { shaft | thicken }           -- composition
 //! ```
 //!
-//! becomes `draw tower = { Point | Lerp { to: Ya(0.3), n: 12 } | Spawn { … } }`.
+//! becomes `draw tower = { Overlay 12 [Ya 0..0.3] | Overlay 3 [Xa 0.02] }`.
 //!
-//! Position decides meaning, and the composer decides what makes sense: a def
-//! that opens with a generator (`Point`, `Path`) reads at the head of a
-//! pipeline; a def that is only ops reads at a stage. Nothing needs to know
-//! which is which — splicing text does the right thing either way.
+//! Every draw is a function from a figure to a figure, so any def can follow
+//! any other — splicing text does the right thing.
 //!
 //! SCOPE — this is the important rule. References are expanded ONLY inside
 //! `draw` bodies. A voice routing itself at a draw (`melody | tower`) is a
@@ -180,7 +178,7 @@ fn splice(body: &str, defs: &HashMap<String, String>, self_name: &str) -> Result
             }
             let name = &body[i..k];
             let is_key = k < bytes.len() && bytes[k] == b':';
-            let is_field = i > 0 && bytes[i - 1] == b'.';
+            let is_field = i > 0 && bytes[i - 1] == b'.' && !(i > 1 && bytes[i - 2] == b'.');
             // `name(` is a call, not a bare reference (params already ran).
             let is_call = {
                 let p = skip_ws(bytes, k);
@@ -225,29 +223,29 @@ mod tests {
 
     #[test]
     fn head_position_composes() {
-        let src = "draw shaft = { Point | Lerp { to: Ya(0.3), n: 12 } }\ndraw tower = { shaft | Spawn { n: 3, by: Xa(0.02) } }\n";
+        let src = "draw shaft = { Overlay 12 [Ya 0..0.3] }\ndraw tower = { shaft | Overlay 3 [Xa 0.02] }\n";
         let out = expand(src).unwrap();
-        assert!(out.contains("draw tower = { Point | Lerp { to: Ya(0.3), n: 12 } | Spawn"), "{out}");
+        assert!(out.contains("draw tower = { Overlay 12 [Ya 0..0.3] | Overlay 3"), "{out}");
     }
 
     #[test]
     fn stage_position_composes() {
-        let src = "draw thicken = { Spawn { n: 3, by: Xa(0.02) } }\ndraw tower = { Point | thicken }\n";
+        let src = "draw thicken = { Overlay 3 [Xa 0.02] }\ndraw tower = { Ya 0.1 | thicken }\n";
         let out = expand(src).unwrap();
-        assert!(out.contains("draw tower = { Point | Spawn { n: 3, by: Xa(0.02) } }"), "{out}");
+        assert!(out.contains("draw tower = { Ya 0.1 | Overlay 3 [Xa 0.02] }"), "{out}");
     }
 
     #[test]
     fn chains_transitively() {
-        let src = "draw a = { Point }\ndraw b = { a | Jitter 0.01 }\ndraw c = { b | Mirror(X) }\n";
+        let src = "draw a = { Xa 0.1 }\ndraw b = { a | Ya 0.01 }\ndraw c = { b | Xm -1 }\n";
         let out = expand(src).unwrap();
-        assert!(out.contains("draw c = { Point | Jitter 0.01 | Mirror(X) }"), "{out}");
+        assert!(out.contains("draw c = { Xa 0.1 | Ya 0.01 | Xm -1 }"), "{out}");
     }
 
     #[test]
     fn routing_references_are_untouched() {
         // `| tower` in an AUDIO def is routing, not composition.
-        let src = "draw tower = { Point }\nmain = {\n    Seq [Fm 1]\n    | tower\n}\n";
+        let src = "draw tower = { AsIs }\nmain = {\n    Seq [Fm 1]\n    | tower\n}\n";
         let out = expand(src).unwrap();
         assert!(out.contains("| tower\n"), "routing must survive: {out}");
     }
@@ -255,20 +253,20 @@ mod tests {
     #[test]
     fn warp_bodies_are_untouched() {
         // a bare name in a warp already means Scene(name)
-        let src = "draw veil = { Point }\nwarp w = { Scene | Multiply(veil) }\n";
+        let src = "draw veil = { AsIs }\nwarp w = { Scene | Multiply(veil) }\n";
         let out = expand(src).unwrap();
         assert!(out.contains("Multiply(veil)"), "{out}");
     }
 
     #[test]
     fn self_reference_errors() {
-        let src = "draw a = { Point }\ndraw loop = { loop | Jitter 0.01 }\n";
+        let src = "draw a = { AsIs }\ndraw loop = { loop | Ya 0.01 }\n";
         assert!(expand(src).is_err());
     }
 
     #[test]
     fn single_def_is_noop() {
-        let src = "draw a = { Point | Jitter 0.01 }\n";
+        let src = "draw a = { Ya 0.01 }\n";
         assert_eq!(expand(src).unwrap(), src);
     }
 }

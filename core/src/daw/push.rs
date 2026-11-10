@@ -227,7 +227,7 @@ mod voice_tests {
         let src = "\
 { f: 311, l: 1, g: 1, p: 0 }
 warp impasto = { Prev | Decay }
-draw water = { Point }
+draw water = { AsIs }
 thing1 = { Overlay [Fm 1] }
 thing2 = { Fm 1/2 }
 helper(x) = { Fm x }

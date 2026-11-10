@@ -40,7 +40,14 @@ struct CallSite {
 /// source (templates removed, specializations appended, calls rewritten to bare
 /// refs). Fast no-op path when the source declares no parameterized defs.
 pub fn expand(source: &str) -> Result<String, String> {
-    let (mut src, templates) = extract_templates(source)?;
+    let (mut src, mut templates) = extract_templates(source)?;
+    // The library: built-in templates, taken only where the piece has not
+    // used the name itself — its own def (of any kind) wins.
+    for (name, t) in prelude() {
+        if !templates.contains_key(name) && !defines_name(source, name) {
+            templates.insert(name.clone(), t.clone());
+        }
+    }
     if templates.is_empty() {
         return Ok(source.to_string());
     }
@@ -58,6 +65,16 @@ pub fn expand(source: &str) -> Result<String, String> {
                 call.args.len()
             ));
         }
+        // A WARP WITH NO SOURCE IS A FRAGMENT: a run of ops with a name. It
+        // is spliced where it is called, so its numbers are still tweak
+        // knobs and the feedback lint still sees a `Decay` or a `Knee` in
+        // it. (A warp that begins with a source is a whole image, and is
+        // specialized into its own def below.)
+        if is_warp_fragment(t) {
+            let body = flatten(&substitute(&t.body, &t.params, &call.args));
+            src.replace_range(call.span.0..call.span.1, &body);
+            continue;
+        }
         let spec = format!("{}__{}", call.name, hash_args(&call.name, &call.args));
         // Generate the specialization once per unique (name, args); its own body
         // may contain further calls, expanded on later iterations.
@@ -69,6 +86,72 @@ pub fn expand(source: &str) -> Result<String, String> {
         src.replace_range(call.span.0..call.span.1, &spec);
     }
     Err("parameterized-def expansion exceeded depth (recursion without a base case?)".into())
+}
+
+/// What a warp body can begin with when it is a whole image.
+const WARP_SOURCES: [&str; 11] = [
+    "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient", "Solid", "state", "fields",
+];
+
+fn is_warp_fragment(t: &Template) -> bool {
+    if t.keyword != "warp" {
+        return false;
+    }
+    let body = flatten(&t.body);
+    let first: String = body.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    // `Noise(` is the read, not the source (`Noise {`), but a body cannot
+    // begin with a bare expression anyway — a fragment begins with an op.
+    !WARP_SOURCES.contains(&first.as_str())
+}
+
+/// A body on one line: comments dropped, whitespace runs collapsed — so it
+/// can be dropped into the middle of a chain.
+fn flatten(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    for line in body.lines() {
+        let line = match (line.find("--"), line.find("//")) {
+            (Some(a), Some(b)) => &line[..a.min(b)],
+            (Some(a), None) | (None, Some(a)) => &line[..a],
+            (None, None) => line,
+        };
+        for word in line.split_whitespace() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(word);
+        }
+    }
+    out
+}
+
+/// The library's source — `std/prelude.socool`, built into the binary so it
+/// is there in every front door (file, live edit, browser).
+pub const PRELUDE: &str = include_str!("../std/prelude.socool");
+
+fn prelude() -> &'static HashMap<String, Template> {
+    static T: std::sync::OnceLock<HashMap<String, Template>> = std::sync::OnceLock::new();
+    T.get_or_init(|| extract_templates(PRELUDE).map(|(_, t)| t).unwrap_or_default())
+}
+
+/// Does the piece define `name` itself — `name = {`, `name(…) = {`, or after
+/// a def keyword? Then the library's word of that name stays out of its way.
+fn defines_name(source: &str, name: &str) -> bool {
+    source.lines().any(|line| {
+        let l = line.trim_start();
+        let l = ["warp ", "draw ", "surface ", "layer ", "canvas ", "color ", "light ", "text ", "camera "]
+            .iter()
+            .find_map(|kw| l.strip_prefix(kw))
+            .unwrap_or(l)
+            .trim_start();
+        match l.strip_prefix(name) {
+            Some(rest) => {
+                let rest = rest.trim_start();
+                (rest.starts_with('=') && !rest.starts_with("=="))
+                    || (rest.starts_with('(') && rest.contains('=') && rest.contains('{'))
+            }
+            None => false,
+        }
+    })
 }
 
 /// Pull every `<kw> NAME(params) <tail> = { body }` template out of the source,
@@ -383,6 +466,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_warp_with_no_source_is_spliced_where_it_is_called() {
+        let src = "warp soften(k) = {\n    Blur k -- a comment\n    | Decay 0.9\n}\nwarp w = { Prev | soften(1.5) | Knee 0.3 }\n";
+        let out = expand(src).unwrap();
+        assert!(out.contains("warp w = { Prev | Blur (1.5) | Decay 0.9 | Knee 0.3 }"), "{out}");
+        assert!(!out.contains("soften"), "{out}");
+        // one that begins with a source is a whole image: its own def
+        let src = "warp glow(k) = { Prev | Decay k }\nmain = { x | glow(0.9) }\n";
+        let out = expand(src).unwrap();
+        assert!(out.contains("warp glow__"), "{out}");
+    }
+
+    #[test]
+    fn the_library_is_there_without_a_use_and_a_piece_can_shadow_it() {
+        // a library word, called inside a counted bracket
+        let out = expand("draw d = { Overlay 4 [Xa 0..1 | jitter(0.01)] }\n").unwrap();
+        assert!(out.contains("draw jitter__"), "{out}");
+        assert!(out.contains("((0.01) * Random"), "{out}");
+        assert!(!out.contains("jitter(0.01)"), "{out}");
+        // the piece's own def of that name wins
+        let own = "draw jitter(s) = { Xa s }\ndraw d = { jitter(0.5) }\n";
+        let out = expand(own).unwrap();
+        assert!(out.contains("Xa (0.5)") && !out.contains("Random"), "{out}");
+        // and a piece that never says the word is untouched
+        let plain = "draw d = { Xa 0.1 }\n";
+        assert_eq!(expand(plain).unwrap(), plain);
+    }
+
+    #[test]
     fn no_params_is_unchanged() {
         let src = "warp plain = { Prev | Decay 0.9 }\nmain = { plain }";
         assert_eq!(expand(src).unwrap(), src);
@@ -405,7 +516,7 @@ mod tests {
 
     #[test]
     fn same_args_dedupe_to_one_def() {
-        let src = "draw s(n) = { Point | Spawn(n, Rz(1/4)) }\n\
+        let src = "draw s(n) = { Overlay n [Rz 1/4] }\n\
                    a = { s(8) }\nb = { s(8) }\nc = { s(6) }";
         let out = expand(src).unwrap();
         // Two distinct specializations: s(8) shared by a & b, s(6) for c.
@@ -415,7 +526,7 @@ mod tests {
     #[test]
     fn nested_param_call_expands() {
         // A template body that itself calls another template.
-        let src = "draw dot(r) = { Point | Sm(r) }\n\
+        let src = "draw dot(r) = { Sm r }\n\
                    draw ring(r) = { dot(r) | Spawn(6, Rz(1/6)) }\n\
                    main = { ring(0.3) }";
         let out = expand(src).unwrap();
@@ -436,7 +547,7 @@ mod tests {
 
     #[test]
     fn audio_function_routing_to_a_visual_def_is_specialized() {
-        let src = "draw mark = { Point }\n\
+        let src = "draw mark = { AsIs }\n\
                    pen(colour) = { AsIs | colour | mark }\n\
                    ink = { pen(Color [#000000]) }\n\
                    main = { Fm 1 | ink }";

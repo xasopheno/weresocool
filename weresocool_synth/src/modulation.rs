@@ -220,7 +220,7 @@ pub struct ModDef {
 
 impl ModDef {
     #[inline(always)]
-    fn value(&self, piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
+    pub fn value(&self, piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
         self.waves
             .iter()
             .fold(self.depth, |acc, w| acc * w.at(piece_at, note_at, sample_rate))
@@ -367,7 +367,7 @@ pub fn apply_cached(
         *gain *= (base_mult + dg).max(0.0);
     }
     if dp != 0.0 {
-        let tilt = if channel == 0 { 1.0 + dp } else { 1.0 - dp };
+        let tilt = if channel == 0 { 1.0 - dp } else { 1.0 + dp };
         *gain *= tilt.max(0.0);
     }
 }
@@ -543,8 +543,8 @@ mod tests {
         apply(&[m(ModTarget::Pan, 0.5, peak)], 0, 0, 0, 48_000.0, &mut f, &mut gl);
         let (mut f, mut gr) = (440.0, 1.0);
         apply(&[m(ModTarget::Pan, 0.5, peak)], 1, 0, 0, 48_000.0, &mut f, &mut gr);
-        assert!((gl - 1.5).abs() < 1e-9, "left up: {gl}");
-        assert!((gr - 0.5).abs() < 1e-9, "right down: {gr}");
+        assert!((gl - 0.5).abs() < 1e-9, "left down: {gl}");
+        assert!((gr - 1.5).abs() < 1e-9, "right up: {gr}");
     }
 
     #[test]

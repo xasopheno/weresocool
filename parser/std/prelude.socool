@@ -1,0 +1,24 @@
+-- THE LIBRARY. Words that are not primitives: each is a few primitives with
+-- a name. Built into the language (no `use` needed), expanded like any
+-- parameterized def, and a piece that defines the same name wins.
+
+-- scatter: every mark moved at random, each axis on its own, by up to s
+draw jitter(s) = { (s * Random, s * Random, s * Random) }
+
+-- bend: every mark moved through smooth noise of its own place, so marks
+-- that are near each other move together and a stroke stays a stroke.
+-- `scale` is how fine the bending is, `amount` how far. Each note bends
+-- its own way (`Count`).
+draw flow(scale, amount) = {
+    (amount * Noise(X * scale, Y * scale, Z * scale + Count),
+     amount * Noise(X * scale + 19.7, Y * scale, Z * scale + Count),
+     amount * Noise(X * scale, Y * scale + 43.3, Z * scale + Count))
+}
+
+-- swirl without sinks: the image moved along the curl of a slow noise field
+-- — it stirs, and nothing piles up or thins out. `amount` is how far per
+-- frame, `scale` how fine the eddies are.
+warp curl(amount, scale) = {
+    (amount * (Noise(X * scale, Y * scale + 0.01, Clock * 0.12) - Noise(X * scale, Y * scale - 0.01, Clock * 0.12)) * 50,
+     amount * (Noise(X * scale - 0.01, Y * scale, Clock * 0.12) - Noise(X * scale + 0.01, Y * scale, Clock * 0.12)) * 50)
+}

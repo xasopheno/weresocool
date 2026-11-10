@@ -77,7 +77,12 @@ time" is the visit — the `Repeat` iteration, which child of a `Seq` or
 `Overlay` this is, which step of an `Accum` — innermost wins. `Fm [nine] |
 Repeat 7` is seven from nine; `Fm p | Lm [five] | Repeat 30` cycles the
 lengths against the pitches; `Overlay [Fm c, Fm c, Fm c]` is the cell `c` as
-a chord. Outside any visit a cell is its first element. Cells are values:
+a chord. A cell written BEFORE a `Seq`, `Overlay` or `Accum` in a pipe
+steps with its children: `x | Lm [2, 1] | Seq [a, b, c]` is `x | Seq [Lm 2 |
+a, Lm 1 | b, Lm 2 | c]` — the op with the cell, and every op between it and
+the `Seq`, is applied inside, per child, in the order written. (`Repeat`
+already binds what is before it, so `Fm [nine] | Repeat 7` is unchanged.)
+Outside any visit a cell is its first element. Cells are values:
 `c = [1, 3/2, 2]`, `2 * c`, `[1, ^2, Rc(1, 2)]`. On a slot, an element may
 carry ops after a `|`: `Fm [1, 3/2, 2 | Gm 1/4, Rc(4, 5/4) | phrase | Lm 2]`
 — the number is the slot's value, the rest rides that note, and the rest

@@ -186,7 +186,7 @@ fn to_wgsl_brush(e: &crate::dsl_expr::Expr) -> String {
             _ => "0.0".into(),
         },
         // a brush has no stroke parameter — that belongs to a draw's trail
-        Expr::Stroke => "0.0".into(),
+        Expr::Stroke | Expr::Mark(_) | Expr::Noise(_) => "0.0".into(),
         Expr::Rand(seed) => brush_rand(&to_wgsl_brush(seed)),
         Expr::Cycle(vals) => {
             let v: Vec<String> = vals.iter().map(to_wgsl_brush).collect();

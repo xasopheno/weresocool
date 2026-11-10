@@ -86,6 +86,19 @@ impl MathFn {
     }
 }
 
+/// What a mark can read about ITSELF — draw only. Its place is where it
+/// stands in its figure when the read happens (before `At`, relative to the
+/// note), in the units `Xa` moves in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkField {
+    X,
+    Y,
+    Z,
+    /// `Random` — a fresh number in `[-1, 1)` every time it is read: per
+    /// mark, per axis, per frame. What scatter is made of.
+    Random,
+}
+
 /// A scalar expression. The superset of what any DSL can parse; each grammar
 /// produces its own subset (see the module docs).
 #[derive(Debug, Clone, PartialEq)]
@@ -101,6 +114,11 @@ pub enum Expr {
     Note(NoteField),
     /// `Stroke` — `0.0`→`1.0` along the current expansion — draw only.
     Stroke,
+    /// `X` / `Y` / `Z` / `Random` — a mark reading itself. Draw only.
+    Mark(MarkField),
+    /// `Noise(x)` / `Noise(x, y)` / `Noise(x, y, z)` — smooth noise in
+    /// `[-1, 1]`: nearby inputs give nearby values. Draw only.
+    Noise(Vec<Expr>),
     /// `Time` — the ELEMENT'S OWN AGE. A stamp has one (seconds since it was
     /// laid down); a draw's marks do not age, and a warp frame's age is its
     /// clock. Host-specific like `Stroke` and `Hit`, and in the shared AST
@@ -285,6 +303,8 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
             // The l-basis (seconds per base length unit) — codegen emits a
             // `let LBase = <value>;` prologue into every warp fn.
             "LBase" => "LBase".into(),
+            // canvas width over height
+            "Aspect" => "Aspect".into(),
             other => {
                 eprintln!("[warp] unresolved field `{}` in expression — emitting 0.0", other);
                 "0.0".into()
@@ -310,6 +330,15 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
         Expr::LoopName(_) => "time".into(),
         Expr::LoopPhase(_) => "0.0".into(),
         // draw-only; the warp grammar never produces these.
+        // Where this pixel is, in draw units from the centre, y up.
+        Expr::Mark(MarkField::X) => "((uv.x - 0.5) * Aspect / WorldX)".into(),
+        Expr::Mark(MarkField::Y) => "((0.5 - uv.y) / WorldY)".into(),
+        Expr::Mark(MarkField::Z) | Expr::Mark(MarkField::Random) => "0.0".into(),
+        // The same smooth noise a draw reads (`k_noise3` is its shader twin).
+        Expr::Noise(args) => {
+            let part = |i: usize| args.get(i).map(|a| to_wgsl_with(a, hook)).unwrap_or_else(|| "0.0".into());
+            format!("k_noise3(vec3<f32>({}, {}, {}))", part(0), part(1), part(2))
+        }
         Expr::Note(_) | Expr::Stroke => {
             unreachable!("draw-only expr (note.*/Stroke) in a warp expression")
         }
@@ -330,7 +359,18 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
 pub fn uses_stroke(e: &Expr) -> bool {
     let mut found = false;
     visit_expr(e, &mut |x| {
-        if matches!(x, Expr::Stroke) {
+        if matches!(x, Expr::Stroke | Expr::Mark(_)) {
+            found = true;
+        }
+    });
+    found
+}
+
+/// Does the expression read `Age` — where the mark is in its own life?
+pub fn uses_age(e: &Expr) -> bool {
+    let mut found = false;
+    visit_expr(e, &mut |x| {
+        if matches!(x, Expr::Age) {
             found = true;
         }
     });
@@ -350,7 +390,7 @@ pub fn for_each_subexpr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             f(freq);
             f(amp);
         }
-        Expr::Call(_, args) | Expr::Cycle(args) | Expr::Choose(args) => {
+        Expr::Call(_, args) | Expr::Cycle(args) | Expr::Choose(args) | Expr::Noise(args) => {
             for a in args {
                 f(a);
             }
@@ -366,6 +406,7 @@ pub fn for_each_subexpr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         | Expr::Clock
         | Expr::Note(_)
         | Expr::Stroke
+        | Expr::Mark(_)
         | Expr::Age
         | Expr::LoopName(_)
         | Expr::LoopPhase(_)
@@ -437,6 +478,8 @@ pub fn as_const(e: &Expr) -> Option<f64> {
         | Expr::LoopPhase(_)
         | Expr::Note(_)
         | Expr::Stroke
+        | Expr::Mark(_)
+        | Expr::Noise(_)
         | Expr::Sin { .. }
         | Expr::UserParam { .. }
         | Expr::Hit(_)

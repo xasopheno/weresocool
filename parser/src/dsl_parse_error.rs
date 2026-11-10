@@ -168,6 +168,10 @@ impl DslParseError {
             UnrecognizedToken { token, expected } => {
                 out.byte_span = Some(token.0..token.2);
                 out.message = format!("unexpected token `{}`", token.1);
+                // A word that used to be in the language: say what it became.
+                if let Some(hint) = moved_word(label, &token.1.to_string()) {
+                    out.message.push_str(&format!(" — {hint}"));
+                }
                 out.expected = expected;
             }
             ExtraToken { token } => {
@@ -340,4 +344,29 @@ mod tests {
         assert_eq!(err.help.as_deref(), Some("Cube isn't a surface source; try Plane or Sphere"));
         assert_eq!(err.source_name.as_deref(), Some("test.socool"));
     }
+}
+
+/// Words that have left a grammar, and what to write instead. An error that
+/// only says "unexpected token" leaves the reader to find the history; this
+/// says what to do.
+fn moved_word(dsl: &str, word: &str) -> Option<&'static str> {
+    Some(match (dsl, word) {
+        ("warp", "Gain") => "`Gain k` is now `Bm k`",
+        ("warp", "Zoom") => "`Zoom k` is now `Sm k`",
+        ("warp", "Scale") => "`Scale k` is now `Sm (1 / k)`: `Sm` says how big the image gets",
+        ("warp", "Rotate") => "`Rotate a` is now `Rz t`, in turns (`Rz (a / Tau)`), anticlockwise",
+        ("warp", "Scroll") => "`Scroll(x, y)` is now `Xa d`, `Ya d` or `(dx, dy)`: how far the image moves, in a draw's units",
+        ("warp", "Add") => "`Add (X)` is now `Overlay [AsIs, X]`",
+        ("warp", "CurlFlow") => "`CurlFlow { amp, freq }` is now the library's `curl(amount, scale)`; scale is about half the old freq",
+        ("warp", "None") => "write `Bm 0`",
+        ("warp", "Clear") | ("warp", "Fade") => "write `Bm` with an expression of `Time`, e.g. `Bm (1 - step(30, Time))`",
+        ("warp", "Time") => "the song clock is `Clock` in every language; `Time` was its warp-only name",
+        ("warp", "Sin") | ("draw", "Sin") => "`Sin(f)` is now `sin(Time * f)` (`Clock` in a draw)",
+        ("draw", "Jitter") => "`Jitter s` is now the library's `jitter(s)`",
+        ("draw", "Flow") => "`Flow(scale, amount)` is now the library's `flow(scale, amount)`",
+        ("draw", "Sa") => "`Sa d` is now `(d * X / sqrt(X * X + Y * Y), d * Y / sqrt(X * X + Y * Y))`",
+        ("draw", "None") => "write `Overlay 0 [AsIs]`",
+        ("draw", "Pin") | ("draw", "Xf") | ("draw", "Yf") => "placing on the canvas is now `At (x, y)`, in the units `Xa` uses, from the centre",
+        _ => return None,
+    })
 }

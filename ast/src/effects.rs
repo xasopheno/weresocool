@@ -296,6 +296,14 @@ impl Value {
         !self.later.is_empty()
     }
 
+    /// Does the value change with the visit: a cell, written here or
+    /// behind a name, however deep? A draw does not — it rolls under the
+    /// seed, not the visit. What `Seq` and `Overlay` ask of the ops before
+    /// them in a pipe, to know which to take inside and apply per child.
+    pub fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        laters_step_by_visit(&self.later, env, 0)
+    }
+
     /// The value at this visit under this seed: names are looked up, cells
     /// pick their element, draws roll, knobs stay knobs.
     pub fn resolve(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Value, String> {
@@ -479,6 +487,14 @@ impl From<Rational64> for Const {
 }
 
 impl Const {
+    /// See [`Value::steps_by_visit`].
+    pub fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        match self {
+            Const::Fixed(_) => false,
+            Const::Later(v) => v.steps_by_visit(env),
+        }
+    }
+
     pub fn from_value(v: Value) -> Self {
         if v.later.is_empty() { Const::Fixed(v.constant) } else { Const::Later(v) }
     }
@@ -503,9 +519,27 @@ impl Const {
     }
 }
 
+/// See [`Value::steps_by_visit`].
+pub fn laters_step_by_visit(laters: &[Later], env: &ValueEnv, depth: u32) -> bool {
+    if depth > 64 {
+        return false;
+    }
+    laters.iter().any(|l| {
+        let kind = match &l.kind {
+            LaterKind::Cycle(_) => true,
+            LaterKind::Name(name) => env.lookup(name).map_or(false, |v| laters_step_by_visit(&v.later, env, depth + 1)),
+            LaterKind::Range(lo, hi) => laters_step_by_visit(&lo.later, env, depth + 1) || laters_step_by_visit(&hi.later, env, depth + 1),
+            LaterKind::Choice(_) => false,
+        };
+        kind || laters_step_by_visit(&l.coef.later, env, depth + 1)
+    })
+}
+
 /// Parameters with a value in them that resolves at the visit.
 pub trait ResolveLater: Sized {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String>;
+    /// Does any value in here step with the visit? See [`Value::steps_by_visit`].
+    fn steps_by_visit(&self, env: &ValueEnv) -> bool;
 }
 
 macro_rules! resolve_opt_fields {
@@ -515,6 +549,9 @@ macro_rules! resolve_opt_fields {
                 let mut out = self.clone();
                 $( if let Some(p) = &self.$f { out.$f = Some(p.resolve(env, ctx, visit)?); } )*
                 Ok(out)
+            }
+            fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+                false $( || self.$f.as_ref().map_or(false, |p| p.steps_by_visit(env)) )*
             }
         }
     };
@@ -539,6 +576,9 @@ impl ResolveLater for Placement {
         if let Some(p) = &self.z { out.z = Some(p.resolve(env, ctx, visit)?); }
         Ok(out)
     }
+    fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        [&self.x, &self.y, &self.z].iter().any(|p| p.as_ref().map_or(false, |p| p.steps_by_visit(env)))
+    }
 }
 
 impl ResolveLater for VoiceBody {
@@ -556,11 +596,17 @@ impl ResolveLater for VoiceBody {
             strike: self.strike.resolve(env, ctx, visit)?,
         })
     }
+    fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        [&self.fm, &self.modes, &self.decay, &self.bright, &self.spread, &self.mix, &self.drive, &self.strike].iter().any(|p| p.steps_by_visit(env))
+    }
 }
 
 impl ResolveLater for VoiceFilter {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
         Ok(VoiceFilter { mode: self.mode, cutoff: self.cutoff.resolve(env, ctx, visit)?, q: self.q.resolve(env, ctx, visit)?, gain: self.gain.resolve(env, ctx, visit)? })
+    }
+    fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        [&self.cutoff, &self.q, &self.gain].iter().any(|p| p.steps_by_visit(env))
     }
 }
 
@@ -820,6 +866,13 @@ impl std::hash::Hash for Lfo {
 }
 
 impl Lfo {
+    /// See [`Value::steps_by_visit`]: a cell on `rate`, `depth` or `phase`.
+    pub fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        laters_step_by_visit(&self.ctl.rate_later, env, 0)
+            || laters_step_by_visit(&self.ctl.depth_later, env, 0)
+            || laters_step_by_visit(&self.ctl.phase_later, env, 0)
+    }
+
     /// The Lfo at this visit: a cell or draw on `rate`, `depth` or `phase`
     /// becomes its number (and its knobs).
     pub fn resolve(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Lfo, String> {
@@ -1136,6 +1189,11 @@ impl Default for VoiceBody {
 pub const VOICE_BODY_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape", "ratios", "strike"];
 
 impl ModParam {
+    /// See [`Value::steps_by_visit`].
+    pub fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        laters_step_by_visit(&self.later, env, 0) || self.lfo.as_ref().map_or(false, |l| l.steps_by_visit(env))
+    }
+
     pub fn constant(base: Rational64) -> Self {
         Self { base, lfo: None, knobs: Vec::new(), later: Vec::new() }
     }
@@ -1447,6 +1505,9 @@ impl ResolveLater for LoopParams {
             }
         }
         Ok(out)
+    }
+    fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        [&self.time, &self.fm, &self.gain, &self.damp, &self.drive, &self.mix].iter().any(|p| p.as_ref().map_or(false, |p| p.steps_by_visit(env)))
     }
 }
 

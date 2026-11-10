@@ -32,7 +32,7 @@ fn the_reported_pan_is_the_pan_the_gains_used() {
     let expected = 0.625;
     assert!((op.p - expected).abs() < 1e-12, "reported pan {} vs {expected}", op.p);
     let (l, r) = op.g;
-    let from_gains = (l - r) / (l + r);
+    let from_gains = (r - l) / (l + r);
     assert!(
         (from_gains - expected).abs() < 1e-12,
         "the gains encode the same pan: {from_gains} vs {expected}"
@@ -40,4 +40,23 @@ fn the_reported_pan_is_the_pan_the_gains_used() {
     // And the old common-mode ripple is gone: the two gains sum to exactly the
     // point's gain, whatever the pitch.
     assert!((l + r - 1.0).abs() < 1e-12, "l + r = g, no pitch-dependent term: {}", l + r);
+}
+
+#[test]
+fn a_positive_pan_is_the_right_ear() {
+    Settings::init(48_000.0, 1024);
+    for (pa, right) in [("1", true), ("-1", false), ("1/2", true)] {
+        let src = format!("{{ f: 220, l: 1, g: 1, p: 0 }}\nmain = {{ Sine | Pa {pa} }}\n");
+        let (nf, basis, mut defs) = match InputType::Language(&src)
+            .make(RenderType::NfBasisAndTable, None)
+            .expect("parses")
+        {
+            RenderReturn::NfBasisAndTable(nf, b, d) => (nf, b, d),
+            _ => unreachable!(),
+        };
+        let renderables = nf_to_vec_renderable(&nf, &mut defs, &basis).expect("renderable");
+        let op = renderables.iter().flatten().find(|op| op.f > 0.0).expect("the sounding op");
+        let (l, r) = op.g;
+        assert_eq!(r > l, right, "Pa {pa}: left {l}, right {r}");
+    }
 }

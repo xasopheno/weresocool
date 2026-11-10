@@ -1120,6 +1120,9 @@ pub fn pan_of(basis: &Basis, point_op: &PointOp) -> f64 {
 }
 
 /// Left and right gains for a point: a linear pan of the point's gain.
+/// `-1` is the left ear and `1` the right, the way `Xa` and the MIDI pan
+/// read it. It was the other way round until 2026-11-04, and kintaro drew
+/// every note at `-pan` to hide it.
 ///
 /// This used to add a term called `ild` to BOTH channels. It was not an
 /// interaural level difference — it landed on the channel SUM, not the
@@ -1131,7 +1134,7 @@ pub fn pan_of(basis: &Basis, point_op: &PointOp) -> f64 {
 pub fn unit_gains(basis: &Basis, point_op: &PointOp) -> (f64, f64) {
     let g = r_to_f64(basis.g);
     let pan = pan_of(basis, point_op);
-    (g * (1.0 + pan) / 2.0, g * (1.0 - pan) / 2.0)
+    (g * (1.0 - pan) / 2.0, g * (1.0 + pan) / 2.0)
 }
 
 pub fn point_op_to_gains(point_op: &PointOp, basis: &Basis) -> (f64, f64) {
@@ -1140,7 +1143,7 @@ pub fn point_op_to_gains(point_op: &PointOp, basis: &Basis) -> (f64, f64) {
     }
     let g = r_to_f64(point_op.g) * r_to_f64(basis.g);
     let pan = pan_of(basis, point_op);
-    (g * (1.0 + pan) / 2.0, g * (1.0 - pan) / 2.0)
+    (g * (1.0 - pan) / 2.0, g * (1.0 + pan) / 2.0)
 }
 
 pub fn m_a_and_basis_to_f64(basis: Rational64, m: Rational64, a: Rational64) -> f64 {

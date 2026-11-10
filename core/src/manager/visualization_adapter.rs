@@ -8,6 +8,7 @@ use opmap::OpMap;
 use std::collections::HashMap;
 use weresocool_ast::OscType;
 use weresocool_instrument::renderable::RenderOp;
+use weresocool_instrument::ModTarget;
 
 pub struct VisualizationAdapter;
 
@@ -95,10 +96,18 @@ impl VisualizationAdapter {
         };
 
         let sr = Settings::global().sample_rate;
+        // The slots' waves at this buffer, on the placement's clock: an
+        // `Fm Lfo` bends the drawn pitch, `Pa Lfo` sways it, `Gm Lfo` swells it.
+        let (bend, gk, dp) = slot_waves(
+            render_op,
+            (render_op.t * sr) as u64 + render_op.index as u64,
+            render_op.index as u64,
+            sr,
+        );
         let mut op4d = Op4D {
-            y: visual_freq.log10(),  // Convert to log scale before normalization
-            z: (render_op.g.0 + render_op.g.1) / 2.0,
-            x: render_op.p,
+            y: (visual_freq * bend).log10(),  // Convert to log scale before normalization
+            z: (render_op.g.0 + render_op.g.1) / 2.0 * gk,
+            x: (render_op.p + dp).clamp(-1.0, 1.0),
             pos: render_op.placement.as_ref().map(|p| {
                 let at = (render_op.t * sr) as u64 + render_op.index as u64;
                 let (x, y, z) = p.at(at, render_op.index as u64, sr);
@@ -106,6 +115,8 @@ impl VisualizationAdapter {
             }),
             l: visual_length,
             t: render_op.t,
+            // This chunk's place in the note: `index` is its first sample.
+            dt: render_op.index as f64 / sr,
             voice: render_op.voice,
             event: render_op.event,
             names: render_op.names.to_vec(),
@@ -201,13 +212,20 @@ impl VisualizationAdapter {
                 let (x, y, z) = p.at(piece_at, note_at, sr);
                 [x, y, z]
             });
+            let (bend, gk, dp) = slot_waves(
+                render_op,
+                (current_time * sr) as u64,
+                ((current_time - render_op.t).max(0.0) * sr) as u64,
+                sr,
+            );
             let mut op4d = Op4D {
-                y: visual_freq.log10(),  // Convert to log scale before normalization
-                z: (render_op.g.0 + render_op.g.1) / 2.0,
-                x: render_op.p,
+                y: (visual_freq * bend).log10(),  // Convert to log scale before normalization
+                z: (render_op.g.0 + render_op.g.1) / 2.0 * gk,
+                x: (render_op.p + dp).clamp(-1.0, 1.0),
                 pos,
                 l: slice_len,
                 t: current_time,
+                dt: 0.0,
                 voice: render_op.voice,
                 event: render_op.event,
                 names: render_op.names.clone(),
@@ -231,4 +249,22 @@ impl VisualizationAdapter {
 
         out_ops
     }
+}
+
+/// What a point's slot waves do to its drawing at one instant: the factor on
+/// its frequency, the factor on its gain, and the tilt on its pan. Read the
+/// way the voice reads them (`ModDef::value`), so the eye and the ear agree.
+fn slot_waves(render_op: &RenderOp, piece_at: u64, note_at: u64, sr: f64) -> (f64, f64, f64) {
+    let (mut df, mut gk, mut dp) = (0.0, 1.0, 0.0);
+    for m in render_op.modulations.iter() {
+        let v = m.value(piece_at, note_at, sr);
+        match m.target {
+            ModTarget::Frequency => df += v,
+            ModTarget::Gain => gk *= 1.0 + v,
+            ModTarget::Pan => dp += v,
+            _ => {}
+        }
+    }
+    let bend = if render_op.f > 0.0 { ((render_op.f + df) / render_op.f).max(1e-6) } else { 1.0 };
+    (bend, gk.max(0.0), dp)
 }

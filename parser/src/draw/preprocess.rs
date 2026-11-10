@@ -2,9 +2,10 @@
 //!
 //! Mirrors `crate::warp::preprocess` exactly in shape. Differences:
 //! - No blend modes (draw produces instances, not a composited frame).
-//! - Per-brush routing is a single `draw` name (no cascade) — the *last* draw
-//!   clause that reaches the leaf wins. Composers who want multiple drawings
-//!   layered on one brush can wrap them in a single named draw using `Each`.
+//! - Draws APPLY, like audio ops: `voice | draw a | draw b` runs `a`, then `b`
+//!   on what `a` made. Every clause is tagged onto the def's ops in order
+//!   (`#__kdraw_a`, `#__kdraw_b`), inner defs before the defs that enclose
+//!   them, and the renderer chains them.
 //!
 //! See `docs/draw-dsl-design.md`.
 
@@ -91,9 +92,12 @@ struct DefInfo {
     body_start: usize,
     body_end: usize,
     has_color: bool,
-    /// Draw clauses found in this def's body, in source order. For v1 the
-    /// effective draw per brush is the *last* one in source order (no cascade).
+    /// Draw clauses found in this def's body, in source order. All of them
+    /// apply, in this order.
     draw_tags: Vec<DrawTagSource>,
+    /// Where each of those clauses was in `stripped_body`, parallel to
+    /// `draw_tags` — its tag is written back there.
+    tag_at: Vec<usize>,
     refs: Vec<String>,
     stripped_body: String,
 }
@@ -129,7 +133,7 @@ fn strip_chain_draw_ops(
                     if k < bytes.len() && bytes[k] == b'{' {
                         if let Some(body_end) = find_matching_brace(bytes, k) {
                             let body = &source[k + 1..body_end];
-                            let (stripped_body, draw_tags, has_color) =
+                            let (stripped_body, draw_tags, has_color, tag_at) =
                                 scan_def_body(body, draw_names);
                             if !defs.contains_key(&name) {
                                 def_order.push(name.clone());
@@ -139,6 +143,7 @@ fn strip_chain_draw_ops(
                                 body_end,
                                 has_color,
                                 draw_tags,
+                                tag_at,
                                 refs: Vec::new(),
                                 stripped_body,
                             });
@@ -189,18 +194,27 @@ fn strip_chain_draw_ops(
         names_for_def.insert(name.clone(), resolved);
     }
 
-    // Pass 4b: append a `#__kdraw_<name>` tag to every def that carries a draw
-    // clause (its own last one wins, mirroring Pass 5). The scanner already
-    // elided the original `| <draw>` from the body; this tag rides the def's
-    // ops through Perform / DAW injection so the draw resolves at render by
-    // TAG (color-id-order-independent) rather than by the fragile brush index.
+    // Pass 4b: write a `#__kdraw_<name>` tag WHERE each draw clause was.
+    //
+    // A draw in a pipe acts on the notes that flow through that point, as
+    // every other op does. Inside `Overlay [a | ring, b | bar]` that is `a`
+    // for `ring` and `b` for `bar` — so the tag goes back in the clause's own
+    // place, not on the end of the def, where all of the def's draws would
+    // land on all of its notes. The tags ride the ops through Perform / DAW
+    // injection, and because a def's ops are tagged as the def is applied,
+    // an inner def's tags come before those of the defs that enclose it —
+    // which is the order the renderer applies them in.
     for name in &def_order {
-        let Some(last) = names_for_def.get(name).and_then(|r| r.last()).cloned() else {
+        let Some(all) = names_for_def.get(name).cloned() else {
             continue;
         };
         if let Some(info) = defs.get_mut(name) {
-            info.stripped_body
-                .push_str(&format!(" | #{}{}", super::TAG_PREFIX, last));
+            // back to front, so earlier positions stay valid
+            for (n, at) in all.iter().zip(info.tag_at.iter()).rev() {
+                let at = (*at).min(info.stripped_body.len());
+                info.stripped_body
+                    .insert_str(at, &format!("| #{}{} ", super::TAG_PREFIX, n));
+            }
         }
     }
 
@@ -264,19 +278,28 @@ fn reaches(from: &str, to: &str, defs: &HashMap<String, DefInfo>) -> bool {
     false
 }
 
-fn scan_def_body(body: &str, draw_names: &HashSet<String>) -> (String, Vec<DrawTagSource>, bool) {
+fn scan_def_body(body: &str, draw_names: &HashSet<String>) -> (String, Vec<DrawTagSource>, bool, Vec<usize>) {
     let scan = crate::dsl_extract::scan_def_body(body, b"draw", draw_names, /* allow_inline = */ true);
     let mut tags = Vec::with_capacity(scan.tags.len());
-    for t in scan.tags {
+    // where each KEPT tag was in the stripped body (a malformed inline block
+    // is dropped, and its place with it)
+    let mut tag_at = Vec::with_capacity(scan.tags.len());
+    for (t, at) in scan.tags.into_iter().zip(scan.tag_out_pos.iter().copied()) {
         match t {
-            crate::dsl_extract::RefTag::Named(n) => tags.push(DrawTagSource::Named(n)),
+            crate::dsl_extract::RefTag::Named(n) => {
+                tags.push(DrawTagSource::Named(n));
+                tag_at.push(at);
+            }
             // Inline `| draw { … }` — parse the body into a pipeline. A
             // malformed inline is still elided from the audio (so playback
             // continues), but the composer must HEAR about it — a silently
             // dropped draw clause looks like "my visuals vanished".
             crate::dsl_extract::RefTag::Inline { body, .. } => {
                 match parse_pipeline(&body) {
-                    Ok(pipe) => tags.push(DrawTagSource::Inline(pipe)),
+                    Ok(pipe) => {
+                        tags.push(DrawTagSource::Inline(pipe));
+                        tag_at.push(at);
+                    }
                     Err(e) => eprintln!(
                         "[draw] inline `| draw {{ … }}` block failed to parse and was \
                          skipped (brush falls back to default rendering): {e:?}"
@@ -285,7 +308,7 @@ fn scan_def_body(body: &str, draw_names: &HashSet<String>) -> (String, Vec<DrawT
             }
         }
     }
-    (scan.stripped, tags, scan.has_color)
+    (scan.stripped, tags, scan.has_color, tag_at)
 }
 
 #[cfg(test)]
@@ -295,7 +318,7 @@ mod tests {
     #[test]
     fn extracts_top_level_draw_block() {
         let src = "
-draw ring = { Point | Xa(0.3) | Spawn(8, Rz(1/8)) }
+draw ring = { Xa 0.3 | Overlay 8 [Rz 1/8] }
 voice = { Color [red, blue] | draw ring }
 ";
         let pre = extract_draws(src).expect("preprocess");
@@ -313,7 +336,7 @@ voice = { Color [red, blue] | draw ring }
         // mirroring warp's bare `| warp_name`. Audio ops in the same chain
         // (here `Gain`) must NOT be swallowed.
         let src = "
-draw ring = { Point | Xa(0.3) | Spawn(8, Rz(1/8)) }
+draw ring = { Xa 0.3 | Overlay 8 [Rz 1/8] }
 voice = { Color [red, blue] | Gain 1/2 | ring }
 ";
         let pre = extract_draws(src).expect("preprocess");
@@ -326,7 +349,7 @@ voice = { Color [red, blue] | Gain 1/2 | ring }
     #[test]
     fn routes_inline_draw_block() {
         let src = "
-voice = { Color [red] | draw { Point | Xa(0.3) | Spawn(8, Rz(1/8)) } }
+voice = { Color [red] | draw { Xa 0.3 | Overlay 8 [Rz 1/8] } }
 ";
         let pre = extract_draws(src).expect("preprocess");
         // One synthesized inline def.
@@ -349,7 +372,7 @@ voice = { Color [red] | draw { Point | Xa(0.3) | Spawn(8, Rz(1/8)) } }
         // changing by design; this test pins the block-blanking path.)
         let src = "
 -- “détail” — smart quotes and é
-draw ring = { Point | Xa(0.3) | Spawn(8, Rz(1/8)) }
+draw ring = { Xa 0.3 | Overlay 8 [Rz 1/8] }
 voice = { Color [red] }
 -- après
 ";
@@ -370,7 +393,7 @@ voice = { Color [red] }
     #[test]
     fn propagates_through_composition() {
         let src = "
-draw ring = { Point | Xa(0.3) | Spawn(8, Rz(1/8)) }
+draw ring = { Xa 0.3 | Overlay 8 [Rz 1/8] }
 voice = { Color [red] }
 main = { voice | draw ring }
 ";

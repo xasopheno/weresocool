@@ -161,32 +161,43 @@ where
                 // Send buffer WITHOUT holding the lock
                 let had_audio = buffer_result.is_some();
                 let buffer = if let Some((waveform, ramp, ops)) = buffer_result {
-                    PrerenderedBuffer { waveform, ramp, ops, position }
-                } else {
-                    // No audio to render - send silence to keep queue full and prevent crackling
+                    Some(PrerenderedBuffer { waveform, ramp, ops, position })
+                } else if sender.is_empty() {
+                    // Nothing to render (the piece has ended, or nothing is
+                    // loaded): a block of silence, so the callback never finds
+                    // the queue empty — an empty queue is an underrun, a click
+                    // and a warning. ONE block ahead at most: a render that
+                    // arrives (a save in `watch`) is then heard a block later,
+                    // not a whole queue later. No sleep: the bounded `send`
+                    // paces the loop while there is audio, and the wait below
+                    // paces it while there is none.
                     let buffer_size = Settings::global().buffer_size;
-                    PrerenderedBuffer {
+                    Some(PrerenderedBuffer {
                         waveform: StereoWaveform::new(buffer_size),
                         ramp: vec![1.0; buffer_size * 2],
                         ops: vec![],
                         position,
-                    }
+                    })
+                } else {
+                    None
                 };
 
-                // This will block if the queue is full, which is what we want
-                // But we're not holding the lock, so audio thread can still pop
-                if sender.send(buffer).is_err() {
-                    break; // Channel closed, exit thread
+                if let Some(buffer) = buffer {
+                    // This will block if the queue is full, which is what we want
+                    // But we're not holding the lock, so audio thread can still pop
+                    if sender.send(buffer).is_err() {
+                        break; // Channel closed, exit thread
+                    }
+                } else {
+                    // The one silence block is still queued: look again soon.
+                    std::thread::sleep(std::time::Duration::from_millis(2));
                 }
 
-                // Deactivate stream when render is finished (no more audio to produce)
+                // Deactivate stream when render is finished (no more audio to
+                // produce). The next iteration then idles in the 200 ms
+                // fast-path sleep above.
                 if !should_continue && !had_audio {
                     stream_active.store(false, Ordering::SeqCst);
-                }
-
-                // Sleep when no real audio was rendered to prevent busy-looping
-                if !should_continue || !had_audio {
-                    std::thread::sleep(std::time::Duration::from_millis(50));
                 }
             }
         })

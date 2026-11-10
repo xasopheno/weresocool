@@ -37,6 +37,18 @@ fn test_format_init_block() {
 }
 
 #[test]
+fn a_reformat_keeps_the_visual_basis() {
+    // w/h/d and light are the frame; dropping them hands the frame back to the
+    // render resolution without a word.
+    let input = "{ f: 220, l: 1, g: 1, p: 0, w: 1.6, h: 0.9, d: 2, light: (-1, 1, 0.3), background_color: #0a0908 }\n\nmain = { Fm 1 }";
+    let result = format_source(input, &FormatConfig::default()).unwrap();
+    assert!(
+        result.contains("{ f: 220, l: 1, g: 1, p: 0, w: 8/5, h: 9/10, d: 2, light: (-1, 1, 3/10), background_color: #0a0908 }"),
+        "got: {result}"
+    );
+}
+
+#[test]
 fn test_format_sequence() {
     let input = "{ f: 220, l: 1, g: 1, p: 0 }\n\nmain = { Seq [Fm 1, Fm 2, Fm 3] }";
 

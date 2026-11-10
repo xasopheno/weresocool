@@ -109,6 +109,61 @@ mod drum_transition_tests {
 }
 
 #[cfg(test)]
+mod drum_typed_rest_tests {
+    use crate::generation::{RenderReturn, RenderType};
+    use crate::interpretable::{InputType::Language, Interpretable};
+    use weresocool_shared::Settings;
+
+    fn render_mono(src: &str) -> (Vec<f64>, f64) {
+        let sw = match Language(src).make(RenderType::StereoWaveform, None).expect("render failed") {
+            RenderReturn::StereoWaveform(sw) => sw,
+            _ => panic!("expected StereoWaveform"),
+        };
+        let mono = sw.l_buffer.iter().zip(sw.r_buffer.iter()).map(|(l, r)| (l + r) / 2.0).collect();
+        (mono, Settings::global().sample_rate)
+    }
+
+    fn peak(v: &[f64]) -> f64 {
+        v.iter().fold(0.0_f64, |m, s| m.max(s.abs()))
+    }
+
+    /// `Kick 808 | Seq [Fm 1, Fm 0]`: the rest carries the drum oscillator
+    /// too, so it is a drum-typed op — but it is not a hit. Its first sample
+    /// used to restart the drum's note clock at 0, which replayed the attack
+    /// inside the rest, faded only by the gain smoother: a 10 ms burst of
+    /// kick body (or hihat air) at the head of every rest after every hit.
+    /// Heard as a click on each one. The rest must hold only the tail.
+    #[test]
+    fn a_drum_typed_rest_does_not_restart_the_hit() {
+        for (drum, label) in [("Kick 808", "kick"), ("HiHat 808", "hihat"), ("Tom 808", "tom")] {
+            let src = format!(
+                "{{ f: 110, l: 1/2, g: 1, p: 0 }}\n\
+                 main = {{ Overlay [{drum} | Fm 1/2] | Seq [Fm 1, Fm 0, Fm 1, Fm 0] }}"
+            );
+            let (mono, sr) = render_mono(&src);
+            // Grid: hit 0–0.5 s, rest 0.5–1.0 s, hit 1.0–1.5 s, rest 1.5–2.0 s.
+            for rest_start in [0.5, 1.5] {
+                let a = (rest_start * sr) as usize;
+                let b = ((rest_start + 0.5) * sr) as usize;
+                let pre = peak(&mono[a - (0.01 * sr) as usize..a]);
+                let head = peak(&mono[a..a + (0.02 * sr) as usize]);
+                assert!(
+                    head <= pre * 1.5 + 1e-6,
+                    "{label}: the rest at {rest_start}s re-attacks: first 20 ms peak {head:.4} vs tail before it {pre:.4}"
+                );
+                let max_jump = mono[a..b].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0_f64, f64::max);
+                assert!(max_jump < 0.005, "{label}: click in the rest at {rest_start}s: jump {max_jump:.5}");
+            }
+            // The hits themselves keep their transients.
+            for hit_start in [0.0, 1.0] {
+                let a = (hit_start * sr) as usize;
+                assert!(peak(&mono[a..a + (0.01 * sr) as usize]) > 0.02, "{label}: hit at {hit_start}s is buried");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod drum_choke_tests {
     use crate::generation::{RenderReturn, RenderType};
     use crate::interpretable::{InputType::Language, Interpretable};

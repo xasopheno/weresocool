@@ -71,6 +71,69 @@ pub(crate) struct ScanOut {
     pub stripped: String,
     pub tags: Vec<RefTag>,
     pub has_color: bool,
+    /// Where each tag's `|` sits in the scanned body, parallel to `tags`.
+    pub tag_pos: Vec<usize>,
+    /// Where each tag WAS in `stripped` (the clause is elided there), parallel
+    /// to `tags` — so a caller can write something back in its place.
+    pub tag_out_pos: Vec<usize>,
+    /// Where each `Color` clause sits in the scanned body, in order. Every
+    /// one is its own brush, so a clause that follows only SOME of them (a
+    /// `| warp { … }` inside one item of a `Seq [ … ]`) must know which.
+    pub color_pos: Vec<usize>,
+}
+
+/// Which `Color` clauses a clause written at `at` applies to: the ones in
+/// the same list item, or — when that item holds none — in the nearest
+/// enclosing item that does, out to the whole body. Returns indices into
+/// `color_pos`.
+///
+/// A clause in a pipe acts on what flows through that point. Inside
+/// `Seq [a | Color […], b | Color […] | warp { … }]` that is `b` alone, not
+/// both, and not whichever colour happens to be written first.
+pub(crate) fn colors_in_scope(body: &str, at: usize, color_pos: &[usize]) -> Vec<usize> {
+    let bytes = body.as_bytes();
+    // Every `[ … ]` item span, found in one pass: (start, end) of each item,
+    // innermost last for any position inside it.
+    let mut spans: Vec<(usize, usize)> = vec![(0, bytes.len())];
+    let mut stack: Vec<(u8, usize)> = Vec::new(); // (bracket, start of the current item)
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let c = bytes[i];
+        if (c == b'-' && bytes.get(i + 1) == Some(&b'-')) || (c == b'/' && bytes.get(i + 1) == Some(&b'/')) {
+            while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
+            continue;
+        }
+        match c {
+            b'[' | b'(' | b'{' => stack.push((c, i + 1)),
+            b']' | b')' | b'}' => {
+                if let Some((open, start)) = stack.pop() {
+                    if open == b'[' { spans.push((start, i)); }
+                }
+            }
+            // a comma separates items only directly inside `[ … ]` — not in
+            // a point literal `{ 3/2, 2, 1, 1/2 }` or a call's arguments
+            b',' | b';' => {
+                if let Some(top) = stack.last_mut() {
+                    if top.0 == b'[' {
+                        spans.push((top.1, i));
+                        top.1 = i + 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    // Narrowest span holding `at` that also holds a colour.
+    let mut holding: Vec<(usize, usize)> = spans.into_iter().filter(|(a, b)| *a <= at && at < *b).collect();
+    holding.sort_by_key(|(a, b)| b - a);
+    for (a, b) in holding {
+        let hit: Vec<usize> = color_pos.iter().enumerate().filter(|(_, p)| **p >= a && **p < b).map(|(k, _)| k).collect();
+        if !hit.is_empty() {
+            return hit;
+        }
+    }
+    Vec::new()
 }
 
 /// Scan one def body for visual-DSL clauses, eliding them from the returned
@@ -94,6 +157,9 @@ pub(crate) fn scan_def_body(
     let kw_len = keyword.len();
     let mut out = String::with_capacity(body.len());
     let mut tags: Vec<RefTag> = Vec::new();
+    let mut tag_pos: Vec<usize> = Vec::new();
+    let mut tag_out_pos: Vec<usize> = Vec::new();
+    let mut color_pos: Vec<usize> = Vec::new();
     let mut has_color = false;
     let mut i = 0usize;
 
@@ -116,6 +182,8 @@ pub(crate) fn scan_def_body(
                 // (a) inline `| kw { … }`
                 if allow_inline && after < bytes.len() && bytes[after] == b'{' {
                     if let Some(close) = find_matching_brace(bytes, after) {
+                        tag_pos.push(i);
+                    tag_out_pos.push(out.len());
                         tags.push(RefTag::Inline {
                             body: body[after + 1..close].to_string(),
                             open: after,
@@ -135,6 +203,8 @@ pub(crate) fn scan_def_body(
                 let mut k = after;
                 while k < bytes.len() && is_ident_byte(bytes[k]) { k += 1; }
                 if k > after && known.contains(&body[after..k]) {
+                    tag_pos.push(i);
+                    tag_out_pos.push(out.len());
                     tags.push(RefTag::Named(body[after..k].to_string()));
                     i = k;
                     while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
@@ -145,6 +215,8 @@ pub(crate) fn scan_def_body(
                 let mut k = j;
                 while k < bytes.len() && is_ident_byte(bytes[k]) { k += 1; }
                 if k > j && known.contains(&body[j..k]) {
+                    tag_pos.push(i);
+                    tag_out_pos.push(out.len());
                     tags.push(RefTag::Named(body[j..k].to_string()));
                     i = k;
                     while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
@@ -155,6 +227,7 @@ pub(crate) fn scan_def_body(
 
         if matches_keyword(bytes, i, b"Color") {
             has_color = true;
+            color_pos.push(i);
             out.push_str("Color");
             i += 5;
             continue;
@@ -163,7 +236,7 @@ pub(crate) fn scan_def_body(
         i += 1;
     }
 
-    ScanOut { stripped: out, tags, has_color }
+    ScanOut { stripped: out, tags, has_color, tag_pos, tag_out_pos, color_pos }
 }
 
 /// Scan `body` for bare identifier tokens that name a known def (`def_names`),
@@ -351,7 +424,7 @@ mod scan_def_blocks_tests {
     fn a_commented_def_is_prose() {
         // The bug this scanner exists to kill: a commented-out light went on
         // lighting the scene, and a commented-out draw was still compiled.
-        let src = "-- light sun = { gain: 1.0 }\n-- draw ghost = { Point }\nx = { Fm 1 }";
+        let src = "-- light sun = { gain: 1.0 }\n-- draw ghost = { AsIs }\nx = { Fm 1 }";
         for kw in ["light", "draw"] {
             let (stripped, defs) = scan_def_blocks(src, kw).unwrap();
             assert!(defs.is_empty(), "{kw} found a def inside a comment");

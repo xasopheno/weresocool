@@ -594,10 +594,24 @@ fn format_init<'a>(arena: &'a Arena<'a>, init: &Init, surface: Option<&weresocoo
 
     let mut docs = vec![f_doc, l_doc, g_doc, p_doc];
     // The listener's frame, kept through a reformat when it was written.
-    for (name, v) in [("x: ", init.x), ("y: ", init.y), ("z: ", init.z)] {
+    // The visual basis too (`w`, `h`, `d`): a reformat that dropped them
+    // would silently hand the frame back to the render resolution.
+    for (name, v) in [("x: ", init.x), ("y: ", init.y), ("z: ", init.z), ("w: ", init.w), ("h: ", init.h), ("d: ", init.d)] {
         if let Some(r) = v {
             docs.push(arena.text(name).append(format_rational(arena, &r)));
         }
+    }
+    if let Some((x, y, z)) = init.light {
+        docs.push(
+            arena
+                .text("light: (")
+                .append(format_rational(arena, &x))
+                .append(arena.text(", "))
+                .append(format_rational(arena, &y))
+                .append(arena.text(", "))
+                .append(format_rational(arena, &z))
+                .append(arena.text(")")),
+        );
     }
     let base_fields = arena.intersperse(docs, arena.text(",").append(arena.space()));
 

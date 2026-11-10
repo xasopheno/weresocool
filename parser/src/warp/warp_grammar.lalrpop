@@ -39,20 +39,23 @@ match {
     "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "+", "-", "*", "/",
 
     "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient", "Solid",
-    "Time", "Clock", "Sin", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Displace", "Ripple", "Glow", "Stir", "Bulge", "Relief", "Raking", "Stain", "Watercolor",
+    "Clock", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Displace", "Ripple", "Glow", "Stir", "Bulge", "Relief", "Raking", "Stain", "Watercolor",
 
-    "Scale", "Zoom", "Rotate", "Scroll", "Swirl", "Fold", "Kaleid",
-    "ChromaShift", "CurlFlow", "Wave", "Iterate",
+    // The moves and looks a mark has, done to the whole image.
+    "Xa", "Ya", "Sm", "Rz", "Bm", "X", "Y", "Tau", "Aspect",
 
-    "Decay", "Hue", "Gamma", "Knee", "Gain", "Palette", "Blur",
+    "Swirl", "Fold", "Kaleid",
+    "ChromaShift", "Wave", "Iterate",
+
+    "Decay", "Hue", "Gamma", "Knee", "Palette", "Blur",
     "Vignette", "Posterize", "Tint", "Bloom", "Lay", "Paint",
-    "Background", "Clear", "Fade",
+    "Background",
 
     "Opaque", "Persist",
 
-    "AsIs", "None",
+    "AsIs",
     "Seq", "Overlay", "Lm", "FitLength",
-    "Max", "Add", "Screen", "Mix", "Modulate", "Mask", "Multiply", "Over",
+    "Max", "Screen", "Mix", "Modulate", "Mask", "Multiply", "Over",
     "Raw",
 
     // Substance verbs (MEDIUM.md M1) + their structural keywords.
@@ -202,17 +205,21 @@ SrcExpr: Source = {
 // Ops
 // ---------------------------------------------------------------------------
 Op: WarpOp = {
+    // THE WORDS A MARK HAS, DONE TO THE IMAGE. Same spelling, same sense,
+    // same unit: `Xa 0.3` moves the image as far as it moves a mark (the
+    // scene camera's scale reaches the shader as `WorldX`/`WorldY`); `Sm 2` twice the size, `Rz` in turns, `Bm` brightness. The
+    // shader reads the picture the other way round (to move it right, read
+    // from the left); codegen does that turning-round, not the composer.
+    "Bm" <e:BareOrParenArg> => WarpOp::Gain(e),
+    "Sm" <e:BareOrParenArg> => WarpOp::Scale(e),
+    "Rz" <e:BareOrParenArg> => WarpOp::Rotate(e),
+    "Xa" <e:BareOrParenArg> => WarpOp::Scroll(e, WarpExpr::DefaultLit(0.0)),
+    "Ya" <e:BareOrParenArg> => WarpOp::Scroll(WarpExpr::DefaultLit(0.0), e),
+    // `(dx, dy)`: move the image by a vector. The parts may read `X` `Y`,
+    // so every bend of the picture is this one op with an expression.
+    "(" <x:Expr> "," <y:Expr> ")" => WarpOp::Scroll(x, y),
+
     // Single-arg
-    "Scale"       <e:BareOrParenArg> => WarpOp::Scale(e),
-    // ZOOM is Scale the way a lens works: above 1 comes CLOSER, below 1
-    // pulls back. `Scale` is the sampling factor underneath — it scales the
-    // uv you read FROM, so its sense is inverted, which reads backwards to
-    // everyone including the person who wrote this. Zoom is the same op with
-    // the argument the right way up; `Scale` stays for what is already
-    // written, and is documented as the inverse.
-    "Zoom"        <e:BareOrParenArg> =>
-        WarpOp::Scale(WarpExpr::Bin(BinOp::Div, Box::new(WarpExpr::Lit(1.0)), Box::new(e))),
-    "Rotate"      <e:BareOrParenArg> => WarpOp::Rotate(e),
     "Swirl"       <e:BareOrParenArg> => WarpOp::Swirl(e),
     "Fold"        <e:BareOrParenArg> => WarpOp::Fold(e),
     "Kaleid"      <e:BareOrParenArg> => WarpOp::Kaleid(e),
@@ -221,16 +228,10 @@ Op: WarpOp = {
     "Hue"         <e:BareOrParenArg> => WarpOp::Hue(e),
     "Gamma"       <e:BareOrParenArg> => WarpOp::Gamma(e),
     "Knee"        <e:BareOrParenArg> => WarpOp::Knee(e),
-    "Gain"        <e:BareOrParenArg> => WarpOp::Gain(e),
     "Palette"     <e:BareOrParenArg> => WarpOp::Palette(e),
     "Blur"        <e:BareOrParenArg> => WarpOp::Blur(e),
     "Vignette"    <e:BareOrParenArg> => WarpOp::Vignette(e),
     "Posterize"   <e:BareOrParenArg> => WarpOp::Posterize(e),
-
-    // Two-arg positional Scroll(x, y) — paren form only; the bare form
-    // (`Scroll 0.1 0.2` without parens) was an undocumented edge case of
-    // the hand parser that no shipped composition uses.
-    "Scroll" "(" <x:Expr> "," <y:Expr> ")" => WarpOp::Scroll(x, y),
 
     // Three-arg positional Tint
     "Tint" "(" <r:Expr> "," <g:Expr> "," <b:Expr> ")" => WarpOp::Tint(r, g, b),
@@ -245,11 +246,6 @@ Op: WarpOp = {
     },
     "Wave"     "(" <f:Expr> "," <a:Expr> ")" => WarpOp::Wave { freq: f, amp: a },
 
-    "CurlFlow" "{" <a:NamedArgList> "}" => {
-        let (amp, freq) = h::extract_named_pair(a, "amp", "freq");
-        WarpOp::CurlFlow { amp, freq }
-    },
-    "CurlFlow" "(" <am:Expr> "," <fq:Expr> ")" => WarpOp::CurlFlow { amp: am, freq: fq },
 
     // Ripple(ch, ...) — a radial wave from channel ch's last note onset.
     // First arg is the hit channel (a literal); the rest named or positional.
@@ -366,15 +362,6 @@ Op: WarpOp = {
     },
     "Paint" "(" <n:IDENT> ")" => WarpOp::Paint(n.to_string()),
 
-    // Optional named-args with defaults — brace bags (Law 6).
-    "Clear" "{" <a:NamedArgList> "}" => {
-        let (at, every, offset) = h::extract_clear_args(a);
-        WarpOp::Clear { at, every, offset }
-    },
-    "Fade" "{" <a:NamedArgList> "}" => {
-        let (at, every, offset, dur, to) = h::extract_fade_args(a);
-        WarpOp::Fade { at, every, offset, dur, to }
-    },
     "Background" "{" <a:BgArgList> "}" => {
         let f = h::extract_background_args(a);
         WarpOp::Background {
@@ -386,14 +373,12 @@ Op: WarpOp = {
     "Opaque"   => WarpOp::Opaque,
     "Persist"  => WarpOp::Persist,
     "AsIs"     => WarpOp::AsIs,
-    "None"     => WarpOp::Mute,
 
     "Raw" <s:RAW_WGSL_LIT> => WarpOp::Raw(s[1..s.len()-1].to_string()),
 
     // Compositors taking a sub-pipeline. The "extra" expr is positional and
     // separated by a comma; `Blend`/`Modulate` use it as their amount.
     "Max"      "(" <p:SubPipe> ")" => WarpOp::Max(Box::new(p)),
-    "Add"      "(" <p:SubPipe> ")" => WarpOp::Add(Box::new(p)),
     "Screen"   "(" <p:SubPipe> ")" => WarpOp::Screen(Box::new(p)),
     "Mask"     "(" <p:SubPipe> ")" => WarpOp::Mask(Box::new(p)),
     "Multiply" "(" <p:SubPipe> ")" => WarpOp::Multiply(Box::new(p)),
@@ -412,8 +397,11 @@ Op: WarpOp = {
         WarpOp::Iterate(n, Box::new(p)),
 
     // Composition primitives
-    "Overlay" "[" <layers:OverlayLayerList> "]" =>
-        WarpOp::Overlay { layers },
+    // OVERLAY, AS IN AUDIO: every item is applied to the image as it stands
+    // here, and the results are summed. An item may begin with a source
+    // (`Scene`, `Osc { … }`, a def's name) — then it is that image instead.
+    // `Overlay [AsIs, Scene]` is the picture plus this frame's marks.
+    "Overlay" "[" <layers:OverlayLayerList> "]" => h::overlay(layers),
     "Seq" "[" <phases:SeqPhaseList> "]" =>
         WarpOp::Seq { phases },
 
@@ -451,6 +439,9 @@ OverlayLayer: Vec<WarpOp> = {
         v.extend(rest);
         v
     },
+    // An item that is its own image: nothing of the current one, plus it.
+    <src:SrcExpr> <ops:PipeTail> => h::sourced_item(WarpPipeline { source: src, ops }),
+    <n:Name> => h::sourced_item(WarpPipeline { source: Source::SceneOf(n.to_string()), ops: Vec::new() }),
 };
 
 SeqPhaseList: Vec<SeqPhase> = {
@@ -612,9 +603,6 @@ Term: WarpExpr = {
 };
 Factor: WarpExpr = {
     <n:Num> => WarpExpr::Lit(n),
-    // warp has no per-element birth, so the frame clock is the only time —
-    // `time` and `clock` are the same thing here (both lower to `time`).
-    "Time"  => WarpExpr::Clock,
     "Hit" "(" <c:ChanRef> ")" => WarpExpr::Hit(c),
     "HitX" "(" <c:ChanRef> ")" => WarpExpr::HitX(c),
     "HitY" "(" <c:ChanRef> ")" => WarpExpr::HitY(c),
@@ -634,10 +622,18 @@ Factor: WarpExpr = {
     "gradx" "(" <c:Chan> ")" => WarpExpr::Field(format!("gradx:{}", h::chan_key(&c))),
     "grady" "(" <c:Chan> ")" => WarpExpr::Field(format!("grady:{}", h::chan_key(&c))),
     "Clock" => WarpExpr::Clock,
-    "Sin" "(" <f:Expr> ")" =>
-        WarpExpr::Sin { freq: Box::new(f), amp: Box::new(WarpExpr::DefaultLit(1.0)) },
-    "Sin" "(" <f:Expr> "," <a:Expr> ")" =>
-        WarpExpr::Sin { freq: Box::new(f), amp: Box::new(a) },
+    // where this pixel is: draw units from the centre, y up
+    "Tau" => WarpExpr::DefaultLit(std::f32::consts::TAU),
+    // canvas width over height
+    "Aspect" => WarpExpr::Field("Aspect".into()),
+    // smooth noise in [-1, 1): the same read, and the same numbers, as in a draw
+    "Noise" "(" <a:Expr> <rest:("," <Expr>)*> ")" => {
+        let mut v = vec![a];
+        v.extend(rest);
+        WarpExpr::Noise(v)
+    },
+    "X" => WarpExpr::Mark(ast::MarkField::X),
+    "Y" => WarpExpr::Mark(ast::MarkField::Y),
     <f:UnaryFn> "(" <a:Expr> ")" => WarpExpr::Call(f, vec![a]),
     <f:BinaryFn> "(" <a:Expr> "," <b:Expr> ")" => WarpExpr::Call(f, vec![a, b]),
     <f:TernaryFn> "(" <a:Expr> "," <b:Expr> "," <c:Expr> ")" => WarpExpr::Call(f, vec![a, b, c]),
@@ -692,17 +688,12 @@ NonParenTerm: WarpExpr = {
 };
 NonParenFactor: WarpExpr = {
     <n:Num> => WarpExpr::Lit(n),
-    "Time"  => WarpExpr::Clock,
     "Hit" "(" <c:ChanRef> ")" => WarpExpr::Hit(c),
     "HitX" "(" <c:ChanRef> ")" => WarpExpr::HitX(c),
     "HitY" "(" <c:ChanRef> ")" => WarpExpr::HitY(c),
     "Dist" "(" <c:ChanRef> ")" => WarpExpr::Dist(c),
     "HitAge" "(" <c:ChanRef> ")" => WarpExpr::HitAge(c),
     "Clock" => WarpExpr::Clock,
-    "Sin" "(" <f:Expr> ")" =>
-        WarpExpr::Sin { freq: Box::new(f), amp: Box::new(WarpExpr::DefaultLit(1.0)) },
-    "Sin" "(" <f:Expr> "," <a:Expr> ")" =>
-        WarpExpr::Sin { freq: Box::new(f), amp: Box::new(a) },
     <f:UnaryFn> "(" <a:Expr> ")" => WarpExpr::Call(f, vec![a]),
     <f:BinaryFn> "(" <a:Expr> "," <b:Expr> ")" => WarpExpr::Call(f, vec![a, b]),
     <f:TernaryFn> "(" <a:Expr> "," <b:Expr> "," <c:Expr> ")" => WarpExpr::Call(f, vec![a, b, c]),

@@ -10,7 +10,7 @@
 // `Lit`/`Time`/`Sin`/`Bin` subset; `warp::promote` injects `UserParam` (a
 // literal promoted to a runtime-tweakable uniform slot — codegen emits
 // `user_param(slot u)`; the value + source span live in the `SlotTable`).
-pub use crate::dsl_expr::{BinOp, Expr as WarpExpr, HitRef, MathFn};
+pub use crate::dsl_expr::{MarkField, BinOp, Expr as WarpExpr, HitRef, MathFn};
 
 /// How a warp's final output joins the composited frame. Declared on the warp
 /// definition: `warp shadow multiply = { ... }`. Only meaningful for the LAST
@@ -102,16 +102,18 @@ pub enum FieldSrc { Grad(Chan), Lap(Chan), Field(Chan) }
 /// One op in a pipeline.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WarpOp {
-    // UV transforms
+    // THE MARK'S MOVES, DONE TO THE IMAGE — in the image's own sense.
+    /// `Sm k`: the image k times the size, about the centre.
     Scale(WarpExpr),
+    /// `Rz t`: the image turned t turns anticlockwise, about the centre.
     Rotate(WarpExpr),
+    /// `(dx, dy)` / `Xa` / `Ya`: the image moved, in draw units, y up.
     Scroll(WarpExpr, WarpExpr),
+    // UV transforms
     Swirl(WarpExpr),
     Fold(WarpExpr),
     Kaleid(WarpExpr),
     ChromaShift(WarpExpr),
-    /// Curl-noise displacement: `CurlFlow { amp: 0.012, freq: 9 }`.
-    CurlFlow { amp: WarpExpr, freq: WarpExpr },
     // Color ops
     Decay(WarpExpr),
     Hue(WarpExpr),
@@ -363,28 +365,6 @@ pub enum WarpOp {
         bot_r: WarpExpr, bot_g: WarpExpr, bot_b: WarpExpr,
         split: WarpExpr, soft: WarpExpr,
     },
-    /// Instantly wipe the field to black at a single composition time.
-    /// `Clear(at: 30)` — at t=30s, set color to vec4(0). Hard cut. The
-    /// next frame starts fresh; subsequent frames accumulate as normal.
-    /// For recurring wipes, use `Clear(every: 30)` — fires at t=30, 60,
-    /// 90… (modulo `every`). Set `offset` to phase-shift.
-    Clear { at: Option<WarpExpr>, every: Option<WarpExpr>, offset: Option<WarpExpr> },
-    /// Soft fade the field toward black over a window of composition time.
-    /// `Fade { at: 30, dur: 1.0 }` — starting at t=30s, exponentially decay
-    /// `Prev` faster than the steady-state `Decay` op for `dur` seconds,
-    /// so the canvas darkens to near-zero by t=31s, then resumes normal
-    /// accumulation. Composer-visible "soft reset between sections."
-    /// `to` controls how dark we get (default 0.05 = 5% of original).
-    /// `Fade { every: 30, dur: 1.0 }` for recurring fades aligned with
-    /// `Repeat` boundaries — set `every` to the composition's length per
-    /// iteration.
-    Fade {
-        at: Option<WarpExpr>,
-        every: Option<WarpExpr>,
-        offset: Option<WarpExpr>,
-        dur: WarpExpr,
-        to: WarpExpr,
-    },
     /// Time-multiplexed sub-pipelines. Each phase runs for its `length`
     /// seconds (interpreted in top-level `l` units). The cycle repeats
     /// indefinitely, gated by `params.time % cycle_length`.
@@ -417,7 +397,7 @@ pub enum WarpOp {
     Mute,
     // Control flow
     /// Apply the inner sub-pipeline's ops N times to the current uv.
-    /// Best with UV-only ops (Scale, Rotate, Fold, Kaleid, Scroll, Swirl, CurlFlow).
+    /// Best with UV-only ops (Scale, Rotate, Fold, Kaleid, Scroll, Swirl).
     Iterate(WarpExpr, Box<WarpPipeline>),
     // Compositors — take another pipeline as arg.
     Max(Box<WarpPipeline>),
@@ -538,7 +518,6 @@ pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
         | WarpOp::Fold { .. }
         | WarpOp::Kaleid { .. }
         | WarpOp::ChromaShift { .. }
-        | WarpOp::CurlFlow { .. }
         | WarpOp::Decay { .. }
         | WarpOp::Hue { .. }
         | WarpOp::Gamma { .. }
@@ -575,8 +554,6 @@ pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
         | WarpOp::Opaque { .. }
         | WarpOp::Raw { .. }
         | WarpOp::Background { .. }
-        | WarpOp::Clear { .. }
-        | WarpOp::Fade { .. }
         | WarpOp::FitLength { .. }
         | WarpOp::AsIs { .. }
         | WarpOp::Mute { .. } => {}
@@ -643,7 +620,6 @@ pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a
         | WarpOp::Fold { .. }
         | WarpOp::Kaleid { .. }
         | WarpOp::ChromaShift { .. }
-        | WarpOp::CurlFlow { .. }
         | WarpOp::Decay { .. }
         | WarpOp::Hue { .. }
         | WarpOp::Gamma { .. }
@@ -680,8 +656,6 @@ pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a
         | WarpOp::Opaque { .. }
         | WarpOp::Raw { .. }
         | WarpOp::Background { .. }
-        | WarpOp::Clear { .. }
-        | WarpOp::Fade { .. }
         | WarpOp::FitLength { .. }
         | WarpOp::AsIs { .. }
         | WarpOp::Mute { .. } => {}
@@ -758,7 +732,6 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
         | WarpOp::Relax { steps: x, .. } => e(x, f),
 
         WarpOp::Scroll(a, b)
-        | WarpOp::CurlFlow { amp: a, freq: b }
         | WarpOp::Wave { freq: a, amp: b }
         | WarpOp::Raymarch { fog: a, gain: b }
         | WarpOp::Bloom { threshold: a, strength: b } => {
@@ -820,18 +793,6 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
             for x in [top_r, top_g, top_b, bot_r, bot_g, bot_b, split, soft] {
                 e(x, f);
             }
-        }
-        WarpOp::Clear { at, every, offset } => {
-            for x in [at, every, offset].into_iter().flatten() {
-                e(x, f);
-            }
-        }
-        WarpOp::Fade { at, every, offset, dur, to } => {
-            for x in [at, every, offset].into_iter().flatten() {
-                e(x, f);
-            }
-            e(dur, f);
-            e(to, f);
         }
         // A phase's OPS are a child; its LENGTH is an operand of the Seq.
         WarpOp::Seq { phases } => {
@@ -951,7 +912,6 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
         | WarpOp::Relax { steps: x, .. } => e(x, f),
 
         WarpOp::Scroll(a, b)
-        | WarpOp::CurlFlow { amp: a, freq: b }
         | WarpOp::Wave { freq: a, amp: b }
         | WarpOp::Raymarch { fog: a, gain: b }
         | WarpOp::Bloom { threshold: a, strength: b } => {
@@ -1013,18 +973,6 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
             for x in [top_r, top_g, top_b, bot_r, bot_g, bot_b, split, soft] {
                 e(x, f);
             }
-        }
-        WarpOp::Clear { at, every, offset } => {
-            for x in [at, every, offset].into_iter().flatten() {
-                e(x, f);
-            }
-        }
-        WarpOp::Fade { at, every, offset, dur, to } => {
-            for x in [at, every, offset].into_iter().flatten() {
-                e(x, f);
-            }
-            e(dur, f);
-            e(to, f);
         }
         WarpOp::Seq { phases } => {
             for p in phases.iter_mut() {

@@ -586,75 +586,24 @@ impl Normalize for Op {
             }
 
             Op::Sequence { operations, .. } => {
-                let mut result = NormalForm::init_empty();
-                result.operations.reserve(operations.len() * input.operations.len());
-                let saved_rand_ctx = defs.rand_ctx;
-                let saved_visit = defs.visit;
-                let last_i = operations.len().saturating_sub(1);
-                for (i, op) in operations.iter().enumerate() {
-                    // Each sequence item gets a unique rand_ctx based on its index
-                    defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
-                    defs.visit = i as u64;
-                    // For the final iteration, move `input` instead of cloning —
-                    // we overwrite it with `result` immediately after the loop.
-                    let mut working = if i == last_i {
-                        std::mem::replace(input, NormalForm::init_empty())
-                    } else {
-                        input.clone()
-                    };
-                    op.apply_to_normal_form(&mut working, defs)?;
-
-                    // Propagate `Start` markers up through Sequence:
-                    // when one of the operands carried a positional
-                    // `| Start`, its inner `start_at` is the beat-time
-                    // of the marker WITHIN that operand. Translate to
-                    // outer time by adding `result.length_ratio` —
-                    // i.e. the cumulative offset of everything Seq has
-                    // already concatenated. Last-wins, so a marker
-                    // later in the list overwrites earlier ones.
-                    //
-                    // Without this, dropping `| Start` inside a Seq
-                    // would silently do nothing (`join_sequence` resets
-                    // `start_at` to None on the fresh result NF). With
-                    // it, the natural cull.socool pattern works:
-                    //   Seq [
-                    //       Fm 0 | Lm 3,
-                    //       Fm 3/2 | Lm 2 | Start,    -- play from here
-                    //       Fm 4/3 | Lm 2,
-                    //   ]
-                    let working_start_at = working.start_at;
-                    let offset_before_working = result.length_ratio;
-                    result = join_sequence(result, working);
-                    if let Some(inner) = working_start_at {
-                        result.start_at = Some(offset_before_working + inner);
-                    }
-                }
-                defs.rand_ctx = saved_rand_ctx;
-                defs.visit = saved_visit;
-
-                *input = result
+                apply_sequence(operations, &[], input, defs)?;
             }
 
+            // A pipe. Each op applies in turn — except that a `Seq`,
+            // `Overlay` or `Accum` takes inside the ops before it that read a
+            // cell (`x | Lm [2, 1] | Seq [a, b, c]`), and applies them per
+            // child at the child's visit: the cell steps with the children.
+            // From the first such op on, EVERY op up to the distributor
+            // goes inside, so the order of application is kept; each keeps
+            // the rand_ctx it would have had, so a draw among them rolls as
+            // it did. With no distributor after them they apply here as
+            // before, and so does a chain with no cell in it.
             Op::Compose { operations, .. } => {
                 let saved_rand_ctx = defs.rand_ctx;
-                for (i, op) in operations.iter().enumerate() {
-                    // Each composed operation gets a unique rand_ctx based on its position
-                    defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
-                    op.apply_to_normal_form(input, defs)?;
-                }
+                // Each composed operation gets a unique rand_ctx based on its position
+                apply_pipe(operations, &|i| saved_rand_ctx.child_ord(i as u64), input, defs)?;
                 defs.rand_ctx = saved_rand_ctx;
             }
-
-
-
-
-
-
-
-
-
-
-
 
             Op::WithLengthRatioOf {
                 with_length_of,
@@ -871,9 +820,12 @@ impl Normalize for Op {
                         input.clone()
                     };
 
-                    for op in operations {
-                        op.apply_to_normal_form(&mut working, defs)?;
-                    }
+                    // The ops `Repeat` bound from its left are a pipe: same
+                    // rules as `Compose`, so a cell before a `Seq` in them
+                    // still steps with the `Seq`. One rand_ctx for all of
+                    // them, as before.
+                    let ctx = defs.rand_ctx;
+                    apply_pipe(operations, &|_| ctx, &mut working, defs)?;
 
                     result = join_sequence(result, working);
                 }
@@ -895,79 +847,216 @@ impl Normalize for Op {
             }
 
             Op::Accum { operations, count } => {
-                let steps = accum_steps(operations, *count)?;
-                let saved_rand_ctx = defs.rand_ctx;
-                let saved_visit = defs.visit;
-                let mut result = NormalForm::init_empty();
-                for k in 0..steps.len() {
-                    let mut working = input.clone();
-                    // Step j reads visit j whichever step it is compounded
-                    // into, so a cell or a draw inside is one value per step.
-                    for (j, step) in steps.iter().take(k + 1).enumerate() {
-                        defs.rand_ctx = saved_rand_ctx.child_ord(j as u64);
-                        defs.visit = j as u64;
-                        step.apply_to_normal_form(&mut working, defs)?;
-                    }
-                    result = join_sequence(result, working);
-                }
-                defs.rand_ctx = saved_rand_ctx;
-                defs.visit = saved_visit;
-                *input = result
+                apply_accum(operations, *count, &[], input, defs)?;
             }
 
             Op::Overlay { operations, .. } => {
-                if operations.is_empty() {
-                    return Err(Error::with_msg("Empty Overlay!"));
-                }
-
-                let saved_rand_ctx = defs.rand_ctx;
-                let saved_visit = defs.visit;
-                let last_i = operations.len() - 1;
-                let mut normal_forms: Vec<NormalForm> = Vec::with_capacity(operations.len());
-                for (i, op) in operations.iter().enumerate() {
-                    // Each overlay item gets a unique rand_ctx based on its index
-                    defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
-                    defs.visit = i as u64;
-                    // For the final iteration, move `input` instead of cloning —
-                    // `*input` is unconditionally overwritten at the end of this arm.
-                    let mut working = if i == last_i {
-                        std::mem::replace(input, NormalForm::init_empty())
-                    } else {
-                        input.clone()
-                    };
-                    op.apply_to_normal_form(&mut working, defs)?;
-                    normal_forms.push(working);
-                }
-                defs.rand_ctx = saved_rand_ctx;
-                defs.visit = saved_visit;
-
-                let max_lr = normal_forms
-                    .iter()
-                    .map(|nf: &NormalForm| nf.length_ratio)
-                    .max()
-                    .ok_or_else(|| Error::with_msg("Failed to compute max length ratio"))?;
-
-                let total_ops: usize = normal_forms.iter().map(|nf| nf.operations.len()).sum();
-                let mut result = Vec::with_capacity(total_ops);
-
-                for mut nf in normal_forms {
-                    pad_length(&mut nf, max_lr, defs)?;
-                    result.append(&mut nf.operations);
-                }
-
-                *input = NormalForm {
-                    operations: result,
-                    length_ratio: max_lr,
-                    // This is the Overlay branch — overlay doesn't
-                    // emit a Start of its own; inherit nothing here.
-                    // The caller's Start (if any) survives because it
-                    // applies AFTER overlay returns.
-                    start_at: None,
-                };
+                apply_overlay(operations, &[], input, defs)?;
             }
         }
         Ok(())
     }
+}
+
+/// A pipe: ops applied in turn, `ctx_of(i)` the rand_ctx for the i-th —
+/// except that a `Seq`, `Overlay` or `Accum` takes inside the ops before it
+/// that read a cell (`x | Lm [2, 1] | Seq [a, b, c]`), and applies them per
+/// child at the child's visit: the cell steps with the children. From the
+/// first such op on, EVERY op up to the distributor goes inside, so the
+/// order of application is kept; each keeps the rand_ctx it would have had,
+/// so a draw among them rolls as it did. With no distributor after them
+/// they apply here as before, and so does a chain with no cell in it.
+/// `Compose` is a pipe, and so is the list `Repeat` binds from its left.
+fn apply_pipe(
+    operations: &[Term],
+    ctx_of: &dyn Fn(usize) -> crate::rand_ctx::RandCtx,
+    input: &mut NormalForm,
+    defs: &mut Defs,
+) -> Result<(), Error> {
+    let mut pending: Vec<(crate::rand_ctx::RandCtx, &Term)> = Vec::new();
+    for (i, op) in operations.iter().enumerate() {
+        let ctx = ctx_of(i);
+        if !pending.is_empty() {
+            if let Term::Op(distributor) = op {
+                defs.rand_ctx = ctx;
+                let taken = match distributor {
+                    Op::Sequence { operations, .. } => {
+                        apply_sequence(operations, &pending, input, defs)?;
+                        true
+                    }
+                    Op::Overlay { operations, .. } => {
+                        apply_overlay(operations, &pending, input, defs)?;
+                        true
+                    }
+                    Op::Accum { operations, count } => {
+                        apply_accum(operations, *count, &pending, input, defs)?;
+                        true
+                    }
+                    _ => false,
+                };
+                if taken {
+                    pending.clear();
+                    continue;
+                }
+            }
+            pending.push((ctx, op));
+            continue;
+        }
+        if crate::operations::steps_by_visit::steps_by_visit(op, defs) {
+            pending.push((ctx, op));
+            continue;
+        }
+        defs.rand_ctx = ctx;
+        op.apply_to_normal_form(input, defs)?;
+    }
+    for (ctx, op) in pending {
+        defs.rand_ctx = ctx;
+        op.apply_to_normal_form(input, defs)?;
+    }
+    Ok(())
+}
+
+/// Ops a `Seq`, `Overlay` or `Accum` took from before it in the pipe, each
+/// with the rand_ctx it had there. Applied to the input per child, at the
+/// child's visit, before the child's own op. See `Op::Compose`.
+type Prefix<'a> = [(crate::rand_ctx::RandCtx, &'a Term)];
+
+fn apply_prefix(prefix: &Prefix, input: &mut NormalForm, defs: &mut Defs) -> Result<(), Error> {
+    for (ctx, op) in prefix {
+        defs.rand_ctx = *ctx;
+        op.apply_to_normal_form(input, defs)?;
+    }
+    Ok(())
+}
+
+fn apply_sequence(operations: &[Term], prefix: &Prefix, input: &mut NormalForm, defs: &mut Defs) -> Result<(), Error> {
+    let mut result = NormalForm::init_empty();
+    result.operations.reserve(operations.len() * input.operations.len());
+    let saved_rand_ctx = defs.rand_ctx;
+    let saved_visit = defs.visit;
+    let last_i = operations.len().saturating_sub(1);
+    for (i, op) in operations.iter().enumerate() {
+        defs.visit = i as u64;
+        // For the final iteration, move `input` instead of cloning —
+        // we overwrite it with `result` immediately after the loop.
+        let mut working = if i == last_i {
+            std::mem::replace(input, NormalForm::init_empty())
+        } else {
+            input.clone()
+        };
+        apply_prefix(prefix, &mut working, defs)?;
+        // Each sequence item gets a unique rand_ctx based on its index
+        defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
+        op.apply_to_normal_form(&mut working, defs)?;
+
+        // Propagate `Start` markers up through Sequence:
+        // when one of the operands carried a positional
+        // `| Start`, its inner `start_at` is the beat-time
+        // of the marker WITHIN that operand. Translate to
+        // outer time by adding `result.length_ratio` —
+        // i.e. the cumulative offset of everything Seq has
+        // already concatenated. Last-wins, so a marker
+        // later in the list overwrites earlier ones.
+        //
+        // Without this, dropping `| Start` inside a Seq
+        // would silently do nothing (`join_sequence` resets
+        // `start_at` to None on the fresh result NF). With
+        // it, the natural cull.socool pattern works:
+        //   Seq [
+        //       Fm 0 | Lm 3,
+        //       Fm 3/2 | Lm 2 | Start,    -- play from here
+        //       Fm 4/3 | Lm 2,
+        //   ]
+        let working_start_at = working.start_at;
+        let offset_before_working = result.length_ratio;
+        result = join_sequence(result, working);
+        if let Some(inner) = working_start_at {
+            result.start_at = Some(offset_before_working + inner);
+        }
+    }
+    defs.rand_ctx = saved_rand_ctx;
+    defs.visit = saved_visit;
+
+    *input = result;
+    Ok(())
+}
+
+fn apply_overlay(operations: &[Term], prefix: &Prefix, input: &mut NormalForm, defs: &mut Defs) -> Result<(), Error> {
+    if operations.is_empty() {
+        return Err(Error::with_msg("Empty Overlay!"));
+    }
+
+    let saved_rand_ctx = defs.rand_ctx;
+    let saved_visit = defs.visit;
+    let last_i = operations.len() - 1;
+    let mut normal_forms: Vec<NormalForm> = Vec::with_capacity(operations.len());
+    for (i, op) in operations.iter().enumerate() {
+        defs.visit = i as u64;
+        // For the final iteration, move `input` instead of cloning —
+        // `*input` is unconditionally overwritten at the end.
+        let mut working = if i == last_i {
+            std::mem::replace(input, NormalForm::init_empty())
+        } else {
+            input.clone()
+        };
+        apply_prefix(prefix, &mut working, defs)?;
+        // Each overlay item gets a unique rand_ctx based on its index
+        defs.rand_ctx = saved_rand_ctx.child_ord(i as u64);
+        op.apply_to_normal_form(&mut working, defs)?;
+        normal_forms.push(working);
+    }
+    defs.rand_ctx = saved_rand_ctx;
+    defs.visit = saved_visit;
+
+    let max_lr = normal_forms
+        .iter()
+        .map(|nf: &NormalForm| nf.length_ratio)
+        .max()
+        .ok_or_else(|| Error::with_msg("Failed to compute max length ratio"))?;
+
+    let total_ops: usize = normal_forms.iter().map(|nf| nf.operations.len()).sum();
+    let mut result = Vec::with_capacity(total_ops);
+
+    for mut nf in normal_forms {
+        pad_length(&mut nf, max_lr, defs)?;
+        result.append(&mut nf.operations);
+    }
+
+    *input = NormalForm {
+        operations: result,
+        length_ratio: max_lr,
+        // This is the Overlay branch — overlay doesn't
+        // emit a Start of its own; inherit nothing here.
+        // The caller's Start (if any) survives because it
+        // applies AFTER overlay returns.
+        start_at: None,
+    };
+    Ok(())
+}
+
+fn apply_accum(operations: &[Term], count: Option<usize>, prefix: &Prefix, input: &mut NormalForm, defs: &mut Defs) -> Result<(), Error> {
+    let steps = accum_steps(operations, count)?;
+    let saved_rand_ctx = defs.rand_ctx;
+    let saved_visit = defs.visit;
+    let mut result = NormalForm::init_empty();
+    for k in 0..steps.len() {
+        let mut working = input.clone();
+        // The ops taken from before `Accum` read the step as their visit.
+        defs.visit = k as u64;
+        apply_prefix(prefix, &mut working, defs)?;
+        // Step j reads visit j whichever step it is compounded
+        // into, so a cell or a draw inside is one value per step.
+        for (j, step) in steps.iter().take(k + 1).enumerate() {
+            defs.rand_ctx = saved_rand_ctx.child_ord(j as u64);
+            defs.visit = j as u64;
+            step.apply_to_normal_form(&mut working, defs)?;
+        }
+        result = join_sequence(result, working);
+    }
+    defs.rand_ctx = saved_rand_ctx;
+    defs.visit = saved_visit;
+    *input = result;
+    Ok(())
 }
 
 /// The steps `Accum` compounds: its list, cycled to `count` steps when a

@@ -12,9 +12,10 @@ pub use crate::dsl_parse_error::DslParseError as ParseError;
 
 pub fn parse_pipeline_lalrpop(src: &str) -> Result<DrawPipeline, ParseError> {
     let rewritten = h::preprocess(src);
-    PipelineParser::new()
+    let pipeline = PipelineParser::new()
         .parse(&rewritten)
-        .map_err(|e| ParseError::from_lalrpop("draw", e, &rewritten))
+        .map_err(|e| ParseError::from_lalrpop("draw", e, &rewritten))?;
+    Ok(pipeline)
 }
 
 /// Parse a bare EXPRESSION with the shared expression grammar.

@@ -235,28 +235,6 @@ pub fn extract_noise_args(args: Vec<(String, WarpExpr)>) -> (WarpExpr, WarpExpr)
     (scale, offset)
 }
 
-/// `Clear(at?, every?, offset?)` — all optional, no defaults applied.
-pub fn extract_clear_args(args: Vec<(String, WarpExpr)>) -> (Option<WarpExpr>, Option<WarpExpr>, Option<WarpExpr>) {
-    let mut args = args;
-    let at     = take_named(&mut args, "at");
-    let every  = take_named(&mut args, "every");
-    let offset = take_named(&mut args, "offset");
-    (at, every, offset)
-}
-
-/// `Fade(at?, every?, offset?, dur: 1.0, to: 0.05)`.
-pub fn extract_fade_args(args: Vec<(String, WarpExpr)>)
-    -> (Option<WarpExpr>, Option<WarpExpr>, Option<WarpExpr>, WarpExpr, WarpExpr)
-{
-    let mut args = args;
-    let at     = take_named(&mut args, "at");
-    let every  = take_named(&mut args, "every");
-    let offset = take_named(&mut args, "offset");
-    let dur    = take_named_or(&mut args, "dur", || WarpExpr::DefaultLit(1.0));
-    let to     = take_named_or(&mut args, "to",  || WarpExpr::DefaultLit(0.05));
-    (at, every, offset, dur, to)
-}
-
 /// `Background { top: (r,g,b), bottom: (r,g,b), split: 0.5, soft: 0.05 }`.
 /// `bot` is accepted as a short alias for `bottom` (matches hand-parser).
 pub fn extract_background_args(args: Vec<(String, BgArgVal)>)
@@ -290,4 +268,32 @@ pub fn chan_key(c: &crate::warp::ast::Chan) -> String {
         crate::warp::ast::Chan::Named(n) => n.clone(),
         other => format!("{:?}", other),
     }
+}
+
+
+// ── Overlay ────────────────────────────────────────────────────────────────
+
+use crate::warp::ast::{WarpOp, WarpPipeline};
+
+/// An `Overlay` item that begins with a source: none of the current image
+/// (`Mute`), plus that one.
+pub fn sourced_item(p: WarpPipeline) -> Vec<WarpOp> {
+    vec![WarpOp::Mute, WarpOp::Add(Box::new(p))]
+}
+
+/// `Overlay [AsIs, <an image>]` is the commonest shape there is — the
+/// picture plus this frame — and it is exactly `WarpOp::Add`, which the
+/// feedback lint, the loop guard and the canvas passes all know by sight.
+/// Every other shape is a general `Overlay`.
+pub fn overlay(mut layers: Vec<Vec<WarpOp>>) -> WarpOp {
+    let plain_sum = layers.len() == 2
+        && matches!(layers[0].as_slice(), [WarpOp::AsIs])
+        && matches!(layers[1].as_slice(), [WarpOp::Mute, WarpOp::Add(_)]);
+    if plain_sum {
+        if let Some(WarpOp::Add(p)) = layers.pop().and_then(|mut l| l.pop()) {
+            return WarpOp::Add(p);
+        }
+        unreachable!("shape checked above");
+    }
+    WarpOp::Overlay { layers }
 }

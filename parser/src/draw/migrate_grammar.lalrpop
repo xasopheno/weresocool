@@ -1,0 +1,275 @@
+// MIGRATION-ONLY grammar: the draw language as it was before the November 2026
+// redesign (see kintaro's docs/DRAW.md). It parses an old draw body into a
+// tree whose expressions are RAW SOURCE TEXT, and records the span of every
+// top-level op, so `draw::migrate` can rewrite a body into the new syntax
+// while keeping its `let`s, parameters, rational literals, layout and the
+// comments between ops. Not used for rendering. Delete once nothing old is left.
+
+use crate::draw::migrate::{MOp, V3, Inc, Anchor3};
+
+grammar<'s>(src: &'s str);
+
+match {
+    "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "..", ".", "+", "-", "*", "/",
+    "Point", "AsIs", "None",
+    "Stroke", "Clock", "Mod", "Sin", "Tau", "Note", "Here",
+    "Count", "Cycle", "Rand", "Choose", "Time",
+    "x", "y", "z", "l", "t", "gain", "voice", "direction",
+    "Xa", "Ya", "Xf", "Yf", "AtY", "Za", "Rx", "Ry", "Rz", "Sm", "Sa",
+    "Direction", "Jitter", "Mirror", "Modulate", "Tint", "Gradient", "Into",
+    "Warm", "Cool",
+    "Lerp", "Spawn", "Echo", "Stagger", "Drag", "Each",
+    "Every", "Sometimes", "Jux",
+    "Seq", "Overlay", "Alt", "Lm", "FitLength", "Iterate",
+    "Path", "Smooth", "Pin", "Pick",
+    "X", "Y", "Z",
+    "Noise", "Flow", "Const",
+    "to", "n", "dt", "decay", "over", "dv", "by",
+    "axis", "scale", "seed", "freq",
+    "sin", "cos", "abs", "floor", "ceil", "sqrt", "exp", "min", "max", "pow", "Wrap", "clamp", "mix",
+    r"\s+"          => { },
+    r"//[^\n]*"     => { },
+    r"--[^\n]*"     => { },
+} else {
+    r"[0-9]+/[0-9]+"                    => RATIONAL,
+    r"[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?" => FLOAT_LIT,
+    r"[0-9]+([eE][+-]?[0-9]+)?"         => INT_LIT,
+    r"[a-zA-Z_][a-zA-Z0-9_]*"           => IDENT,
+}
+
+// A whole body: ops separated by `|`, each with its source span.
+pub Body: Vec<(usize, MOp, usize)> = {
+    <first:Spanned> <rest:("|" <Spanned>)*> => {
+        let mut v = vec![first];
+        v.extend(rest);
+        v
+    },
+};
+
+Spanned: (usize, MOp, usize) = <l:@L> <o:Op> <r:@R> => (l, o, r);
+
+Chain: Vec<MOp> = {
+    <first:Op> <rest:("|" <Op>)*> => {
+        let mut v = vec![first];
+        v.extend(rest);
+        v
+    },
+};
+
+R: String = <l:@L> Expr <r:@R> => src[l..r].trim().to_string();
+A: String = <l:@L> BareOrParenArg <r:@R> => crate::draw::migrate::strip_parens(&src[l..r]);
+RawOp<T>: String = <l:@L> T <r:@R> => src[l..r].trim().to_string();
+
+Op: MOp = {
+    "Point" => MOp::Point,
+    "Path" "[" <pts:Comma<Pt>> "]" => MOp::Path(pts),
+    "Xa" <e:A> => MOp::Move("Xa", e),
+    "Ya" <e:A> => MOp::Move("Ya", e),
+    "Za" <e:A> => MOp::Move("Za", e),
+    "Xf" <e:A> => MOp::Move("Xf", e),
+    "Yf" <e:A> => MOp::Move("Yf", e),
+    "Rx" <e:A> => MOp::Move("Rx", e),
+    "Ry" <e:A> => MOp::Move("Ry", e),
+    "Rz" <e:A> => MOp::Move("Rz", e),
+    "Sm" <e:A> => MOp::Move("Sm", e),
+    "Sa" <e:A> => MOp::Move("Sa", e),
+    "Jitter" <e:A> => MOp::Move("Jitter", e),
+    "Pick" <e:A> => MOp::Move("Pick", e),
+    "Lm" <e:A> => MOp::Move("Lm", e),
+    "Warm" <e:A> => MOp::Move("Warm", e),
+    "Cool" <e:A> => MOp::Cool(e),
+    "AtY" <e:A> => MOp::AtY(e),
+    "Smooth" <e:A> => MOp::Smooth(e),
+    "Pin" => MOp::Raw("Pin".into()),
+    "AsIs" => MOp::Raw("AsIs".into()),
+    "None" => MOp::Raw("None".into()),
+    "Direction" "(" <x:R> "," <y:R> "," <z:R> ")" => MOp::Direction(V3 { x, y, z }),
+    "Mirror" "{" "axis" ":" <a:AxisLit> "}" => MOp::Mirror(a),
+    "Mirror" "(" <a:AxisLit> ")" => MOp::Mirror(a),
+
+    "Modulate" "(" "Sin" "(" <f:R> ")" "," <a:R> ")" => MOp::ModSin { freq: f, amt: a },
+    "Modulate" "(" "Sin" "{" "freq" ":" <f:R> "}" "," <a:R> ")" => MOp::ModSin { freq: f, amt: a },
+    "Modulate" "(" "Noise" "{" "scale" ":" R "}" "," <a:R> ")" => MOp::ModNoise(a),
+    "Modulate" "(" "Noise" "{" "scale" ":" R "," "seed" ":" R "}" "," <a:R> ")" => MOp::ModNoise(a),
+    "Modulate" "(" "Flow" "{" "scale" ":" <s:R> "}" "," <a:R> ")" => MOp::ModFlow { scale: s, seed: None, amt: a },
+    "Modulate" "(" "Flow" "{" "scale" ":" <s:R> "," "seed" ":" <d:R> "}" "," <a:R> ")" =>
+        MOp::ModFlow { scale: s, seed: Some(d), amt: a },
+    "Modulate" "(" "Const" "(" <e:R> ")" "," <a:R> ")" => MOp::ModConst { e, amt: a },
+    "Modulate" "(" "Note" "." <f:NoteFieldName> "," <a:R> ")" => MOp::ModConst { e: format!("Note.{f}"), amt: a },
+
+    <t:RawOp<TintOp>> => MOp::Raw(t),
+    <t:RawOp<GradientOp>> => MOp::Raw(t),
+    <t:RawOp<IntoOp>> => MOp::Raw(t),
+
+    "Lerp" "{" "to" ":" <a:AnchorExpr> "," "n" ":" <n:R> "}" => MOp::Lerp { to: a, n },
+    "Lerp" "(" <a:AnchorExpr> "," <n:R> ")" => MOp::Lerp { to: a, n },
+
+    "Spawn" "{" "n" ":" <n:R> "," "by" ":" <by:IncrementExpr> "}" => MOp::Spawn { n, by },
+    "Spawn" "(" <n:R> "," <by:IncrementExpr> ")" => MOp::Spawn { n, by },
+
+    "Echo" "{" "n" ":" <n:R> "," "dt" ":" <dt:R> "}" => MOp::Echo { n, dt, decay: None },
+    "Echo" "{" "n" ":" <n:R> "," "dt" ":" <dt:R> "," "decay" ":" <d:R> "}" => MOp::Echo { n, dt, decay: Some(d) },
+    "Echo" "(" <n:R> "," <dt:R> ")" => MOp::Echo { n, dt, decay: None },
+    "Echo" "(" <n:R> "," <dt:R> "," <d:R> ")" => MOp::Echo { n, dt, decay: Some(d) },
+
+    "Stagger" "{" "over" ":" <o:R> "}" => MOp::Stagger(o),
+    "Stagger" "(" <o:R> ")" => MOp::Stagger(o),
+
+    "Drag" "{" "over" ":" <o:R> "," "n" ":" <n:R> "," "dv" ":" <dv:R> "}" => MOp::Drag { over: o, n, dv },
+    "Drag" "(" <o:R> "," <n:R> "," <dv:R> ")" => MOp::Drag { over: o, n, dv },
+
+    "Each" "(" <c:Chain> ")" => MOp::Each(c),
+    "Every" "(" <n:R> "," <c:Chain> ")" => MOp::Every(n, c),
+    "Sometimes" "(" <p:R> "," <c:Chain> ")" => MOp::Sometimes(p, c),
+    "Jux" "(" <c:Chain> ")" => MOp::Jux(c),
+
+    "Seq" "[" <ps:SepList<Chain>> "]" => MOp::Seq(ps),
+    "Overlay" "[" <ls:SepList<Chain>> "]" => MOp::Overlay(ls),
+    "Alt" "[" <bs:SepList<Chain>> "]" => MOp::Alt(bs),
+    "FitLength" Name => MOp::Dropped("FitLength".into()),
+    "Iterate" <n:RawOp<Factor>> "{" <c:Chain> "}" => MOp::Iterate(n, c),
+
+    <n:IDENT> => MOp::Raw(n.to_string()),
+};
+
+TintOp: () = {
+    "Tint" "(" Expr "," Expr "," Expr ")" => (),
+    "Tint" "(" Expr "," Expr "," Expr "," Expr ")" => (),
+};
+GradientOp: () = {
+    "Gradient" "(" Expr "," Expr "," Expr ")" => (),
+    "Gradient" "(" Name ")" => (),
+    "Gradient" => (),
+};
+IntoOp: () = {
+    "Into" "(" Name "," Expr ")" => (),
+    "Into" "(" Name ")" => (),
+};
+
+Pt: V3 = {
+    "(" <x:R> "," <y:R> ")" => V3 { x, y, z: "0".into() },
+    "(" <x:R> "," <y:R> "," <z:R> ")" => V3 { x, y, z },
+};
+
+Comma<T>: Vec<T> = {
+    <first:T> <rest:("," <T>)*> ","? => {
+        let mut v = vec![first];
+        v.extend(rest);
+        v
+    },
+};
+
+SepList<T>: Vec<T> = {
+    => vec![],
+    <first:T> <rest:(Sep <T>)*> Sep? => {
+        let mut v = vec![first];
+        v.extend(rest);
+        v
+    },
+};
+Sep: () = { "," => (), ";" => () };
+
+AxisLit: char = { "X" => 'X', "Y" => 'Y', "Z" => 'Z' };
+
+AnchorExpr: Anchor3 = {
+    <l:AnchorExpr> "+" <r:AnchorTerm> => l.add(r, "+"),
+    <l:AnchorExpr> "-" <r:AnchorTerm> => l.add(r, "-"),
+    <t:AnchorTerm> => t,
+};
+AnchorTerm: Anchor3 = {
+    <a:AnchorAtom> "*" <k:RawOp<Term>> => a.scale(&k),
+    <a:AnchorAtom> => a,
+};
+AnchorAtom: Anchor3 = {
+    "Here" => Anchor3::zero(),
+    "Xa" "(" <e:R> ")" => Anchor3::axis(0, e),
+    "Ya" "(" <e:R> ")" => Anchor3::axis(1, e),
+    "Za" "(" <e:R> ")" => Anchor3::axis(2, e),
+    "Direction" "(" <x:R> "," <y:R> "," <z:R> ")" => Anchor3::full(x, y, z),
+    "Note" "." "direction" => Anchor3::full("Note.x".into(), "Note.y".into(), "Note.z".into()),
+    "(" <a:AnchorExpr> ")" => a,
+};
+
+IncrementExpr: Vec<Inc> = {
+    "(" <first:IncrementAtom> <rest:("," <IncrementAtom>)+> ")" => {
+        let mut v = vec![first];
+        v.extend(rest);
+        v
+    },
+    <first:IncrementAtom> <rest:("|" <IncrementAtom>)*> => {
+        let mut v = vec![first];
+        v.extend(rest);
+        v
+    },
+};
+IncrementAtom: Inc = {
+    "Xa" <e:A> => Inc::Move("Xa", e),
+    "Ya" <e:A> => Inc::Move("Ya", e),
+    "Za" <e:A> => Inc::Move("Za", e),
+    "Rx" <e:A> => Inc::Move("Rx", e),
+    "Ry" <e:A> => Inc::Move("Ry", e),
+    "Rz" <e:A> => Inc::Move("Rz", e),
+    "Sm" <e:A> => Inc::Move("Sm", e),
+    "Sa" <e:A> => Inc::Move("Sa", e),
+    "Direction" "(" <x:R> "," <y:R> "," <z:R> ")" => Inc::Dir(V3 { x, y, z }),
+};
+
+// --- expressions: parsed only to find where they end ------------------------
+Expr: () = {
+    Expr "+" Term => (),
+    Expr "-" Term => (),
+    Term => (),
+};
+Term: () = {
+    Term "*" Factor => (),
+    Term "/" Factor => (),
+    Factor => (),
+};
+Factor: () = {
+    Num => (),
+    Atom => (),
+    "(" Expr ")" => (),
+    "-" Factor => (),
+};
+BareOrParenArg: () = {
+    "(" Expr ")" => (),
+    NonParenFactor => (),
+};
+NonParenFactor: () = {
+    Num => (),
+    Atom => (),
+    "-" NonParenFactor => (),
+};
+Atom: () = {
+    "Stroke" => (), "Clock" => (), "Time" => (), "Tau" => (), "Count" => (),
+    "Mod" Name => (),
+    "Sin" "(" Expr ")" => (),
+    "Sin" "(" Expr "," Expr ")" => (),
+    Fn1 "(" Expr ")" => (),
+    Fn2 "(" Expr "," Expr ")" => (),
+    Fn3 "(" Expr "," Expr "," Expr ")" => (),
+    FnN "(" Expr ("," Expr)+ ")" => (),
+    "Note" "." NoteFieldName => (),
+    "Cycle" "(" "[" Expr ("," Expr)* "]" ")" => (),
+    "Cycle" "(" Expr ".." Expr ")" => (),
+    "Cycle" "(" Expr ")" => (),
+    "Rand" "(" Expr ")" => (),
+    "Choose" "(" "[" Expr ("," Expr)* "]" ")" => (),
+    // A `let` binding or a draw parameter, still unexpanded.
+    LetName => (),
+};
+LetName: () = {
+    IDENT => (), "x" => (), "y" => (), "z" => (), "l" => (), "t" => (), "n" => (),
+    "dt" => (), "decay" => (), "over" => (), "dv" => (), "by" => (), "to" => (),
+    "axis" => (), "scale" => (), "seed" => (), "freq" => (), "gain" => (), "voice" => (),
+};
+Fn1: () = { "sin" => (), "cos" => (), "abs" => (), "floor" => (), "ceil" => (), "sqrt" => (), "exp" => () };
+Fn2: () = { "pow" => (), "Wrap" => () };
+Fn3: () = { "clamp" => (), "mix" => () };
+FnN: () = { "min" => (), "max" => () };
+
+NoteFieldName: &'static str = {
+    "x" => "x", "y" => "y", "z" => "z", "l" => "l", "t" => "t", "gain" => "gain", "voice" => "voice",
+};
+Name: () = { IDENT => () };
+Num: () = { INT_LIT => (), FLOAT_LIT => (), RATIONAL => () };
