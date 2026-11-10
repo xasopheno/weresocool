@@ -140,7 +140,10 @@ pub fn expand_mapped(source: &str) -> Result<(String, Origin), String> {
         // knobs and the feedback lint still sees a `Decay` or a `Knee` in
         // it. (A warp that begins with a source is a whole image, and is
         // specialized into its own def below.)
-        if is_warp_fragment(t) {
+        // A draw called from INSIDE a draw is a fragment too: its ops join
+        // the chain it was called in. (Called on a voice, it is a def with
+        // a name the voice can route to, and is specialized below.)
+        if is_warp_fragment(t) || (t.keyword == "draw" && inside_draw(&src, call.span.0)) {
             let (body, pastes) = substitute_mapped(&flatten(&t.body), &t.params, &call.args);
             // An argument's text keeps pointing at where it was written, and
             // says which parameter it filled — so a number written in a call
@@ -192,6 +195,34 @@ fn is_warp_fragment(t: &Template) -> bool {
     // `Noise(` is the read, not the source (`Noise {`), but a body cannot
     // begin with a bare expression anyway — a fragment begins with an op.
     !WARP_SOURCES.contains(&first.as_str())
+}
+
+/// Is byte `pos` inside the body of a draw — `draw NAME = { … }` or an
+/// inline `draw { … }`?
+fn inside_draw(src: &str, pos: usize) -> bool {
+    let bytes = src.as_bytes();
+    let mut depth = 0i32;
+    let mut i = pos;
+    while i > 0 {
+        i -= 1;
+        match bytes[i] {
+            b'}' => depth += 1,
+            b'{' if depth > 0 => depth -= 1,
+            b'{' => {
+                // an opener that encloses `pos`: what is it the body of?
+                let head = src[..i].trim_end();
+                let head = head.strip_suffix('=').map(str::trim_end).unwrap_or(head);
+                let line = &head[head.rfind('\n').map(|n| n + 1).unwrap_or(0)..];
+                let last = line.rsplit(|c: char| c == '|' || c == '{').next().unwrap_or("").trim();
+                let mut words = last.split_whitespace();
+                if words.next() == Some("draw") && words.count() <= 1 {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// A body on one line: comments dropped, whitespace runs collapsed — so it
@@ -615,7 +646,8 @@ mod tests {
     fn the_library_is_there_without_a_use_and_a_piece_can_shadow_it() {
         // a library word, called inside a counted bracket
         let out = expand("draw d = { Overlay 4 [Xa 0..1 | jitter(0.01)] }\n").unwrap();
-        assert!(out.contains("draw jitter__"), "{out}");
+        // inside a draw it joins the chain it was called in
+        assert!(!out.contains("jitter__"), "{out}");
         assert!(out.contains("(0.01 * Random"), "{out}");
         assert!(!out.contains("jitter(0.01)"), "{out}");
         // the piece's own def of that name wins
@@ -665,7 +697,8 @@ mod tests {
                    main = { ring(0.3) }";
         let out = expand(src).unwrap();
         assert!(out.contains("draw ring__"), "ring specialized: {out}");
-        assert!(out.contains("draw dot__"), "nested dot specialized: {out}");
+        // the inner call sits inside a draw: its ops join that draw's chain
+        assert!(out.contains("{ Sm 0.3 | Spawn"), "nested dot spliced: {out}");
         // the inner `dot(r)` call is rewritten to a bare ref, not left as a call
         assert!(!out.contains("dot(("), "nested call rewritten: {out}");
         assert!(out.contains("0.3"), "value threaded through both levels: {out}");
@@ -752,6 +785,18 @@ mod tests {
         // The library's own numbers are nobody's.
         let a = out.find("max(RGB, 0)").unwrap() + 9;
         assert!(origin.of(a, a + 1).is_none());
+    }
+
+    #[test]
+    fn a_draw_called_inside_a_draw_joins_its_chain() {
+        // in a def, and in an inline block on a voice
+        let out = expand("draw m = { Lm 2 | slew(0.5, 10) | Xa 0.1 }\nmain = { Fm 1 | draw { Sm 2 | slew(0.2, 4) } | m }\n").unwrap();
+        assert!(!out.contains("slew"), "{out}");
+        assert!(out.contains("draw m = { Lm 2 | Bm (0.5 + (1 - 0.5) * exp(-Age * 10)) | Xa 0.1 }"), "{out}");
+        assert!(out.contains("draw { Sm 2 | Bm (0.2 + (1 - 0.2) * exp(-Age * 4)) }"), "{out}");
+        // called on a voice it is still a def the voice routes to
+        let out = expand("main = { Fm 1 | jitter(0.1) }\n").unwrap();
+        assert!(out.contains("| jitter__"), "{out}");
     }
 
 }

@@ -52,6 +52,8 @@ pub enum MoveKind {
     Am,
     /// Time: the mark is born this much later, in l-units.
     Ta,
+    /// Speed: multiply how fast the mark goes its `Direction`.
+    Vm,
 }
 
 impl MoveKind {
@@ -70,12 +72,13 @@ impl MoveKind {
             MoveKind::Bm => "Bm",
             MoveKind::Am => "Am",
             MoveKind::Ta => "Ta",
+            MoveKind::Vm => "Vm",
         }
     }
 
     /// Multiplies (rather than adds): its "nothing" is 1, not 0.
     pub fn multiplies(self) -> bool {
-        matches!(self, MoveKind::Xm | MoveKind::Ym | MoveKind::Zm | MoveKind::Sm | MoveKind::Bm | MoveKind::Am)
+        matches!(self, MoveKind::Xm | MoveKind::Ym | MoveKind::Zm | MoveKind::Sm | MoveKind::Bm | MoveKind::Am | MoveKind::Vm)
     }
 }
 
@@ -92,6 +95,12 @@ pub enum DrawOp {
     Move(MoveKind, DrawExpr),
     /// `(x, y)` / `(x, y, z)`: move by a vector.
     Offset(Point3),
+    /// `Direction(x, y, z)`: which way the mark goes over its life. Only the
+    /// way counts (the vector is taken at unit length); `Vm` is how fast, in
+    /// units per unit of life. A way in the world: later turns and scales
+    /// of the figure do not change it. In a `Seq` each leg goes on from
+    /// where the one before stopped.
+    Direction(Point3),
     /// `Xa 0.1..0.5`, `Rz 0..1/4`, `Sm 1..2..1`: a value spread across an
     /// extent. Inside a counted bracket that is its copies; outside one it is
     /// the mark's LIFE — the mark travels the range over its length. Two
@@ -184,6 +193,7 @@ pub fn for_each_child<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a [DrawOp])) {
         DrawOp::Count { rule, .. } => f(rule),
         DrawOp::Move(..)
         | DrawOp::Offset(..)
+        | DrawOp::Direction(..)
         | DrawOp::Span(..)
         | DrawOp::OffsetSpan(..)
         | DrawOp::Tint { .. }
@@ -209,6 +219,7 @@ pub fn for_each_child_mut<'a>(op: &'a mut DrawOp, f: &mut dyn FnMut(&'a mut Vec<
         DrawOp::Count { rule, .. } => f(rule),
         DrawOp::Move(..)
         | DrawOp::Offset(..)
+        | DrawOp::Direction(..)
         | DrawOp::Span(..)
         | DrawOp::OffsetSpan(..)
         | DrawOp::Tint { .. }
@@ -262,7 +273,7 @@ pub fn for_each_expr<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a DrawExpr)) {
             }
         }
         DrawOp::Into { t, .. } => f(t),
-        DrawOp::Offset((x, y, z)) => {
+        DrawOp::Offset((x, y, z)) | DrawOp::Direction((x, y, z)) => {
             f(x);
             f(y);
             f(z);
@@ -311,7 +322,7 @@ pub fn for_each_expr_mut(op: &mut DrawOp, f: &mut dyn FnMut(&mut DrawExpr)) {
             }
         }
         DrawOp::Into { t, .. } => f(t),
-        DrawOp::Offset((x, y, z)) => {
+        DrawOp::Offset((x, y, z)) | DrawOp::Direction((x, y, z)) => {
             f(x);
             f(y);
             f(z);

@@ -5,6 +5,11 @@
 -- scatter: every mark moved at random, each axis on its own, by up to s
 draw jitter(s) = { (s * Random, s * Random, s * Random) }
 
+-- a flash that settles: full brightness at birth, easing down to `target`.
+-- `rate` is how fast, over the mark's life (5 = most of the way by a fifth
+-- of its life).
+draw slew(target, rate) = { Bm (target + (1 - target) * exp(-Age * rate)) }
+
 -- stretch a figure drawn in a 1 x 1 square (-0.5 to 0.5 each way) over a
 -- box w across and h up. `fit(Width, Height)` is the whole screen.
 draw fit(w, h) = { Xm w | Ym h }

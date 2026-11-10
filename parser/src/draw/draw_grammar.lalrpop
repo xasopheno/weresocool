@@ -26,7 +26,7 @@ match {
 
     // Moves
     "Xa", "Ya", "Za", "Xm", "Ym", "Zm", "Sm", "Rx", "Ry", "Rz",
-    "Bm", "Am", "Ta",
+    "Bm", "Am", "Ta", "Vm", "Direction",
     // Finishing, placing, time
     "Tint", "Gradient", "Into", "Warm",
     "At", "Pick", "Lm",
@@ -111,6 +111,9 @@ Op: DrawOp = {
     "At" "(" <x:Expr> "," <y:Expr> "," <z:Expr> ")" => h::at_op(x, y, Some(z)),
     "Pick" <e:Expr> => DrawOp::Pick(e),
 
+    // Which way the mark goes over its life; `Vm` is how fast.
+    "Direction" <p:Tuple> => DrawOp::Direction(p),
+
     "Lm" <e:Expr> => DrawOp::Lm(e),
     "AsIs" => DrawOp::AsIs,
 
@@ -127,6 +130,7 @@ MoveWord: MoveKind = {
     "Sm" => MoveKind::Sm,
     "Rx" => MoveKind::Rx, "Ry" => MoveKind::Ry, "Rz" => MoveKind::Rz,
     "Bm" => MoveKind::Bm, "Am" => MoveKind::Am, "Ta" => MoveKind::Ta,
+    "Vm" => MoveKind::Vm,
 };
 
 // One value, or two or more joined by `..`.
