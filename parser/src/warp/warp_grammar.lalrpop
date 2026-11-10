@@ -26,7 +26,6 @@ use crate::warp::ast::{
     WarpPipeline, WarpOp, WarpExpr, BinOp, MathFn, Source, SeqPhase, HitRef,
 };
 use crate::warp::grammar_helpers as h;
-use crate::warp::grammar_helpers::BgArgVal;
 
 grammar;
 
@@ -39,23 +38,21 @@ match {
     "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "+", "-", "*", "/",
 
     "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient", "Solid",
-    "Clock", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Displace", "Ripple", "Glow", "Stir", "Bulge", "Relief", "Raking", "Stain", "Watercolor",
+    "Clock", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Relief", "Raking", "Stain", "Watercolor",
 
     // The moves and looks a mark has, done to the whole image.
-    "Xa", "Ya", "Sm", "Rz", "Bm", "X", "Y", "Tau", "Aspect",
+    "Xa", "Ya", "Sm", "Rz", "Bm", "X", "Y", "Tau", "Width", "Height",
 
-    "Swirl", "Fold", "Kaleid",
-    "ChromaShift", "Wave", "Iterate",
+    "Iterate",
 
-    "Decay", "Hue", "Gamma", "Knee", "Palette", "Blur",
-    "Vignette", "Posterize", "Tint", "Bloom", "Lay", "Paint",
-    "Background",
+    "Decay", "Knee", "Blur",
+    "Tint", "Bloom", "Lay", "Paint",
 
     "Opaque", "Persist",
 
     "AsIs",
     "Seq", "Overlay", "Lm", "FitLength",
-    "Max", "Screen", "Mix", "Modulate", "Mask", "Multiply", "Over",
+    "Max", "Multiply", "Modulate",
     "Raw",
 
     // Substance verbs (MEDIUM.md M1) + their structural keywords.
@@ -64,7 +61,7 @@ match {
 
     // Pure math functions (lowercase — distinct from the capitalized ops/
     // compositors like `Max`/`Mix`). Law-4 function set; see `dsl_expr::MathFn`.
-    "sin", "cos", "abs", "floor", "ceil", "sqrt", "exp", "min", "max", "pow", "Wrap", "clamp", "mix", "step", "smoothstep", "slope", "gradx", "grady",
+    "sin", "cos", "abs", "floor", "ceil", "sqrt", "exp", "min", "max", "pow", "Wrap", "clamp", "mix", "step", "smoothstep", "atan2", "slope", "gradx", "grady",
 
     r"\s+"          => { },
     r"//[^\n]*"     => { },
@@ -92,6 +89,12 @@ match {
 SubPipe: WarpPipeline = {
     <p:Pipeline> => p,
     <n:Name> => WarpPipeline { source: Source::SceneOf(n.to_string()), ops: Vec::new() },
+    // and that def's image, worked on
+    <n:Name> "|" <op:Op> <rest:PipeTail> => {
+        let mut ops = vec![op];
+        ops.extend(rest);
+        WarpPipeline { source: Source::SceneOf(n.to_string()), ops }
+    },
 };
 
 pub Pipeline: WarpPipeline = {
@@ -219,64 +222,13 @@ Op: WarpOp = {
     // so every bend of the picture is this one op with an expression.
     "(" <x:Expr> "," <y:Expr> ")" => WarpOp::Scroll(x, y),
 
-    // Single-arg
-    "Swirl"       <e:BareOrParenArg> => WarpOp::Swirl(e),
-    "Fold"        <e:BareOrParenArg> => WarpOp::Fold(e),
-    "Kaleid"      <e:BareOrParenArg> => WarpOp::Kaleid(e),
-    "ChromaShift" <e:BareOrParenArg> => WarpOp::ChromaShift(e),
+    // Colour
     "Decay"       <e:BareOrParenArg> => WarpOp::Decay(e),
-    "Hue"         <e:BareOrParenArg> => WarpOp::Hue(e),
-    "Gamma"       <e:BareOrParenArg> => WarpOp::Gamma(e),
     "Knee"        <e:BareOrParenArg> => WarpOp::Knee(e),
-    "Palette"     <e:BareOrParenArg> => WarpOp::Palette(e),
     "Blur"        <e:BareOrParenArg> => WarpOp::Blur(e),
-    "Vignette"    <e:BareOrParenArg> => WarpOp::Vignette(e),
-    "Posterize"   <e:BareOrParenArg> => WarpOp::Posterize(e),
 
     // Three-arg positional Tint
     "Tint" "(" <r:Expr> "," <g:Expr> "," <b:Expr> ")" => WarpOp::Tint(r, g, b),
-
-    // Named (brace) or positional (paren) — audio house style is positional;
-    // braces are the order-independent readability escape hatch:
-    //   Wave { freq: 3.5, amp: 0.1 }   -- named, order-independent
-    //   Wave(3.5, 0.1)                 -- positional, same order as AST fields
-    "Wave"     "{" <a:NamedArgList> "}" => {
-        let (freq, amp) = h::extract_named_pair(a, "freq", "amp");
-        WarpOp::Wave { freq, amp }
-    },
-    "Wave"     "(" <f:Expr> "," <a:Expr> ")" => WarpOp::Wave { freq: f, amp: a },
-
-
-    // Ripple(ch, ...) — a radial wave from channel ch's last note onset.
-    // First arg is the hit channel (a literal); the rest named or positional.
-    "Ripple" <c:ChanRef> "{" <a:NamedArgList> "}" => {
-        let (freq, speed, amp) = h::extract_ripple_args(a);
-        WarpOp::Ripple { ch: c, freq, speed, amp }
-    },
-
-    // Glow(ch, ...) — colored light pooling at channel ch's last onset.
-    "Glow" <c:ChanRef> "{" <a:NamedArgList> "}" => {
-        let (r, g, b, size) = h::extract_glow_args(a);
-        WarpOp::Glow { ch: c, r, g, b, size }
-    },
-
-    // Displace(part, ...) — the generic hit-centered displacement.
-    "Displace" <c:ChanRef> "{" <a:NamedArgList> "}" => {
-        let (radial, tangent) = h::extract_displace_args(a);
-        WarpOp::Displace { ch: c, radial, tangent }
-    },
-
-    // Stir(ch, ...) — a decaying vortex at channel ch's last note onset.
-    "Stir" <c:ChanRef> "{" <a:NamedArgList> "}" => {
-        let (radius, strength) = h::extract_stir_args(a);
-        WarpOp::Stir { ch: c, radius, strength }
-    },
-
-    // Bulge(ch, ...) — a soft local swell at channel ch's last onset.
-    "Bulge" <c:ChanRef> "{" <a:NamedArgList> "}" => {
-        let (radius, amount, mirror) = h::extract_bulge_args(a);
-        WarpOp::Bulge { ch: c, radius, amount, mirror }
-    },
 
     // Raking(...) — light a channel's height field with a NAMED light.
     "Raking" "{" "from" ":" <c:Chan> "," "light" ":" <n:Name> "}" =>
@@ -324,7 +276,13 @@ Op: WarpOp = {
         let (gain, grain, cap) = h::take_medium_arg3(a, "Deposit", "gain", 0.2, "grain", 0.0, "cap", 0.0);
         WarpOp::Deposit { field: f, gain, grain, cap }
     },
-    "Set" <f:Chan> <e:BareOrParenArg> => WarpOp::Set { field: f, value: e },
+    // COLOUR FROM AN EXPRESSION. `Set F (e)` writes e into every channel of
+    // F, and inside e the name F means that channel's own value —
+    // `Set RGB (pow(RGB, 0.9))` is a gamma. `Set RGB (r, g, b)` writes the
+    // channels one each, all worked out before any is written.
+    "Set" <f:Chan> <e:BareOrParenArg> => h::set(f, vec![e]),
+    "Set" <f:Chan> "(" <a:Expr> "," <b:Expr> ")" => h::set(f, vec![a, b]),
+    "Set" <f:Chan> "(" <a:Expr> "," <b:Expr> "," <c:Expr> ")" => h::set(f, vec![a, b, c]),
     "Raymarch" "{" <a:NamedArgList> "}" => {
         let (fog, gain) = h::take_medium_arg2(a, "Raymarch", "fog", 1.2, "gain", 1.0);
         WarpOp::Raymarch { fog, gain }
@@ -362,29 +320,19 @@ Op: WarpOp = {
     },
     "Paint" "(" <n:IDENT> ")" => WarpOp::Paint(n.to_string()),
 
-    "Background" "{" <a:BgArgList> "}" => {
-        let f = h::extract_background_args(a);
-        WarpOp::Background {
-            top_r: f.0, top_g: f.1, top_b: f.2,
-            bot_r: f.3, bot_g: f.4, bot_b: f.5,
-            split: f.6, soft: f.7,
-        }
-    },
     "Opaque"   => WarpOp::Opaque,
     "Persist"  => WarpOp::Persist,
     "AsIs"     => WarpOp::AsIs,
 
     "Raw" <s:RAW_WGSL_LIT> => WarpOp::Raw(s[1..s.len()-1].to_string()),
 
-    // Compositors taking a sub-pipeline. The "extra" expr is positional and
-    // separated by a comma; `Blend`/`Modulate` use it as their amount.
+    // TWO IMAGES INTO ONE. Three folds, each over all four channels: the sum
+    // is `Overlay`, the product is `Multiply`, the greater is `Max`. Every
+    // other way of combining (`screen`, `blend`, `mask`, `over`) is a library
+    // line over these and `Set`. `Modulate` is not a combine — it bends this
+    // image by the other.
     "Max"      "(" <p:SubPipe> ")" => WarpOp::Max(Box::new(p)),
-    "Screen"   "(" <p:SubPipe> ")" => WarpOp::Screen(Box::new(p)),
-    "Mask"     "(" <p:SubPipe> ")" => WarpOp::Mask(Box::new(p)),
     "Multiply" "(" <p:SubPipe> ")" => WarpOp::Multiply(Box::new(p)),
-    "Over"     "(" <p:SubPipe> ")" => WarpOp::Over(Box::new(p)),
-    "Mix"      "(" <p:SubPipe> "," <e:Expr> ")" => WarpOp::Mix(Box::new(p), e),
-    "Mix"      "(" <p:SubPipe> ")"                => WarpOp::Mix(Box::new(p), WarpExpr::DefaultLit(0.5)),
     "Modulate" "(" <p:SubPipe> "," <e:Expr> ")" => WarpOp::Modulate(Box::new(p), e),
     "Modulate" "(" <p:SubPipe> ")" => WarpOp::Modulate(Box::new(p), WarpExpr::DefaultLit(0.1)),
 
@@ -441,7 +389,7 @@ OverlayLayer: Vec<WarpOp> = {
     },
     // An item that is its own image: nothing of the current one, plus it.
     <src:SrcExpr> <ops:PipeTail> => h::sourced_item(WarpPipeline { source: src, ops }),
-    <n:Name> => h::sourced_item(WarpPipeline { source: Source::SceneOf(n.to_string()), ops: Vec::new() }),
+    <n:Name> <ops:PipeTail> => h::sourced_item(WarpPipeline { source: Source::SceneOf(n.to_string()), ops }),
 };
 
 SeqPhaseList: Vec<SeqPhase> = {
@@ -511,29 +459,6 @@ NamedArg: (String, WarpExpr) = {
     // established arg key of `Propagate { step: … }`. Accept the keyword
     // spelling as a key so existing files keep parsing (the `by` lesson).
     "step" ":" <e:Expr> => ("step".to_string(), e),
-};
-
-BgArgList: Vec<(String, BgArgVal)> = {
-    => vec![],
-    <first:BgArg> <rest:BgArgTail> => {
-        let mut v = vec![first];
-        v.extend(rest);
-        v
-    },
-};
-BgArgTail: Vec<(String, BgArgVal)> = {
-    => vec![],
-    "," <a:BgArg> <rest:BgArgTail> => {
-        let mut v = vec![a];
-        v.extend(rest);
-        v
-    },
-};
-BgArg: (String, BgArgVal) = {
-    <name:Name> ":" "(" <r:Expr> "," <g:Expr> "," <b:Expr> ")" =>
-        (name, BgArgVal::Tuple3(r, g, b)),
-    <name:Name> ":" <e:NonParenExpr> =>
-        (name, BgArgVal::Scalar(e)),
 };
 
 // ---------------------------------------------------------------------------
@@ -624,8 +549,9 @@ Factor: WarpExpr = {
     "Clock" => WarpExpr::Clock,
     // where this pixel is: draw units from the centre, y up
     "Tau" => WarpExpr::DefaultLit(std::f32::consts::TAU),
-    // canvas width over height
-    "Aspect" => WarpExpr::Field("Aspect".into()),
+    // the canvas, in draw units: `X` runs from -Width/2 to Width/2
+    "Width" => WarpExpr::Field("Width".into()),
+    "Height" => WarpExpr::Field("Height".into()),
     // smooth noise in [-1, 1): the same read, and the same numbers, as in a draw
     "Noise" "(" <a:Expr> <rest:("," <Expr>)*> ")" => {
         let mut v = vec![a];
@@ -668,24 +594,10 @@ UnaryFn: MathFn = {
     "sin" => MathFn::Sin, "cos" => MathFn::Cos, "abs" => MathFn::Abs,
     "floor" => MathFn::Floor, "ceil" => MathFn::Ceil, "sqrt" => MathFn::Sqrt, "exp" => MathFn::Exp,
 };
-BinaryFn: MathFn = { "pow" => MathFn::Pow, "Wrap" => MathFn::Wrap, "step" => MathFn::Step };
+BinaryFn: MathFn = { "pow" => MathFn::Pow, "Wrap" => MathFn::Wrap, "step" => MathFn::Step, "atan2" => MathFn::Atan2 };
 TernaryFn: MathFn = { "clamp" => MathFn::Clamp, "mix" => MathFn::Mix, "smoothstep" => MathFn::Smoothstep };
 VariadicFn: MathFn = { "min" => MathFn::Min, "max" => MathFn::Max };
 
-NonParenExpr: WarpExpr = {
-    <l:NonParenExpr> "+" <r:Term> =>
-        WarpExpr::Bin(BinOp::Add, Box::new(l), Box::new(r)),
-    <l:NonParenExpr> "-" <r:Term> =>
-        WarpExpr::Bin(BinOp::Sub, Box::new(l), Box::new(r)),
-    <t:NonParenTerm> => t,
-};
-NonParenTerm: WarpExpr = {
-    <l:NonParenTerm> "*" <r:Factor> =>
-        WarpExpr::Bin(BinOp::Mul, Box::new(l), Box::new(r)),
-    <l:NonParenTerm> "/" <r:Factor> =>
-        WarpExpr::Bin(BinOp::Div, Box::new(l), Box::new(r)),
-    <f:NonParenFactor> => f,
-};
 NonParenFactor: WarpExpr = {
     <n:Num> => WarpExpr::Lit(n),
     "Hit" "(" <c:ChanRef> ")" => WarpExpr::Hit(c),

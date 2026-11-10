@@ -56,6 +56,9 @@ pub enum MathFn {
     Wrap,
     /// `step(edge, x)` — 0 below the edge, 1 at/above. The threshold primitive.
     Step,
+    /// `atan2(y, x)` — the angle of a direction, in radians. What a fold
+    /// around the centre (a kaleidoscope) is written with.
+    Atan2,
     // ternary
     Clamp,
     Mix,
@@ -81,6 +84,7 @@ impl MathFn {
             MathFn::Clamp => "clamp",
             MathFn::Mix => "mix",
             MathFn::Step => "step",
+            MathFn::Atan2 => "atan2",
             MathFn::Smoothstep => "smoothstep",
         }
     }
@@ -305,6 +309,12 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
             "LBase" => "LBase".into(),
             // canvas width over height
             "Aspect" => "Aspect".into(),
+            // the canvas, in draw units
+            "Width" => "(Aspect / WorldX)".into(),
+            "Height" => "(1.0 / WorldY)".into(),
+            // inside `Set F (…)`: F itself, one channel at a time. Codegen
+            // puts the channel in.
+            "Self" => "k_self".into(),
             other => {
                 eprintln!("[warp] unresolved field `{}` in expression — emitting 0.0", other);
                 "0.0".into()
@@ -321,9 +331,14 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
         // produces these, so the arms are safe inert fallbacks.
         Expr::Cycle(_) | Expr::Rand(_) | Expr::Choose(_) => "0.0".to_string(),
         Expr::Hit(ch) => format!("hit({}u)", ch.idx()),
-        Expr::HitX(ch) => format!("hit_x({}u)", ch.idx()),
-        Expr::HitY(ch) => format!("hit_y({}u)", ch.idx()),
-        Expr::Dist(ch) => format!("k_hit_dist({}u, uv)", ch.idx()),
+        // Where the part's last note landed, and how far this pixel is from
+        // it — in draw units from the centre, y up, like `X` and `Y`.
+        Expr::HitX(ch) => format!("((hit_x({}u) - 0.5) * Aspect / WorldX)", ch.idx()),
+        Expr::HitY(ch) => format!("((0.5 - hit_y({}u)) / WorldY)", ch.idx()),
+        Expr::Dist(ch) => format!(
+            "length(vec2<f32>((uv.x - hit_x({c}u)) * Aspect / WorldX, (uv.y - hit_y({c}u)) / WorldY))",
+            c = ch.idx()
+        ),
         Expr::HitAge(ch) => format!("hit_age({}u)", ch.idx()),
         // Unresolved loop placeholders (should be rewritten pre-codegen); the
         // warp live clock is `time`, so degrade to that.
@@ -420,6 +435,42 @@ pub fn for_each_subexpr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     }
 }
 
+/// Mutable twin of [`for_each_subexpr`].
+pub fn for_each_child_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
+    match e {
+        Expr::Sin { freq, amp } => {
+            f(freq);
+            f(amp);
+        }
+        Expr::Call(_, args) | Expr::Cycle(args) | Expr::Choose(args) | Expr::Noise(args) => {
+            for a in args.iter_mut() {
+                f(a);
+            }
+        }
+        Expr::Bin(_, a, b) => {
+            f(a);
+            f(b);
+        }
+        Expr::Rand(a) => f(a),
+        Expr::Lit(_)
+        | Expr::DefaultLit(_)
+        | Expr::Clock
+        | Expr::Note(_)
+        | Expr::Stroke
+        | Expr::Mark(_)
+        | Expr::Age
+        | Expr::LoopName(_)
+        | Expr::LoopPhase(_)
+        | Expr::UserParam { .. }
+        | Expr::Field(_)
+        | Expr::Hit(_)
+        | Expr::HitX(_)
+        | Expr::HitY(_)
+        | Expr::Dist(_)
+        | Expr::HitAge(_) => {}
+    }
+}
+
 /// Depth-first over an expression and every sub-expression, itself included.
 pub fn visit_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     f(e);
@@ -466,6 +517,7 @@ pub fn as_const(e: &Expr) -> Option<f64> {
                 MathFn::Clamp => g(0).clamp(g(1).min(g(2)), g(1).max(g(2))),
                 MathFn::Mix => g(0) + (g(1) - g(0)) * g(2),
                 MathFn::Step => if g(1) >= g(0) { 1.0 } else { 0.0 },
+                MathFn::Atan2 => g(0).atan2(g(1)),
                 MathFn::Smoothstep => {
                     let t = ((g(2) - g(0)) / (g(1) - g(0)).max(1e-9)).clamp(0.0, 1.0);
                     t * t * (3.0 - 2.0 * t)

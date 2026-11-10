@@ -110,14 +110,8 @@ pub enum WarpOp {
     /// `(dx, dy)` / `Xa` / `Ya`: the image moved, in draw units, y up.
     Scroll(WarpExpr, WarpExpr),
     // UV transforms
-    Swirl(WarpExpr),
-    Fold(WarpExpr),
-    Kaleid(WarpExpr),
-    ChromaShift(WarpExpr),
     // Color ops
     Decay(WarpExpr),
-    Hue(WarpExpr),
-    Gamma(WarpExpr),
     /// Soft-knee tonemap: `color = color / (1 + color * K)`. Caps highlights
     /// near `1/K` without clipping — essential for additive feedback chains.
     Knee(WarpExpr),
@@ -126,61 +120,8 @@ pub enum WarpOp {
     /// 0.0 = invisible, >1.0 = boost.
     Gain(WarpExpr),
     Tint(WarpExpr, WarpExpr, WarpExpr),
-    /// Map sampled-color luminance through a cosine palette with given offset.
-    Palette(WarpExpr),
     /// 9-tap box blur of the current source at the current uv (radius in texels).
     Blur(WarpExpr),
-    /// Radial darkening from frame edges — fades the corners toward
-    /// black, leaving the centre at full brightness. Single-arg
-    /// `strength` ∈ [0, 1]: 0 disables, 0.5 = soft fade, 1.0 = hard
-    /// pinhole. Classic cinematic frame; gives a focal centre without
-    /// needing additional geometry.
-    Vignette(WarpExpr),
-    /// Colour quantisation — snaps RGB channels to N evenly-spaced
-    /// levels. `levels=4` produces cel-shaded / comic-book look;
-    /// `levels=2` is near-binary high contrast; `levels=16+` is barely
-    /// perceptible (smooth gradients survive). General-purpose
-    /// stylisation primitive; pairs naturally with Bloom + Knee
-    /// (quantise after tonemap → posterised neon).
-    Posterize(WarpExpr),
-    /// Sine displacement on UV — `Wave(freq, amp)` shifts UV.y by
-    /// `sin(uv.x * freq) * amp` so horizontal lines undulate into
-    /// vertical bands. Different from Modulate (which uses a separate
-    /// source as displacement field) and Swirl (which rotates around
-    /// origin): Wave is a directional shear. Stack two Waves with
-    /// orthogonal phases for fabric-ripple.
-    Wave { freq: WarpExpr, amp: WarpExpr },
-    /// A radial wave centered on channel `ch`'s most recent note onset —
-    /// the note is a stone dropped in the canvas. Rings expand from the
-    /// hit position at `speed`, spaced by `freq`, displacing UV radially
-    /// by `amp`, the whole effect gated by the channel's hit envelope
-    /// (silent channel = no displacement). `Ripple(0, freq: 40, speed: 6,
-    /// amp: 0.02)`. UV op: place BEFORE Decay/Add like Scale/Swirl.
-    Ripple { ch: HitRef, freq: WarpExpr, speed: WarpExpr, amp: WarpExpr },
-    /// A pool of colored light blooming AT channel `ch`'s most recent note
-    /// onset, fading with its envelope — the canvas lights up where the
-    /// music touches it. `Glow(0, r: 1, g: 0.8, b: 0.5, size: 0.25)`.
-    /// Color op (additive): safe anywhere in the chain.
-    Glow { ch: HitRef, r: WarpExpr, g: WarpExpr, b: WarpExpr, size: WarpExpr },
-    /// A vortex centered on channel `ch`'s most recent note onset — the
-    /// note STIRS the pool where it lands. Rotates the accumulated field
-    /// around the hit position, falling off over `radius` (uv units) and
-    /// gated by the hit envelope, so the liquid swirls on the hit and
-    /// stills as it fades. Negative `strength` = counter-clockwise.
-    /// `Stir(0, radius: 0.3, strength: 1.0)`. UV op: place before Decay/Add.
-    Stir { ch: HitRef, radius: WarpExpr, strength: WarpExpr },
-    /// THE generic hit-centered displacement primitive — Ripple, Bulge and
-    /// Stir are idioms of it. Displaces sampling around the part's most
-    /// recent onset: `radial` moves along the away-from-hit direction
-    /// (positive = outward), `tangent` around it (positive = counter-
-    /// clockwise). Both take full expressions; combine with Dist/HitAge/
-    /// Hit to build any impact response:
-    /// `Displace bd { radial: sin(Dist(bd) * 40 - HitAge(bd) * 6) * 0.02 * Hit(bd) }`.
-    Displace { ch: HitRef, radial: WarpExpr, tangent: WarpExpr },
-    /// A soft local swell at channel `ch`'s most recent onset: the region
-    /// magnifies/distorts gently (falloff over `radius`), gated by the hit
-    /// envelope, relaxing as it fades. `Bulge(0, radius: 0.22, amount: 0.05)`.
-    Bulge { ch: HitRef, radius: WarpExpr, amount: WarpExpr, mirror: WarpExpr },
     /// THE COLLAPSE: treat the incoming source as a HEIGHT FIELD (luminance
     /// = elevation) and render it as a lit 3D relief flattened to 2D — the
     /// Lieberman move: form shown as smooth gradient, not as objects.
@@ -258,7 +199,11 @@ pub enum WarpOp {
     /// organism * organism - 0.11 * organism, 0.0, 1.0))` — which makes
     /// reaction terms, custom gates and init idioms expressible without Raw.
     /// SEQUENTIAL semantics: later ops (and later Sets) see the new value.
-    Set { field: Chan, value: WarpExpr },
+    ///
+    /// One value is written to every channel of F, and inside it F's own
+    /// name reads that channel (`Field("Self")`). Several values are one per
+    /// channel, all worked out before any is written.
+    Set { field: Chan, value: Vec<WarpExpr> },
     /// Write the composition's marks (Scene) into a field — the one step every
     /// medium needs, previously hand-rolled in Raw. A multi-channel field takes
     /// Scene's matching channels; a single channel takes Scene's luminance
@@ -353,18 +298,6 @@ pub enum WarpOp {
     /// Backticks delimit; contents pass through unchanged. Use for
     /// custom per-pixel ops the structured vocabulary doesn't cover.
     Raw(String),
-    /// Paint a static 2-band color gradient as the canvas. Useful for
-    /// compositions whose subject IS a color field (Rothko, Hokusai, Munch).
-    /// `Background(top_r, top_g, top_b, bot_r, bot_g, bot_b, split, soft)` —
-    /// top color above `split` (uv.y), bottom color below; `soft` controls
-    /// the smoothstep band-edge width (0 = hard line, 0.1 = soft fade).
-    /// Replaces hand-rolled raw WGSL gradient blocks; runs after the rest
-    /// of the warp chain so brushes pop above the field.
-    Background {
-        top_r: WarpExpr, top_g: WarpExpr, top_b: WarpExpr,
-        bot_r: WarpExpr, bot_g: WarpExpr, bot_b: WarpExpr,
-        split: WarpExpr, soft: WarpExpr,
-    },
     /// Time-multiplexed sub-pipelines. Each phase runs for its `length`
     /// seconds (interpreted in top-level `l` units). The cycle repeats
     /// indefinitely, gated by `params.time % cycle_length`.
@@ -402,23 +335,9 @@ pub enum WarpOp {
     // Compositors — take another pipeline as arg.
     Max(Box<WarpPipeline>),
     Add(Box<WarpPipeline>),
-    Screen(Box<WarpPipeline>),
-    /// COVERAGE combine — the mask: C × luminance(sub), rgb AND a
-    /// (premultiplied: emission and coverage scale together, no fringes).
-    /// The compositor that makes a layer exist-SOMEWHERE. Sub-pipeline is
-    /// the mask image; `Mask(name)` sugars to `Mask(Scene(name))`.
-    Mask(Box<WarpPipeline>),
-    /// COLOR combine: C.rgb × sub.rgb (tint/darken). Alpha untouched.
+    /// The product, channel by channel, all four — so coverage multiplies
+    /// too. (`Multiply(x | Set A 1)` leaves coverage alone.)
     Multiply(Box<WarpPipeline>),
-    /// Porter-Duff composite: the sub-pipeline's image lands ON TOP.
-    Over(Box<WarpPipeline>),
-    /// Mix two pipelines: `Mix(p, amount)` — `amount` ∈ [0,1] picks the
-    /// weighting between the current source and the sub-pipeline's output
-    /// (0 = current only, 1 = sub only). Renamed from `Blend` to avoid
-    /// colliding with audio's `Blend <color> <amount>` op which has a
-    /// completely different signature and semantic ("tint a brush with a
-    /// CSS color" vs "weighted mix of two visual streams").
-    Mix(Box<WarpPipeline>, WarpExpr),
     /// Hydra-style displacement: run the sub-pipeline to a color, then use
     /// its `rg` channels (centered around 0.5) as per-pixel UV offset
     /// scaled by `amount`. The killer composition primitive — any stream
@@ -489,12 +408,8 @@ pub enum Nested<'a> {
 pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
     match op {
         WarpOp::Max(sub)
-        | WarpOp::Mask(sub)
         | WarpOp::Multiply(sub)
-        | WarpOp::Over(sub)
         | WarpOp::Add(sub)
-        | WarpOp::Screen(sub)
-        | WarpOp::Mix(sub, _)
         | WarpOp::Modulate(sub, _)
         | WarpOp::Iterate(_, sub) => f(Nested::Pipeline(sub)),
         WarpOp::Overlay { layers } => {
@@ -514,26 +429,11 @@ pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
         WarpOp::Scale { .. }
         | WarpOp::Rotate { .. }
         | WarpOp::Scroll { .. }
-        | WarpOp::Swirl { .. }
-        | WarpOp::Fold { .. }
-        | WarpOp::Kaleid { .. }
-        | WarpOp::ChromaShift { .. }
         | WarpOp::Decay { .. }
-        | WarpOp::Hue { .. }
-        | WarpOp::Gamma { .. }
         | WarpOp::Knee { .. }
         | WarpOp::Gain { .. }
         | WarpOp::Tint { .. }
-        | WarpOp::Palette { .. }
         | WarpOp::Blur { .. }
-        | WarpOp::Vignette { .. }
-        | WarpOp::Posterize { .. }
-        | WarpOp::Wave { .. }
-        | WarpOp::Ripple { .. }
-        | WarpOp::Glow { .. }
-        | WarpOp::Stir { .. }
-        | WarpOp::Displace { .. }
-        | WarpOp::Bulge { .. }
         | WarpOp::Raking { .. }
         | WarpOp::Relief { .. }
         | WarpOp::Stain { .. }
@@ -553,7 +453,6 @@ pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
         | WarpOp::Paint { .. }
         | WarpOp::Opaque { .. }
         | WarpOp::Raw { .. }
-        | WarpOp::Background { .. }
         | WarpOp::FitLength { .. }
         | WarpOp::AsIs { .. }
         | WarpOp::Mute { .. } => {}
@@ -594,12 +493,8 @@ pub enum NestedMut<'a> {
 pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a>)) {
     match op {
         WarpOp::Max(sub)
-        | WarpOp::Mask(sub)
         | WarpOp::Multiply(sub)
-        | WarpOp::Over(sub)
         | WarpOp::Add(sub)
-        | WarpOp::Screen(sub)
-        | WarpOp::Mix(sub, _)
         | WarpOp::Modulate(sub, _)
         | WarpOp::Iterate(_, sub) => f(NestedMut::Pipeline(sub)),
         WarpOp::Overlay { layers } => {
@@ -616,26 +511,11 @@ pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a
         WarpOp::Scale { .. }
         | WarpOp::Rotate { .. }
         | WarpOp::Scroll { .. }
-        | WarpOp::Swirl { .. }
-        | WarpOp::Fold { .. }
-        | WarpOp::Kaleid { .. }
-        | WarpOp::ChromaShift { .. }
         | WarpOp::Decay { .. }
-        | WarpOp::Hue { .. }
-        | WarpOp::Gamma { .. }
         | WarpOp::Knee { .. }
         | WarpOp::Gain { .. }
         | WarpOp::Tint { .. }
-        | WarpOp::Palette { .. }
         | WarpOp::Blur { .. }
-        | WarpOp::Vignette { .. }
-        | WarpOp::Posterize { .. }
-        | WarpOp::Wave { .. }
-        | WarpOp::Ripple { .. }
-        | WarpOp::Glow { .. }
-        | WarpOp::Stir { .. }
-        | WarpOp::Displace { .. }
-        | WarpOp::Bulge { .. }
         | WarpOp::Raking { .. }
         | WarpOp::Relief { .. }
         | WarpOp::Stain { .. }
@@ -655,7 +535,6 @@ pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a
         | WarpOp::Paint { .. }
         | WarpOp::Opaque { .. }
         | WarpOp::Raw { .. }
-        | WarpOp::Background { .. }
         | WarpOp::FitLength { .. }
         | WarpOp::AsIs { .. }
         | WarpOp::Mute { .. } => {}
@@ -713,26 +592,15 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
         // Single-expression ops.
         WarpOp::Scale(x)
         | WarpOp::Rotate(x)
-        | WarpOp::Swirl(x)
-        | WarpOp::Fold(x)
-        | WarpOp::Kaleid(x)
-        | WarpOp::ChromaShift(x)
         | WarpOp::Decay(x)
-        | WarpOp::Hue(x)
-        | WarpOp::Gamma(x)
         | WarpOp::Knee(x)
         | WarpOp::Gain(x)
-        | WarpOp::Palette(x)
         | WarpOp::Blur(x)
-        | WarpOp::Vignette(x)
-        | WarpOp::Posterize(x)
         | WarpOp::Iterate(x, _)
-        | WarpOp::Mix(_, x)
         | WarpOp::Modulate(_, x)
         | WarpOp::Relax { steps: x, .. } => e(x, f),
 
         WarpOp::Scroll(a, b)
-        | WarpOp::Wave { freq: a, amp: b }
         | WarpOp::Raymarch { fog: a, gain: b }
         | WarpOp::Bloom { threshold: a, strength: b } => {
             e(a, f);
@@ -745,30 +613,6 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
             e(c, f);
         }
 
-        WarpOp::Ripple { freq, speed, amp, .. } => {
-            e(freq, f);
-            e(speed, f);
-            e(amp, f);
-        }
-        WarpOp::Glow { r, g, b, size, .. } => {
-            e(r, f);
-            e(g, f);
-            e(b, f);
-            e(size, f);
-        }
-        WarpOp::Stir { radius, strength, .. } => {
-            e(radius, f);
-            e(strength, f);
-        }
-        WarpOp::Displace { radial, tangent, .. } => {
-            e(radial, f);
-            e(tangent, f);
-        }
-        WarpOp::Bulge { radius, amount, mirror, .. } => {
-            e(radius, f);
-            e(amount, f);
-            e(mirror, f);
-        }
         WarpOp::Relief { height, lx, ly, ambient } => {
             e(height, f);
             e(lx, f);
@@ -788,11 +632,6 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
             e(bleed, f);
             e(deposit, f);
             e(lift, f);
-        }
-        WarpOp::Background { top_r, top_g, top_b, bot_r, bot_g, bot_b, split, soft } => {
-            for x in [top_r, top_g, top_b, bot_r, bot_g, bot_b, split, soft] {
-                e(x, f);
-            }
         }
         // A phase's OPS are a child; its LENGTH is an operand of the Seq.
         WarpOp::Seq { phases } => {
@@ -830,7 +669,9 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
         }
         WarpOp::Set { field, value } => {
             f(Operand::Chan(field, ChanRole::Write));
-            e(value, f);
+            for v in value {
+                e(v, f);
+            }
         }
         WarpOp::Deposit { field, gain, grain, cap } => {
             f(Operand::Chan(field, ChanRole::Write));
@@ -856,10 +697,7 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
         // say it holds nothing.
         WarpOp::Max(_)
         | WarpOp::Add(_)
-        | WarpOp::Screen(_)
-        | WarpOp::Mask(_)
         | WarpOp::Multiply(_)
-        | WarpOp::Over(_)
         | WarpOp::Overlay { .. }
         | WarpOp::Paint(_)
         | WarpOp::Persist
@@ -893,26 +731,15 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
     match op {
         WarpOp::Scale(x)
         | WarpOp::Rotate(x)
-        | WarpOp::Swirl(x)
-        | WarpOp::Fold(x)
-        | WarpOp::Kaleid(x)
-        | WarpOp::ChromaShift(x)
         | WarpOp::Decay(x)
-        | WarpOp::Hue(x)
-        | WarpOp::Gamma(x)
         | WarpOp::Knee(x)
         | WarpOp::Gain(x)
-        | WarpOp::Palette(x)
         | WarpOp::Blur(x)
-        | WarpOp::Vignette(x)
-        | WarpOp::Posterize(x)
         | WarpOp::Iterate(x, _)
-        | WarpOp::Mix(_, x)
         | WarpOp::Modulate(_, x)
         | WarpOp::Relax { steps: x, .. } => e(x, f),
 
         WarpOp::Scroll(a, b)
-        | WarpOp::Wave { freq: a, amp: b }
         | WarpOp::Raymarch { fog: a, gain: b }
         | WarpOp::Bloom { threshold: a, strength: b } => {
             e(a, f);
@@ -925,30 +752,6 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
             e(c, f);
         }
 
-        WarpOp::Ripple { freq, speed, amp, .. } => {
-            e(freq, f);
-            e(speed, f);
-            e(amp, f);
-        }
-        WarpOp::Glow { r, g, b, size, .. } => {
-            e(r, f);
-            e(g, f);
-            e(b, f);
-            e(size, f);
-        }
-        WarpOp::Stir { radius, strength, .. } => {
-            e(radius, f);
-            e(strength, f);
-        }
-        WarpOp::Displace { radial, tangent, .. } => {
-            e(radial, f);
-            e(tangent, f);
-        }
-        WarpOp::Bulge { radius, amount, mirror, .. } => {
-            e(radius, f);
-            e(amount, f);
-            e(mirror, f);
-        }
         WarpOp::Relief { height, lx, ly, ambient } => {
             e(height, f);
             e(lx, f);
@@ -968,11 +771,6 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
             e(bleed, f);
             e(deposit, f);
             e(lift, f);
-        }
-        WarpOp::Background { top_r, top_g, top_b, bot_r, bot_g, bot_b, split, soft } => {
-            for x in [top_r, top_g, top_b, bot_r, bot_g, bot_b, split, soft] {
-                e(x, f);
-            }
         }
         WarpOp::Seq { phases } => {
             for p in phases.iter_mut() {
@@ -1008,7 +806,9 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
         }
         WarpOp::Set { field, value } => {
             f(OperandMut::Chan(field, ChanRole::Write));
-            e(value, f);
+            for v in value.iter_mut() {
+                e(v, f);
+            }
         }
         WarpOp::Deposit { field, gain, grain, cap } => {
             f(OperandMut::Chan(field, ChanRole::Write));
@@ -1032,10 +832,7 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
 
         WarpOp::Max(_)
         | WarpOp::Add(_)
-        | WarpOp::Screen(_)
-        | WarpOp::Mask(_)
         | WarpOp::Multiply(_)
-        | WarpOp::Over(_)
         | WarpOp::Overlay { .. }
         | WarpOp::Paint(_)
         | WarpOp::Persist

@@ -19,7 +19,7 @@ match {
     // Atoms / functions
     "Stroke", "Clock", "Mod", "Tau", "Note",
     "Count", "Cycle", "Rand", "Choose", "Age", "Time",
-    "X", "Y", "Z", "Random", "Noise",
+    "X", "Y", "Z", "Random", "Noise", "Width", "Height",
 
     // Note field names (matched after `Note .`)
     "x", "y", "z", "l", "t", "gain", "voice",
@@ -34,7 +34,7 @@ match {
     "Seq", "Overlay",
 
     // Pure math functions (lowercase) — Law-4 set; see dsl_expr::MathFn.
-    "sin", "cos", "abs", "floor", "ceil", "sqrt", "exp", "min", "max", "pow", "Wrap", "clamp", "mix",
+    "sin", "cos", "abs", "floor", "ceil", "sqrt", "exp", "min", "max", "pow", "Wrap", "clamp", "mix", "step", "smoothstep", "atan2",
 
     r"\s+"          => { },
     r"//[^\n]*"     => { },
@@ -189,6 +189,9 @@ Factor: DrawExpr = {
     "Y" => DrawExpr::Mark(MarkField::Y),
     "Z" => DrawExpr::Mark(MarkField::Z),
     "Random" => DrawExpr::Mark(MarkField::Random),
+    // the screen, in the units a move is written in
+    "Width" => DrawExpr::Field("Width".to_string()),
+    "Height" => DrawExpr::Field("Height".to_string()),
     "Noise" "(" <a:Expr> <rest:("," <Expr>)*> ")" => {
         let mut v = vec![a];
         v.extend(rest);
@@ -243,8 +246,8 @@ UnaryFn: MathFn = {
     "floor" => MathFn::Floor, "ceil" => MathFn::Ceil, "sqrt" => MathFn::Sqrt,
     "exp" => MathFn::Exp,
 };
-BinaryFn: MathFn = { "pow" => MathFn::Pow, "Wrap" => MathFn::Wrap };
-TernaryFn: MathFn = { "clamp" => MathFn::Clamp, "mix" => MathFn::Mix };
+BinaryFn: MathFn = { "pow" => MathFn::Pow, "Wrap" => MathFn::Wrap, "step" => MathFn::Step, "atan2" => MathFn::Atan2 };
+TernaryFn: MathFn = { "clamp" => MathFn::Clamp, "mix" => MathFn::Mix, "smoothstep" => MathFn::Smoothstep };
 VariadicFn: MathFn = { "min" => MathFn::Min, "max" => MathFn::Max };
 
 NoteFieldName: NoteField = {

@@ -34,13 +34,73 @@ struct CallSite {
     args: Vec<String>,
     /// Byte span of `name(args)` in the working source.
     span: (usize, usize),
+    /// Where each argument's text sits in the working source.
+    arg_spans: Vec<(usize, usize)>,
+}
+
+/// Where the text of an expanded source came from, byte for byte.
+///
+/// Expansion moves text: a template's header is cut out, a library word is
+/// replaced by its body. A tweak slider must write its number back to the
+/// file AS WRITTEN, so every byte of the output remembers the byte of the
+/// input it is a copy of, if it is one.
+#[derive(Debug, Clone, Default)]
+pub struct Origin {
+    /// Input offset of each output byte, or [`Origin::NONE`] for text the
+    /// expansion made up (a library body, a specialization's name).
+    at: Vec<u32>,
+    /// `0`, or 1 + an index into `tags`: this byte arrived as an argument.
+    tag: Vec<u16>,
+    /// `"gamma k"` — the word called and the parameter the argument filled.
+    tags: Vec<String>,
+}
+
+impl Origin {
+    const NONE: u32 = u32::MAX;
+
+    fn identity(len: usize) -> Self {
+        Origin { at: (0..len as u32).collect(), tag: vec![0; len], tags: Vec::new() }
+    }
+
+    fn tag_id(&mut self, label: String) -> u16 {
+        if let Some(i) = self.tags.iter().position(|t| *t == label) {
+            return i as u16 + 1;
+        }
+        self.tags.push(label);
+        self.tags.len() as u16
+    }
+
+    /// The input span that output bytes `a..b` are a straight copy of, and —
+    /// when they arrived as an argument to a word — which word and which
+    /// parameter. `None` when any of it was made up or it is not one run.
+    pub fn of(&self, a: usize, b: usize) -> Option<((usize, usize), Option<&str>)> {
+        if a >= b || b > self.at.len() {
+            return None;
+        }
+        let start = self.at[a];
+        for (k, i) in (a..b).enumerate() {
+            if self.at[i] == Self::NONE || self.at[i] != start + k as u32 {
+                return None;
+            }
+        }
+        let label = match self.tag[a] {
+            0 => None,
+            t => self.tags.get(t as usize - 1).map(String::as_str),
+        };
+        Some(((start as usize, start as usize + (b - a)), label))
+    }
 }
 
 /// Expand all parameterized defs + their call sites. Returns the transformed
 /// source (templates removed, specializations appended, calls rewritten to bare
 /// refs). Fast no-op path when the source declares no parameterized defs.
 pub fn expand(source: &str) -> Result<String, String> {
-    let (mut src, mut templates) = extract_templates(source)?;
+    expand_mapped(source).map(|(s, _)| s)
+}
+
+/// [`expand`], and where each byte of the result came from.
+pub fn expand_mapped(source: &str) -> Result<(String, Origin), String> {
+    let (mut src, mut templates, cut) = extract_templates(source)?;
     // The library: built-in templates, taken only where the piece has not
     // used the name itself — its own def (of any kind) wins.
     for (name, t) in prelude() {
@@ -49,12 +109,22 @@ pub fn expand(source: &str) -> Result<String, String> {
         }
     }
     if templates.is_empty() {
-        return Ok(source.to_string());
+        return Ok((source.to_string(), Origin::identity(source.len())));
     }
+    // Template headers were cut out: what is left keeps its old offsets.
+    let mut origin = Origin::default();
+    let mut cur = 0;
+    for (s, e) in cut.iter().chain(std::iter::once(&(source.len(), source.len()))) {
+        origin.at.extend(cur as u32..*s as u32);
+        cur = *e;
+    }
+    origin.tag = vec![0; origin.at.len()];
+    debug_assert_eq!(origin.at.len(), src.len());
+
     let mut generated: HashSet<String> = HashSet::new();
     for _ in 0..MAX_EXPANSIONS {
         let Some(call) = find_call(&src, &templates) else {
-            return Ok(src);
+            return Ok((src, origin));
         };
         let t = &templates[&call.name];
         if call.args.len() != t.params.len() {
@@ -71,7 +141,22 @@ pub fn expand(source: &str) -> Result<String, String> {
         // it. (A warp that begins with a source is a whole image, and is
         // specialized into its own def below.)
         if is_warp_fragment(t) {
-            let body = flatten(&substitute(&t.body, &t.params, &call.args));
+            let (body, pastes) = substitute_mapped(&flatten(&t.body), &t.params, &call.args);
+            // An argument's text keeps pointing at where it was written, and
+            // says which parameter it filled — so a number written in a call
+            // is as much a knob as one written on a primitive.
+            let mut at = vec![Origin::NONE; body.len()];
+            let mut tag = vec![0u16; body.len()];
+            for (out, arg) in pastes {
+                let (a, b) = call.arg_spans[arg];
+                let id = origin.tag_id(format!("{} {}", call.name, t.params[arg]));
+                for k in 0..b - a {
+                    at[out + k] = origin.at[a + k];
+                    tag[out + k] = if origin.tag[a + k] != 0 { origin.tag[a + k] } else { id };
+                }
+            }
+            origin.at.splice(call.span.0..call.span.1, at);
+            origin.tag.splice(call.span.0..call.span.1, tag);
             src.replace_range(call.span.0..call.span.1, &body);
             continue;
         }
@@ -81,8 +166,13 @@ pub fn expand(source: &str) -> Result<String, String> {
         if generated.insert(spec.clone()) {
             let body = substitute(&t.body, &t.params, &call.args);
             let kw = if t.keyword.is_empty() { String::new() } else { format!("{} ", t.keyword) };
-            src.push_str(&format!("\n{}{}{}{{{}}}\n", kw, spec, t.header_tail, body));
+            let text = format!("\n{}{}{}{{{}}}\n", kw, spec, t.header_tail, body);
+            origin.at.extend(std::iter::repeat(Origin::NONE).take(text.len()));
+            origin.tag.extend(std::iter::repeat(0).take(text.len()));
+            src.push_str(&text);
         }
+        origin.at.splice(call.span.0..call.span.1, std::iter::repeat(Origin::NONE).take(spec.len()));
+        origin.tag.splice(call.span.0..call.span.1, std::iter::repeat(0).take(spec.len()));
         src.replace_range(call.span.0..call.span.1, &spec);
     }
     Err("parameterized-def expansion exceeded depth (recursion without a base case?)".into())
@@ -130,7 +220,7 @@ pub const PRELUDE: &str = include_str!("../std/prelude.socool");
 
 fn prelude() -> &'static HashMap<String, Template> {
     static T: std::sync::OnceLock<HashMap<String, Template>> = std::sync::OnceLock::new();
-    T.get_or_init(|| extract_templates(PRELUDE).map(|(_, t)| t).unwrap_or_default())
+    T.get_or_init(|| extract_templates(PRELUDE).map(|(_, t, _)| t).unwrap_or_default())
 }
 
 /// Does the piece define `name` itself — `name = {`, `name(…) = {`, or after
@@ -156,7 +246,7 @@ fn defines_name(source: &str, name: &str) -> bool {
 
 /// Pull every `<kw> NAME(params) <tail> = { body }` template out of the source,
 /// returning the source with those headers removed and a name→template map.
-fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>), String> {
+fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>, Vec<(usize, usize)>), String> {
     let bytes = source.as_bytes();
     let mut templates: HashMap<String, Template> = HashMap::new();
     let mut cut: Vec<(usize, usize)> = Vec::new();
@@ -251,7 +341,7 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>)
         cur = *e;
     }
     out.push_str(&source[cur..]);
-    Ok((out, templates))
+    Ok((out, templates, cut))
 }
 
 /// The first `NAME(args)` call to a known template in `src`, or `None`.
@@ -291,10 +381,23 @@ fn find_call(src: &str, templates: &HashMap<String, Template>) -> Option<CallSit
                 let p = k;
                 if p < bytes.len() && bytes[p] == b'(' {
                     if let Some(close) = find_matching_paren(bytes, p) {
+                        let args = split_args(&src[p + 1..close]);
+                        // Arguments come back trimmed; they sit in the call
+                        // in order, with only commas and space between.
+                        let mut at = p + 1;
+                        let arg_spans = args
+                            .iter()
+                            .map(|a| {
+                                let s = at + src[at..close].find(a.as_str()).unwrap_or(0);
+                                at = s + a.len();
+                                (s, at)
+                            })
+                            .collect();
                         return Some(CallSite {
                             name: name.to_string(),
-                            args: split_args(&src[p + 1..close]),
+                            args,
                             span: (i, close + 1),
+                            arg_spans,
                         });
                     }
                 }
@@ -310,11 +413,14 @@ fn find_call(src: &str, templates: &HashMap<String, Template>) -> Option<CallSit
 /// Replace every token-boundary occurrence of each param with `(arg)`. Line
 /// comments are copied verbatim (no substitution inside them).
 fn substitute(body: &str, params: &[String], args: &[String]) -> String {
-    let map: HashMap<&str, &str> = params
-        .iter()
-        .map(String::as_str)
-        .zip(args.iter().map(String::as_str))
-        .collect();
+    substitute_mapped(body, params, args).0
+}
+
+/// [`substitute`], and where each argument landed: `(offset in the result,
+/// index of the argument)` for every paste.
+fn substitute_mapped(body: &str, params: &[String], args: &[String]) -> (String, Vec<(usize, usize)>) {
+    let map: HashMap<&str, usize> = params.iter().map(String::as_str).zip(0..args.len()).collect();
+    let mut pastes = Vec::new();
     let bytes = body.as_bytes();
     let mut out = String::with_capacity(body.len());
     let mut last = 0; // start of not-yet-copied region
@@ -336,11 +442,23 @@ fn substitute(body: &str, params: &[String], args: &[String]) -> String {
             // `strength` a param would corrupt the key.
             let is_named_key = k < bytes.len() && bytes[k] == b':';
             if !is_named_key {
-                if let Some(arg) = map.get(&body[i..k]) {
+                if let Some(&n) = map.get(&body[i..k]) {
+                    let arg = &args[n];
                     out.push_str(&body[last..i]);
-                    out.push('(');
+                    // Brackets are for arithmetic: they keep `1 - k`
+                    // whole inside `2 * k`. A name, a number, a call, an
+                    // image (`Scene`, `Osc { … } | Bm 1.2`) goes in as it
+                    // is — a parameter can then stand where only a name
+                    // or only an image may.
+                    let plain = !arg.is_empty() && !needs_brackets(arg);
+                    if !plain {
+                        out.push('(');
+                    }
+                    pastes.push((out.len(), n));
                     out.push_str(arg);
-                    out.push(')');
+                    if !plain {
+                        out.push(')');
+                    }
                     last = k;
                 }
             }
@@ -350,7 +468,23 @@ fn substitute(body: &str, params: &[String], args: &[String]) -> String {
         }
     }
     out.push_str(&body[last..]);
-    out
+    (out, pastes)
+}
+
+/// Is this argument arithmetic at its top level — an operator outside every
+/// bracket — and not a chain of ops (`|`)?
+fn needs_brackets(arg: &str) -> bool {
+    let (mut depth, mut op) = (0i32, false);
+    for b in arg.bytes() {
+        match b {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'|' if depth == 0 => return false,
+            b'+' | b'-' | b'*' | b'/' if depth == 0 => op = true,
+            _ => {}
+        }
+    }
+    op
 }
 
 /// Names declared by a visual def keyword anywhere in the source
@@ -469,7 +603,7 @@ mod tests {
     fn a_warp_with_no_source_is_spliced_where_it_is_called() {
         let src = "warp soften(k) = {\n    Blur k -- a comment\n    | Decay 0.9\n}\nwarp w = { Prev | soften(1.5) | Knee 0.3 }\n";
         let out = expand(src).unwrap();
-        assert!(out.contains("warp w = { Prev | Blur (1.5) | Decay 0.9 | Knee 0.3 }"), "{out}");
+        assert!(out.contains("warp w = { Prev | Blur 1.5 | Decay 0.9 | Knee 0.3 }"), "{out}");
         assert!(!out.contains("soften"), "{out}");
         // one that begins with a source is a whole image: its own def
         let src = "warp glow(k) = { Prev | Decay k }\nmain = { x | glow(0.9) }\n";
@@ -482,12 +616,12 @@ mod tests {
         // a library word, called inside a counted bracket
         let out = expand("draw d = { Overlay 4 [Xa 0..1 | jitter(0.01)] }\n").unwrap();
         assert!(out.contains("draw jitter__"), "{out}");
-        assert!(out.contains("((0.01) * Random"), "{out}");
+        assert!(out.contains("(0.01 * Random"), "{out}");
         assert!(!out.contains("jitter(0.01)"), "{out}");
         // the piece's own def of that name wins
         let own = "draw jitter(s) = { Xa s }\ndraw d = { jitter(0.5) }\n";
         let out = expand(own).unwrap();
-        assert!(out.contains("Xa (0.5)") && !out.contains("Random"), "{out}");
+        assert!(out.contains("Xa 0.5") && !out.contains("Random"), "{out}");
         // and a piece that never says the word is untouched
         let plain = "draw d = { Xa 0.1 }\n";
         assert_eq!(expand(plain).unwrap(), plain);
@@ -508,8 +642,8 @@ mod tests {
         assert!(!out.contains("glow(amp"));
         // specialization generated with args substituted (parenthesized)
         assert!(out.contains("warp glow__"), "specialized def: {out}");
-        assert!(out.contains("CurlFlow((0.01))"), "arg substituted: {out}");
-        assert!(out.contains("Decay (0.9)"), "arg substituted: {out}");
+        assert!(out.contains("CurlFlow(0.01)"), "arg substituted: {out}");
+        assert!(out.contains("Decay 0.9"), "arg substituted: {out}");
         // call rewritten to a bare ref (no parens)
         assert!(!out.contains("glow(0.01"), "call rewritten: {out}");
     }
@@ -542,7 +676,7 @@ mod tests {
         // `amp` is both a named-arg KEY and a VALUE — only the value expands.
         let src = "warp g(amp) = { Prev | CurlFlow { amp: amp, freq: 6 } }\nmain = { g(0.01) }";
         let out = expand(src).unwrap();
-        assert!(out.contains("CurlFlow { amp: (0.01), freq: 6 }"), "key kept, value expanded: {out}");
+        assert!(out.contains("CurlFlow { amp: 0.01, freq: 6 }"), "key kept, value expanded: {out}");
     }
 
     #[test]
@@ -554,7 +688,7 @@ mod tests {
         let out = expand(src).unwrap();
         assert!(!out.contains("pen(colour)"), "template removed: {out}");
         assert!(out.contains("\npen__"), "specialized at line start, no keyword: {out}");
-        assert!(out.contains("| (Color [#000000]) | mark"), "arg substituted: {out}");
+        assert!(out.contains("| Color [#000000] | mark"), "arg substituted: {out}");
         assert!(out.contains("ink = { pen__"), "call rewritten: {out}");
     }
 
@@ -591,9 +725,33 @@ mod tests {
         let out = expand(&inlined).unwrap();
 
         assert!(out.contains("warp glow__"), "specialized: {out}");
-        assert!(out.contains("Decay (0.9)"), "arg substituted: {out}");
+        assert!(out.contains("Decay 0.9"), "arg substituted: {out}");
         assert!(!out.contains("glow(0.9)"), "call rewritten: {out}");
         assert!(!out.contains("use \""), "import resolved: {out}");
         std::fs::remove_dir_all(&dir).ok();
     }
+    #[test]
+    fn an_argument_remembers_where_it_was_written() {
+        let src = "warp w = { Prev | gamma(1.25) | Decay 0.9 | chromashift(0.004) }\n";
+        let (out, origin) = expand_mapped(src).unwrap();
+        // Text written in the piece after a splice still maps to itself.
+        let a = out.find("0.9").unwrap();
+        let ((da, db), label) = origin.of(a, a + 3).unwrap();
+        assert_eq!((&src[da..db], label), ("0.9", None));
+        // A number passed to a library word maps to the call, and is named.
+        let a = out.find("1.25").unwrap();
+        let ((da, db), label) = origin.of(a, a + 4).unwrap();
+        assert_eq!((&src[da..db], label), ("1.25", Some("gamma k")));
+        // Used twice in the body: both uses are the one number in the file.
+        let hits: Vec<usize> = out.match_indices("0.004").map(|(i, _)| i).collect();
+        assert_eq!(hits.len(), 2, "{out}");
+        for h in hits {
+            let ((da, db), label) = origin.of(h, h + 5).unwrap();
+            assert_eq!((&src[da..db], label), ("0.004", Some("chromashift k")));
+        }
+        // The library's own numbers are nobody's.
+        let a = out.find("max(RGB, 0)").unwrap() + 9;
+        assert!(origin.of(a, a + 1).is_none());
+    }
+
 }
