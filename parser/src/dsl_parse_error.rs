@@ -358,6 +358,7 @@ fn moved_word(dsl: &str, word: &str) -> Option<&'static str> {
         ("warp", "Scroll") => "`Scroll(x, y)` is now `Xa d`, `Ya d` or `(dx, dy)`: how far the image moves, in a draw's units",
         ("warp", "Add") => "`Add (X)` is now `Overlay [AsIs, X]`",
         ("warp", "CurlFlow") => "`CurlFlow { amp, freq }` is now the library's `curl(amount, scale)`; scale is about half the old freq",
+        ("draw", "At") => "`At` is gone. A move outside a bracket acts on where the mark is on screen: `Xm` `Ym` pull a voice in or spread it, `Xa` `Ya` shift it, and `Xm 0 | Ym 0 | (x, y)` puts it at a place. Shapes are built inside a bracket, around the mark",
         ("warp", "Screen") => "`Screen (X)` is now the library's `screen(X)`",
         ("warp", "Mask") => "`Mask (X)` is now the library's `mask(X)`",
         ("warp", "Over") => "`Over (X)` is now the library's `over(X)`",

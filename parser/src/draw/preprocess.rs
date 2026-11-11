@@ -75,8 +75,14 @@ pub fn extract_draws(source: &str) -> Result<Preprocessed, PreprocessError> {
     }
 
     let name_set: HashSet<String> = draws.iter().map(|d| d.name.clone()).collect();
-    let (stripped, color_to_draw, inline_draws) =
+    let (stripped, color_to_draw, inline_draws, bad) =
         strip_chain_draw_ops(&out, &name_set);
+    // AN INLINE DRAW THAT DOES NOT PARSE IS AN ERROR, as a named one is. It
+    // used to be dropped with a line on stderr while the piece went on
+    // without it — "my visuals vanished", with nothing on screen to say why.
+    if let Some((name, err)) = bad.into_iter().next() {
+        return Err(PreprocessError::Parse { name: format!("{name} (inline draw)"), err });
+    }
 
     let mut all = draws;
     all.extend(inline_draws);
@@ -105,8 +111,10 @@ struct DefInfo {
 fn strip_chain_draw_ops(
     source: &str,
     draw_names: &HashSet<String>,
-) -> (String, HashMap<String, String>, Vec<DrawDef>) {
+) -> (String, HashMap<String, String>, Vec<DrawDef>, Vec<(String, ParseError)>) {
     let bytes = source.as_bytes();
+    // inline draws that did not parse, by the def they were written in
+    let mut bad: Vec<(String, ParseError)> = Vec::new();
 
     // Pass 1: collect top-level let bindings.
     let mut def_order: Vec<String> = Vec::new();
@@ -134,7 +142,7 @@ fn strip_chain_draw_ops(
                         if let Some(body_end) = find_matching_brace(bytes, k) {
                             let body = &source[k + 1..body_end];
                             let (stripped_body, draw_tags, has_color, tag_at) =
-                                scan_def_body(body, draw_names);
+                                scan_def_body(body, draw_names, &name, &mut bad);
                             if !defs.contains_key(&name) {
                                 def_order.push(name.clone());
                             }
@@ -262,7 +270,7 @@ fn strip_chain_draw_ops(
     }
     out.push_str(&source[cursor..]);
 
-    (out, index_to_draw, inline_draws)
+    (out, index_to_draw, inline_draws, bad)
 }
 
 fn reaches(from: &str, to: &str, defs: &HashMap<String, DefInfo>) -> bool {
@@ -278,7 +286,12 @@ fn reaches(from: &str, to: &str, defs: &HashMap<String, DefInfo>) -> bool {
     false
 }
 
-fn scan_def_body(body: &str, draw_names: &HashSet<String>) -> (String, Vec<DrawTagSource>, bool, Vec<usize>) {
+fn scan_def_body(
+    body: &str,
+    draw_names: &HashSet<String>,
+    def: &str,
+    bad: &mut Vec<(String, ParseError)>,
+) -> (String, Vec<DrawTagSource>, bool, Vec<usize>) {
     let scan = crate::dsl_extract::scan_def_body(body, b"draw", draw_names, /* allow_inline = */ true);
     let mut tags = Vec::with_capacity(scan.tags.len());
     // where each KEPT tag was in the stripped body (a malformed inline block
@@ -300,10 +313,7 @@ fn scan_def_body(body: &str, draw_names: &HashSet<String>) -> (String, Vec<DrawT
                         tags.push(DrawTagSource::Inline(pipe));
                         tag_at.push(at);
                     }
-                    Err(e) => eprintln!(
-                        "[draw] inline `| draw {{ … }}` block failed to parse and was \
-                         skipped (brush falls back to default rendering): {e:?}"
-                    ),
+                    Err(e) => bad.push((def.to_string(), e)),
                 }
             }
         }

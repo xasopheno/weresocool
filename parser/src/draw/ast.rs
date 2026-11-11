@@ -133,11 +133,6 @@ pub enum DrawOp {
     /// is cool.
     Warm(DrawExpr),
 
-    /// `At (x, y)` / `At (x, y, z)`: put the figure THERE on the canvas, in
-    /// the units `Xa` moves in, from the centre — not where the note's pan
-    /// and pitch put it. An axis left to the note (`Note.x` in the x slot,
-    /// or z unwritten) is `None`.
-    At { x: Option<DrawExpr>, y: Option<DrawExpr>, z: Option<DrawExpr> },
     /// Keep only the single (interpolated) mark at fraction `t` along the
     /// figure.
     Pick(DrawExpr),
@@ -201,7 +196,6 @@ pub fn for_each_child<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a [DrawOp])) {
         | DrawOp::Gradient { .. }
         | DrawOp::Into { .. }
         | DrawOp::Warm(..)
-        | DrawOp::At { .. }
         | DrawOp::Pick(..)
         | DrawOp::Lm(..)
         | DrawOp::AsIs => {}
@@ -227,7 +221,6 @@ pub fn for_each_child_mut<'a>(op: &'a mut DrawOp, f: &mut dyn FnMut(&'a mut Vec<
         | DrawOp::Gradient { .. }
         | DrawOp::Into { .. }
         | DrawOp::Warm(..)
-        | DrawOp::At { .. }
         | DrawOp::Pick(..)
         | DrawOp::Lm(..)
         | DrawOp::AsIs => {}
@@ -260,11 +253,6 @@ pub fn for_each_expr<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a DrawExpr)) {
         | DrawOp::Warm(e)
         | DrawOp::Pick(e)
         | DrawOp::Lm(e) => f(e),
-        DrawOp::At { x, y, z } => {
-            for e in [x, y, z].into_iter().flatten() {
-                f(e);
-            }
-        }
         DrawOp::TintSpan(stops) => {
             for c in stops {
                 for e in c {
@@ -309,11 +297,6 @@ pub fn for_each_expr_mut(op: &mut DrawOp, f: &mut dyn FnMut(&mut DrawExpr)) {
         | DrawOp::Warm(e)
         | DrawOp::Pick(e)
         | DrawOp::Lm(e) => f(e),
-        DrawOp::At { x, y, z } => {
-            for e in [x, y, z].into_iter().flatten() {
-                f(e);
-            }
-        }
         DrawOp::TintSpan(stops) => {
             for c in stops {
                 for e in c {

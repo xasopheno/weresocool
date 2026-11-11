@@ -25,17 +25,6 @@ pub fn move_op(k: MoveKind, mut v: Vec<DrawExpr>) -> DrawOp {
     }
 }
 
-/// `At (x, y[, z])`. An axis written as the note's own field for that axis
-/// (`Note.x` in the x slot) is left to the note.
-pub fn at_op(x: DrawExpr, y: DrawExpr, z: Option<DrawExpr>) -> DrawOp {
-    use crate::draw::ast::NoteField;
-    let keep = |e: DrawExpr, f: NoteField| match e {
-        DrawExpr::Note(g) if g == f => None,
-        e => Some(e),
-    };
-    DrawOp::At { x: keep(x, NoteField::X), y: keep(y, NoteField::Y), z: z.and_then(|z| keep(z, NoteField::Z)) }
-}
-
 /// One colour is a tint; several joined by `..` are a span.
 pub fn tint_op(mut v: Vec<crate::draw::ast::Rgba>) -> DrawOp {
     if v.len() == 1 {

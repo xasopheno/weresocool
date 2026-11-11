@@ -29,7 +29,7 @@ match {
     "Bm", "Am", "Ta", "Vm", "Direction",
     // Finishing, placing, time
     "Tint", "Gradient", "Into", "Warm",
-    "At", "Pick", "Lm",
+    "Pick", "Lm",
     // Structure
     "Seq", "Overlay",
 
@@ -105,10 +105,6 @@ Op: DrawOp = {
     // Warm — warm-cool at constant lightness; negative is cool.
     "Warm" <e:Expr> => DrawOp::Warm(e),
 
-    // At — put the figure there on the canvas. `Note.x` / `Note.y` / `Note.z`
-    // in its own slot leaves that axis to the note.
-    "At" <p:Tuple2> => h::at_op(p.0, p.1, None),
-    "At" "(" <x:Expr> "," <y:Expr> "," <z:Expr> ")" => h::at_op(x, y, Some(z)),
     "Pick" <e:Expr> => DrawOp::Pick(e),
 
     // Which way the mark goes over its life; `Vm` is how fast.
@@ -140,10 +136,6 @@ Value: Vec<DrawExpr> = {
         v.extend(rest);
         v
     },
-};
-
-Tuple2: (DrawExpr, DrawExpr) = {
-    "(" <x:Expr> "," <y:Expr> ")" => (x, y),
 };
 
 Colour: Rgba = {
