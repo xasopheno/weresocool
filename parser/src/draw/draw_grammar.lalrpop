@@ -25,7 +25,7 @@ match {
     "x", "y", "z", "l", "t", "gain", "voice",
 
     // Moves
-    "Xa", "Ya", "Za", "Xm", "Ym", "Zm", "Sm", "Rx", "Ry", "Rz",
+    "Xa", "Ya", "Za", "Xm", "Ym", "Zm", "Sm", "Smx", "Smy", "Smz", "Rx", "Ry", "Rz",
     "Bm", "Am", "Ta", "Vm", "Direction",
     // Finishing, placing, time
     "Tint", "Gradient", "Into", "Warm",
@@ -124,6 +124,7 @@ MoveWord: MoveKind = {
     "Xa" => MoveKind::Xa, "Ya" => MoveKind::Ya, "Za" => MoveKind::Za,
     "Xm" => MoveKind::Xm, "Ym" => MoveKind::Ym, "Zm" => MoveKind::Zm,
     "Sm" => MoveKind::Sm,
+    "Smx" => MoveKind::Smx, "Smy" => MoveKind::Smy, "Smz" => MoveKind::Smz,
     "Rx" => MoveKind::Rx, "Ry" => MoveKind::Ry, "Rz" => MoveKind::Rz,
     "Bm" => MoveKind::Bm, "Am" => MoveKind::Am, "Ta" => MoveKind::Ta,
     "Vm" => MoveKind::Vm,

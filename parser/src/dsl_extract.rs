@@ -225,6 +225,35 @@ pub(crate) fn scan_def_body(
             }
         }
 
+        // (d) a clause with nothing before it: `Seq [draw { Xa -1 }, …]`.
+        // An inline block standing where a term goes is that block applied to
+        // the notes as they are, so it is read as `AsIs | kw { … }` — the
+        // `AsIs` is written here and the tag lands after it like any other.
+        if allow_inline && matches_keyword(bytes, i, keyword) && {
+            let prev = bytes[..i].iter().rev().find(|b| !b.is_ascii_whitespace());
+            matches!(prev, None | Some(b'[') | Some(b',') | Some(b'('))
+        } {
+            let after = skip_ws(bytes, i + kw_len);
+            if after < bytes.len() && bytes[after] == b'{' {
+                if let Some(close) = find_matching_brace(bytes, after) {
+                    out.push_str("AsIs ");
+                    tag_pos.push(i);
+                    tag_out_pos.push(out.len());
+                    tags.push(RefTag::Inline {
+                        body: body[after + 1..close].to_string(),
+                        open: after,
+                        close,
+                    });
+                    for p in i..close + 1 {
+                        if bytes[p] == b'\n' { out.push('\n'); }
+                    }
+                    i = close + 1;
+                    while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
+                    continue;
+                }
+            }
+        }
+
         if matches_keyword(bytes, i, b"Color") {
             has_color = true;
             color_pos.push(i);

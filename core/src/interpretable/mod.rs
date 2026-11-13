@@ -174,7 +174,7 @@ pub fn preprocess_for_audio(
     base_dir: &std::path::Path,
     socool_path: Option<&std::path::Path>,
 ) -> Result<AudioSource, Error> {
-    use weresocool_parser::{canvas, color_def, dsl_compose, dsl_imports, dsl_let, dsl_params, draw, layer, light, palette, surface_dsl, text_def, warp};
+    use weresocool_parser::{canvas, color_def, dsl_compose, dsl_imports, dsl_let, dsl_params, dsl_surface, draw, layer, light, palette, surface_dsl, text_def, warp};
 
     let source = dsl_imports::resolve(raw, base_dir)
         .map_err(|e| Error::with_msg(format!("import: {e}")))?;
@@ -218,6 +218,11 @@ pub fn preprocess_for_audio(
     // to own, and a missing library here simply means no prelude, which is
     // exactly what a plain audio piece wants.
     let source = with_medium_library(source, base_dir);
+
+    // One way to write a draw and a warp: refuse the old spellings in what
+    // was written, then read the surface into the form the passes below take.
+    dsl_surface::check(&source).map_err(Error::with_msg)?;
+    let source = dsl_surface::lower(&source);
 
     let source = dsl_params::expand(&source)
         .map_err(|e| Error::with_msg(format!("parameterized def: {e}")))?;

@@ -352,7 +352,6 @@ pub enum Op {
 #[derive(Clone, PartialEq, Debug, Hash)]
 pub enum ExtOp {
     Color(u64),
-    WGSL(u64),
     /// Visual crossfade length as a RATIO of the l-basis (synthesis-inert;
     /// consumed by the kintaro backdrop layer). Composes multiplicatively
     /// like Lm/Fm: `| Fade 1/2 | Fade 1/2` == `Fade 1/4`.

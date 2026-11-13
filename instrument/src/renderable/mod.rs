@@ -135,7 +135,6 @@ pub struct RenderExt {
     /// memoized over the small set of distinct IDs. Color grading is already
     /// APPLIED here (`get_transformed_colors`) — these are post-grade IDs.
     pub colors: Vec<u64>,
-    pub wgsl: Vec<u64>,
     pub midi: Vec<u8>,
     /// Color gradient direction (if Some, use gradient distribution)
     pub color_gradient: Option<(f32, f32, f32)>,
@@ -162,7 +161,6 @@ impl RenderExt {
             layer_opacity: 1.0,
             attach: Vec::new(),
             colors: Vec::new(),
-            wgsl: Vec::new(),
             midi: Vec::new(),
             color_gradient: None,
             color_mix: 1.0,
@@ -190,7 +188,6 @@ impl RenderExt {
             layer_opacity,
             attach: v.attach.clone(),
             colors: point_op.get_transformed_colors(color_map).into_owned(),
-            wgsl: v.wgsl.clone(),
             midi: point_op.ext.midi.channels.clone(),
             color_gradient: v.color_distribution.gradient,
             color_mix: v.color_distribution.mix,

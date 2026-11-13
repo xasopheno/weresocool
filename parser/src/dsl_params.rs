@@ -100,6 +100,10 @@ pub fn expand(source: &str) -> Result<String, String> {
 
 /// [`expand`], and where each byte of the result came from.
 pub fn expand_mapped(source: &str) -> Result<(String, Origin), String> {
+    // The surface (`Draw { … }`, `name = { Draw { … } }`) read into the
+    // spelling everything below takes. Same length, so `Origin` is unmoved.
+    let lowered = crate::dsl_surface::lower(source);
+    let source = lowered.as_str();
     let (mut src, mut templates, cut) = extract_templates(source)?;
     // The library: built-in templates, taken only where the piece has not
     // used the name itself — its own def (of any kind) wins.
@@ -251,7 +255,7 @@ pub const PRELUDE: &str = include_str!("../std/prelude.socool");
 
 fn prelude() -> &'static HashMap<String, Template> {
     static T: std::sync::OnceLock<HashMap<String, Template>> = std::sync::OnceLock::new();
-    T.get_or_init(|| extract_templates(PRELUDE).map(|(_, t, _)| t).unwrap_or_default())
+    T.get_or_init(|| extract_templates(&crate::dsl_surface::lower(PRELUDE)).map(|(_, t, _)| t).unwrap_or_default())
 }
 
 /// Does the piece define `name` itself — `name = {`, `name(…) = {`, or after
@@ -282,6 +286,8 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>,
     let mut templates: HashMap<String, Template> = HashMap::new();
     let mut cut: Vec<(usize, usize)> = Vec::new();
     let visual = visual_def_names(source);
+    // Plain functions, kept aside: one that calls a template becomes one.
+    let mut natives: Vec<(String, Template, (usize, usize))> = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
         // Never match keywords inside a line comment (a `warp Seq(…)` mention in
@@ -348,22 +354,50 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>,
         }
         let Some(body_close) = find_matching_brace(bytes, brace) else { i += 1; continue };
         let name = source[j..k].to_string();
-        if kw.is_empty() && !routes_to_visual(&source[brace + 1..body_close], &visual) {
-            i = body_close + 1;
-            continue;
-        }
         let tmpl = Template {
             keyword: kw.to_string(),
             params,
             header_tail: source[close + 1..brace].to_string(),
             body: source[brace + 1..body_close].to_string(),
         };
+        if kw.is_empty() && !routes_to_visual(&source[brace + 1..body_close], &visual) {
+            natives.push((name, tmpl, (i, body_close + 1)));
+            i = body_close + 1;
+            continue;
+        }
         if templates.insert(name.clone(), tmpl).is_some() {
             return Err(format!("duplicate parameterized def `{name}`"));
         }
         cut.push((i, body_close + 1));
         i = body_close + 1;
     }
+
+    // A FUNCTION THAT CALLS A TEMPLATE IS ONE. A template is expanded as
+    // text, before any function runs; called from a plain function with that
+    // function's own parameter (`song(chords) = { … thing(chords) … }`), the
+    // text it is given is a name only the function binds, and the expanded
+    // def has nothing to bind it to. Expanded as text too, the function hands
+    // on what it was given. Until nothing changes: it may be a chain.
+    loop {
+        let before = natives.len();
+        let mut k = 0;
+        while k < natives.len() {
+            let calls = templates.keys().any(|t| calls_name(&natives[k].1.body, t));
+            if calls {
+                let (name, tmpl, span) = natives.remove(k);
+                if templates.insert(name.clone(), tmpl).is_some() {
+                    return Err(format!("duplicate parameterized def `{name}`"));
+                }
+                cut.push(span);
+            } else {
+                k += 1;
+            }
+        }
+        if natives.len() == before {
+            break;
+        }
+    }
+    cut.sort_unstable();
 
     let mut out = String::with_capacity(source.len());
     let mut cur = 0;
@@ -373,6 +407,30 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>,
     }
     out.push_str(&source[cur..]);
     Ok((out, templates, cut))
+}
+
+/// Does `body` call `name(…)` (outside a comment)?
+fn calls_name(body: &str, name: &str) -> bool {
+    let bytes = body.as_bytes();
+    let mut from = 0;
+    while let Some(off) = body[from..].find(name) {
+        let at = from + off;
+        from = at + name.len();
+        if at > 0 && is_ident_byte(bytes[at - 1]) {
+            continue;
+        }
+        if from < bytes.len() && is_ident_byte(bytes[from]) {
+            continue;
+        }
+        let line = body[..at].rfind('\n').map_or(0, |n| n + 1);
+        if body[line..at].contains("--") || body[line..at].contains("//") {
+            continue;
+        }
+        if skip_ws(bytes, from) < bytes.len() && bytes[skip_ws(bytes, from)] == b'(' {
+            return true;
+        }
+    }
+    false
 }
 
 /// The first `NAME(args)` call to a known template in `src`, or `None`.
@@ -723,6 +781,19 @@ mod tests {
         assert!(out.contains("\npen__"), "specialized at line start, no keyword: {out}");
         assert!(out.contains("| Color [#000000] | mark"), "arg substituted: {out}");
         assert!(out.contains("ink = { pen__"), "call rewritten: {out}");
+    }
+
+    #[test]
+    fn a_function_handing_its_parameter_to_a_template_is_expanded_too() {
+        // `thing` holds an inline draw, so it is expanded as text; `song`
+        // hands it its own parameter, which only `song` binds
+        let src = "thing(m) = {\n    m | draw { Sm 0.3 }\n}\n\nsong(m) = {\n    Overlay [thing(m), Fm 2]\n}\n\ntune = { Fm 1 }\nmain = { song(tune) }\n";
+        let out = expand(src).unwrap();
+        assert!(!out.contains("song(tune)"), "song specialized: {out}");
+        assert!(out.contains("tune | draw { Sm 0.3 }"), "argument handed on: {out}");
+        // and a function that calls no template stays a function
+        let plain = "song(m) = {\n    Overlay [m, Fm 2]\n}\nmain = { song(Fm 1) }\n";
+        assert_eq!(expand(plain).unwrap(), plain);
     }
 
     #[test]

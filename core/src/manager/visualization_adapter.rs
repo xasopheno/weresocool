@@ -123,7 +123,6 @@ impl VisualizationAdapter {
             // Colors filled in by the caller (typically via the cached path); empty here
             // is fine because the single-op variant is rarely the visualization driver.
             colors: render_op.ext.colors.iter().map(|c| c.to_string()).collect(),
-            wgsl: render_op.ext.wgsl.clone(),
             color_gradient: render_op.ext.color_gradient,
             color_mix: render_op.ext.color_mix,
         };
@@ -230,8 +229,7 @@ impl VisualizationAdapter {
                 event: render_op.event,
                 names: render_op.names.clone(),
                 colors: colors_strings.clone(),
-                wgsl: render_op.ext.wgsl.clone(),
-                color_gradient: render_op.ext.color_gradient,
+                    color_gradient: render_op.ext.color_gradient,
                 color_mix: render_op.ext.color_mix,
             };
 

@@ -3,73 +3,112 @@
 -- parameterized def, and a piece that defines the same name wins.
 
 -- scatter: every mark moved at random, each axis on its own, by up to s
-draw jitter(s) = { (s * Random, s * Random, s * Random) }
+jitter(s) = { Draw { (s * Random, s * Random, s * Random) } }
 
 -- a flash that settles: full brightness at birth, easing down to `target`.
 -- `rate` is how fast, over the mark's life (5 = most of the way by a fifth
 -- of its life).
-draw slew(target, rate) = { Bm (target + (1 - target) * exp(-Age * rate)) }
+slew(target, rate) = { Draw { Bm (target + (1 - target) * exp(-Age * rate)) } }
+
+-- gone early: nothing is left of the mark after `at` of its life (0 to 1).
+die(at) = { Draw { Am (1 - step(at, Age)) } }
+
+-- only sound: the voice puts no marks down at all, so nothing is drawn and
+-- nothing is computed for it. (`Sm 0` still makes every mark.)
+unseen() = { Draw { Overlay 0 [AsIs] } }
 
 -- stretch a figure drawn in a 1 x 1 square (-0.5 to 0.5 each way) over a
 -- box w across and h up. `fit(Width, Height)` is the whole screen.
-draw fit(w, h) = { Xm w | Ym h }
+fit(w, h) = { Draw { Xm w | Ym h } }
 
 -- bend: every mark moved through smooth noise of its own place, so marks
 -- that are near each other move together and a stroke stays a stroke.
 -- `scale` is how fine the bending is, `amount` how far. Each note bends
 -- its own way (`Count`).
-draw flow(scale, amount) = {
-    (amount * Noise(X * scale, Y * scale, Z * scale + Count),
-     amount * Noise(X * scale + 19.7, Y * scale, Z * scale + Count),
-     amount * Noise(X * scale, Y * scale + 43.3, Z * scale + Count))
+flow(scale, amount) = {
+    Draw {
+        (amount * Noise(X * scale, Y * scale, Z * scale + Count),
+         amount * Noise(X * scale + 19.7, Y * scale, Z * scale + Count),
+         amount * Noise(X * scale, Y * scale + 43.3, Z * scale + Count))
+    }
 }
 
 -- swirl without sinks: the image moved along the curl of a slow noise field
 -- — it stirs, and nothing piles up or thins out. `amount` is how far per
 -- frame, `scale` how fine the eddies are.
-warp curl(amount, scale) = {
-    (amount * (Noise(X * scale, Y * scale + 0.01, Clock * 0.12) - Noise(X * scale, Y * scale - 0.01, Clock * 0.12)) * 50,
-     amount * (Noise(X * scale - 0.01, Y * scale, Clock * 0.12) - Noise(X * scale + 0.01, Y * scale, Clock * 0.12)) * 50)
+curl(amount, scale) = {
+    Warp {
+        (amount * (Noise(X * scale, Y * scale + 0.01, Clock * 0.12) - Noise(X * scale, Y * scale - 0.01, Clock * 0.12)) * 50,
+         amount * (Noise(X * scale - 0.01, Y * scale, Clock * 0.12) - Noise(X * scale + 0.01, Y * scale, Clock * 0.12)) * 50)
+    }
 }
 
+
+-- ── THE IMAGE OVER TIME ────────────────────────────────────────────────────
+-- `Decay k` keeps k of the image each tick, and a tick is 1/60 of an l-unit:
+-- it already follows the piece's `l` and not the frame rate. These say the
+-- same thing as a LENGTH.
+
+-- the image gone (down to a hundredth) after n l-units
+fade(n) = { Warp { Decay (pow(0.01, 1 / (60 * max(n, 0.001)))) } }
+
+-- a trail that lasts `life` l-units, softened by `soft`: what was there fades,
+-- the new scene is laid on, and the sum is kept from burning out. Put any
+-- movement before it: `Prev | Sm 0.99 | trail(2, 0.5)`.
+trail(life, soft) = {
+    Warp {
+        Blur soft
+        | Decay (pow(0.01, 1 / (60 * max(life, 0.001))))
+        | Overlay [AsIs, Scene]
+        | Knee 0.5
+    }
+}
 
 -- ── THE IMAGE'S COLOUR ─────────────────────────────────────────────────────
 -- `Set RGB (…)` is colour from an expression; these are curves with names.
 
 -- the mids deepened (k over 1) or lifted (k under 1)
-warp gamma(k) = { Set RGB (pow(max(RGB, 0), k)) }
+gamma(k) = { Warp { Set RGB (pow(max(RGB, 0), k)) } }
 
 -- colour snapped to n levels
-warp posterize(n) = { Set RGB (floor(RGB * max(n, 1) + 0.5) / max(n, 1)) }
+posterize(n) = { Warp { Set RGB (floor(RGB * max(n, 1) + 0.5) / max(n, 1)) } }
 
 -- the corners darkened; k = 1 takes them to black
-warp vignette(k) = {
-    Bm (1 - k * smoothstep(0.3, 1, 2 * sqrt((X * X + Y * Y) / (Width * Width + Height * Height))))
+vignette(k) = {
+    Warp {
+        Bm (1 - k * smoothstep(0.3, 1, 2 * sqrt((X * X + Y * Y) / (Width * Width + Height * Height))))
+    }
 }
 
 -- every colour turned t turns round the colour wheel
-warp hue(t) = {
-    Set RGB (
-        R * cos(Tau * t) + (B - G) * 0.57735 * sin(Tau * t) + (R + G + B) / 3 * (1 - cos(Tau * t)),
-        G * cos(Tau * t) + (R - B) * 0.57735 * sin(Tau * t) + (R + G + B) / 3 * (1 - cos(Tau * t)),
-        B * cos(Tau * t) + (G - R) * 0.57735 * sin(Tau * t) + (R + G + B) / 3 * (1 - cos(Tau * t)))
+hue(t) = {
+    Warp {
+        Set RGB (
+            R * cos(Tau * t) + (B - G) * 0.57735 * sin(Tau * t) + (R + G + B) / 3 * (1 - cos(Tau * t)),
+            G * cos(Tau * t) + (R - B) * 0.57735 * sin(Tau * t) + (R + G + B) / 3 * (1 - cos(Tau * t)),
+            B * cos(Tau * t) + (G - R) * 0.57735 * sin(Tau * t) + (R + G + B) / 3 * (1 - cos(Tau * t)))
+    }
 }
 
 -- brightness mapped onto a rainbow, started `shift` of the way round
-warp palette(shift) = {
-    Set RGB (
-        0.5 + 0.5 * cos(Tau * (0.299 * R + 0.587 * G + 0.114 * B + shift)),
-        0.5 + 0.5 * cos(Tau * (0.299 * R + 0.587 * G + 0.114 * B + shift + 0.33)),
-        0.5 + 0.5 * cos(Tau * (0.299 * R + 0.587 * G + 0.114 * B + shift + 0.67)))
+palette(shift) = {
+    Warp {
+        Set RGB (
+            0.5 + 0.5 * cos(Tau * (0.299 * R + 0.587 * G + 0.114 * B + shift)),
+            0.5 + 0.5 * cos(Tau * (0.299 * R + 0.587 * G + 0.114 * B + shift + 0.33)),
+            0.5 + 0.5 * cos(Tau * (0.299 * R + 0.587 * G + 0.114 * B + shift + 0.67)))
+    }
 }
 
 -- a two-colour ground added behind: `top` colour above `split` (0 = bottom
 -- edge, 1 = top edge), `bottom` colour below, blended over `soft`
-warp background(tr, tg, tb, br, bg, bb, split, soft) = {
-    Set RGB (
-        R + mix(br, tr, smoothstep(split - soft - 0.0001, split + soft, 0.5 + Y / Height)),
-        G + mix(bg, tg, smoothstep(split - soft - 0.0001, split + soft, 0.5 + Y / Height)),
-        B + mix(bb, tb, smoothstep(split - soft - 0.0001, split + soft, 0.5 + Y / Height)))
+background(tr, tg, tb, br, bg, bb, split, soft) = {
+    Warp {
+        Set RGB (
+            R + mix(br, tr, smoothstep(split - soft - 0.0001, split + soft, 0.5 + Y / Height)),
+            G + mix(bg, tg, smoothstep(split - soft - 0.0001, split + soft, 0.5 + Y / Height)),
+            B + mix(bb, tb, smoothstep(split - soft - 0.0001, split + soft, 0.5 + Y / Height)))
+    }
 }
 
 -- ── THE IMAGE BENT ─────────────────────────────────────────────────────────
@@ -77,28 +116,34 @@ warp background(tr, tg, tb, br, bg, bb, split, soft) = {
 -- place show what is at (nx, ny), move by `(X - nx, Y - ny)`.
 
 -- the four quarters mirrored onto one, pulled in by e
-warp fold(e) = { (X - (abs(X) - e), Y - (abs(Y) - e)) }
+fold(e) = { Warp { (X - (abs(X) - e), Y - (abs(Y) - e)) } }
 
 -- level lines made to ripple
-warp wave(freq, amp) = { (0, amp * sin(X * freq)) }
+wave(freq, amp) = { Warp { (0, amp * sin(X * freq)) } }
 
 -- turned about the centre by t turns, more and less with distance and time
-warp swirl(t) = {
-    (X - (X * cos(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))
-          - Y * sin(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))),
-     Y - (X * sin(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))
-          + Y * cos(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))))
+swirl(t) = {
+    Warp {
+        (X - (X * cos(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))
+              - Y * sin(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))),
+         Y - (X * sin(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))
+              + Y * cos(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))))
+    }
 }
 
 -- one wedge of the image mirrored round the centre n times
-warp kaleid(n) = {
-    (X - sqrt(X * X + Y * Y) * cos(abs(Wrap(atan2(Y, X), Tau / max(n, 1)) - Tau / max(n, 1) / 2)),
-     Y - sqrt(X * X + Y * Y) * sin(abs(Wrap(atan2(Y, X), Tau / max(n, 1)) - Tau / max(n, 1) / 2)))
+kaleid(n) = {
+    Warp {
+        (X - sqrt(X * X + Y * Y) * cos(abs(Wrap(atan2(Y, X), Tau / max(n, 1)) - Tau / max(n, 1) / 2)),
+         Y - sqrt(X * X + Y * Y) * sin(abs(Wrap(atan2(Y, X), Tau / max(n, 1)) - Tau / max(n, 1) / 2)))
+    }
 }
 
 -- red a little larger, blue a little smaller: colour fringes toward the edges
-warp chromashift(k) = {
-    Overlay [Sm (1 + k) | Tint(1, 0, 0), Tint(0, 1, 0), Sm (1 - k) | Tint(0, 0, 1)]
+chromashift(k) = {
+    Warp {
+        Overlay [Sm (1 + k) | Tint(1, 0, 0), Tint(0, 1, 0), Sm (1 - k) | Tint(0, 0, 1)]
+    }
 }
 
 -- ── TWO IMAGES INTO ONE ────────────────────────────────────────────────────
@@ -107,23 +152,31 @@ warp chromashift(k) = {
 -- def's name, `Osc { … } | Bm 1.2`.
 
 -- lighten: what is dark in both stays dark, everything else lifts
-warp screen(x) = {
-    Set RGB (1 - RGB) | Multiply(x | Set RGB (1 - RGB) | Set A 1) | Set RGB (1 - RGB)
+screen(x) = {
+    Warp {
+        Set RGB (1 - RGB) | Multiply(x | Set RGB (1 - RGB) | Set A 1) | Set RGB (1 - RGB)
+    }
 }
 
 -- t of the way from this image to x
-warp blend(x, t) = {
-    Overlay [Bm (1 - t) | Set A (A * (1 - t)), x | Bm t | Set A (A * t)]
+blend(x, t) = {
+    Warp {
+        Overlay [Bm (1 - t) | Set A (A * (1 - t)), x | Bm t | Set A (A * t)]
+    }
 }
 
 -- this image, only where x is bright (colour and coverage together)
-warp mask(x) = {
-    Multiply(x | Set A (0.2126 * R + 0.7152 * G + 0.0722 * B) | Set RGB (A))
+mask(x) = {
+    Warp {
+        Multiply(x | Set A (0.2126 * R + 0.7152 * G + 0.0722 * B) | Set RGB (A))
+    }
 }
 
 -- x laid on top: this image shows only through what x does not cover
-warp over(x) = {
-    Multiply(x | Set A (1 - clamp(A, 0, 1)) | Set RGB (A)) | Overlay [AsIs, x]
+over(x) = {
+    Warp {
+        Multiply(x | Set A (1 - clamp(A, 0, 1)) | Set RGB (A)) | Overlay [AsIs, x]
+    }
 }
 
 -- ── WHERE A NOTE LANDED ────────────────────────────────────────────────────
@@ -131,29 +184,37 @@ warp over(x) = {
 -- landed; `Dist` how far this place is from there; `HitAge` how long ago.
 
 -- light pooling where the note landed
-warp glow(part, red, green, blue, size) = {
-    Set RGB (
-        R + red * Hit(part) * exp(-(Dist(part) * Dist(part)) / (size * size)),
-        G + green * Hit(part) * exp(-(Dist(part) * Dist(part)) / (size * size)),
-        B + blue * Hit(part) * exp(-(Dist(part) * Dist(part)) / (size * size)))
+glow(part, red, green, blue, size) = {
+    Warp {
+        Set RGB (
+            R + red * Hit(part) * exp(-(Dist(part) * Dist(part)) / (size * size)),
+            G + green * Hit(part) * exp(-(Dist(part) * Dist(part)) / (size * size)),
+            B + blue * Hit(part) * exp(-(Dist(part) * Dist(part)) / (size * size)))
+    }
 }
 
 -- rings spreading from where the note landed
-warp ripple(part, freq, speed, amp) = {
-    (-(X - HitX(part)) / max(Dist(part), 0.0001) * sin(Dist(part) * freq - HitAge(part) * speed) * amp * Hit(part),
-     -(Y - HitY(part)) / max(Dist(part), 0.0001) * sin(Dist(part) * freq - HitAge(part) * speed) * amp * Hit(part))
+ripple(part, freq, speed, amp) = {
+    Warp {
+        (-(X - HitX(part)) / max(Dist(part), 0.0001) * sin(Dist(part) * freq - HitAge(part) * speed) * amp * Hit(part),
+         -(Y - HitY(part)) / max(Dist(part), 0.0001) * sin(Dist(part) * freq - HitAge(part) * speed) * amp * Hit(part))
+    }
 }
 
 -- the image swelling where the note landed
-warp bulge(part, radius, amount) = {
-    ((X - HitX(part)) * amount * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)),
-     (Y - HitY(part)) * amount * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
+bulge(part, radius, amount) = {
+    Warp {
+        ((X - HitX(part)) * amount * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)),
+         (Y - HitY(part)) * amount * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
+    }
 }
 
 -- the image turned about where the note landed, by up to `turns`
-warp stir(part, radius, turns) = {
-    (X - HitX(part) - ((X - HitX(part)) * cos(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
-                     - (Y - HitY(part)) * sin(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))),
-     Y - HitY(part) - ((X - HitX(part)) * sin(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
-                     + (Y - HitY(part)) * cos(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))))
+stir(part, radius, turns) = {
+    Warp {
+        (X - HitX(part) - ((X - HitX(part)) * cos(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
+                         - (Y - HitY(part)) * sin(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))),
+         Y - HitY(part) - ((X - HitX(part)) * sin(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
+                         + (Y - HitY(part)) * cos(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))))
+    }
 }

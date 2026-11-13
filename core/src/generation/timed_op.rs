@@ -63,7 +63,6 @@ impl TimedOp {
             event: self.event,
             names: self.names.to_owned(),
             colors: self.ext.visual.colors.iter().map(|c| c.to_string()).collect(),
-            wgsl: self.ext.visual.wgsl.clone(),
             // Carried from the ext registry (historically hardcoded to
             // None/1.0 here — gradient data silently never reached JSON).
             color_gradient: self.ext.visual.color_distribution.gradient,

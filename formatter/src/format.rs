@@ -1314,37 +1314,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::VoiceFilter { filter } => format_voice_filter(arena, &ctx.defs.surface, filter),
         Op::Body { body } => format_voice_body(arena, &ctx.defs.surface, body),
 
-        // WGSL - lookup the ORIGINAL source from defs (preserves DSL syntax like Ym 2/3)
-        Op::Ext(ExtOp::WGSL(id)) => {
-            if let Some(code) = ctx.defs.wgsl.get_original(&(*id as u8)) {
-                // Normalize WGSL code: trim each line
-                let lines: Vec<String> = code.lines()
-                    .map(|l| l.trim().to_string())
-                    .filter(|l| !l.is_empty())
-                    .collect();
-
-                if lines.len() == 1 {
-                    // Single line - keep compact
-                    arena.text(format!("wgsl {{ {} }}", lines[0]))
-                } else {
-                    // Multiple lines - use pretty.rs for proper nesting
-                    let line_docs: Vec<_> = lines.iter()
-                        .map(|l| arena.text(l.clone()))
-                        .collect();
-                    let inner = arena.intersperse(line_docs, arena.hardline());
-
-                    arena.text("wgsl {")
-                        .append(arena.hardline())
-                        .append(inner)
-                        .nest(4)
-                        .append(arena.hardline())
-                        .append(arena.text("}"))
-                }
-            } else {
-                arena.text(format!("wgsl {{ /* block {} */ }}", id))
-            }
-        }
-
         // Color operations - lookup from defs
         Op::Ext(ExtOp::Color(id)) => {
             if let Some(color) = ctx.defs.colors.get_by_hash(id.to_string()) {

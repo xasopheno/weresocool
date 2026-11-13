@@ -132,7 +132,6 @@ pub mod tests {
                 z: 0.5,
                 names: vec![],
                 colors: vec![],
-                wgsl: vec![],
                 color_gradient: None,
                 color_mix: 1.0,
             pos: None,
@@ -148,7 +147,6 @@ pub mod tests {
                 z: 0.5,
                 names: vec![],
                 colors: vec![],
-                wgsl: vec![],
                 color_gradient: None,
                 color_mix: 1.0,
             pos: None,
@@ -177,7 +175,6 @@ mod ext_round_trip {
         op.ext.visual.fade = Rational64::new(1, 2);
         op.ext.visual.layer = Some("veil".to_string());
         op.ext.visual.colors = vec![7];
-        op.ext.visual.wgsl = vec![9];
         op.ext.midi.channels = vec![3];
         op.ext.visual.color_distribution.gradient = Some((1.0, 0.0, 0.0));
         op.ext.visual.color_distribution.mix = 0.25;
@@ -192,7 +189,7 @@ mod ext_round_trip {
         // TimedOp → PointOp: ext comes back intact.
         assert_eq!(timed.to_point_op().ext, op.ext);
 
-        // TimedOp → Op4D: the f32 projection carries colors/wgsl/gradient/mix
+        // TimedOp → Op4D: the f32 projection carries colors/gradient/mix
         // (gradient+mix were historically hardcoded to None/1.0 here).
         let basis = Basis {
             frame: Default::default(),
@@ -208,7 +205,6 @@ mod ext_round_trip {
         };
         let op4d = timed.to_op_4d(&basis);
         assert_eq!(op4d.colors, vec!["7".to_string()]);
-        assert_eq!(op4d.wgsl, vec![9]);
         assert_eq!(op4d.color_gradient, Some((1.0, 0.0, 0.0)));
         assert_eq!(op4d.color_mix, 0.25);
 
@@ -222,7 +218,6 @@ mod ext_round_trip {
         assert_eq!(re.layer.as_deref(), Some("veil"));
         assert_eq!(re.layer_opacity, 0.8);
         assert_eq!(re.colors, vec![7]);
-        assert_eq!(re.wgsl, vec![9]);
         assert_eq!(re.midi, vec![3]);
         assert_eq!(re.color_gradient, Some((1.0, 0.0, 0.0)));
         assert_eq!(re.color_mix, 0.25);

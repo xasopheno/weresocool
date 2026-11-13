@@ -87,7 +87,7 @@ impl PreprocessError {
         if quiet { return; }
         match self {
             PreprocessError::Parse { name, err } => {
-                eprintln!("[warp] inside `warp {} = {{ … }}`:", name);
+                eprintln!("[warp] inside `{}`'s `Warp {{ … }}`:", name);
                 err.display(false);
             }
             PreprocessError::UnbalancedBraces { start } =>
@@ -149,8 +149,15 @@ pub fn extract_warps(source: &str) -> Result<Preprocessed, PreprocessError> {
     // `out_str` is byte-aligned with the original source (blocks replaced by
     // spaces, multi-byte UTF-8 verbatim), so positions returned by
     // strip_chain_warp_ops are valid original-source byte offsets.
+    let mut bad = Vec::new();
     let (second_pass_out, color_to_chain, inline_warps, inline_warp_attachments, inline_body_spans, name_to_brush_idx) =
-        strip_chain_warp_ops(&out_str, &warp_name_set);
+        strip_chain_warp_ops(&out_str, &warp_name_set, &mut bad);
+    // AN INLINE WARP THAT DOES NOT PARSE IS AN ERROR, as a named one is and as
+    // an inline draw is. It used to be dropped without a word: the piece
+    // played on with no warp at all and nothing on screen to say why.
+    if let Some((name, err)) = bad.into_iter().next() {
+        return Err(PreprocessError::Parse { name: format!("{name} (a `Warp {{ … }}` in it)"), err });
+    }
     // Merge inline body spans into the warp_body_spans map (which already
     // holds named-warp spans). After this, every WarpDef in `all_warps`
     // — named or inline — has an entry, and the promote-pass treats them
@@ -201,9 +208,11 @@ struct DefInfo {
 /// tagging every leaf brush def encountered with that warp. So `| plasma`
 /// on `main` propagates through `Seq [bar_basic, ...]` → `Overlay [kick_a, ...]`
 /// → `Seq [bd, ...]` → bd's brush index.
+#[allow(clippy::type_complexity)]
 fn strip_chain_warp_ops(
     source: &str,
     warp_names: &HashSet<String>,
+    bad: &mut Vec<(String, ParseError)>,
 ) -> (String, HashMap<String, Vec<String>>, Vec<WarpDef>, HashMap<String, String>, HashMap<String, (usize, usize)>, HashMap<String, u32>) {
     let bytes = source.as_bytes();
 
@@ -225,7 +234,7 @@ fn strip_chain_warp_ops(
                         let body = &source[k + 1..body_end];
                         // Placeholder for now; refs filled in below once we
                         // know all def names.
-                        let (stripped_body, warp_tags, has_color, tag_colors, n_colors) = scan_def_body(body, warp_names);
+                        let (stripped_body, warp_tags, has_color, tag_colors, n_colors) = scan_def_body(body, warp_names, &name, bad);
                         if !defs.contains_key(&name) {
                             def_order.push(name.clone());
                         }
@@ -397,7 +406,7 @@ fn reaches(from: &str, to: &str, defs: &HashMap<String, DefInfo>) -> bool {
 /// Scan a def's body for warp clauses. Returns (stripped_body, tags_in_order, has_color).
 /// Tags are APPENDED, not overwritten — multiple `| warp { ... }` / `| NAME`
 /// blocks in the same chain compose, each one becoming a stage in the cascade.
-fn scan_def_body(body: &str, warp_names: &HashSet<String>) -> (String, Vec<WarpTagSource>, bool, Vec<Vec<usize>>, usize) {
+fn scan_def_body(body: &str, warp_names: &HashSet<String>, def: &str, bad: &mut Vec<(String, ParseError)>) -> (String, Vec<WarpTagSource>, bool, Vec<Vec<usize>>, usize) {
     let scan = crate::dsl_extract::scan_def_body(body, b"warp", warp_names, /* allow_inline = */ true);
     let mut warp_tags = Vec::with_capacity(scan.tags.len());
     let mut tag_colors: Vec<Vec<usize>> = Vec::with_capacity(scan.tags.len());
@@ -412,12 +421,17 @@ fn scan_def_body(body: &str, warp_names: &HashSet<String>) -> (String, Vec<WarpT
             // body slice (materialization lifts it to a global span via
             // `def.body_start`); `open+1 .. close` is the inner range.
             crate::dsl_extract::RefTag::Inline { body, open, close } => {
-                if let Ok(pipe) = parse_pipeline(&body) {
-                    warp_tags.push(WarpTagSource::Inline {
-                        pipeline: pipe,
-                        body_span: (open + 1, close),
-                    });
-                    tag_colors.push(scope);
+                // `Raw { … }` takes braces here as it does in a named warp
+                // (same length, so spans hold).
+                match parse_pipeline(&rawify_raw_blocks(&body)) {
+                    Ok(pipe) => {
+                        warp_tags.push(WarpTagSource::Inline {
+                            pipeline: pipe,
+                            body_span: (open + 1, close),
+                        });
+                        tag_colors.push(scope);
+                    }
+                    Err(e) => bad.push((def.to_string(), e)),
                 }
             }
         }

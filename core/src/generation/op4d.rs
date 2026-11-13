@@ -20,7 +20,6 @@ pub struct Op4D {
     pub l: f64,
     pub names: Vec<String>,
     pub colors: Vec<String>,
-    pub wgsl: Vec<u64>,
     /// Color gradient direction (if Some, use gradient-based color selection)
     pub color_gradient: Option<(f32, f32, f32)>,
     /// Color mix: 0 = pure gradient, 1 = pure random
@@ -49,7 +48,6 @@ impl std::default::Default for Op4D {
             event: 0,
             names: vec![],
             colors: vec![],
-            wgsl: vec![],
             color_gradient: None,
             color_mix: 1.0,
             pos: None,

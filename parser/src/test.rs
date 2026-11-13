@@ -4,7 +4,7 @@ pub mod test {
         parser::*,
     };
     use num_rational::Ratio;
-    use weresocool_ast::{ExtOp, Op, Op::*, Term::*};
+    use weresocool_ast::{Op, Op::*, Term::*};
 
     fn mock_init() -> String {
         "{ f: 200, l: 1.0, g: 1.0, p: 0.0 }
@@ -368,50 +368,6 @@ pub mod test {
         )
     }
 
-    #[test]
-    fn wgsl_test() {
-        let mut parse_str = mock_init();
-        parse_str.push_str(
-            r#"
-                WGSL {
-                    // Spiral effect with time-based variations
-                    var new_x = x;
-                    var new_y = y;
-                    var new_z = z;
-
-                    // Apply spiral effect
-                    let angle = time * 0.1;
-                    new_x = x * cos(angle) - y * sin(angle);
-                    new_y = x * sin(angle) + y * cos(angle);
-
-                    // Apply modifications
-                    x = new_x;
-                    y = new_y;
-                    z = new_z;
-                }
-            "#,
-        );
-        
-        // We can only test that it's a WGSL operation, but can't test the exact code_id
-        // since it's dynamically generated
-        let mut defs: weresocool_ast::Defs = Default::default();
-        parse_str.push_str("}");
-
-        // Process WGSL blocks before parsing (skip validation in test)
-        let (processed, _source_map) = process_wgsl_blocks(&parse_str, &mut defs, true, true).unwrap();
-
-        let result = socool::SoCoolParser::new().parse(&mut defs, &processed);
-        assert!(result.is_ok(), "Parse failed: {:?}", result);
-
-        let main = defs.ops.get("main").expect("main not found in defs");
-        
-        // Verify that an ID was assigned for the WGSL code
-        if let Op(Ext(ExtOp::WGSL(id))) = main {
-            assert!(*id > 0, "WGSL id should be greater than 0");
-        } else {
-            panic!("Expected WGSL operation, got something else")
-        }
-    }
 
     // ── Bus effects ──────────────────────────────────────────────────────
 
@@ -717,29 +673,14 @@ pub mod test {
 mod tests {
     use crate::parser::process_wgsl_blocks;
     use weresocool_ast::Defs;
-    
+
     #[test]
-    fn test_wgsl_parsing() {
-        // Test WGSL block parsing
+    fn a_wgsl_block_says_what_to_write_instead() {
         let mut defs = Defs::default();
-        let input = r#"
-            WGSL {
-                @compute @workgroup_size(1) 
-                fn main() {
-                    let x = 42;
-                }
-            }
-        "#;
-        
-        // Skip validation - this test is only about extraction
-        let (processed, _source_map) = process_wgsl_blocks(input, &mut defs, true, true).unwrap();
-
-        // Verify that the WGSL code was extracted and replaced with a token
-        assert!(!processed.contains("WGSL {"));
-        assert!(processed.contains("@WGSL@"));
-
-        // Verify that the WGSL code was inserted into the defs.wgsl map
-        assert_eq!(defs.wgsl.map.len(), 1);
+        let err = process_wgsl_blocks("main = { Fm 1 | wgsl { Sm 0.3; } }", &mut defs, true, true).unwrap_err();
+        assert!(format!("{err:?}").contains("write `draw"), "{err:?}");
+        // in a comment it is only text
+        let src = "-- | wgsl { Sm 0.3; }\nmain = { Fm 1 }";
+        assert_eq!(process_wgsl_blocks(src, &mut defs, true, true).unwrap().0, src);
     }
-
 }

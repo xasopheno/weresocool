@@ -11,7 +11,6 @@ pub mod nameset;
 pub mod operations;
 pub mod rand_ctx;
 pub mod term;
-pub mod wgsl;
 pub use crate::{
     ast::{
         ClapParams, CowbellParams, CrashParams, Distortion, ExtOp, ExtOp::*, FmOscDef, FunDef,
@@ -33,5 +32,4 @@ pub use crate::{
         Ext, ExtensionPayload, MidiExt, VisualExt,
     },
     term::Term,
-    wgsl::{WgslMap, validate_wgsl},
 };

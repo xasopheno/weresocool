@@ -42,6 +42,11 @@ pub enum MoveKind {
     Zm,
     /// Scale the figure: positions and mark sizes together.
     Sm,
+    /// Size of each mark along one of its own axes. Size only: where the
+    /// marks are is `Xm Ym Zm`.
+    Smx,
+    Smy,
+    Smz,
     /// Turn, in turns.
     Rx,
     Ry,
@@ -66,6 +71,9 @@ impl MoveKind {
             MoveKind::Ym => "Ym",
             MoveKind::Zm => "Zm",
             MoveKind::Sm => "Sm",
+            MoveKind::Smx => "Smx",
+            MoveKind::Smy => "Smy",
+            MoveKind::Smz => "Smz",
             MoveKind::Rx => "Rx",
             MoveKind::Ry => "Ry",
             MoveKind::Rz => "Rz",
@@ -78,7 +86,7 @@ impl MoveKind {
 
     /// Multiplies (rather than adds): its "nothing" is 1, not 0.
     pub fn multiplies(self) -> bool {
-        matches!(self, MoveKind::Xm | MoveKind::Ym | MoveKind::Zm | MoveKind::Sm | MoveKind::Bm | MoveKind::Am | MoveKind::Vm)
+        matches!(self, MoveKind::Xm | MoveKind::Ym | MoveKind::Zm | MoveKind::Sm | MoveKind::Smx | MoveKind::Smy | MoveKind::Smz | MoveKind::Bm | MoveKind::Am | MoveKind::Vm)
     }
 }
 

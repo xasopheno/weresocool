@@ -486,123 +486,30 @@ fn blank_range(out: &mut [u8], start: usize, end: usize) {
     }
 }
 
-pub fn process_wgsl_blocks(composition: &str, defs: &mut Defs, skip_validation: bool, quiet: bool) -> Result<(String, SourceMap), Error> {
-    let mut result = String::new();
-    let mut source_map = SourceMap::new();
-
-    // Extract WGSL blocks with regex pattern that's flexible with whitespace
-    // This pattern matches:
-    // 1. WGSL keyword (case-insensitive) followed by optional whitespace and an opening brace
-    // 2. The content inside (including any nested braces)
-    // 3. The closing brace
-    // The (?:\{[^{}]*\}[^{}]*)* part handles nested braces like if-else blocks
-    let regex_pattern = r"(?i)wgsl\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}";
-    let re = regex::Regex::new(regex_pattern).unwrap();
-
-    let mut last_end = 0;
-    let mut processed_pos = 0;
-
-    // Find all WGSL blocks and replace them with tokens
-    for cap in re.captures_iter(composition) {
-        let full_match = cap.get(0).unwrap();
-        let wgsl_capture = cap.get(1).unwrap().as_str();
-        let raw_wgsl_code = wgsl_capture.trim();
-
-        // Copy text before this match
-        let before_match = &composition[last_end..full_match.start()];
-        result.push_str(before_match);
-        processed_pos += before_match.len();
-
-        // Compile DSL syntax to WGSL (if any DSL commands are present)
-        let wgsl_content_start = cap.get(1).unwrap().start();
-        let block_start_line = count_lines_before(composition, wgsl_content_start);
-
-        let wgsl_code = match crate::wgsl_dsl::compile_dsl_to_wgsl(raw_wgsl_code) {
-            Ok(compiled) => compiled,
-            Err(e) => {
-                // Calculate the actual line in original source
-                let actual_line = block_start_line + e.line;
-
-                // Calculate the correct column in the original source
-                // The DSL column is relative to the line in raw_wgsl_code (which has first line trimmed)
-                // We need to find the actual indentation in the original composition
-                let lines: Vec<&str> = composition.split('\n').collect();
-                let actual_column = if actual_line < lines.len() {
-                    let orig_line = lines[actual_line];
-                    let orig_leading_ws = orig_line.len() - orig_line.trim_start().len();
-
-                    // For line 1 of the block, raw_wgsl_code has no leading whitespace
-                    // For other lines, raw_wgsl_code preserves the indentation
-                    if e.line == 1 {
-                        // First line: DSL column is relative to trimmed content
-                        // Need to add back the original indentation
-                        orig_leading_ws + e.column
-                    } else {
-                        // Other lines: DSL already accounts for leading_ws in the line
-                        e.column
-                    }
-                } else {
-                    e.column
-                };
-
-                // Print colored error output
-                e.display_colored(composition, actual_line, actual_column, quiet);
-
-                return Err(ParseError {
-                    message: e.message.clone(),
-                    line: actual_line,
-                    column: actual_column,
-                }
-                .into_error());
-            }
-        };
-
-        // Validate the WGSL code (unless skipped for tests)
-        // Fail fast: return immediately on first error
-        if !skip_validation {
-            // Calculate the line number where this WGSL block's content starts
-            // (the line after "wgsl {")
-            let wgsl_content_start = cap.get(1).unwrap().start();
-            let block_start_line = count_lines_before(composition, wgsl_content_start);
-
-            if let Err(e) = weresocool_ast::wgsl::validate_wgsl_with_position(
-                &wgsl_code,
-                block_start_line,
-                composition,
-            ) {
-                // Print colored error output
-                e.display_colored(composition, quiet);
-
-                return Err(ParseError {
-                    message: format!("WGSL error: {}", e.message),
-                    line: e.line,
-                    column: e.column,
-                }
-                .into_error());
-            }
+/// `wgsl { }` HAS LEFT THE LANGUAGE. What a mark does over its life is said
+/// in a draw, with the same words. This only looks for a block still written
+/// and says what to write instead; the source goes through unchanged. (A
+/// block inside a comment is only text.)
+pub fn process_wgsl_blocks(composition: &str, _defs: &mut Defs, _skip_validation: bool, _quiet: bool) -> Result<(String, SourceMap), Error> {
+    let re = regex::Regex::new(r"(?i)\bwgsl\s*\{").unwrap();
+    for m in re.find_iter(composition) {
+        let line_start = composition[..m.start()].rfind('\n').map_or(0, |i| i + 1);
+        let before = &composition[line_start..m.start()];
+        if before.contains("--") || before.contains("//") {
+            continue;
         }
-
-        // Insert the compiled WGSL code and get its ID
-        // Store both compiled (for runtime) and original (for formatting)
-        let id = defs.wgsl.insert(wgsl_code.to_string(), raw_wgsl_code.to_string());
-
-        // Replace the WGSL block with a token the parser can recognize
-        // Using @WGSL@ prefix to clearly distinguish from regular identifiers
-        let token = format!("@WGSL@{}", id);
-        result.push_str(&token);
-
-        // Record the adjustment: original length vs token length
-        let original_len = full_match.end() - full_match.start();
-        source_map.add_replacement(processed_pos, original_len, token.len());
-
-        processed_pos += token.len();
-        last_end = full_match.end();
+        return Err(ParseError {
+            message: "`wgsl { … }` is gone — write `Draw { … }`. The words are the same, piped: \
+                      `| Draw { Sm 0.3 | Vm 1/8 | Direction(0, 1, 0) | slew(0.2, 4) }`. \
+                      `Time` is `Age` (0 to 1 over the mark's life), `Bm Slew(t, r)` is `slew(t, r)`, \
+                      `Die` is `Lm` or `die(at)`."
+                .to_string(),
+            line: count_lines_before(composition, m.start()) + 1,
+            column: m.start() - line_start + 1,
+        }
+        .into_error());
     }
-
-    // Copy remaining text after last match
-    result.push_str(&composition[last_end..]);
-
-    Ok((result, source_map))
+    Ok((composition.to_string(), SourceMap::new()))
 }
 
 // For backwards compatibility with existing code
@@ -812,13 +719,6 @@ pub fn parse_file(
             Some(filepath.to_string()),
         )?;
 
-        // Merge WGSL blocks from imported files
-        for (id, code) in &parsed_composition.defs.wgsl.map {
-            defs.wgsl.map.insert(*id, code.clone());
-        }
-        // Update next_id to ensure subsequent imports get unique IDs
-        defs.wgsl.update_next_id(parsed_composition.defs.wgsl.next_id());
-
         // Merge colors from imported files
         for (name, value) in parsed_composition.defs.colors.map.iter() {
             defs.colors.map.insert(name.clone(), value.clone());
@@ -909,8 +809,7 @@ pub fn parse_file(
             let mut result_defs = process_op_table(&mut defs)?;
             timing_print!("[parse_file] process_op_table: {:?}", op_table_start.elapsed());
 
-            // Ensure WGSL blocks and colors are preserved in the final result
-            result_defs.wgsl = defs.wgsl.clone();
+            // Ensure colors are preserved in the final result
             result_defs.colors = defs.colors.clone();
 
             if let Some(background_color) = init.background_color.clone() {

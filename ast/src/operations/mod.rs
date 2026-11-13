@@ -1,4 +1,4 @@
-use crate::{color::ColorMap, Groups, NameSet, OscType, Term, ASR, Distortion, wgsl::WgslMap, rand_ctx::RandCtx};
+use crate::{color::ColorMap, Groups, NameSet, OscType, Term, ASR, Distortion, rand_ctx::RandCtx};
 use num_rational::{Ratio, Rational64};
 use scop::Defs as ScopDefs;
 use std::{
@@ -113,7 +113,6 @@ pub type RecordingRegistry = HashMap<String, NormalForm>;
 pub struct Defs {
     pub ops: ScopDefs<Term>,
     pub colors: ColorMap,
-    pub wgsl: WgslMap,
     pub rand_ctx: RandCtx,
     /// Which time around this is: the `Repeat` iteration, the `Seq`/`Overlay`
     /// child ordinal, the `Accum` step — innermost wins. A cell `[a, b, c]`
@@ -189,7 +188,6 @@ impl Default for Defs {
         Defs {
             ops: ScopDefs::new(),
             colors: ColorMap::new(),
-            wgsl: WgslMap::new(),
             rand_ctx: RandCtx::from_u128(random_seed),
             visit: 0,
             value_frames: Vec::new(),

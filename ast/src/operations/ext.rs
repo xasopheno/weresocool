@@ -24,7 +24,7 @@
 //!   fade                → multiply            (self.fade * other.fade)
 //!   layer               → self wins           (self.or(other))
 //!   attach              → append              (self ++ other)
-//!   colors/wgsl/midi    → append              (self ++ other)
+//!   colors/midi         → append              (self ++ other)
 //!   color_grading       → multiply            (ColorGrading: Mul)
 //!   color_distribution  → other-if-gradient   (outer gradient wins)
 //!   fit_vis             → other wins per axis (outer Fit wins)
@@ -77,8 +77,6 @@ pub struct VisualExt {
     pub attach: Vec<String>,
     /// Color palette hash IDs (appended through composition).
     pub colors: Vec<u64>,
-    /// WGSL brush program IDs.
-    pub wgsl: Vec<u64>,
     /// Color grading adjustments (hue/saturation/brightness/vibrance/gamma).
     pub color_grading: ColorGrading,
     /// Color distribution (gradient direction + randomness mix).
@@ -104,7 +102,6 @@ impl Default for VisualExt {
             layer: None,
             attach: vec![],
             colors: vec![],
-            wgsl: vec![],
             color_grading: ColorGrading::default(),
             color_distribution: ColorDistribution::default(),
             fit_vis: [None, None, None],
@@ -123,7 +120,6 @@ impl ExtensionPayload for VisualExt {
             layer,
             attach,
             colors,
-            wgsl,
             color_grading,
             color_distribution,
             fit_vis,
@@ -137,7 +133,6 @@ impl ExtensionPayload for VisualExt {
             layer: layer.clone().or(other.layer.clone()),
             attach: attach.iter().chain(&other.attach).cloned().collect(),
             colors: colors.iter().chain(&other.colors).copied().collect(),
-            wgsl: wgsl.iter().chain(&other.wgsl).copied().collect(),
             color_grading: color_grading.clone() * other.color_grading.clone(),
             color_distribution: if other.color_distribution.gradient.is_some() {
                 other.color_distribution.clone()
@@ -237,7 +232,6 @@ pub fn normalize_ext_op(
     defs: &mut crate::operations::Defs,
 ) {
     use crate::ast::ExtOp;
-    use crate::wgsl::rational_to_f32;
     use crate::OscType;
     use num_traits::CheckedMul;
     use weresocool_shared::lossy_rational_mul;
@@ -247,13 +241,6 @@ pub fn normalize_ext_op(
             op.ext.visual.colors.push(*color);
             });
         }
-        ExtOp::WGSL(wgsl_id) => {
-            // Prepend the WGSL id so outer transforms run first
-            // This allows outer Vm/Xm/etc to affect inner transforms
-            input.fmap_mut(|op| {
-            op.ext.visual.wgsl.insert(0, *wgsl_id);
-            });
-        },
         ExtOp::Fade { m } => input.fmap_mut(|op| {
             op.ext.visual.fade *= m;
         }),
@@ -395,4 +382,8 @@ pub fn normalize_ext_op(
             });
         }
     }
+}
+
+fn rational_to_f32(r: num_rational::Rational64) -> f32 {
+    *r.numer() as f32 / *r.denom() as f32
 }

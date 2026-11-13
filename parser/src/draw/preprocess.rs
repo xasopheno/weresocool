@@ -55,7 +55,7 @@ impl PreprocessError {
         if quiet { return; }
         match self {
             PreprocessError::Parse { name, err } => {
-                eprintln!("[draw] inside `draw {} = {{ … }}`:", name);
+                eprintln!("[draw] inside `{}`'s `Draw {{ … }}`:", name);
                 err.display(false);
             }
             PreprocessError::UnbalancedBraces { start } =>
@@ -81,7 +81,7 @@ pub fn extract_draws(source: &str) -> Result<Preprocessed, PreprocessError> {
     // used to be dropped with a line on stderr while the piece went on
     // without it — "my visuals vanished", with nothing on screen to say why.
     if let Some((name, err)) = bad.into_iter().next() {
-        return Err(PreprocessError::Parse { name: format!("{name} (inline draw)"), err });
+        return Err(PreprocessError::Parse { name: format!("{name} (a `Draw {{ … }}` in it)"), err });
     }
 
     let mut all = draws;
@@ -370,6 +370,15 @@ voice = { Color [red] | draw { Xa 0.3 | Overlay 8 [Rz 1/8] } }
             pre.color_to_draw.get("0"),
             Some(&pre.draws[0].name)
         );
+    }
+
+    #[test]
+    fn inline_draw_with_nothing_before_it_reads_as_asis() {
+        let src = "voice = {\n  Tm 1 | Seq [\n    draw { Xa -1 },\n    AsIs | draw { Xa 1 },\n  ]\n}\n";
+        let pre = extract_draws(src).unwrap();
+        assert_eq!(pre.draws.len(), 2);
+        let bare = pre.stripped.matches("AsIs | #").count();
+        assert_eq!(bare, 2, "both elements become `AsIs | #tag`: {}", pre.stripped);
     }
 
     #[test]

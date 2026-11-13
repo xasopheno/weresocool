@@ -182,24 +182,6 @@ main = {
 }
 
 #[test]
-fn test_preserves_wgsl_content() {
-    let input = r#"{ f: 220, l: 1, g: 1, p: 0 }
-
-main = {
-  Fm 1 | wgsl {
-    x = x + sin(time);
-    y = y * 2.0;
-  }
-}"#;
-
-    let config = FormatConfig::default();
-    let result = format_source(input, &config).unwrap();
-
-    assert!(result.contains("x = x + sin(time);"), "WGSL content should be preserved. Got:\n{}", result);
-    assert!(result.contains("y = y * 2.0;"), "WGSL content should be preserved. Got:\n{}", result);
-}
-
-#[test]
 fn test_comment_before_closing_bracket_indentation() {
     let input = r#"{ f: 220, l: 1, g: 1, p: 0 }
 
