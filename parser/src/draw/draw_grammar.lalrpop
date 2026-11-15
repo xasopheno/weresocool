@@ -28,7 +28,7 @@ match {
     "Xa", "Ya", "Za", "Xm", "Ym", "Zm", "Sm", "Smx", "Smy", "Smz", "Rx", "Ry", "Rz",
     "Bm", "Am", "Ta", "Vm", "Direction",
     // Finishing, placing, time
-    "Tint", "Gradient", "Into", "Warm",
+    "Tint", "Gradient", "Into", "Warm", "Color",
     "Pick", "Lm",
     // Structure
     "Seq", "Overlay",
@@ -42,6 +42,7 @@ match {
 } else {
     // Rational literal: `INT/INT` with NO surrounding whitespace folds to a
     // single number (`9/8` → 1.125); `9 / 8` is still a division.
+    r"#[0-9a-fA-F]{6}"                  => HEX,
     r"[0-9]+/[0-9]+"                    => RATIONAL,
     r"[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?" => FLOAT_LIT,
     r"[0-9]+([eE][+-]?[0-9]+)?"         => INT_LIT,
@@ -58,11 +59,35 @@ pub Pipeline: DrawPipeline = {
 };
 
 Chain: Vec<DrawOp> = {
-    <first:Op> <rest:("|" <Op>)*> => {
-        let mut v = vec![first];
-        v.extend(rest);
+    <first:Item> <rest:("|" <Item>)*> => {
+        let mut v = first;
+        for r in rest {
+            v.extend(r);
+        }
         v
     },
+};
+
+// One written op. `Color [ … ]` is the only one that stands for two.
+Item: Vec<DrawOp> = {
+    <o:Op> => vec![o],
+    // `Color [a]` — these marks are that colour. `Color [a, b, c]` — the
+    // colours run across the copies of the counted bracket it is written in
+    // (or over the mark's life outside one), as `Tint a..b..c` does.
+    // (At the top of a draw `Color` is the voice's palette and never reaches
+    // this grammar: the front end lifts it into the score.)
+    <start:@L> "Color" "[" <first:ColourName> <rest:("," <ColourName>)*> ","? "]" =>? {
+        let mut names = vec![first];
+        names.extend(rest);
+        h::colour_ops(names).map_err(|bad| lalrpop_util::ParseError::User {
+            error: Box::leak(format!("{start}: `{bad}` is not a colour").into_boxed_str()) as &'static str,
+        })
+    },
+};
+
+ColourName: String = {
+    <s:IDENT> => s.to_string(),
+    <s:HEX> => s.to_string(),
 };
 
 // ---------------------------------------------------------------------------

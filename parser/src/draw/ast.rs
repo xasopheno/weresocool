@@ -120,6 +120,11 @@ pub enum DrawOp {
     OffsetSpan(Vec<Point3>),
 
 
+    /// `Color [ … ]` written inside a bracket: these marks take their colour
+    /// from the draw and not from the voice's palette, so the brush's stamp is
+    /// built plain. Always followed by the `Tint`/`TintSpan` that carries the
+    /// colours; on its own it does nothing to a mark.
+    Paint,
     /// Multiply every mark's colour by `(r, g, b, a)`. Composes with the
     /// brush's palette. Args are expressions; `Stroke` ramps along a figure.
     Tint { r: DrawExpr, g: DrawExpr, b: DrawExpr, a: DrawExpr },
@@ -201,6 +206,7 @@ pub fn for_each_child<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a [DrawOp])) {
         | DrawOp::OffsetSpan(..)
         | DrawOp::Tint { .. }
         | DrawOp::TintSpan(..)
+        | DrawOp::Paint
         | DrawOp::Gradient { .. }
         | DrawOp::Into { .. }
         | DrawOp::Warm(..)
@@ -226,6 +232,7 @@ pub fn for_each_child_mut<'a>(op: &'a mut DrawOp, f: &mut dyn FnMut(&'a mut Vec<
         | DrawOp::OffsetSpan(..)
         | DrawOp::Tint { .. }
         | DrawOp::TintSpan(..)
+        | DrawOp::Paint
         | DrawOp::Gradient { .. }
         | DrawOp::Into { .. }
         | DrawOp::Warm(..)
@@ -288,6 +295,7 @@ pub fn for_each_expr<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a DrawExpr)) {
             f(b);
             f(a);
         }
+        DrawOp::Paint => {}
         DrawOp::Gradient { x, y, z, .. } => {
             for e in [x, y, z].into_iter().flatten() {
                 f(e);
@@ -332,6 +340,7 @@ pub fn for_each_expr_mut(op: &mut DrawOp, f: &mut dyn FnMut(&mut DrawExpr)) {
             f(b);
             f(a);
         }
+        DrawOp::Paint => {}
         DrawOp::Gradient { x, y, z, .. } => {
             for e in [x, y, z].into_iter().flatten() {
                 f(e);

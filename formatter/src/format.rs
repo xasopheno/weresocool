@@ -1314,6 +1314,8 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::VoiceFilter { filter } => format_voice_filter(arena, &ctx.defs.surface, filter),
         Op::Body { body } => format_voice_body(arena, &ctx.defs.surface, body),
 
+        // never written by hand (the front end adds it to the parsed copy)
+        Op::Ext(ExtOp::Brush(id)) => arena.text(format!("__Brush {}", id)),
         // Color operations - lookup from defs
         Op::Ext(ExtOp::Color(id)) => {
             if let Some(color) = ctx.defs.colors.get_by_hash(id.to_string()) {

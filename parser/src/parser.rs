@@ -1980,6 +1980,35 @@ pub fn handle_fit_length_recursively(terms: Vec<Term>) -> Vec<Term> {
 /// there is nothing to bind and the op keeps its empty list, which repeats
 /// the input itself. (`Accum` is not a binder: its steps are written inside
 /// its brackets, and it distributes over the prefix like `Seq`.)
+/// A counted `Overlay n [ … ]` / `Seq n [ … ]`: copy 0 is the input untouched,
+/// copy k is copy k-1 with one more step (several steps are taken in turn,
+/// cycling).
+///
+/// Built nested — `[AsIs, step | [AsIs, step | …]]` — so each step is WRITTEN
+/// once and every later copy passes through it. A step that picks (`Choose`)
+/// picks once, and the copies walk: each is the one before plus one pick.
+pub fn counted_copies(n: usize, steps: Vec<Term>, seq: bool) -> Vec<Term> {
+    fn level(i: usize, n: usize, steps: &[Term], seq: bool) -> Vec<Term> {
+        let mut out = vec![Term::Op(Op::AsIs {})];
+        if i + 1 < n && !steps.is_empty() {
+            let rest = level(i + 1, n, steps, seq);
+            let rest = if seq {
+                Op::Sequence { operations: rest }
+            } else {
+                Op::Overlay { operations: rest }
+            };
+            out.push(Term::Op(Op::Compose {
+                operations: vec![steps[i % steps.len()].clone(), Term::Op(rest)],
+            }));
+        }
+        out
+    }
+    if n == 0 {
+        return vec![];
+    }
+    level(0, n, &steps, seq)
+}
+
 pub fn handle_prefix_binders(terms: Vec<Term>) -> Vec<Term> {
     let mut result: Vec<Term> = vec![];
     for term in terms {

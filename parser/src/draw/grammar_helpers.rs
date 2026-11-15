@@ -34,3 +34,23 @@ pub fn tint_op(mut v: Vec<crate::draw::ast::Rgba>) -> DrawOp {
         DrawOp::TintSpan(v)
     }
 }
+
+/// `Color [ … ]` inside a bracket: the named colours as a tint (one) or a
+/// span of tints (several), marked `Paint` so the stamp is built plain and
+/// the colour seen is the colour written. `Err` names the word that is not a
+/// colour.
+pub fn colour_ops(names: Vec<String>) -> Result<Vec<DrawOp>, String> {
+    use weresocool_ast::{color::ColorValue, CssOrHex};
+    let mut stops = Vec::with_capacity(names.len());
+    for n in names {
+        let one = if n.starts_with('#') { CssOrHex::Hex(n.clone()) } else { CssOrHex::Css(n.clone()) };
+        match weresocool_ast::color::parse_color_set(vec![one], None) {
+            Ok(ColorValue::ColorSet { colors, .. }) if !colors.is_empty() => {
+                let c = &colors[0];
+                stops.push([DrawExpr::Lit(c.r), DrawExpr::Lit(c.g), DrawExpr::Lit(c.b), DrawExpr::DefaultLit(1.0)]);
+            }
+            _ => return Err(n),
+        }
+    }
+    Ok(vec![DrawOp::Paint, tint_op(stops)])
+}

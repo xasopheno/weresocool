@@ -162,6 +162,8 @@ pub(crate) fn scan_def_body(
     let mut color_pos: Vec<usize> = Vec::new();
     let mut has_color = false;
     let mut i = 0usize;
+    // Last byte of code seen so far (comments and whitespace not counted).
+    let mut prev_code: Option<u8> = None;
 
     while i < bytes.len() {
         // Copy line comments verbatim (no clause detection inside them).
@@ -182,19 +184,31 @@ pub(crate) fn scan_def_body(
                 // (a) inline `| kw { … }`
                 if allow_inline && after < bytes.len() && bytes[after] == b'{' {
                     if let Some(close) = find_matching_brace(bytes, after) {
-                        tag_pos.push(i);
-                    tag_out_pos.push(out.len());
-                        tags.push(RefTag::Inline {
-                            body: body[after + 1..close].to_string(),
-                            open: after,
-                            close,
-                        });
+                        let (inner, lifted) = lift_colors(&body[after + 1..close], keyword);
+                        for c in &lifted {
+                            has_color = true;
+                            color_pos.push(i);
+                            out.push_str("| ");
+                            out.push_str(c);
+                            out.push(' ');
+                        }
+                        if !inner.trim().is_empty() || lifted.is_empty() {
+                            tag_pos.push(i);
+                            tag_out_pos.push(out.len());
+                            tags.push(RefTag::Inline {
+                                body: inner,
+                                open: after,
+                                close,
+                            });
+                        }
                         // Preserve newlines so downstream parse errors keep
                         // their line numbers.
                         for p in i..close + 1 {
                             if bytes[p] == b'\n' { out.push('\n'); }
                         }
                         i = close + 1;
+                    prev_code = Some(b'}');
+                        prev_code = Some(b'}');
                         while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
                         continue;
                     }
@@ -207,6 +221,7 @@ pub(crate) fn scan_def_body(
                     tag_out_pos.push(out.len());
                     tags.push(RefTag::Named(body[after..k].to_string()));
                     i = k;
+                    prev_code = Some(b'}');
                     while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
                     continue;
                 }
@@ -219,6 +234,7 @@ pub(crate) fn scan_def_body(
                     tag_out_pos.push(out.len());
                     tags.push(RefTag::Named(body[j..k].to_string()));
                     i = k;
+                    prev_code = Some(b'}');
                     while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
                     continue;
                 }
@@ -229,25 +245,37 @@ pub(crate) fn scan_def_body(
         // An inline block standing where a term goes is that block applied to
         // the notes as they are, so it is read as `AsIs | kw { … }` — the
         // `AsIs` is written here and the tag lands after it like any other.
-        if allow_inline && matches_keyword(bytes, i, keyword) && {
-            let prev = bytes[..i].iter().rev().find(|b| !b.is_ascii_whitespace());
-            matches!(prev, None | Some(b'[') | Some(b',') | Some(b'('))
-        } {
+        // (`prev_code` is the last byte of CODE: a comment after the item
+        // before — `Draw { … },   -- the line` — is not what precedes this.)
+        if allow_inline && matches_keyword(bytes, i, keyword)
+            && matches!(prev_code, None | Some(b'[') | Some(b',') | Some(b'('))
+        {
             let after = skip_ws(bytes, i + kw_len);
             if after < bytes.len() && bytes[after] == b'{' {
                 if let Some(close) = find_matching_brace(bytes, after) {
                     out.push_str("AsIs ");
-                    tag_pos.push(i);
-                    tag_out_pos.push(out.len());
-                    tags.push(RefTag::Inline {
-                        body: body[after + 1..close].to_string(),
-                        open: after,
-                        close,
-                    });
+                    let (inner, lifted) = lift_colors(&body[after + 1..close], keyword);
+                    for c in &lifted {
+                        has_color = true;
+                        color_pos.push(i);
+                        out.push_str("| ");
+                        out.push_str(c);
+                        out.push(' ');
+                    }
+                    if !inner.trim().is_empty() || lifted.is_empty() {
+                        tag_pos.push(i);
+                        tag_out_pos.push(out.len());
+                        tags.push(RefTag::Inline {
+                            body: inner,
+                            open: after,
+                            close,
+                        });
+                    }
                     for p in i..close + 1 {
                         if bytes[p] == b'\n' { out.push('\n'); }
                     }
                     i = close + 1;
+                    prev_code = Some(b'}');
                     while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
                     continue;
                 }
@@ -259,13 +287,91 @@ pub(crate) fn scan_def_body(
             color_pos.push(i);
             out.push_str("Color");
             i += 5;
+            prev_code = Some(b'r');
             continue;
+        }
+        if !bytes[i].is_ascii_whitespace() {
+            prev_code = Some(bytes[i]);
         }
         out.push(bytes[i] as char);
         i += 1;
     }
 
     ScanOut { stripped: out, tags, has_color, tag_pos, tag_out_pos, color_pos }
+}
+
+/// `Color [ … ]` written at the top of a `Draw { … }` chain is the voice's
+/// palette, the same clause as `| Color [ … ]` before the draw. Returns the
+/// block with each such clause (and one pipe beside it) blanked to spaces —
+/// same length, newlines kept, so spans into the block hold — and the clauses
+/// themselves, for the caller to write into the score where the block stood.
+///
+/// Only for `draw`, and only at the top of the chain: inside a bracket a
+/// colour would be per mark, which a palette (one per brush) cannot say yet.
+pub(crate) fn lift_colors(inner: &str, keyword: &[u8]) -> (String, Vec<String>) {
+    if keyword != b"draw" {
+        return (inner.to_string(), Vec::new());
+    }
+    let bytes = inner.as_bytes();
+    let mut out: Vec<u8> = bytes.to_vec();
+    let mut lifted = Vec::new();
+    let mut depth = 0i32;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if (bytes[i] == b'-' && i + 1 < bytes.len() && bytes[i + 1] == b'-')
+            || (bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/')
+        {
+            while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
+            continue;
+        }
+        match bytes[i] {
+            b'[' | b'(' | b'{' => depth += 1,
+            b']' | b')' | b'}' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && matches_keyword(bytes, i, b"Color") {
+            let open = skip_ws(bytes, i + 5);
+            if open < bytes.len() && bytes[open] == b'[' {
+                if let Some(rel) = inner[open..].find(']') {
+                    let mut close = open + rel;
+                    // `Color [ … ] | Gradient(x, y, z)` is one thing in every
+                    // piece: the palette and the way it runs. The pair moves
+                    // together, so the same two words mean the same picture
+                    // inside the draw as before it. (A `Gradient` standing
+                    // anywhere else in the draw is the draw's own.)
+                    let bar = skip_ws(bytes, close + 1);
+                    if bar < bytes.len() && bytes[bar] == b'|' {
+                        let g = skip_ws(bytes, bar + 1);
+                        if matches_keyword(bytes, g, b"Gradient") {
+                            let paren = skip_ws(bytes, g + 8);
+                            if paren < bytes.len() && bytes[paren] == b'(' {
+                                if let Some(r) = inner[paren..].find(')') {
+                                    close = paren + r;
+                                }
+                            }
+                        }
+                    }
+                    lifted.push(inner[i..=close].split_whitespace().collect::<Vec<_>>().join(" "));
+                    // one pipe goes with it: the one after, else the one before
+                    let mut from = i;
+                    let mut to = close + 1;
+                    let next = skip_ws(bytes, to);
+                    if next < bytes.len() && bytes[next] == b'|' {
+                        to = next + 1;
+                    } else if let Some(prev) = bytes[..i].iter().rposition(|b| !b.is_ascii_whitespace()) {
+                        if bytes[prev] == b'|' { from = prev; }
+                    }
+                    for b in &mut out[from..to] {
+                        if *b != b'\n' { *b = b' '; }
+                    }
+                    i = close + 1;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    (String::from_utf8(out).unwrap_or_else(|_| inner.to_string()), lifted)
 }
 
 /// Scan `body` for bare identifier tokens that name a known def (`def_names`),
@@ -496,5 +602,47 @@ mod scan_def_blocks_tests {
     fn unbalanced_braces_report_the_block_start() {
         let err = scan_def_blocks("light sun = { gain: 1.0", "light").unwrap_err();
         assert_eq!(err.0, 0);
+    }
+}
+
+#[cfg(test)]
+mod lift_color_tests {
+    use super::*;
+
+    #[test]
+    fn a_colour_at_the_top_of_a_draw_is_the_voices_palette() {
+        let (inner, lifted) = lift_colors(" Sm 2 | Color [red, blue] | Vm 1 ", b"draw");
+        assert_eq!(lifted, vec!["Color [red, blue]".to_string()]);
+        assert_eq!(inner.len(), " Sm 2 | Color [red, blue] | Vm 1 ".len());
+        assert_eq!(inner.split_whitespace().collect::<Vec<_>>().join(" "), "Sm 2 | Vm 1");
+        // last in the chain: the pipe before it goes
+        let (inner, lifted) = lift_colors(" Sm 2 | Color [red] ", b"draw");
+        assert_eq!(lifted.len(), 1);
+        assert_eq!(inner.trim(), "Sm 2");
+        // the gradient written straight after it goes with it
+        let (inner, lifted) = lift_colors(" Color [red] | Gradient(0, 1, 0) | Sm 2 ", b"draw");
+        assert_eq!(lifted, vec!["Color [red] | Gradient(0, 1, 0)".to_string()]);
+        assert_eq!(inner.trim(), "Sm 2");
+        // in a bracket it is left for the draw parser to refuse
+        let (inner, lifted) = lift_colors(" Overlay 3 [Color [red]] ", b"draw");
+        assert!(lifted.is_empty());
+        assert!(inner.contains("Color"));
+        // a warp block is not touched
+        assert!(lift_colors(" Color [red] ", b"warp").1.is_empty());
+    }
+
+    #[test]
+    fn the_score_gets_the_colour_where_the_draw_stood() {
+        let known = HashSet::new();
+        let scan = scan_def_body("Fm 1 | draw { Color [red] | Sm 2 } | Gm 1/2", b"draw", &known, true);
+        assert!(scan.has_color);
+        assert_eq!(scan.tags.len(), 1);
+        assert_eq!(scan.stripped.split_whitespace().collect::<Vec<_>>().join(" "), "Fm 1 | Color [red] | Gm 1/2");
+        // a comment after the item before does not hide the comma
+        let scan = scan_def_body("Overlay [\n draw { Xa 1 },   -- the line\n draw { Xa 2 },\n]", b"draw", &known, true);
+        assert_eq!(scan.tags.len(), 2);
+        // a draw that is only a colour is only a colour
+        let scan = scan_def_body("Fm 1 | draw { Color [red] }", b"draw", &known, true);
+        assert!(scan.tags.is_empty());
     }
 }

@@ -61,6 +61,12 @@ impl ColorMap {
         id
     }
 
+    /// A palette under an id the caller chose (the implicit brushes, which
+    /// are numbered apart from the written ones).
+    pub fn insert_at(&mut self, id: u64, value: ColorValue) {
+        self.map.insert(id.to_string(), value);
+    }
+
     /// An id for a DERIVED colour, reusing an existing one with the same
     /// value. For colour grading and the blend operands, where the value is
     /// all the identity there is.

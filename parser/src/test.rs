@@ -678,9 +678,35 @@ mod tests {
     fn a_wgsl_block_says_what_to_write_instead() {
         let mut defs = Defs::default();
         let err = process_wgsl_blocks("main = { Fm 1 | wgsl { Sm 0.3; } }", &mut defs, true, true).unwrap_err();
-        assert!(format!("{err:?}").contains("write `draw"), "{err:?}");
+        assert!(format!("{err:?}").contains("write `Draw"), "{err:?}");
         // in a comment it is only text
         let src = "-- | wgsl { Sm 0.3; }\nmain = { Fm 1 }";
         assert_eq!(process_wgsl_blocks(src, &mut defs, true, true).unwrap().0, src);
+    }
+}
+
+mod counted {
+    use crate::parser::counted_copies;
+    use weresocool_ast::{Op, Term};
+
+    /// How deep the nest goes: each level is `[AsIs, step | <next level>]`.
+    fn depth(level: &[Term]) -> usize {
+        assert!(matches!(level[0], Term::Op(Op::AsIs {})));
+        match level.get(1) {
+            None => 1,
+            Some(Term::Op(Op::Compose { operations })) => match &operations[1] {
+                Term::Op(Op::Sequence { operations }) | Term::Op(Op::Overlay { operations }) => 1 + depth(operations),
+                other => panic!("{other:?}"),
+            },
+            Some(other) => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn each_step_is_written_once_and_later_copies_pass_through_it() {
+        let step = Term::Op(Op::Reverse);
+        assert_eq!(depth(&counted_copies(4, vec![step.clone()], true)), 4);
+        assert_eq!(depth(&counted_copies(1, vec![step.clone()], false)), 1);
+        assert!(counted_copies(0, vec![step], true).is_empty());
     }
 }

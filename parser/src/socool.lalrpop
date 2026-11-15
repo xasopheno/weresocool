@@ -40,7 +40,7 @@ use weresocool_ast::{
         LoopParams,
 };
 use weresocool_ast::color::*;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, counted_copies, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::{CtlScale, CtlStyle};
@@ -666,6 +666,12 @@ BaseOperation: Term = {
         operations: operations
     }),
     "Overlay" "[" <operations: Operations> "]" => Term::Op(Overlay { operations: operations }),
+    // A count makes the bracket a rule, as in a draw: copy 0 is what came in,
+    // copy k is copy k-1 with one more step (several steps cycle, as in `Accum`).
+    // `Fm 1 | Overlay 4 [Fm 3/2]` sounds 1, 3/2, 9/4, 27/8. A step that picks
+    // (`Choose`) picks once per step, so the copies walk.
+    "Overlay" <n: Int> "[" <operations: Operations> "]" => Term::Op(Overlay { operations: counted_copies(n as usize, operations, false) }),
+    <seq_kw: r"Sequence|Seq"> <n: Int> "[" <operations: Operations> "]" => Term::Op(Sequence { operations: counted_copies(n as usize, operations, true) }),
     r"(ModulateBy|ModBy)" "[" <operations: Operations> "]" "->" "[" <output: Operations> "]" => Term::Op(ModulateBy { operations: operations, output: Some(output) }),
     r"(ModulateBy|ModBy)" "[" <operations: Operations> "]" => Term::Op(ModulateBy { operations: operations, output: None }),
     "Choose" "[" <operations: Operations> "]" => Term::Op(Choose { operations: operations }),
@@ -781,6 +787,20 @@ Overtones = Comma<Overtone>;
 Operations = Comma<Operation>;
 
 ColorValue: Term = {
+    // Written by the front end at the end of a def that has a `Warp` and no
+    // `Color` (see `warp::inject_weak_brushes`): the def's own brush, in the
+    // plain default colours, for notes that reach it with no colour.
+    <start:@L> "__Brush" <n: Int> =>? {
+        match parse_color_set(vec![CssOrHex::Hex("#aa3300".to_string()), CssOrHex::Hex("#3f2527".to_string())], None) {
+            Ok(cv) => {
+                defs.colors.insert_at(n as u64, cv);
+                Ok(Term::Op(Ext(Brush(n as u64))))
+            }
+            Err(bad_color) => Err(lalrpop_util::ParseError::User {
+                error: format!("{}:{}", start, bad_color)
+            })
+        }
+    },
     //"ColorGrad[" <colors: Comma<CssOrHex>> "]" => todo!(),
     <start:@L> "Color" "[" <colors: Comma<CssOrHex>> "]" =>? {
         match parse_color_set(colors, None) {

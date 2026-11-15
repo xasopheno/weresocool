@@ -35,15 +35,116 @@ pub fn expand(source: &str) -> Result<String, String> {
     let mut src = source.to_string();
     for _ in 0..MAX_PASSES {
         let defs = collect_draw_defs(&src);
-        if defs.len() < 2 {
+        if defs.is_empty() {
             return Ok(src);
         }
         match expand_once(&src, &defs)? {
             Some(next) => src = next,
-            None => return Ok(src),
+            None => return Ok(carry_colors_to_uses(&src)),
         }
     }
     Err("draw composition exceeded depth — a def referring to itself?".into())
+}
+
+/// Start of a draw block at `i`: `draw NAME = {` or an inline `draw {`.
+/// Returns (name if it is a def, offset of `{`, offset of the matching `}`).
+fn draw_block_at(source: &str, i: usize) -> Option<(Option<&str>, usize, usize)> {
+    let bytes = source.as_bytes();
+    let at_boundary = i == 0 || !is_ident_byte(bytes[i - 1]);
+    if !(at_boundary && matches_keyword(bytes, i, b"draw")) {
+        return None;
+    }
+    let j = skip_ws(bytes, i + 4);
+    if j < bytes.len() && bytes[j] == b'{' {
+        return find_matching_brace(bytes, j).map(|c| (None, j, c));
+    }
+    if j >= bytes.len() || !is_ident_start(bytes[j]) {
+        return None;
+    }
+    let mut k = j + 1;
+    while k < bytes.len() && is_ident_byte(bytes[k]) {
+        k += 1;
+    }
+    let eq = skip_ws(bytes, k);
+    if eq >= bytes.len() || bytes[eq] != b'=' {
+        return None;
+    }
+    let brace = find_byte_from(bytes, eq + 1, b'{')?;
+    if !source[eq + 1..brace].trim().is_empty() {
+        return None;
+    }
+    find_matching_brace(bytes, brace).map(|c| (Some(&source[j..k]), brace, c))
+}
+
+/// A `Color [ … ]` at the top of a NAMED draw is the palette of whatever
+/// voice wears that draw. A palette is a thing of the voice, so it is carried
+/// to each place the draw is used: `| ring` becomes `| Color [ … ] | ring`,
+/// and the def keeps only its shape. (In an inline `Draw { … }` the block
+/// scanner does the same job where the block stands.)
+fn carry_colors_to_uses(source: &str) -> String {
+    let bytes = source.as_bytes();
+    // 1. take the colour out of each named draw that has one
+    let mut src: Vec<u8> = bytes.to_vec();
+    let mut colours: HashMap<String, String> = HashMap::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if is_line_comment(bytes, i) {
+            while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
+            continue;
+        }
+        match draw_block_at(source, i) {
+            Some((Some(name), open, close)) => {
+                let (inner, lifted) = crate::dsl_extract::lift_colors(&source[open + 1..close], b"draw");
+                if !lifted.is_empty() {
+                    src[open + 1..close].copy_from_slice(inner.as_bytes());
+                    colours.insert(name.to_string(), lifted.join(" | "));
+                }
+                i = close + 1;
+            }
+            Some((None, _, close)) => i = close + 1,
+            None => i += 1,
+        }
+    }
+    if colours.is_empty() {
+        return source.to_string();
+    }
+    let source = String::from_utf8(src).unwrap_or_else(|_| source.to_string());
+    let bytes = source.as_bytes();
+
+    // 2. write it before each use on a voice (never inside a draw block)
+    let mut out = String::with_capacity(source.len() + 64);
+    let mut copied = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if is_line_comment(bytes, i) {
+            while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
+            continue;
+        }
+        if let Some((_, _, close)) = draw_block_at(&source, i) {
+            i = close + 1;
+            continue;
+        }
+        if is_ident_start(bytes[i]) && (i == 0 || !is_ident_byte(bytes[i - 1])) {
+            let mut k = i + 1;
+            while k < bytes.len() && is_ident_byte(bytes[k]) { k += 1; }
+            if let Some(colour) = colours.get(&source[i..k]) {
+                let piped = bytes[..i].iter().rposition(|b| !b.is_ascii_whitespace()).map_or(false, |p| bytes[p] == b'|');
+                let next = skip_ws(bytes, k);
+                let plain = next >= bytes.len() || !matches!(bytes[next], b'(' | b'=' | b':');
+                if piped && plain {
+                    out.push_str(&source[copied..i]);
+                    out.push_str(colour);
+                    out.push_str(" | ");
+                    copied = i;
+                }
+            }
+            i = k;
+        } else {
+            i += 1;
+        }
+    }
+    out.push_str(&source[copied..]);
+    out
 }
 
 /// name → (body text, span of the whole `draw name = { … }`).
@@ -110,6 +211,19 @@ fn expand_once(source: &str, defs: &HashMap<String, String>) -> Result<Option<St
             continue;
         }
         let j = skip_ws(bytes, i + 4);
+        // An inline block — `| draw { … }` on a voice — is a draw body too:
+        // a shape's name means the same thing in it as in a named draw.
+        if j < bytes.len() && bytes[j] == b'{' {
+            let Some(close) = find_matching_brace(bytes, j) else { i += 1; continue };
+            if let Some(spliced) = splice(&source[j + 1..close], defs, "")? {
+                out.push_str(&source[copied..j + 1]);
+                out.push_str(&spliced);
+                copied = close;
+                changed = true;
+            }
+            i = close + 1;
+            continue;
+        }
         if j >= bytes.len() || !is_ident_start(bytes[j]) {
             i += 1;
             continue;
@@ -220,6 +334,23 @@ fn is_line_comment(bytes: &[u8], i: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shape_name_works_in_an_inline_draw() {
+        let src = "draw ring = { Overlay 24 [Xa 0.2 | Rz 0..23/24] }\nmain = { Fm 1 | draw { Xa 1 | ring } }\n";
+        let out = expand(src).unwrap();
+        assert!(out.contains("| draw { Xa 1 | Overlay 24 [Xa 0.2 | Rz 0..23/24] }"), "{out}");
+    }
+
+    #[test]
+    fn a_named_draws_colour_goes_to_each_voice_that_wears_it() {
+        let src = "draw ring = { Color [red, blue] | Overlay 24 [Xa 0.2] }\na = { Fm 1 | ring }\nb = { Fm 2 | Gm 1/2 | ring }\n";
+        let out = expand(src).unwrap();
+        assert!(!out.lines().next().unwrap().contains("Color"), "{out}");
+        assert!(out.contains("a = { Fm 1 | Color [red, blue] | ring }"), "{out}");
+        assert!(out.contains("b = { Fm 2 | Gm 1/2 | Color [red, blue] | ring }"), "{out}");
+        assert_eq!(out.lines().count(), src.lines().count());
+    }
 
     #[test]
     fn head_position_composes() {

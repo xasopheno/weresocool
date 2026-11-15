@@ -352,6 +352,10 @@ pub enum Op {
 #[derive(Clone, PartialEq, Debug, Hash)]
 pub enum ExtOp {
     Color(u64),
+    /// The brush a def with a `Warp` gives to notes that reach it with NO
+    /// colour: written by the front end, never by hand. A `Color` anywhere
+    /// on the note wins over it, and of two the inner one stays.
+    Brush(u64),
     /// Visual crossfade length as a RATIO of the l-basis (synthesis-inert;
     /// consumed by the kintaro backdrop layer). Composes multiplicatively
     /// like Lm/Fm: `| Fade 1/2 | Fade 1/2` == `Fade 1/4`.

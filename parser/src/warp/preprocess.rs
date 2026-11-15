@@ -55,6 +55,12 @@ pub struct Preprocessed {
     /// consumers resolve PART NAMES — `Hit(bd)` in the warp DSL — to the
     /// runtime channel slot for that part's brush.
     pub name_to_brush_idx: HashMap<String, u32>,
+    /// Defs that pipe a warp and write no `Color`, with the brush id each is
+    /// given (`WEAK_BRUSH_BASE + k`, source order). A warp lands on a BRUSH;
+    /// without this an uncoloured voice has only the shared default brush,
+    /// and its `| warp` had nothing to land on. `inject_weak_brushes` writes
+    /// the matching op into the text the audio parser reads.
+    pub weak_brushes: Vec<(String, u32)>,
     /// Inline-anonymous warp name → the audio def its `| warp { … }` was
     /// found inside. Used by `fit_length::apply_implicit_fit_length` to give
     /// each inline warp's top-level Seq an implicit cycle length equal to
@@ -150,7 +156,7 @@ pub fn extract_warps(source: &str) -> Result<Preprocessed, PreprocessError> {
     // spaces, multi-byte UTF-8 verbatim), so positions returned by
     // strip_chain_warp_ops are valid original-source byte offsets.
     let mut bad = Vec::new();
-    let (second_pass_out, color_to_chain, inline_warps, inline_warp_attachments, inline_body_spans, name_to_brush_idx) =
+    let (second_pass_out, color_to_chain, inline_warps, inline_warp_attachments, inline_body_spans, name_to_brush_idx, weak_brushes) =
         strip_chain_warp_ops(&out_str, &warp_name_set, &mut bad);
     // AN INLINE WARP THAT DOES NOT PARSE IS AN ERROR, as a named one is and as
     // an inline draw is. It used to be dropped without a word: the piece
@@ -177,7 +183,74 @@ pub fn extract_warps(source: &str) -> Result<Preprocessed, PreprocessError> {
         inline_warp_attachments,
         warp_body_spans,
         name_to_brush_idx,
+        weak_brushes,
     })
+}
+
+/// Implicit brushes are numbered from here, far above any written palette.
+pub const WEAK_BRUSH_BASE: u32 = 1_000_000;
+
+/// Write ` | __Brush N` at the end of each named def's body: after the last
+/// code on its last code line, so no line is added and no later line moves.
+/// For the text the AUDIO PARSER reads only — never for a text whose byte
+/// offsets are kept.
+pub fn inject_weak_brushes(source: &str, weak: &[(String, u32)]) -> String {
+    if weak.is_empty() {
+        return source.to_string();
+    }
+    let bytes = source.as_bytes();
+    let mut inserts: Vec<(usize, String)> = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let line_start = i == 0 || bytes[i - 1] == b'\n';
+        if line_start && is_ident_start(bytes[i]) {
+            let name_start = i;
+            while i < bytes.len() && is_ident_byte(bytes[i]) { i += 1; }
+            let name = &source[name_start..i];
+            let j = skip_ws(bytes, i);
+            if j < bytes.len() && bytes[j] == b'=' {
+                let k = skip_ws(bytes, j + 1);
+                if k < bytes.len() && bytes[k] == b'{' {
+                    if let Some(body_end) = find_matching_brace(bytes, k) {
+                        if let Some((_, id)) = weak.iter().find(|(n, _)| n == name) {
+                            if let Some(at) = last_code_end(source, k + 1, body_end) {
+                                inserts.push((at, format!(" | __Brush {id}")));
+                            }
+                        }
+                        i = body_end + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    let mut out = String::with_capacity(source.len() + inserts.len() * 20);
+    let mut cursor = 0usize;
+    for (at, text) in inserts {
+        out.push_str(&source[cursor..at]);
+        out.push_str(&text);
+        cursor = at;
+    }
+    out.push_str(&source[cursor..]);
+    out
+}
+
+/// Byte offset just past the last code in `source[start..end]`, comments
+/// (`--`, `//` to end of line) not counted. `None` if there is no code.
+fn last_code_end(source: &str, start: usize, end: usize) -> Option<usize> {
+    let body = &source[start..end];
+    let mut line_start = start;
+    let mut found = None;
+    for line in body.split_inclusive('\n') {
+        let cut = [line.find("--"), line.find("//")].into_iter().flatten().min().unwrap_or(line.len());
+        let code = line[..cut].trim_end();
+        if !code.trim().is_empty() {
+            found = Some(line_start + code.len());
+        }
+        line_start += line.len();
+    }
+    found
 }
 
 /// Walk top-level let bindings looking for `| NAME` (NAME ∈ warp_names)
@@ -213,7 +286,7 @@ fn strip_chain_warp_ops(
     source: &str,
     warp_names: &HashSet<String>,
     bad: &mut Vec<(String, ParseError)>,
-) -> (String, HashMap<String, Vec<String>>, Vec<WarpDef>, HashMap<String, String>, HashMap<String, (usize, usize)>, HashMap<String, u32>) {
+) -> (String, HashMap<String, Vec<String>>, Vec<WarpDef>, HashMap<String, String>, HashMap<String, (usize, usize)>, HashMap<String, u32>, Vec<(String, u32)>) {
     let bytes = source.as_bytes();
 
     // Pass 1: collect all top-level let bindings (name → start of body, end of body).
@@ -283,6 +356,17 @@ fn strip_chain_warp_ops(
         }
     }
 
+    // A def that pipes a warp and writes no colour gets a brush of its own,
+    // numbered apart from the written ones (so no written index moves).
+    let mut weak_brushes: Vec<(String, u32)> = Vec::new();
+    for name in &def_order {
+        if let Some(d) = defs.get(name) {
+            if !d.has_color && !d.warp_tags.is_empty() {
+                weak_brushes.push((name.clone(), WEAK_BRUSH_BASE + weak_brushes.len() as u32));
+            }
+        }
+    }
+
     // Pass 4 (pre): materialize every inline `| warp { ... }` block into a
     // named warp with a synthetic name. After this, each def has a `Vec<String>`
     // of resolved warp names — order = order they appeared in the chain.
@@ -336,8 +420,8 @@ fn strip_chain_warp_ops(
     let mut index_to_chain: HashMap<String, Vec<String>> = HashMap::new();
     for leaf_name in &def_order {
         let Some(leaf_info) = defs.get(leaf_name) else { continue };
-        if !leaf_info.has_color { continue }
-        let Some(&first_idx) = name_to_brush_idx.get(leaf_name) else { continue };
+        let weak_idx = weak_brushes.iter().find(|(n, _)| n == leaf_name).map(|(_, i)| *i);
+        if !leaf_info.has_color && weak_idx.is_none() { continue }
         let own = names_for_def.get(leaf_name).cloned().unwrap_or_default();
 
         // Warps from every composition def that transitively reaches this
@@ -353,6 +437,15 @@ fn strip_chain_warp_ops(
                 inherited.extend(comp_names.unwrap().iter().cloned());
             }
         }
+
+        // The def's implicit brush: all its own warps, then the inherited.
+        if let Some(idx) = weak_idx {
+            let mut chain = own.clone();
+            chain.extend(inherited.iter().cloned());
+            index_to_chain.insert(idx.to_string(), chain);
+            continue;
+        }
+        let Some(&first_idx) = name_to_brush_idx.get(leaf_name) else { continue };
 
         // One chain per colour the def writes: the def's own warps that are
         // written where that colour flows, then the inherited ones.
@@ -386,7 +479,7 @@ fn strip_chain_warp_ops(
     }
     out.push_str(&source[cursor..]);
 
-    (out, index_to_chain, inline_warps, inline_attachments, inline_body_spans, name_to_brush_idx)
+    (out, index_to_chain, inline_warps, inline_attachments, inline_body_spans, name_to_brush_idx, weak_brushes)
 }
 
 /// True if `from` transitively references `to` through the def-ref graph.
@@ -459,4 +552,31 @@ pub fn rawify_raw_blocks(body: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod weak_brush_tests {
+    use super::*;
+
+    const SRC: &str = "{ f: 220, l: 1, g: 1, p: 0 }\n\nwarp air = { Prev | Decay 0.9 | Overlay [AsIs, Scene] }\n\nbare = {\n    Fm 1\n    | air   -- trails\n}\n\npainted = { Fm 2 | Color [red] | air }\n\nmain = { Overlay [bare, painted] }\n";
+
+    #[test]
+    fn a_def_with_a_warp_and_no_colour_gets_its_own_brush() {
+        let pre = extract_warps(SRC).unwrap();
+        assert_eq!(pre.weak_brushes, vec![("bare".to_string(), WEAK_BRUSH_BASE)]);
+        assert_eq!(pre.color_to_chain[&WEAK_BRUSH_BASE.to_string()], vec!["air".to_string()]);
+        // the written colour keeps its index and its chain
+        assert_eq!(pre.color_to_chain["0"], vec!["air".to_string()]);
+    }
+
+    #[test]
+    fn the_brush_is_written_after_the_last_code_and_adds_no_line() {
+        let pre = extract_warps(SRC).unwrap();
+        let out = inject_weak_brushes(&pre.stripped, &pre.weak_brushes);
+        assert_eq!(out.lines().count(), pre.stripped.lines().count());
+        assert_eq!(out.matches("__Brush").count(), 1);
+        let line = out.lines().find(|l| l.contains("__Brush")).unwrap();
+        let brush = line.find("__Brush").unwrap();
+        assert!(line.find("--").map_or(true, |c| brush < c), "{line}");
+    }
 }

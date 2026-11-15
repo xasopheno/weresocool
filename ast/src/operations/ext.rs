@@ -195,6 +195,20 @@ impl ExtensionPayload for Ext {
     }
 }
 
+/// A `Gradient` written BEFORE any colour has no brush to land on yet: it
+/// waits on the note, and the first colour the note is given takes it. So
+/// `Gradient(0, 1, 0) | Color [a, b]` and `Color [a, b] | Gradient(0, 1, 0)`
+/// are the same brush. (A colour written after another colour does not
+/// inherit: a gradient belongs to the colour it was written for.)
+fn waiting_gradient(input: &crate::operations::NormalForm) -> Option<(f32, f32, f32)> {
+    input
+        .operations
+        .iter()
+        .flat_map(|seq| seq.iter())
+        .find(|op| op.ext.visual.colors.is_empty() && op.ext.visual.color_distribution.gradient.is_some())
+        .and_then(|op| op.ext.visual.color_distribution.gradient)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,8 +251,21 @@ pub fn normalize_ext_op(
     use weresocool_shared::lossy_rational_mul;
     match ext_op {
         ExtOp::Color(color) => {
+            if let Some(g) = waiting_gradient(input) {
+                defs.colors.set_gradient(*color, g);
+            }
             input.fmap_mut(|op| {
             op.ext.visual.colors.push(*color);
+            });
+        }
+        ExtOp::Brush(id) => {
+            if let Some(g) = waiting_gradient(input) {
+                defs.colors.set_gradient(*id, g);
+            }
+            input.fmap_mut(|op| {
+                if op.ext.visual.colors.is_empty() {
+                    op.ext.visual.colors.push(*id);
+                }
             });
         }
         ExtOp::Fade { m } => input.fmap_mut(|op| {
@@ -386,4 +413,28 @@ pub fn normalize_ext_op(
 
 fn rational_to_f32(r: num_rational::Rational64) -> f32 {
     *r.numer() as f32 / *r.denom() as f32
+}
+
+#[cfg(test)]
+mod waiting_gradient_tests {
+    use super::*;
+    use crate::ast::ExtOp;
+    use crate::operations::{Defs, NormalForm};
+    use num_rational::Rational64;
+
+    fn r(n: i64) -> Rational64 {
+        Rational64::new(n, 1)
+    }
+
+    #[test]
+    fn a_gradient_written_before_the_colour_lands_on_it() {
+        let mut defs = Defs::default();
+        let id = 0; // no palette under it: `set_gradient` on a missing id is a no-op
+        let mut nf = NormalForm::init();
+        normalize_ext_op(&ExtOp::ColorGradient { x: r(0), y: r(1), z: r(0) }, &mut nf, &mut defs);
+        assert!(waiting_gradient(&nf).is_some());
+        normalize_ext_op(&ExtOp::Color(id), &mut nf, &mut defs);
+        // the note has a colour now: nothing is left waiting for the next one
+        assert!(waiting_gradient(&nf).is_none());
+    }
 }
