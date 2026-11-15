@@ -125,6 +125,31 @@ pub fn expand_mapped(source: &str) -> Result<(String, Origin), String> {
     origin.tag = vec![0; origin.at.len()];
     debug_assert_eq!(origin.at.len(), src.len());
 
+    // `Unseen`: a voice that is heard and puts no marks down. A word of the
+    // language, read here as the library's `unseen()` so it works on a voice
+    // and inside a `Draw { }` alike.
+    if templates.contains_key("unseen") {
+        // in the bodies of defs that take arguments too: they are written
+        // out later, from here
+        for t in templates.values_mut() {
+            let mut from = 0;
+            while let Some(at) = find_word(&t.body, "Unseen", from) {
+                t.body.replace_range(at..at + 6, "unseen()");
+                from = at + 8;
+            }
+        }
+        let mut from = 0;
+        while let Some(at) = find_word(&src, "Unseen", from) {
+            let call = "unseen()";
+            let mut o: Vec<u32> = origin.at[at..at + 6].to_vec();
+            o.extend([Origin::NONE, Origin::NONE]);
+            origin.at.splice(at..at + 6, o);
+            origin.tag.splice(at..at + 6, std::iter::repeat(0).take(call.len()));
+            src.replace_range(at..at + 6, call);
+            from = at + call.len();
+        }
+    }
+
     let mut generated: HashSet<String> = HashSet::new();
     for _ in 0..MAX_EXPANSIONS {
         let Some(call) = find_call(&src, &templates) else {
@@ -183,6 +208,27 @@ pub fn expand_mapped(source: &str) -> Result<(String, Origin), String> {
         src.replace_range(call.span.0..call.span.1, &spec);
     }
     Err("parameterized-def expansion exceeded depth (recursion without a base case?)".into())
+}
+
+/// The next whole word `word` at or after `from`, outside `--` comments.
+fn find_word(src: &str, word: &str, from: usize) -> Option<usize> {
+    let b = src.as_bytes();
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut i = from;
+    while i + word.len() <= b.len() {
+        if b[i] == b'-' && b.get(i + 1) == Some(&b'-') {
+            while i < b.len() && b[i] != b'\n' { i += 1; }
+            continue;
+        }
+        if b[i..].starts_with(word.as_bytes())
+            && (i == 0 || !ident(b[i - 1]))
+            && b.get(i + word.len()).map_or(true, |c| !ident(*c))
+        {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
 }
 
 /// What a warp body can begin with when it is a whole image.
@@ -686,6 +732,21 @@ fn hash_args(name: &str, args: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn unseen_is_a_word() {
+        // on a voice, inside a draw, and inside a def that takes arguments
+        let on_voice = expand("main = { Fm 1 | Unseen }\n").expect("expands");
+        assert!(on_voice.contains("| unseen__"), "{on_voice}");
+        let in_draw = expand("main = { Fm 1 | Draw { Unseen } }\n").expect("expands");
+        assert!(in_draw.contains("Overlay 0 [AsIs]"), "{in_draw}");
+        let in_def = expand("part(x) = { Fm x | Unseen }\nmain = { part(2) }\n").expect("expands");
+        assert!(in_def.contains("| unseen__"), "{in_def}");
+        // not inside another word, not in a comment
+        let other = expand("main = { Fm 1 }   -- Unseen\n").expect("expands");
+        assert!(!other.contains("unseen"), "{other}");
+    }
+
     use super::*;
 
     #[test]
