@@ -318,7 +318,7 @@ pub enum WarpOp {
     /// Parallel sub-pipelines whose outputs combine additively. Like a
     /// repeated `Add(sub)` but takes a list. Form:
     /// `Overlay [pipeline_a, pipeline_b, ...]`.
-    Overlay { layers: Vec<Vec<WarpOp>> },
+    Overlay { rule: OverlayRule, layers: Vec<Vec<WarpOp>> },
     /// Identity / pass-through. `AsIs` in a warp pipeline emits no code —
     /// useful as a slot marker in a Seq: `Seq [AsIs | Lm 3, Fade(...) | Lm 1]`
     /// means "no warp change for 3s, then a fade."
@@ -343,6 +343,31 @@ pub enum WarpOp {
     /// scaled by `amount`. The killer composition primitive — any stream
     /// can warp any other stream.
     Modulate(Box<WarpPipeline>, WarpExpr),
+}
+
+/// How the items of an `Overlay` become one picture. The items are layers,
+/// all present at once; the rule is what is done where they meet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayRule {
+    /// Light adds. No order: any arrangement of the list is the same picture.
+    Sum,
+    /// The product, all four channels: a filter, a mask.
+    Mul,
+    /// The greater, channel by channel.
+    Max,
+    /// The lesser, channel by channel.
+    Min,
+    /// Where they differ: the distance between them.
+    Diff,
+    /// Light adds, but never past full: `a + b - a·b`.
+    Screen,
+    /// The list is back to front: each item hides what is behind it by its
+    /// coverage.
+    Stack,
+    /// What came before, only where this item is.
+    Mask,
+    /// What came before, only where this item is not.
+    Cut,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -412,7 +437,7 @@ pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
         | WarpOp::Add(sub)
         | WarpOp::Modulate(sub, _)
         | WarpOp::Iterate(_, sub) => f(Nested::Pipeline(sub)),
-        WarpOp::Overlay { layers } => {
+        WarpOp::Overlay { layers, .. } => {
             for l in layers {
                 f(Nested::Ops(l));
             }
@@ -497,7 +522,7 @@ pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a
         | WarpOp::Add(sub)
         | WarpOp::Modulate(sub, _)
         | WarpOp::Iterate(_, sub) => f(NestedMut::Pipeline(sub)),
-        WarpOp::Overlay { layers } => {
+        WarpOp::Overlay { layers, .. } => {
             for l in layers.iter_mut() {
                 f(NestedMut::Ops(l));
             }

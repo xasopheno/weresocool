@@ -209,8 +209,9 @@ pub fn sourced_item(p: WarpPipeline) -> Vec<WarpOp> {
 /// picture plus this frame — and it is exactly `WarpOp::Add`, which the
 /// feedback lint, the loop guard and the canvas passes all know by sight.
 /// Every other shape is a general `Overlay`.
-pub fn overlay(mut layers: Vec<Vec<WarpOp>>) -> WarpOp {
-    let plain_sum = layers.len() == 2
+pub fn overlay(rule: crate::warp::ast::OverlayRule, mut layers: Vec<Vec<WarpOp>>) -> WarpOp {
+    let plain_sum = rule == crate::warp::ast::OverlayRule::Sum
+        && layers.len() == 2
         && matches!(layers[0].as_slice(), [WarpOp::AsIs])
         && matches!(layers[1].as_slice(), [WarpOp::Mute, WarpOp::Add(_)]);
     if plain_sum {
@@ -219,7 +220,7 @@ pub fn overlay(mut layers: Vec<Vec<WarpOp>>) -> WarpOp {
         }
         unreachable!("shape checked above");
     }
-    WarpOp::Overlay { layers }
+    WarpOp::Overlay { rule, layers }
 }
 
 // ── Set ────────────────────────────────────────────────────────────────────

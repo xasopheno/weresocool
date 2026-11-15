@@ -101,13 +101,16 @@ pub fn extract_layers(source: &str) -> Result<LayerExtract, String> {
         // Try the full form (optional `state {}` + source) first; fall back
         // to the ops-only form (implicit `Prev`) so a body may start straight
         // at an op — `Raw { … } | Bloom …`.
+        // A layer has nothing piped into it, so a body that starts at an op
+        // starts from its own last frame (`Prev`). Tried first: a warp's body
+        // with no source means "what was piped in", which a layer has none of.
         let (state_names, pipeline) =
-            match crate::warp::parser_lalrpop::parse_pipeline_with_state_lalrpop(&body) {
-                Ok(parsed) => parsed,
-                Err(first_err) => match crate::warp::parser_lalrpop::parse_ops_only_lalrpop(&body)
+            match crate::warp::parser_lalrpop::parse_ops_only_lalrpop(&body) {
+                Ok(p) => (Vec::new(), p),
+                Err(_) => match crate::warp::parser_lalrpop::parse_pipeline_with_state_lalrpop(&body)
                 {
-                    Ok(p) => (Vec::new(), p),
-                    Err(_) => {
+                    Ok(parsed) => parsed,
+                    Err(first_err) => {
                         return Err(format!(
                             "layer `{}`: body is not a valid warp pipeline: {:?}\n\
                              (raw WGSL goes inside `Raw {{ … }}`)",

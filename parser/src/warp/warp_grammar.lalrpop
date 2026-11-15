@@ -52,7 +52,7 @@ match {
 
     "AsIs",
     "Seq", "Overlay", "Lm", "FitLength",
-    "Max", "Multiply", "Modulate",
+    "Max", "Multiply", "Modulate", "Mul", "Stack", "Min", "Diff", "Screen", "Mask", "Cut",
     "Raw",
 
     // Substance verbs (MEDIUM.md M1) + their structural keywords.
@@ -97,8 +97,19 @@ SubPipe: WarpPipeline = {
     },
 };
 
-pub Pipeline: WarpPipeline = {
+SourcedPipeline: WarpPipeline = {
     <src:SrcExpr> <ops:PipeTail> => WarpPipeline { source: src, ops },
+};
+
+pub Pipeline: WarpPipeline = {
+    <p:SourcedPipeline> => p,
+    // No picture named: the warp works on what was piped into it. `Scene`
+    // is that picture's name, and need only be written to join it back in.
+    <first:Op> <rest:PipeTail> => {
+        let mut ops = vec![first];
+        ops.extend(rest);
+        WarpPipeline { source: Source::Scene, ops }
+    },
 };
 
 // `fields { water: A, organism: Sy }` — composer-chosen names for channels.
@@ -339,7 +350,7 @@ Op: WarpOp = {
     // Iterate body: either a full pipeline (starts with a source) or
     // ops-only (synthesises `Source::Prev`). LR(1) chooses based on the
     // first token's kind.
-    "Iterate" <n:BareOrParenArg> "{" <p:Pipeline>        "}" =>
+    "Iterate" <n:BareOrParenArg> "{" <p:SourcedPipeline> "}" =>
         WarpOp::Iterate(n, Box::new(p)),
     "Iterate" <n:BareOrParenArg> "{" <p:OpsOnlyPipeline> "}" =>
         WarpOp::Iterate(n, Box::new(p)),
@@ -349,7 +360,9 @@ Op: WarpOp = {
     // here, and the results are summed. An item may begin with a source
     // (`Scene`, `Osc { … }`, a def's name) — then it is that image instead.
     // `Overlay [AsIs, Scene]` is the picture plus this frame's marks.
-    "Overlay" "[" <layers:OverlayLayerList> "]" => h::overlay(layers),
+    "Overlay" "[" <layers:OverlayLayerList> "]" => h::overlay(ast::OverlayRule::Sum, layers),
+    // The same list, another rule for where the layers meet.
+    "Overlay" <rule:OverlayRule> "[" <layers:OverlayLayerList> "]" => h::overlay(rule, layers),
     "Seq" "[" <phases:SeqPhaseList> "]" =>
         WarpOp::Seq { phases },
 
@@ -362,6 +375,17 @@ Op: WarpOp = {
 // ---------------------------------------------------------------------------
 // Composition primitive bodies
 // ---------------------------------------------------------------------------
+
+OverlayRule: ast::OverlayRule = {
+    "Mul"   => ast::OverlayRule::Mul,
+    "Max"   => ast::OverlayRule::Max,
+    "Stack" => ast::OverlayRule::Stack,
+    "Min"    => ast::OverlayRule::Min,
+    "Diff"   => ast::OverlayRule::Diff,
+    "Screen" => ast::OverlayRule::Screen,
+    "Mask"   => ast::OverlayRule::Mask,
+    "Cut"    => ast::OverlayRule::Cut,
+};
 
 OverlayLayerList: Vec<Vec<WarpOp>> = {
     => vec![],
