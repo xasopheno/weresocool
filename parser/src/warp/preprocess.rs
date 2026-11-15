@@ -81,6 +81,8 @@ pub enum PreprocessError {
     UnbalancedBraces { start: usize },
     BadName { start: usize },
     Parse { name: String, err: ParseError },
+    /// A warp that names another warp could not be laid out.
+    Compose(String),
 }
 
 impl PreprocessError {
@@ -100,6 +102,7 @@ impl PreprocessError {
                 eprintln!("[warp] unbalanced braces starting at byte {}", start),
             PreprocessError::BadName { start } =>
                 eprintln!("[warp] invalid warp name at byte {}", start),
+            PreprocessError::Compose(why) => eprintln!("[warp] {}", why),
         }
     }
 }
@@ -174,6 +177,12 @@ pub fn extract_warps(source: &str) -> Result<Preprocessed, PreprocessError> {
 
     let mut all_warps = warps;
     all_warps.extend(inline_warps);
+
+    // A warp named inside another warp: those words, written there. This
+    // may turn one def into a row of passes and re-route its voices.
+    let mut color_to_chain = color_to_chain;
+    super::compose::compose(&mut all_warps, &mut color_to_chain, &mut warp_blend_modes)
+        .map_err(PreprocessError::Compose)?;
 
     Ok(Preprocessed {
         stripped: second_pass_out,

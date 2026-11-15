@@ -7,6 +7,7 @@
 
 pub mod ast;
 pub mod preprocess;
+pub mod compose;
 
 // The lalrpop-generated parser for the warp DSL.
 // Grammar source: `src/warp/warp_grammar.lalrpop` (compiled by build.rs).

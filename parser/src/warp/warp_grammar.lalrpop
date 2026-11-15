@@ -160,6 +160,12 @@ StateBlock: Vec<(String, ast::Chan)> = {
 // Entry used by the preprocessor: optional state block, then the pipeline.
 pub PipelineWithState: (Vec<(String, ast::Chan)>, WarpPipeline) = {
     <p:Pipeline> => (vec![], p),
+    // A def that begins with another warp's name: those words, written here.
+    <n:Name> <rest:PipeTail> => {
+        let mut ops = h::sourced_item(WarpPipeline { source: Source::SceneOf(n.to_string()), ops: Vec::new() });
+        ops.extend(rest);
+        (vec![], WarpPipeline { source: Source::Scene, ops })
+    },
     <sb:StateBlock> <p:Pipeline> => (sb, p),
 };
 
@@ -177,6 +183,13 @@ PipeTail: Vec<WarpOp> = {
     => vec![],
     "|" <op:Op> <rest:PipeTail> => {
         let mut v = vec![op];
+        v.extend(rest);
+        v
+    },
+    // `| name`: another warp's words, written here. Kept as "that def's
+    // picture in place of this one" until `compose` lays it out.
+    "|" <n:Name> <rest:PipeTail> => {
+        let mut v = h::sourced_item(WarpPipeline { source: Source::SceneOf(n.to_string()), ops: Vec::new() });
         v.extend(rest);
         v
     },
@@ -509,6 +522,8 @@ BareOrParenArg: WarpExpr = {
     "Rand" "(" <s:Expr> ")" => WarpExpr::Rand(Box::new(s)),
     "(" <e:Expr> ")" => e,
     <e:NonParenFactor> => e,
+    // a warp's name where a number goes: that picture, read at this point
+    <n:Name> => WarpExpr::Field(n),
 };
 
 Name: String = { <s:IDENT> => s.to_string() };
