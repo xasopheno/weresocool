@@ -38,8 +38,8 @@ flow(scale, amount) = {
 -- frame, `scale` how fine the eddies are.
 curl(amount, scale) = {
     Warp {
-        (amount * (Noise(X * scale, Y * scale + 0.01, Clock * 0.12) - Noise(X * scale, Y * scale - 0.01, Clock * 0.12)) * 50,
-         amount * (Noise(X * scale - 0.01, Y * scale, Clock * 0.12) - Noise(X * scale + 0.01, Y * scale, Clock * 0.12)) * 50)
+        Xa (amount * (Noise(X * scale, Y * scale + 0.01, Clock * 0.12) - Noise(X * scale, Y * scale - 0.01, Clock * 0.12)) * 50)
+        | Ya (amount * (Noise(X * scale - 0.01, Y * scale, Clock * 0.12) - Noise(X * scale + 0.01, Y * scale, Clock * 0.12)) * 50)
     }
 }
 
@@ -116,26 +116,18 @@ background(tr, tg, tb, br, bg, bb, split, soft) = {
 -- place show what is at (nx, ny), move by `(X - nx, Y - ny)`.
 
 -- the four quarters mirrored onto one, pulled in by e
-fold(e) = { Warp { (X - (abs(X) - e), Y - (abs(Y) - e)) } }
+fold(e) = { Warp { Xa (X - (abs(X) - e)) | Ya (Y - (abs(Y) - e)) } }
 
 -- level lines made to ripple
-wave(freq, amp) = { Warp { (0, amp * sin(X * freq)) } }
+wave(freq, amp) = { Warp { Ya (amp * sin(X * freq)) } }
 
 -- turned about the centre by t turns, more and less with distance and time
-swirl(t) = {
-    Warp {
-        (X - (X * cos(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))
-              - Y * sin(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))),
-         Y - (X * sin(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))
-              + Y * cos(Tau * t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock)))))
-    }
-}
+swirl(t) = { Warp { Rz (-t * (1 + 0.5 * sin(6 * sqrt(X * X + Y * Y) + Clock))) } }
 
 -- one wedge of the image mirrored round the centre n times
 kaleid(n) = {
     Warp {
-        (X - sqrt(X * X + Y * Y) * cos(abs(Wrap(atan2(Y, X), Tau / max(n, 1)) - Tau / max(n, 1) / 2)),
-         Y - sqrt(X * X + Y * Y) * sin(abs(Wrap(atan2(Y, X), Tau / max(n, 1)) - Tau / max(n, 1) / 2)))
+        Rz ((atan2(Y, X) - abs(Wrap(atan2(Y, X), Tau / max(n, 1)) - Tau / max(n, 1) / 2)) / Tau)
     }
 }
 
@@ -196,25 +188,26 @@ glow(part, red, green, blue, size) = {
 -- rings spreading from where the note landed
 ripple(part, freq, speed, amp) = {
     Warp {
-        (-(X - HitX(part)) / max(Dist(part), 0.0001) * sin(Dist(part) * freq - HitAge(part) * speed) * amp * Hit(part),
-         -(Y - HitY(part)) / max(Dist(part), 0.0001) * sin(Dist(part) * freq - HitAge(part) * speed) * amp * Hit(part))
+        Xa (-HitX(part)) | Ya (-HitY(part))
+        | Sm (1 / (1 + sin(sqrt(X * X + Y * Y) * freq - HitAge(part) * speed) * amp * Hit(part) / max(sqrt(X * X + Y * Y), 0.0001)))
+        | Xa (HitX(part)) | Ya (HitY(part))
     }
 }
 
 -- the image swelling where the note landed
 bulge(part, radius, amount) = {
     Warp {
-        ((X - HitX(part)) * amount * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)),
-         (Y - HitY(part)) * amount * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
+        Xa (-HitX(part)) | Ya (-HitY(part))
+        | Sm (1 / (1 - amount * Hit(part) * exp(-(X * X + Y * Y) / (radius * radius))))
+        | Xa (HitX(part)) | Ya (HitY(part))
     }
 }
 
 -- the image turned about where the note landed, by up to `turns`
 stir(part, radius, turns) = {
     Warp {
-        (X - HitX(part) - ((X - HitX(part)) * cos(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
-                         - (Y - HitY(part)) * sin(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))),
-         Y - HitY(part) - ((X - HitX(part)) * sin(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))
-                         + (Y - HitY(part)) * cos(Tau * turns * Hit(part) * exp(-(Dist(part) * Dist(part)) / (radius * radius)))))
+        Xa (-HitX(part)) | Ya (-HitY(part))
+        | Rz (-turns * Hit(part) * exp(-(X * X + Y * Y) / (radius * radius)))
+        | Xa (HitX(part)) | Ya (HitY(part))
     }
 }
