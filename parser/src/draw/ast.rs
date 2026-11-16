@@ -109,10 +109,10 @@ pub enum DrawOp {
     /// of the figure do not change it. In a `Seq` each leg goes on from
     /// where the one before stopped.
     Direction(Point3),
-    /// `Xa 0.1..0.5`, `Rz 0..1/4`, `Sm 1..2..1`: a value spread across an
-    /// extent. Inside a counted bracket that is its copies; outside one it is
-    /// the mark's LIFE — the mark travels the range over its length. Two
-    /// stops: straight. More: a smooth curve through them.
+    /// `Xa 0.1..0.5`, `Rz 0..1/4`, `Sm 1..2..1`: a value spread across the
+    /// copies of a counted bracket. Two stops: straight. More: a smooth curve
+    /// through them. Outside a count the host refuses it: over a mark's life
+    /// is written with `Age`.
     Span(MoveKind, Vec<DrawExpr>),
     /// `(0, 0)..(0.3, 0.1)`, `p0..p1..p2`: a line, or a smooth curve through
     /// several points — across the copies of its counted bracket, or over
