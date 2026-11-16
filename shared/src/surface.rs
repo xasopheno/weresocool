@@ -157,6 +157,11 @@ pub struct Control {
     /// (`draw`, `cell`, `wave`). A host draws the hits under the knob.
     #[serde(default)]
     pub moves: Option<String>,
+    /// Where the composer put this knob on the panel: `^1 { group: "body" }`.
+    /// `group` stays the def the knob lives in, which is what mute, solo and
+    /// a mover's own knobs go by; this only says which panel it is drawn in.
+    #[serde(default)]
+    pub place: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -237,9 +242,10 @@ impl Surface {
     pub fn regroup(&mut self) {
         self.groups.clear();
         for c in self.controls.iter().filter(|c| c.used) {
-            match self.groups.iter_mut().find(|g| g.name == c.group) {
+            let panel = c.place.as_deref().unwrap_or(c.group.as_str());
+            match self.groups.iter_mut().find(|g| g.name == panel) {
                 Some(g) => g.controls.push(c.slot),
-                None => self.groups.push(Group { name: c.group.clone(), controls: vec![c.slot] }),
+                None => self.groups.push(Group { name: panel.to_string(), controls: vec![c.slot] }),
             }
         }
     }
@@ -351,7 +357,23 @@ mod tests {
             structural: false,
             used: true,
             moves: None,
+            place: None,
         }
+    }
+
+    #[test]
+    fn a_written_group_is_the_panel_a_knob_is_drawn_in() {
+        let mut surface = Surface::default();
+        for (id, place) in [("size", Some("body")), ("tail", Some("trail")), ("lean", Some("body")), ("alone", None)] {
+            let mut c = control(id, 1.0);
+            c.group = id.to_string();
+            c.place = place.map(str::to_string);
+            surface.alloc(c).unwrap();
+        }
+        surface.regroup();
+        let panels: Vec<(&str, Vec<u32>)> = surface.groups.iter().map(|g| (g.name.as_str(), g.controls.clone())).collect();
+        assert_eq!(panels, vec![("body", vec![0, 2]), ("trail", vec![1]), ("alone", vec![3])]);
+        assert_eq!(surface.controls[0].group, "size");
     }
 
     #[test]

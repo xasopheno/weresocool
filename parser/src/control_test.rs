@@ -811,3 +811,48 @@ fn a_moving_macro_says_what_moves_it() {
     assert_eq!((by3("drift.depth").group.as_str(), by3("drift.depth").label.as_str(), by3("drift.depth").path.lfo_key), ("drift", "drift depth", Some(CtlKey::Depth)));
     assert_eq!(by3("kick.Kick.tone.depth").moves.as_deref(), Some("drift"));
 }
+
+#[test]
+fn a_value_chosen_in_a_range_is_low_here_high() {
+    let s = surface("thing = { Sine | Fm ^0..1..4 }\nmain = { thing }\n");
+    let c = &s.controls[0];
+    assert_eq!((c.min, c.init, c.max), (0.0, 1.0, 4.0));
+    assert_eq!(c.step, Some(1.0), "written in whole numbers, it moves by whole numbers");
+}
+
+#[test]
+fn a_range_of_two_rests_at_its_low_end_and_moves_smoothly_when_written_with_a_decimal() {
+    let s = surface("thing = { Sine | Fm ^1/2..2 | Gm ^0.0..1.0 }\nmain = { thing }\n");
+    let fm = &s.controls[0];
+    assert_eq!((fm.min, fm.init, fm.max, fm.step), (0.5, 0.5, 2.0, None));
+    let gm = &s.controls[1];
+    assert_eq!((gm.min, gm.init, gm.max, gm.step), (0.0, 0.0, 1.0, None));
+}
+
+#[test]
+fn a_range_can_be_named_and_without_a_caret_nothing_moves() {
+    let named = surface("size = ^0.4..0.6..0.8\nthing = { Sine | Gm size }\nmain = { thing }\n");
+    let c = &named.controls[0];
+    assert_eq!((c.min, c.max), (0.4, 0.8));
+    assert!((c.init - 0.6).abs() < 1e-6);
+    assert_eq!(c.step, None);
+    assert!(parse("thing = { Sine | Fm 0..1..4 }\nmain = { thing }\n").is_err(), "a range with no `^` is not a value in the score");
+}
+
+#[test]
+fn a_chosen_value_outside_its_range_is_refused_and_a_draw_still_reads_its_ends() {
+    let outside = parse("thing = { Sine | Fm ^0..5..4 }\nmain = { thing }\n").unwrap_err();
+    assert!(outside.contains("outside its range"), "{outside}");
+    let draw = surface("thing = { Sine | Fm 1 + 1/4 * Rr(^-1..^1) }\nmain = { thing }\n");
+    assert_eq!(draw.controls.len(), 2, "the two ends of the draw, as before");
+}
+
+#[test]
+fn a_chosen_value_saves_onto_the_number_in_the_middle() {
+    let src = format!("{HEADER}thing = {{ Sine | Fm ^0..1..4 }}\nmain = {{ thing }}\n");
+    let defs = parse_src(&src).unwrap();
+    let mut turned: Vec<f64> = defs.surface.controls.iter().map(|c| c.init).collect();
+    turned[0] = 3.0;
+    let saved = write_back(&src, &defs.surface, &turned).unwrap();
+    assert!(saved.contains("Fm ^0..3..4"), "{saved}");
+}

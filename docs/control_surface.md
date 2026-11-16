@@ -25,9 +25,25 @@ pad = {
 `^r` goes anywhere a value goes: a point slot (`Fm Fa Gm Pa Xa Ya Za Ry`), a
 filter's or bus stage's argument, the `base`, `rate`, `depth` or `phase` of
 an `Lfo { }`. The number is what the knob reads until turned. A trailing
-`{ min, max, step, style, scale, name }` is optional; `style` is `Slider`
+`{ min, max, step, style, scale, name, group }` is optional; `style` is `Slider`
 (default), `Knob` or `Toggle`; `scale` is `Log` or `Linear`. `Ctl` before a block — `Delay Ctl { … }`,
 `Lowpass Ctl { … }`, `Lfo Ctl { … }` — puts a `^` on every number in it.
+
+A range can be written with the number, in the language's own range word:
+
+```
+Fm ^0..1..4        low, here, high: reads 1, moves from 0 to 4
+Fm ^0.0..1.0       low, high: rests at the low end
+size = ^0.4..0.6..0.8
+```
+
+Written in whole numbers it moves by whole numbers; with a decimal or a
+ratio anywhere, smoothly. The `^` is what says a value can be moved: a
+range without one is a range (`Xa 0..1` in a draw), not a knob.
+
+`group: "body"` says which panel the knob is drawn in. Without it a knob is
+drawn with its def, and a named value in a panel of its own; with it, knobs
+that belong together sit together, in the order they are written.
 
 Unwritten ranges come from the slot (`Gm` 0..4, `Fm` 1/4..4, a cutoff
 1..100 × `f`, a mix 0..1, …), widened to hold the number.

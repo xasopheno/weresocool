@@ -492,6 +492,7 @@ mod tests {
             structural: false,
             used: true,
             moves: None,
+            place: None,
         }
     }
 

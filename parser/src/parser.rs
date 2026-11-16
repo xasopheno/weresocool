@@ -1085,6 +1085,10 @@ pub fn ctl_decl<T>(
                 CtlArg::Str(s) => o.name = Some(s),
                 _ => return param_error(location, "knob `name` wants a string: `name: \"pad\"`".to_string()),
             },
+            "group" => match v {
+                CtlArg::Str(s) => o.group = Some(s),
+                _ => return param_error(location, "knob `group` wants a string: `group: \"body\"`".to_string()),
+            },
             "min" => o.min = Some(want_num(&v)?),
             "max" => o.max = Some(want_num(&v)?),
             "step" => o.step = Some(want_num(&v)?),
@@ -1105,6 +1109,38 @@ pub fn ctl_decl<T>(
         }
     }
     Ok(o)
+}
+
+/// `low..here..high`, or `low..high` resting at `low`: a value chosen in a
+/// range. Written all in whole numbers, it moves by whole numbers.
+pub fn chosen_in_range<T>(
+    location: usize,
+    low: (Rational64, Span, bool),
+    second: (Rational64, Span, bool),
+    third: Option<(Rational64, Span, bool)>,
+    mut written_options: Vec<(String, CtlArg)>,
+    surface: &mut weresocool_shared::Surface,
+) -> Result<(Value, Option<Span>), lalrpop_util::ParseError<usize, T, String>> {
+    let (here, high) = match third {
+        Some(high) => (second, high),
+        None => (low, second),
+    };
+    if here.0 < low.0 || here.0 > high.0 {
+        return param_error(location, format!("`{}..{}..{}`: the value in the middle is outside its range", low.0, here.0, high.0));
+    }
+    let all_whole = low.2 && here.2 && high.2;
+    let step_is_written = written_options.iter().any(|(key, _)| key == "step");
+    let mut options = vec![
+        ("min".to_string(), CtlArg::Num(low.0, low.1)),
+        ("max".to_string(), CtlArg::Num(high.0, high.1)),
+    ];
+    if all_whole && !step_is_written {
+        options.push(("step".to_string(), CtlArg::Num(Rational64::new(1, 1), here.1)));
+    }
+    options.append(&mut written_options);
+    let decl = ctl_decl(location, here.0, here.1, options)?;
+    let slot = alloc_ctl(surface, location, &decl)?;
+    Ok((Value::knob(slot, here.0), None))
 }
 
 /// Take a slot for a knob. Its def, path and defaults are filled by
@@ -1136,6 +1172,7 @@ pub fn alloc_ctl<T>(
         structural: false,
         used: true,
         moves: None,
+        place: decl.group.clone(),
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }

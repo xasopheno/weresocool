@@ -54,8 +54,10 @@ pub fn write_back(source: &str, surface: &Surface, values: &[f64]) -> Result<Str
         // The bytes must read the literal, and the literal must be whole:
         // `2` at the front of `22` is not the `2` the knob was wired to.
         let in_number = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '/' || ch == '.');
-        let before = source[..start.min(source.len())].chars().next_back();
-        let after = source.get(end..).and_then(|s| s.chars().next());
+        let head = &source[..start.min(source.len())];
+        let tail = source.get(end..).unwrap_or("");
+        let before = if head.ends_with("..") { None } else { head.chars().next_back() };
+        let after = if tail.starts_with("..") { None } else { tail.chars().next() };
         if source.get(start..end) != Some(text.as_str()) || in_number(before) || in_number(after) {
             return Err(CtlError::new(start, format!("`{}`: the source changed under this knob (expected `{text}` at byte {start} of `{def}`); reload before saving", c.id)));
         }

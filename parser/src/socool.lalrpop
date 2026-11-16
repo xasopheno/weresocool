@@ -40,7 +40,7 @@ use weresocool_ast::{
         LoopParams,
 };
 use weresocool_ast::color::*;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, counted_copies, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, counted_copies, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, chosen_in_range, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::{CtlScale, CtlStyle};
@@ -210,20 +210,28 @@ LetDef: () = {
 // number only. `3/4` is one token, the ratio; `a / b` divides. The span
 // rides along only for a plain number, which is what a block-level `Ctl`
 // may put a knob on.
-ValueExpr: (Value, Option<Span>) = {
-    <a: ValueExpr> "+" <b: ValueTerm> => (a.0.add(&b.0), None),
-    <a: ValueExpr> "-" <b: ValueTerm> => (a.0.add(&b.0.neg()), None),
-    ValueTerm,
+ValueExpr: (Value, Option<Span>) = ValueExprOf<ValueLit>;
+ValueTerm: (Value, Option<Span>) = ValueTermOf<ValueLit>;
+ValueAtom: (Value, Option<Span>) = ValueAtomOf<ValueLit>;
+
+// The end of a range, `Rr(lo..hi)`: any value but one written with a range
+// of its own, since `lo..` would then read as the start of `lo..here..hi`.
+RangeEnd: (Value, Option<Span>) = ValueExprOf<UnrangedLit>;
+
+ValueExprOf<Lit>: (Value, Option<Span>) = {
+    <a: ValueExprOf<Lit>> "+" <b: ValueTermOf<Lit>> => (a.0.add(&b.0), None),
+    <a: ValueExprOf<Lit>> "-" <b: ValueTermOf<Lit>> => (a.0.add(&b.0.neg()), None),
+    ValueTermOf<Lit>,
 };
 
-ValueTerm: (Value, Option<Span>) = {
-    <a: ValueTerm> "*" <b: ValueAtom> => (a.0.mul(&b.0), None),
-    <start:@L> <a: ValueTerm> "/" <b: ValueAtom> =>? Ok((value_div(start, a.0, b.0)?, None)),
-    ValueAtom,
+ValueTermOf<Lit>: (Value, Option<Span>) = {
+    <a: ValueTermOf<Lit>> "*" <b: ValueAtomOf<Lit>> => (a.0.mul(&b.0), None),
+    <start:@L> <a: ValueTermOf<Lit>> "/" <b: ValueAtomOf<Lit>> =>? Ok((value_div(start, a.0, b.0)?, None)),
+    ValueAtomOf<Lit>,
 };
 
-ValueAtom: (Value, Option<Span>) = {
-    <v: ValueLit> => v,
+ValueAtomOf<Lit>: (Value, Option<Span>) = {
+    <v: Lit> => v,
     // A name is looked up when the piece is normalized, so a value may be
     // defined below its use, and a function's parameter may be one.
     <start:@L> <name: Name> => (Value::later(start, LaterKind::Name(name)), None),
@@ -243,7 +251,26 @@ CellItem: (Value, Vec<Term>) = {
     <v: ValueExpr> <tail: ("|" <Composeable>)*> => (v.0, tail),
 };
 
+// `^` says a value can be moved. `Fm ^2` takes its range from the word.
+// `Fm ^0..1..4` is low, here, high: it reads 1 and moves from 0 to 4.
+// `Fm ^0.0..1.0` is low and high, and rests at the low end. Written in
+// whole numbers it moves by whole numbers; with a decimal or a ratio
+// anywhere, smoothly. `{ step, style, scale, name, group }` may follow.
 ValueLit: (Value, Option<Span>) = {
+    UnrangedLit,
+    <start:@L> "^" <lo: Written> ".." <mid: Written> <hi: (".." <Written>)?> <opts: CtlOptsBlock?> =>?
+        chosen_in_range(start, lo, mid, hi, opts.unwrap_or_default(), &mut defs.surface),
+};
+
+// A number as written: its value, where it is, and whether it was written whole.
+Written: (Rational64, Span, bool) = {
+    <l:@L> <n: Int> <r:@R> => (Rational64::new(n, 1), Span::new(l, r), true),
+    <l:@L> <n: Float> <r:@R> => (f32_to_rational(n), Span::new(l, r), false),
+    <l:@L> <n: Exponential> <r:@R> => (exponential_to_rational(n), Span::new(l, r), false),
+    <l:@L> <f: Fraction> <r:@R> => (f, Span::new(l, r), false),
+};
+
+UnrangedLit: (Value, Option<Span>) = {
     <l:@L> <n: Number> <r:@R> => (Value::constant(n), Some(Span::new(l, r))),
     <start:@L> "^" <l:@L> <n: Number> <r:@R> <opts: CtlOptsBlock?> =>? {
         let decl = ctl_decl(start, n, Span::new(l, r), opts.unwrap_or_default())?;
@@ -275,7 +302,7 @@ ValueLit: (Value, Option<Span>) = {
     },
     // The ends of a range are values: `Rr(^-1..^1)` is a draw whose
     // spread and lean are knobs.
-    <start:@L> "Rr" "(" <lo: ValueExpr> ".." <hi: ValueExpr> ")" => (Value::later(start, LaterKind::Range(lo.0, hi.0)), None),
+    <start:@L> "Rr" "(" <lo: RangeEnd> ".." <hi: RangeEnd> ")" => (Value::later(start, LaterKind::Range(lo.0, hi.0)), None),
     <start:@L> "Rc" "(" <choices: Comma<Number>> ")" =>? {
         if choices.is_empty() {
             return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Rc needs at least one choice", start) });

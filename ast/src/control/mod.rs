@@ -59,7 +59,7 @@ impl CtlError {
 }
 
 /// The keys a knob's `{ … }` may write.
-pub const CTL_KEYS: &[&str] = &["name", "min", "max", "step", "style", "scale"];
+pub const CTL_KEYS: &[&str] = &["name", "min", "max", "step", "style", "scale", "group"];
 
 /// A knob as written: the number, where it is, and its options.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -73,6 +73,8 @@ pub struct CtlOpts {
     pub step: Option<Rational64>,
     pub style: Option<CtlStyle>,
     pub scale: Option<CtlScale>,
+    /// The panel the knob is drawn in, when the composer names one.
+    pub group: Option<String>,
 }
 
 /// A human label from a path: `Gm`, `Lowpass cutoff`, `Fm rate`.
