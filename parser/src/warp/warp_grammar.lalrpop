@@ -37,7 +37,7 @@ grammar;
 match {
     "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "+", "-", "*", "/",
 
-    "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient", "Solid",
+    "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient",
     "Clock", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Relief", "Raking", "Stain", "Watercolor",
 
     // The moves and looks a mark has, done to the whole image.
@@ -224,8 +224,6 @@ SrcExpr: Source = {
         Source::Noise { scale, offset }
     },
     "Gradient" "(" <x:Expr> "," <y:Expr> "," <z:Expr> ")" => Source::Gradient(x, y, z),
-    "Solid" "(" <r:Expr> "," <g:Expr> "," <b:Expr> ")" =>
-        Source::Solid(r, g, b),
 };
 
 // ---------------------------------------------------------------------------

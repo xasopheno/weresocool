@@ -71,8 +71,6 @@ pub enum Source {
     /// the spelling across DSLs. `(x, y)` is the 2D direction in UV space;
     /// `z` shifts the gradient's zero-point along that direction.
     Gradient(WarpExpr, WarpExpr, WarpExpr),
-    /// Constant color.
-    Solid(WarpExpr, WarpExpr, WarpExpr),
 }
 
 /// Which channel(s) of the field a **substance verb** (MEDIUM.md M1) targets.

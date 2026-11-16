@@ -232,8 +232,8 @@ fn find_word(src: &str, word: &str, from: usize) -> Option<usize> {
 }
 
 /// What a warp body can begin with when it is a whole image.
-const WARP_SOURCES: [&str; 11] = [
-    "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient", "Solid", "state", "fields",
+const WARP_SOURCES: [&str; 10] = [
+    "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient", "state", "fields",
 ];
 
 fn is_warp_fragment(t: &Template) -> bool {
