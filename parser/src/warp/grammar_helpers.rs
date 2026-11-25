@@ -271,6 +271,22 @@ pub fn set(field: crate::warp::ast::Chan, mut value: Vec<WarpExpr>) -> WarpOp {
     WarpOp::Set { field, value }
 }
 
+/// `ColorGrade { … }`: its keys as written, each one known and written
+/// once. `Err` names the key that is not one, and lists the ones that are.
+pub fn color_grade(keys: Vec<(String, WarpExpr)>) -> Result<WarpOp, String> {
+    use super::ast::COLOR_GRADE_KEYS;
+    for (i, (key, _)) in keys.iter().enumerate() {
+        if !COLOR_GRADE_KEYS.iter().any(|(known, _)| known == key) {
+            let known: Vec<&str> = COLOR_GRADE_KEYS.iter().map(|(k, _)| *k).collect();
+            return Err(format!("ColorGrade has no `{key}`: it takes {}", known.join(", ")));
+        }
+        if keys[..i].iter().any(|(earlier, _)| earlier == key) {
+            return Err(format!("ColorGrade is given `{key}` twice"));
+        }
+    }
+    Ok(WarpOp::ColorGrade(keys))
+}
+
 /// `Color [name]` in a warp: a `Tint` by that colour's r, g, b. `Err` says
 /// the word is not a colour.
 pub fn colour_tint(name: &str) -> Result<WarpOp, String> {

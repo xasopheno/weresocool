@@ -179,6 +179,30 @@ pub(crate) fn scan_def_body(
 
         if bytes[i] == b'|' {
             let j = skip_ws(bytes, i + 1);
+            // `| ColorGrade` or `| ColorGrade { … }` in a pipe is a colour
+            // pass over what flows through there: the warp
+            // `Scene | ColorGrade { … }`, without the wrapping written.
+            if allow_inline && keyword == b"warp" && matches_keyword(bytes, j, b"ColorGrade") {
+                let mut end = j + b"ColorGrade".len();
+                let after = skip_ws(bytes, end);
+                if after < bytes.len() && bytes[after] == b'{' {
+                    if let Some(close) = find_matching_brace(bytes, after) {
+                        end = close + 1;
+                    }
+                }
+                tag_pos.push(i);
+                tag_out_pos.push(out.len());
+                // `Scene | ` is as long as the eight bytes before the word
+                // would be, so the inner range starts at the word itself.
+                tags.push(RefTag::Inline { body: format!("Scene | {}", &body[j..end]), open: j - 1, close: end });
+                for p in i..end {
+                    if bytes[p] == b'\n' { out.push('\n'); }
+                }
+                i = end;
+                prev_code = Some(b'}');
+                while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
+                continue;
+            }
             if matches_keyword(bytes, j, keyword) {
                 let after = skip_ws(bytes, j + kw_len);
                 // (a) inline `| kw { … }`

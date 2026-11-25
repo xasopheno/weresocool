@@ -386,6 +386,19 @@ pub fn uses_stroke(e: &Expr) -> bool {
     found
 }
 
+/// Does the expression move with time: the clock, the mark's age, when its
+/// note began, or a named loop? A turn written with one is a motion, not a
+/// fixed angle.
+pub fn reads_time(e: &Expr) -> bool {
+    let mut found = false;
+    visit_expr(e, &mut |x| {
+        if matches!(x, Expr::Clock | Expr::Age | Expr::Note(NoteField::T | NoteField::Dt) | Expr::LoopName(_) | Expr::LoopPhase(_) | Expr::Sin { .. }) {
+            found = true;
+        }
+    });
+    found
+}
+
 /// Does the expression read `Age` — where the mark is in its own life?
 pub fn uses_age(e: &Expr) -> bool {
     let mut found = false;

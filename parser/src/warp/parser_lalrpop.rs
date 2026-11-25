@@ -71,4 +71,21 @@ mod tests {
         let still = parse_pipeline_lalrpop("Image(\"wall.png\")").expect("a picture parses");
         assert_eq!(still.source, crate::warp::Source::Media("wall.png".to_string()));
     }
+
+    /// A colour pass keeps its keys as written and in the order written,
+    /// and refuses a key it does not have.
+    #[test]
+    fn a_colour_pass_keeps_its_keys_in_the_order_written() {
+        let graded = parse_pipeline_lalrpop("Scene | ColorGrade { contrast: 1.2, exposure: 0.5 }").expect("parses");
+        match &graded.ops[0] {
+            crate::warp::WarpOp::ColorGrade(keys) => {
+                let names: Vec<&str> = keys.iter().map(|(k, _)| k.as_str()).collect();
+                assert_eq!(names, vec!["contrast", "exposure"]);
+            }
+            other => panic!("not a colour pass: {other:?}"),
+        }
+        assert!(parse_pipeline_lalrpop("Scene | ColorGrade").is_ok());
+        assert!(parse_pipeline_lalrpop("Scene | ColorGrade { brightness: 1 }").is_err());
+        assert!(parse_pipeline_lalrpop("Scene | ColorGrade { gain: 1, gain: 2 }").is_err());
+    }
 }

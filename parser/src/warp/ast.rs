@@ -103,6 +103,49 @@ pub enum Chan {
 pub enum FieldSrc { Grad(Chan), Lap(Chan), Field(Chan) }
 
 /// One op in a pipeline.
+/// `ColorGrade`'s keys, each with the value that changes nothing.
+pub const COLOR_GRADE_KEYS: &[(&str, f32)] = &[
+    ("exposure", 0.0),
+    ("contrast", 1.0),
+    ("saturation", 1.0),
+    ("temperature", 0.0),
+    ("tint", 0.0),
+    ("shadows", 0.0),
+    ("highlights", 0.0),
+    ("lift", 0.0),
+    ("gamma", 1.0),
+    ("gain", 1.0),
+    ("c0", 0.0),
+    ("c25", 0.25),
+    ("c50", 0.5),
+    ("c75", 0.75),
+    ("c100", 1.0),
+    ("r0", 0.0),
+    ("r25", 0.25),
+    ("r50", 0.5),
+    ("r75", 0.75),
+    ("r100", 1.0),
+    ("g0", 0.0),
+    ("g25", 0.25),
+    ("g50", 0.5),
+    ("g75", 0.75),
+    ("g100", 1.0),
+    ("b0", 0.0),
+    ("b25", 0.25),
+    ("b50", 0.5),
+    ("b75", 0.75),
+    ("b100", 1.0),
+    ("shadows_hue", 0.0),
+    ("shadows_color", 0.0),
+    ("mids_hue", 0.0),
+    ("mids_color", 0.0),
+    ("highlights_hue", 0.0),
+    ("highlights_color", 0.0),
+    ("vibrance", 0.0),
+    ("hue", 0.0),
+    ("vignette", 0.0),
+];
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum WarpOp {
     // THE MARK'S MOVES, DONE TO THE IMAGE — in the image's own sense.
@@ -247,6 +290,16 @@ pub enum WarpOp {
     /// in the alpha channel across frames — cellular-automaton cells,
     /// excitation phase, age. Purely a codegen directive; emits nothing.
     Persist,
+    /// A colour pass, as a grading panel does it: `ColorGrade { exposure:
+    /// 0, contrast: 1, saturation: 1, … }`. The keys, each with the value
+    /// that changes nothing: `exposure` 0 (stops), `contrast` 1,
+    /// `saturation` 1, `temperature` 0 and `tint` 0 (warmer, greener),
+    /// `shadows` 0 and `highlights` 0 (lift or press each end), `lift` 0,
+    /// `gamma` 1, `gain` 1, and the tone curve's five points `c0` 0, `c25`
+    /// 0.25, `c50` 0.5, `c75` 0.75, `c100` 1: what brightness each quarter
+    /// comes out at. Kept as written, in the order written, since each
+    /// number written is a slider that saves back to where it is.
+    ColorGrade(Vec<(String, WarpExpr)>),
     /// Bloom: `Bloom { threshold: 0.5, strength: 0.6 }` — adds halo for bright pixels.
     Bloom { threshold: WarpExpr, strength: WarpExpr },
     /// THE DENSITY ACCUMULATOR. `Lay { keep: 0.995, gain: 1.0 }` sums each
@@ -477,6 +530,7 @@ pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
         | WarpOp::Raymarch { .. }
         | WarpOp::Persist { .. }
         | WarpOp::Bloom { .. }
+        | WarpOp::ColorGrade(_)
         | WarpOp::Lay { .. }
         | WarpOp::Paint { .. }
         | WarpOp::Opaque { .. }
@@ -559,6 +613,7 @@ pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a
         | WarpOp::Raymarch { .. }
         | WarpOp::Persist { .. }
         | WarpOp::Bloom { .. }
+        | WarpOp::ColorGrade(_)
         | WarpOp::Lay { .. }
         | WarpOp::Paint { .. }
         | WarpOp::Opaque { .. }
@@ -633,6 +688,12 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
         | WarpOp::Bloom { threshold: a, strength: b } => {
             e(a, f);
             e(b, f);
+        }
+
+        WarpOp::ColorGrade(keys) => {
+            for (_, x) in keys {
+                e(x, f);
+            }
         }
 
         WarpOp::Tint(a, b, c) | WarpOp::Lay { keep: a, gain: b, cap: c } => {
@@ -772,6 +833,12 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
         | WarpOp::Bloom { threshold: a, strength: b } => {
             e(a, f);
             e(b, f);
+        }
+
+        WarpOp::ColorGrade(keys) => {
+            for (_, x) in keys {
+                e(x, f);
+            }
         }
 
         WarpOp::Tint(a, b, c) | WarpOp::Lay { keep: a, gain: b, cap: c } => {

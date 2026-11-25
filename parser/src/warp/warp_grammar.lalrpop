@@ -46,7 +46,7 @@ match {
     "Iterate",
 
     "Decay", "Knee", "Blur",
-    "Tint", "Bloom", "Lay", "Paint", "Color",
+    "Tint", "Bloom", "ColorGrade", "Lay", "Paint", "Color",
 
     "Opaque", "Persist",
 
@@ -338,6 +338,10 @@ Op: WarpOp = {
     // downstream). Body is a `|`-chain of substance verbs.
     "Relax" <n:Expr> "[" <body:RelaxBody> "]" => WarpOp::Relax { steps: n, body },
 
+    <start:@L> "ColorGrade" "{" <a:NamedArgList> "}" =>? h::color_grade(a).map_err(|e| lalrpop_util::ParseError::User {
+        error: Box::leak(format!("{start}: {e}").into_boxed_str()) as &'static str,
+    }),
+    "ColorGrade" => WarpOp::ColorGrade(Vec::new()),
     "Bloom"    "{" <a:NamedArgList> "}" => {
         let (threshold, strength) = h::extract_named_pair(a, "threshold", "strength");
         WarpOp::Bloom { threshold, strength }
