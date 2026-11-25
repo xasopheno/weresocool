@@ -19,7 +19,7 @@ main = {
 
     let mut defs: Defs = Default::default();
 
-    let _init = socool::SoCoolParser::new().parse(&mut defs, parse_str).unwrap();
+    let _init = parse_score_with_room(&mut defs, parse_str).unwrap();
 
     let main = defs.ops.get("main").unwrap().clone();
 
@@ -100,13 +100,13 @@ main = {
 
     let mut defs: Defs = Default::default();
 
-    let _init = socool::SoCoolParser::new().parse(&mut defs, parse_str).unwrap();
+    let _init = parse_score_with_room(&mut defs, parse_str).unwrap();
 
     let main = defs.ops.get("main").unwrap().clone();
 
     // Normalize to NormalForm
     let mut nf = NormalForm::init();
-    main.apply_to_normal_form(&mut nf, &mut defs).unwrap();
+    with_room_to_recurse(|| main.apply_to_normal_form(&mut nf, &mut defs)).unwrap();
 
     println!("\n=== Testing User's Complex Case ===\n");
     println!("Number of voices: {}", nf.operations.len());
@@ -178,8 +178,8 @@ main = {
         ..Default::default()
     };
 
-    let _init1 = socool::SoCoolParser::new().parse(&mut defs1, parse_str).unwrap();
-    let _init2 = socool::SoCoolParser::new().parse(&mut defs2, parse_str).unwrap();
+    let _init1 = parse_score_with_room(&mut defs1, parse_str).unwrap();
+    let _init2 = parse_score_with_room(&mut defs2, parse_str).unwrap();
 
     let main1 = defs1.ops.get("main").unwrap().clone();
     let main2 = defs2.ops.get("main").unwrap().clone();

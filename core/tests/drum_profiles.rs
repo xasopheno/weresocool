@@ -162,6 +162,11 @@ fn render(src_body: &str) -> Vec<f64> {
 
 /// A kick written on a sixteenth still sounds its whole hold and release
 /// through the rests after it, like every other drum in the engine.
+///
+/// The tail alone is a little over a quarter of the hit (0.28). The bar was
+/// 0.3 while a rest that carried the drum restarted its note clock and
+/// replayed the attack inside the rest; that click is gone, and a kick cut at
+/// the note's end would leave nothing here at all.
 #[test]
 fn a_produced_kick_rings_through_the_rests_after_it() {
     // A list is a cell: one element per visit, so four visits are a hit and
@@ -174,7 +179,7 @@ fn a_produced_kick_rings_through_the_rests_after_it() {
     };
     let head = rms(0.0, 0.06);
     let after = rms(0.07, 0.12);
-    assert!(after > head * 0.3, "cut at the note's end: {head:.4} then {after:.4}");
+    assert!(after > head * 0.2, "cut at the note's end: {head:.4} then {after:.4}");
 }
 
 /// Velocity is timbre, not just level: a soft hit is quieter AND rounder.

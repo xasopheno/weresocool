@@ -77,10 +77,18 @@ fn a_further_source_is_more_reverberant() {
 /// The control, and the reason the room had to exist. A bus `Reverb` is fed
 /// the voice's audio AFTER the distance law, so moving the source changes the
 /// direct and the wet by the same factor and the ratio is flat.
+///
+/// Measured on noise kept under 1100 Hz, so that the level law is the only
+/// thing distance changes. `Noise` has been white since "Noise is air, not a
+/// pitch", and the air takes the top off a far white source before the reverb
+/// hears it; a reverb keeps a dark sound longer than a bright one, so on
+/// white noise the ratio drifts to 1.4 from the colour alone (the room's is
+/// 3.8). Band-limited it is 1.01.
 #[test]
 fn a_bus_reverb_cannot_do_it() {
-    let near = render(&format!("{NOTE} | Za 0 | Binaural | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
-    let far = render(&format!("{NOTE} | Za 7 | Binaural | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
+    const DARK: &str = "Noise | Lowpass { cutoff: 5, q: 1 } | Lm 1 | AD(1/64, 1/8, 2)";
+    let near = render(&format!("{DARK} | Za 0 | Binaural | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
+    let far = render(&format!("{DARK} | Za 7 | Binaural | Reverb {{ size: 3/4, damp: 1/2, mix: 1/2 }}")).0;
     let (n, f) = (reverberance(&near), reverberance(&far));
     assert!(
         (f - n).abs() / n.max(1e-12) < 0.2,

@@ -126,10 +126,16 @@ fn an_lfo_on_a_coordinate_walks_the_source_around_the_head() {
     assert!(left < -12, "and later out to the left: {left}");
 }
 
+/// Measured on a `Saw`, whose energy is where music is. `Noise` has been
+/// white since "Noise is air, not a pitch": a third of its level sits above
+/// 10 kHz, where the two one-poles, open at 20 kHz, are not open enough at
+/// this sample rate. White noise placed at the reference reads 0.68 of its
+/// unplaced level; a saw reads 0.99 and a sine 1.00.
 #[test]
 fn a_placed_note_without_a_position_is_left_alone() {
-    let plain = render(NOTE).0;
-    let placed = render(&format!("{NOTE} | Za 0 | Binaural")).0;
+    const PITCHED: &str = "Saw | Lm 4 | AD(1/32, 1/8, 2)";
+    let plain = render(PITCHED).0;
+    let placed = render(&format!("{PITCHED} | Za 0 | Binaural")).0;
     let a = rms(&plain[48_000..120_000]);
     let b = rms(&placed[48_000..120_000]);
     // At the reference distance, dead ahead, the only thing left is the

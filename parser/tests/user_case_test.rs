@@ -25,7 +25,7 @@ main = {
 
     let mut defs: Defs = Default::default();
 
-    let _init = socool::SoCoolParser::new().parse(&mut defs, parse_str).unwrap();
+    let _init = parse_score_with_room(&mut defs, parse_str).unwrap();
 
     let main = defs.ops.get("main").unwrap().clone();
 
@@ -104,7 +104,7 @@ main = {
 
     let mut defs: Defs = Default::default();
 
-    let _init = socool::SoCoolParser::new().parse(&mut defs, parse_str).unwrap();
+    let _init = parse_score_with_room(&mut defs, parse_str).unwrap();
 
     let main = defs.ops.get("main").unwrap().clone();
 
@@ -145,7 +145,7 @@ main = {
 
     let mut defs: Defs = Default::default();
 
-    let _init = socool::SoCoolParser::new().parse(&mut defs, parse_str).unwrap();
+    let _init = parse_score_with_room(&mut defs, parse_str).unwrap();
 
     let main = defs.ops.get("main").unwrap().clone();
 

@@ -8,7 +8,7 @@ use weresocool_parser::parser::*;
 fn normalize(body: &str) -> NormalForm {
     let src = format!("{{ f: 200, l: 1.0, g: 1.0, p: 0.0 }}\n{body}");
     let mut defs: Defs = Default::default();
-    socool::SoCoolParser::new().parse(&mut defs, &src).unwrap_or_else(|e| panic!("{src}\n{e:?}"));
+    parse_score_with_room(&mut defs, &src).unwrap_or_else(|e| panic!("{src}\n{e:?}"));
     let main = defs.ops.get("main").unwrap().clone();
     let mut nf = NormalForm::init();
     main.apply_to_normal_form(&mut nf, &mut defs).unwrap();

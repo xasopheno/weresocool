@@ -411,7 +411,7 @@ pub fn apply(
         *gain *= (1.0 + dg).max(0.0);
     }
     if dp != 0.0 {
-        let tilt = if channel == 0 { 1.0 + dp } else { 1.0 - dp };
+        let tilt = if channel == 0 { 1.0 - dp } else { 1.0 + dp };
         *gain *= tilt.max(0.0);
     }
 }

@@ -107,8 +107,10 @@ fn pa_modulation_moves_it_across() {
 
 /// Two wobbles on one slot multiply, because the slot is a polynomial and
 /// `Fm` is a multiply. `(1 + w/8)(1 + w/8) = 1 + w/4 + w²/64`: the two linear
-/// terms carry the same swing as one quarter, and there is a third, cross term
-/// whose wave list is both waves. Concatenation would have stopped at two.
+/// terms carry the same swing as one quarter, and there is a cross term whose
+/// wave list is both waves. The two linear terms ride the same wave, so like
+/// terms add up and they reach the voice as one term of a quarter: two terms
+/// in all, where concatenation would have left two linear ones and no cross.
 #[test]
 fn two_wobbles_on_one_slot_multiply_and_keep_the_cross_term() {
     let src = format!(
@@ -125,7 +127,8 @@ fn two_wobbles_on_one_slot_multiply_and_keep_the_cross_term() {
     };
     let ops = nf_to_vec_renderable(&nf, &mut defs, &basis).expect("renderable");
     let mods = &ops[0][0].modulations;
-    assert_eq!(mods.len(), 3, "two linear terms and one cross term");
+    assert_eq!(mods.len(), 2, "the linear terms added into one, and one cross term");
+    assert_eq!(mods.iter().filter(|m| m.waves.len() == 1).count(), 1, "one linear term for both wobbles");
     assert_eq!(mods.iter().filter(|m| m.waves.len() == 2).count(), 1, "the cross term has both waves");
 
     // The linear part swings like one quarter.
