@@ -3,6 +3,7 @@
 
 mod asr;
 pub mod distortion;
+pub mod drums;
 pub mod effects;
 pub mod modulation;
 pub mod spatial;
@@ -13,6 +14,7 @@ pub mod oscillator;
 pub mod presets;
 pub mod produced;
 mod sample;
+mod waveform;
 pub mod tables;
 pub mod stereo_waveform;
 pub mod voice;

@@ -5,13 +5,17 @@ pub mod color;
 pub mod control;
 pub mod datagen;
 pub mod drum_presets;
+pub mod drums;
 pub mod effect_block;
 pub mod effects;
 pub mod fn_expr;
+pub mod modulation;
 pub mod nameset;
 pub mod operations;
+pub mod placement;
 pub mod rand_ctx;
 pub mod term;
+pub mod value;
 pub use crate::{
     ast::{
         ClapParams, CowbellParams, CrashParams, Distortion, ExtOp, ExtOp::*, FmOscDef, FunDef,
