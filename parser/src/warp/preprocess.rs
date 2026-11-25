@@ -93,16 +93,20 @@ impl PreprocessError {
     /// boundary so failures look like weresocool's, not Rust's.
     pub fn display(&self, quiet: bool) {
         if quiet { return; }
+        eprint!("{}", self.rendered());
+    }
+
+    /// What [`Self::display`] prints, as text ending in a newline.
+    pub fn rendered(&self) -> String {
         match self {
             PreprocessError::Parse { name, err } => {
-                eprintln!("[warp] inside `{}`'s `Warp {{ … }}`:", name);
-                err.display(false);
+                format!("[warp] inside `{}`'s `Warp {{ … }}`:\n{}", name, err.rendered())
             }
             PreprocessError::UnbalancedBraces { start } =>
-                eprintln!("[warp] unbalanced braces starting at byte {}", start),
+                format!("[warp] unbalanced braces starting at byte {}\n", start),
             PreprocessError::BadName { start } =>
-                eprintln!("[warp] invalid warp name at byte {}", start),
-            PreprocessError::Compose(why) => eprintln!("[warp] {}", why),
+                format!("[warp] invalid warp name at byte {}\n", start),
+            PreprocessError::Compose(why) => format!("[warp] {}\n", why),
         }
     }
 }

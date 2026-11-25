@@ -54,13 +54,17 @@ impl PreprocessError {
     /// suppresses output. See `warp::PreprocessError::display`.
     pub fn display(&self, quiet: bool) {
         if quiet { return; }
+        eprint!("{}", self.rendered());
+    }
+
+    /// What [`Self::display`] prints, as text ending in a newline.
+    pub fn rendered(&self) -> String {
         match self {
             PreprocessError::Parse { name, err } => {
-                eprintln!("[draw] inside `{}`'s `Draw {{ … }}`:", name);
-                err.display(false);
+                format!("[draw] inside `{}`'s `Draw {{ … }}`:\n{}", name, err.rendered())
             }
             PreprocessError::UnbalancedBraces { start } =>
-                eprintln!("[draw] unbalanced braces starting at byte {}", start),
+                format!("[draw] unbalanced braces starting at byte {}\n", start),
         }
     }
 }

@@ -186,20 +186,21 @@ impl DslParseError {
         out
     }
 
-    /// Render the error rustc-style via ariadne: header with
-    /// source-name and DSL code, source snippet with line numbers,
-    /// colored caret under the bad span, "expected" label, optional
-    /// help note. Writes to stderr.
-    ///
-    /// `quiet` suppresses output entirely.
-    ///
-    /// If we have no source attached, falls back to the compact
-    /// `Display` form.
+    /// Print [`Self::rendered`] to stderr. `quiet` prints nothing.
     pub fn display(&self, quiet: bool) {
         if quiet { return; }
+        eprint!("{}", self.rendered());
+    }
+
+    /// The report a person reads, as text: source name and DSL code, the
+    /// source lines with their numbers, a coloured caret under the bad
+    /// span, the "expected" label and the help note when there is one.
+    /// Ends in a newline.
+    ///
+    /// With no source attached it is the compact `Display` line.
+    pub fn rendered(&self) -> String {
         let Some(source) = self.source.as_deref() else {
-            eprintln!("{}", self);
-            return;
+            return format!("{}\n", self);
         };
 
         let source_id = self
@@ -207,19 +208,12 @@ impl DslParseError {
             .clone()
             .unwrap_or_else(|| "<input>".to_string());
         let span = self.byte_span.clone().unwrap_or(0..0);
-
-        // ariadne's `Report::build` takes a `Span` whose `SourceId` we
-        // get to choose. We use `(String, Range)` so the report header
-        // shows the source name; the cache below ties that name to
-        // the actual source text.
         let primary = (source_id.clone(), span.clone());
 
         let mut report = Report::build(ReportKind::Error, primary.clone())
             .with_code(self.label)
             .with_message(&self.message);
 
-        // The label under the source: prefer the "expected one of"
-        // hint (most useful when we have it), else echo the message.
         let label_msg = if !self.expected.is_empty() {
             if self.expected.len() == 1 {
                 format!("expected {}", self.expected[0])
@@ -241,16 +235,13 @@ impl DslParseError {
             report = report.with_help(help);
         }
 
-        // eprint takes a cache; the easiest way to build one for a
-        // single named source is the `sources` helper.
-        if let Err(e) = report
+        let mut drawn: Vec<u8> = Vec::new();
+        match report
             .finish()
-            .eprint(ariadne::sources([(source_id, source.to_string())]))
+            .write(ariadne::sources([(source_id, source.to_string())]), &mut drawn)
         {
-            // ariadne shouldn't fail for in-memory sources, but
-            // fall back to the compact form if it ever does.
-            eprintln!("(ariadne render failed: {:?}; falling back)", e);
-            eprintln!("{}", self);
+            Ok(()) => String::from_utf8_lossy(&drawn).into_owned(),
+            Err(e) => format!("(ariadne render failed: {:?}; falling back)\n{}\n", e, self),
         }
     }
 }

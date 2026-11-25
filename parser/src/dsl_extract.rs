@@ -614,19 +614,23 @@ pub enum DefError {
 }
 
 impl DefError {
-    /// Print the error for a person: a parse error with its source context,
-    /// a structural one as a single line. `quiet` prints nothing.
+    /// Print [`Self::rendered`] to stderr. `quiet` prints nothing.
     pub fn display(&self, quiet: bool) {
         if quiet {
             return;
         }
+        eprint!("{}", self.rendered());
+    }
+
+    /// The error for a person, as text ending in a newline: a parse error
+    /// with its source context, a structural one as a single line.
+    pub fn rendered(&self) -> String {
         match self {
             DefError::Parse { keyword, name, err } => {
-                eprintln!("[{keyword}] inside `{keyword} {name} = {{ … }}`:");
-                err.display(false);
+                format!("[{keyword}] inside `{keyword} {name} = {{ … }}`:\n{}", err.rendered())
             }
             DefError::UnbalancedBraces { keyword, start } => {
-                eprintln!("[{keyword}] unbalanced braces starting at byte {start}")
+                format!("[{keyword}] unbalanced braces starting at byte {start}\n")
             }
         }
     }

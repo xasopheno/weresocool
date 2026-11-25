@@ -9,6 +9,7 @@ extern crate lalrpop_util;
 pub mod draw;
 pub mod dsl_expr;
 pub mod dsl_extract;
+pub mod front_end;
 pub mod dsl_imports;
 pub mod dsl_compose;
 pub mod dsl_let;

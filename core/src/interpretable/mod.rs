@@ -182,34 +182,33 @@ fn with_medium_library(source: String, _base_dir: &std::path::Path) -> String {
     source
 }
 
-/// Run the audio-relevant half of the kintaro-DSL front end
-/// (`weresocool_parser::{dsl_imports, dsl_params, warp, draw, surface_dsl,
-/// palette}` + the DAW sidecar from `crate::daw`):
+/// The text the audio grammar parses, made from a piece as written.
+///
+/// A thin caller of the one front end, `weresocool_parser::front_end`, which
+/// owns the list of stages and of def kinds. What is this host's own sits
+/// between the front end's two calls:
 ///
 /// ```text
 /// raw source
-///   → dsl_imports::resolve        (`use "std/warp"` → inlined text)
+///   → front_end::inline_imports   (`use "std/warp"` → inlined text)
 ///   → daw::injection_for + apply  (recorded layers → __layer defs + registry)
-///   → dsl_params::expand          (templates → specialized defs)
-///   → warp/draw/surface/layer extraction (strip blocks; ASTs go to the visual host)
-///   → palette::extract_palette    (strip wrapper, hoist instrument defs)
-///   → layer stubs appended        (visual def names resolve as terms)
+///   → with_medium_library         (`mediums.socool` from beside the piece)
+///   → front_end::run              (every rewrite, every def kind, layer stubs)
 /// ```
 ///
 /// `base_dir` anchors `use` imports (usually the composition's directory);
 /// `socool_path` enables the `.socool.daw/` sidecar (recorded layers + named
 /// recordings) and should be the on-disk path when there is one. Audio-only
 /// hosts (the Logic AU plugin) chain this into [`make_already_preprocessed`];
-/// kintaro runs the steps individually because it also wants the visual ASTs.
+/// kintaro calls the same front end and keeps the visual ASTs it returns.
 pub fn preprocess_for_audio(
     raw: &str,
     base_dir: &std::path::Path,
     socool_path: Option<&std::path::Path>,
 ) -> Result<AudioSource, Error> {
-    use weresocool_parser::{canvas, color_def, dsl_compose, dsl_imports, dsl_let, dsl_params, dsl_surface, draw, layer, light, palette, surface_dsl, text_def, warp};
+    use weresocool_parser::front_end;
 
-    let source = dsl_imports::resolve(raw, base_dir)
-        .map_err(|e| Error::with_msg(format!("import: {e}")))?;
+    let source = front_end::inline_imports(raw, base_dir).map_err(shown_to_the_terminal)?;
 
     #[cfg(not(target_arch = "wasm32"))]
     let (source, recordings) = match socool_path {
@@ -251,110 +250,28 @@ pub fn preprocess_for_audio(
     // exactly what a plain audio piece wants.
     let source = with_medium_library(source, base_dir);
 
-    // One way to write a draw and a warp: refuse the old spellings in what
-    // was written, then read the surface into the form the passes below take.
-    dsl_surface::check(&source).map_err(Error::with_msg)?;
-    let source = dsl_surface::lower(&source);
-
-    let source = dsl_params::expand(&source)
-        .map_err(|e| Error::with_msg(format!("parameterized def: {e}")))?;
-
-    // `let` preludes and draw composition, in the same order kintaro runs
-    // them: params first (so a binding may use a template's argument), then
-    // bindings, then composition. These lived only in kintaro's front end,
-    // so every audio-only host — `print --wav` among them — choked on a
-    // piece that used `let`, and the two front ends disagreed about what
-    // the language IS. One pipeline, one answer.
-    let source = dsl_let::expand(&source)
-        .map_err(|e| Error::with_msg(format!("let binding: {e}")))?;
-    let source = dsl_compose::expand(&source)
-        .map_err(|e| Error::with_msg(format!("draw composition: {e}")))?;
-
-    // Named palettes expand to the `Color [ … ]` clauses the audio grammar
-    // already reads, so this has to run before it — and before the visual
-    // extractors, so a `| zorn` never reaches one looking for a warp.
-    let source = color_def::expand(&source)
-        .map_err(|e| Error::with_msg(format!("color def: {e}")))?;
-
-    // Each extractor's `display(false)` prints the rich file:line:col report
-    // (same renderer kintaro's extract path uses); the Error we bubble up
-    // only needs to say which DSL failed.
-    //
-    // Lights first: they are leaves (nothing refers to a light from inside a
-    // warp or a draw body) and the audio path has no use for them at all, so
-    // getting them out of the way early keeps every later extractor unaware
-    // that the keyword exists.
-    let light_pre = light::extract_lights(&source).map_err(|e| {
-        e.display(false);
-        Error::with_msg("light block failed to parse (see report above)")
-    })?;
-    let source = light_pre.stripped;
-    // Words too — a leaf like a light, and the audio path has no use for one.
-    let text_pre = text_def::extract_texts(&source).map_err(|e| {
-        e.display(false);
-        Error::with_msg("text block failed to parse (see report above)")
-    })?;
-    let source = text_pre.stripped;
-    // The camera is a leaf too: where the eye stands has no sound. Without
-    // this, `print --json` (and every other audio-only door) read a piece
-    // with a `camera` def — its own or an imported one — as audio and died on
-    // `camera main`.
-    let camera_pre = weresocool_parser::camera::extract_cameras(&source).map_err(|e| {
-        e.display(false);
-        Error::with_msg("camera block failed to parse (see report above)")
-    })?;
-    let source = camera_pre.stripped;
-    // And the surfaces the words and the marks are painted ON. A leaf for the
-    // same reason: only `Paint(name)` inside a warp body refers to one, and
-    // that body is already gone by the time this runs.
-    //
-    // EVERY DEF KIND HAS TO BE LISTED HERE. This function and kintaro's
-    // `Processor::visual_front_end` are two doors into the same audio grammar,
-    // and a kind added to one and not the other does not degrade — the grammar
-    // has no rule for the keyword, so the export dies on a piece that renders
-    // perfectly. `canvas` was missing, and `print --wav` on a piece with a
-    // local surface answered `Unexpected Token, line 51, column 8`, line 51
-    // being `canvas sized = {`.
-    let canvas_pre = canvas::extract_canvases(&source).map_err(|e| {
-        e.display(false);
-        Error::with_msg("canvas block failed to parse (see report above)")
-    })?;
-    let source = canvas_pre.stripped;
-    let warp_pre = warp::extract_warps(&source).map_err(|e| {
-        e.display(false);
-        Error::with_msg("warp block failed to parse (see report above)")
-    })?;
-    let draw_pre = draw::extract_draws(&warp_pre.stripped).map_err(|e| {
-        e.display(false);
-        Error::with_msg("draw block failed to parse (see report above)")
-    })?;
-    let surface_pre = surface_dsl::extract_surfaces(&draw_pre.stripped).map_err(|e| {
-        e.display(false);
-        Error::with_msg("surface block failed to parse (see report above)")
-    })?;
-    let layer_pre = layer::extract_layers(&surface_pre.stripped)
-        .map_err(|e| Error::with_msg(format!("layer block failed to parse: {e}")))?;
-    let palette = palette::extract_palette(&layer_pre.stripped);
-
-    // LAYER STUBS: visual def names are first-class terms (`veil | FitLength
-    // drums | Gm 1/2`). The stub's body is the real `Layer` op, so the audio
-    // parse resolves them; their points are silenced BY TYPE downstream.
-    // Appended (offset-stable) for every warp + layer def, same as kintaro's
-    // visual path does — an audio-only host hears the identical piece.
-    let mut source = palette.stripped;
-    for name in warp_pre
-        .warps
-        .iter()
-        .map(|w| &w.name)
-        .chain(layer_pre.warp_defs.iter().map(|d| &d.name))
-    {
-        if !name.contains("__") {
-            source.push_str(&format!("\n{} = {{ Layer(\"{}\") }}", name, name));
-        }
-    }
+    let front = front_end::run(&source, front_end::Options::for_audio())
+        .map_err(shown_to_the_terminal)?;
 
     Ok(AudioSource {
-        source,
+        source: front.audio_source,
         recordings,
     })
+}
+
+/// A front-end error as this door has always answered it: the full report
+/// (file, line, column, a caret under the place) printed to stderr, and an
+/// error that only has to say which kind of block failed. An error with no
+/// report is its own one line.
+fn shown_to_the_terminal(error: weresocool_parser::front_end::FrontEndError) -> Error {
+    match &error.report {
+        Some(report) => {
+            eprint!("{report}");
+            Error::with_msg(format!(
+                "{} block failed to parse (see report above)",
+                error.stage.label()
+            ))
+        }
+        None => Error::with_msg(error.to_string()),
+    }
 }
