@@ -11,7 +11,7 @@
 
 use crate::camera::ast::CameraDef;
 use crate::camera::camera_grammar::FieldsParser;
-use crate::dsl_extract::scan_def_blocks;
+use crate::dsl_extract::{extract_defs, DefError};
 use crate::dsl_parse_error::DslParseError;
 
 #[derive(Debug)]
@@ -22,56 +22,17 @@ pub struct CameraPreprocessed {
     pub cameras: Vec<CameraDef>,
 }
 
-#[derive(Debug)]
-pub enum CameraPreprocessError {
-    UnbalancedBraces { start: usize },
-    Parse { name: String, err: DslParseError },
-}
-
-impl CameraPreprocessError {
-    pub fn display(&self, quiet: bool) {
-        if quiet {
-            return;
-        }
-        match self {
-            CameraPreprocessError::Parse { name, err } => {
-                eprintln!("[camera] inside `camera {} = {{ … }}`:", name);
-                err.display(false);
-            }
-            CameraPreprocessError::UnbalancedBraces { start } => {
-                eprintln!("[camera] unbalanced braces starting at byte {}", start)
-            }
-        }
-    }
-}
-
-impl std::fmt::Display for CameraPreprocessError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            CameraPreprocessError::Parse { name, .. } => {
-                write!(f, "camera `{}` failed to parse", name)
-            }
-            CameraPreprocessError::UnbalancedBraces { start } => {
-                write!(f, "unbalanced braces starting at byte {}", start)
-            }
-        }
-    }
-}
+/// Why the cameras could not be read: the error every def kind shares.
+pub type CameraPreprocessError = DefError;
 
 pub fn extract_cameras(source: &str) -> Result<CameraPreprocessed, CameraPreprocessError> {
-    let (stripped, blocks) = scan_def_blocks(source, "camera")
-        .map_err(|e| CameraPreprocessError::UnbalancedBraces { start: e.0 })?;
-    let mut cameras = Vec::with_capacity(blocks.len());
-    for b in blocks {
-        let fields = FieldsParser::new()
-            .parse(&b.body)
-            .map_err(|e| CameraPreprocessError::Parse {
-                name: b.name.clone(),
-                err: DslParseError::from_lalrpop("camera", e, &b.body),
-            })?;
-        cameras.push(CameraDef::from_fields(b.name, fields));
-    }
-    Ok(CameraPreprocessed { stripped, cameras })
+    let found = extract_defs(source, "camera", |block| {
+        FieldsParser::new()
+            .parse(&block.body)
+            .map(|fields| CameraDef::from_fields(block.name.clone(), fields))
+            .map_err(|e| DslParseError::from_lalrpop("camera", e, &block.body))
+    })?;
+    Ok(CameraPreprocessed { stripped: found.stripped, cameras: found.items })
 }
 
 #[cfg(test)]

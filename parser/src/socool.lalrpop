@@ -39,7 +39,7 @@ use weresocool_ast::{
         LoopParams,
 };
 use weresocool_ast::color::*;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, counted_copies, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, plugin_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, chosen_in_range, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, counted_copies, validate_drum_preset, effect_block, plugin_params, mod_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, chosen_in_range, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::{CtlScale, CtlStyle};
@@ -653,34 +653,34 @@ BaseOperation: Term = {
     // `Reverb { mix: 1 }`. Unknown keys are a parse error naming the keys.
     "Reverb" => Term::Op(Reverb { params: ReverbParams::default() }),
     "Reverb" <m:Rational> => Term::Op(Reverb { params: ReverbParams { mix: Some(ModParam::constant(m)), ..Default::default() } }),
-    <start:@L> "Reverb" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Reverb { params: reverb_params(start, kv)? })) },
+    <start:@L> "Reverb" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Reverb { params: effect_block(start, kv)? })) },
     "Delay" => Term::Op(Delay { params: DelayParams::default() }),
-    <start:@L> "Delay" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Delay { params: delay_params(start, kv)? })) },
+    <start:@L> "Delay" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Delay { params: effect_block(start, kv)? })) },
     "Filter" => Term::Op(Filter { params: FilterParams::default() }),
-    <start:@L> "Filter" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Filter { params: filter_params(start, kv)? })) },
+    <start:@L> "Filter" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Filter { params: effect_block(start, kv)? })) },
     "Drive" => Term::Op(Drive { params: DriveParams::default() }),
-    <start:@L> "Drive" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Drive { params: drive_params(start, kv)? })) },
+    <start:@L> "Drive" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Drive { params: effect_block(start, kv)? })) },
     "Ring" => Term::Op(Ring { params: RingParams::default() }),
-    <start:@L> "Ring" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Ring { params: ring_params(start, kv)? })) },
+    <start:@L> "Ring" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Ring { params: effect_block(start, kv)? })) },
     "Comb" => Term::Op(Comb { params: CombParams::default() }),
-    <start:@L> "Comb" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Comb { params: comb_params(start, kv)? })) },
+    <start:@L> "Comb" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Comb { params: effect_block(start, kv)? })) },
     "Crush" => Term::Op(Crush { params: CrushParams::default() }),
-    <start:@L> "Crush" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Crush { params: crush_params(start, kv)? })) },
+    <start:@L> "Crush" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Crush { params: effect_block(start, kv)? })) },
     "Grain" => Term::Op(Grain { params: GrainParams::default() }),
-    <start:@L> "Grain" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Grain { params: grain_params(start, kv)? })) },
+    <start:@L> "Grain" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Grain { params: effect_block(start, kv)? })) },
     // Legacy: `Mod { on: Fm, … }` is `Fm Lfo { base: 1, … }`. Still parses; nothing prints it.
     <start:@L> "Mod" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(mod_params(start, knob_all(&mut defs.surface, start, false, false, kv)?)?)),
-    <start:@L> "At" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(At { placement: at_params(start, knob_all(&mut defs.surface, start, false, false, kv)?)? })),
+    <start:@L> "At" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(At { placement: effect_block(start, knob_all(&mut defs.surface, start, false, false, kv)?)? })),
     "Room" => Term::Op(Room { params: RoomParams::default() }),
-    <start:@L> "Room" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Room { params: room_params(start, kv)? })) },
+    <start:@L> "Room" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Room { params: effect_block(start, kv)? })) },
     "Limit" => Term::Op(Limit { params: LimitParams::default() }),
-    <start:@L> "Limit" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Limit { params: limit_params(start, kv)? })) },
+    <start:@L> "Limit" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Limit { params: effect_block(start, kv)? })) },
     <start:@L> "Plugin" "(" <unit: PluginName> ")" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let mut kv = kv; kv.insert(0, ("name".to_string(), EffectVal::Str(unit), ModSpans::default())); let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Plugin { params: plugin_params(start, kv)? })) },
     <start:@L> "Plugin" "(" <unit: PluginName> ")" =>? Ok(Term::Op(Plugin { params: plugin_params(start, vec![("name".to_string(), EffectVal::Str(unit))])? })),
     <start:@L> "Plugin" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Plugin { params: plugin_params(start, kv)? })) },
     "Resonator" => Term::Op(Resonator { params: ResonatorParams::default() }),
-    <start:@L> "Resonator" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Resonator { params: resonator_params(start, kv)? })) },
-    <start:@L> "Loop" "[" <chain: Operations> "]" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Loop { chain, params: loop_params(start, kv)? })) },
+    <start:@L> "Resonator" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Resonator { params: effect_block(start, kv)? })) },
+    <start:@L> "Loop" "[" <chain: Operations> "]" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Loop { chain, params: effect_block(start, kv)? })) },
     "Loop" "[" <chain: Operations> "]" => Term::Op(Loop { chain, params: LoopParams::default() }),
     "Wavefolder" "(" <threshold:Rational> "," <stages:Int> <gains:("," Rational "," Rational)?> ")" => {
         let (input_gain, output_gain) = gains

@@ -12,6 +12,7 @@
 //! [`DelayParams::resolved`] / [`ReverbParams::resolved`] so the formatter
 //! can print exactly what was written.
 
+use crate::effect_block::effect_block;
 use crate::rand_ctx::RandCtx;
 use num_rational::Rational64;
 use serde::{Deserialize, Serialize};
@@ -542,32 +543,20 @@ pub trait ResolveLater: Sized {
     fn steps_by_visit(&self, env: &ValueEnv) -> bool;
 }
 
-macro_rules! resolve_opt_fields {
-    ($t:ty, [$($f:ident),*]) => {
-        impl ResolveLater for $t {
-            fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
-                let mut out = self.clone();
-                $( if let Some(p) = &self.$f { out.$f = Some(p.resolve(env, ctx, visit)?); } )*
-                Ok(out)
-            }
-            fn steps_by_visit(&self, env: &ValueEnv) -> bool {
-                false $( || self.$f.as_ref().map_or(false, |p| p.steps_by_visit(env)) )*
-            }
-        }
-    };
-}
+effect_block!(DelayParams, "Delay", DELAY_KEYS, [time, feedback, mix, damp, cross, drive, shape]);
+effect_block!(ReverbParams, "Reverb", REVERB_KEYS, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]);
+effect_block!(RoomParams, "Room", ROOM_KEYS, [size, damp]);
+effect_block!(FilterParams, "Filter", FILTER_KEYS, [cutoff, res, drive, mode, gain, shape]);
+effect_block!(DriveParams, "Drive", DRIVE_KEYS, [gain, out, shape]);
+effect_block!(RingParams, "Ring", RING_KEYS, [fm, depth]);
+effect_block!(CombParams, "Comb", COMB_KEYS, [fm, feedback, damp, mix, drive, shape]);
+effect_block!(ResonatorParams, "Resonator", RESONATOR_KEYS, [fm, modes, decay, bright, spread, mix, drive, shape, ratios, strike]);
+effect_block!(CrushParams, "Crush", CRUSH_KEYS, [bits, rate, mix]);
+effect_block!(GrainParams, "Grain", GRAIN_KEYS, [size, density, pitch, spray, freeze, mix]);
+effect_block!(LimitParams, "Limit", LIMIT_KEYS, [gain, ceiling, release, lookahead]);
+effect_block!(LoopParams, "Loop", LOOP_KEYS, [time, fm, gain, damp, drive, shape, mix]);
+effect_block!(Placement, "At", AT_KEYS, [x, y, z]);
 
-resolve_opt_fields!(DelayParams, [time, feedback, mix, damp, cross, drive]);
-resolve_opt_fields!(ReverbParams, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]);
-resolve_opt_fields!(RoomParams, [size, damp]);
-resolve_opt_fields!(FilterParams, [cutoff, res, drive, gain]);
-resolve_opt_fields!(DriveParams, [gain, out]);
-resolve_opt_fields!(RingParams, [fm, depth]);
-resolve_opt_fields!(CombParams, [fm, feedback, damp, mix, drive]);
-resolve_opt_fields!(ResonatorParams, [fm, modes, decay, bright, spread, mix, drive, strike]);
-resolve_opt_fields!(CrushParams, [bits, rate, mix]);
-resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
-resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
 impl ResolveLater for PluginParams {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
         let mut out = self.clone();
@@ -599,19 +588,6 @@ pub fn intern(name: &str) -> &'static str {
         }
     }
 }
-impl ResolveLater for Placement {
-    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
-        let mut out = self.clone();
-        if let Some(p) = &self.x { out.x = Some(p.resolve(env, ctx, visit)?); }
-        if let Some(p) = &self.y { out.y = Some(p.resolve(env, ctx, visit)?); }
-        if let Some(p) = &self.z { out.z = Some(p.resolve(env, ctx, visit)?); }
-        Ok(out)
-    }
-    fn steps_by_visit(&self, env: &ValueEnv) -> bool {
-        [&self.x, &self.y, &self.z].iter().any(|p| p.as_ref().map_or(false, |p| p.steps_by_visit(env)))
-    }
-}
-
 impl ResolveLater for VoiceBody {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
         Ok(VoiceBody {
@@ -1527,23 +1503,6 @@ pub struct ResolvedLoop {
     pub mix: ModParam,
 }
 
-impl ResolveLater for LoopParams {
-    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
-        let mut out = self.clone();
-        for k in [&mut out.time, &mut out.fm, &mut out.gain, &mut out.damp, &mut out.drive, &mut out.mix] {
-            if let Some(p) = k.as_ref() {
-                *k = Some(p.resolve(env, ctx, visit)?);
-            }
-        }
-        Ok(out)
-    }
-    fn steps_by_visit(&self, env: &ValueEnv) -> bool {
-        [&self.time, &self.fm, &self.gain, &self.damp, &self.drive, &self.mix].iter().any(|p| p.as_ref().map_or(false, |p| p.steps_by_visit(env)))
-    }
-}
-
-pub const LOOP_KEYS: &[&str] = &["time", "fm", "gain", "damp", "drive", "shape", "mix"];
-
 /// `Limit { gain: 2, ceiling: 49/50, release: 1/16, lookahead: 1/64 }` — a
 /// brick wall. `release` and `lookahead` are in `l` units; `ceiling` is a
 /// fraction of full scale; `gain` is how hard you drive into it.
@@ -1713,16 +1672,6 @@ impl ModTarget {
 
 
 pub const MOD_KEYS: &[&str] = &["on", "rate", "depth", "shape", "phase"];
-pub const LIMIT_KEYS: &[&str] = &["gain", "ceiling", "release", "lookahead"];
-pub const COMB_KEYS: &[&str] = &["fm", "feedback", "damp", "mix", "drive", "shape"];
-pub const CRUSH_KEYS: &[&str] = &["bits", "rate", "mix"];
-pub const GRAIN_KEYS: &[&str] = &["size", "density", "pitch", "spray", "freeze", "mix"];
-pub const DELAY_KEYS: &[&str] = &["time", "feedback", "mix", "damp", "cross", "drive", "shape"];
-pub const RESONATOR_KEYS: &[&str] = &["fm", "modes", "decay", "bright", "spread", "mix", "drive", "shape", "ratios", "strike"];
-pub const REVERB_KEYS: &[&str] = &["size", "damp", "mix", "decay", "predelay", "low", "high", "width", "freeze", "shimmer"];
-pub const FILTER_KEYS: &[&str] = &["cutoff", "res", "drive", "mode", "gain", "shape"];
-pub const DRIVE_KEYS: &[&str] = &["gain", "out", "shape"];
-pub const RING_KEYS: &[&str] = &["fm", "depth"];
 pub const LFO_KEYS: &[&str] = &["base", "rate", "depth", "shape", "phase", "clock"];
 
 fn r(n: i64, d: i64) -> Rational64 {
@@ -2007,7 +1956,6 @@ pub struct Placement {
     pub z: Option<ModParam>,
 }
 
-pub const AT_KEYS: &[&str] = &["x", "y", "z"];
 
 /// `Room { size: 3/4, damp: 1/2 }` — a stage on the bus: the reverberant field
 /// of the space the listener is in.
@@ -2028,7 +1976,6 @@ pub struct RoomParams {
     pub damp: Option<ModParam>,
 }
 
-pub const ROOM_KEYS: &[&str] = &["size", "damp"];
 
 impl RoomParams {
     pub fn resolved(&self) -> (ModParam, ModParam) {

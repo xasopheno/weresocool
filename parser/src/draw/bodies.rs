@@ -1,11 +1,7 @@
 //! Where the draw bodies of a source file are, for tools that read every
 //! one of them (`examples/check_draw.rs`).
 
-use crate::dsl_extract::find_matching_brace;
-
-fn is_ident_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
+use crate::dsl_extract::{find_matching_brace, is_ident_byte};
 
 /// The `{` that opens the body of the `draw` keyword ending at `after_kw`:
 /// either a top-level `draw name(…) = {` on one line, or an inline
@@ -76,5 +72,29 @@ mod tests {
         let src = "draw ring = { Xa 0.3 }\n-- draw ghost = { Xa 1 }\nmain = { Fm 1 | draw { Sm 2 } }\n";
         let bodies: Vec<&str> = find_bodies(src).iter().map(|(s, e, _)| &src[*s..*e]).collect();
         assert_eq!(bodies, vec![" Xa 0.3 ", " Sm 2 "]);
+    }
+}
+
+#[cfg(test)]
+mod scanning_tests {
+    use super::find_bodies;
+
+    fn bodies_of(src: &str) -> Vec<&str> {
+        find_bodies(src).into_iter().map(|(from, to, _)| &src[from..to]).collect()
+    }
+
+    #[test]
+    fn a_body_closes_at_its_own_brace_past_nested_ones() {
+        assert_eq!(bodies_of("x = { Fm 1 | draw { Seq [ Raw { a { b } } ] } | Gm 1 }"), [" Seq [ Raw { a { b } } ] "]);
+    }
+
+    #[test]
+    fn draw_inside_a_longer_word_opens_no_body() {
+        assert_eq!(bodies_of("x = { Fm 1 | draw_2 { Xa 1 } | redraw { Xa 2 } | draw { Sm 2 } }"), [" Sm 2 "]);
+    }
+
+    #[test]
+    fn a_dot_is_not_part_of_a_word_here() {
+        assert_eq!(bodies_of("x = { Fm 1 | a.draw { Xa 1 } }"), [" Xa 1 "]);
     }
 }

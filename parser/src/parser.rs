@@ -23,9 +23,26 @@ use regex;
 const ROOM_TO_RECURSE: usize = 64 << 20;
 
 /// Run a whole reading of a piece on a stack of its own, on the same thread, so what the
-/// thread holds (its thread-locals) is still there.
-pub(crate) fn with_room_to_recurse<T>(parse: impl FnOnce() -> T) -> T {
+/// thread holds (its thread-locals) is still there. Normalising a deeply
+/// nested piece recurses the same way, so a test on a small thread may wrap
+/// that in this too.
+pub fn with_room_to_recurse<T>(parse: impl FnOnce() -> T) -> T {
     stacker::grow(ROOM_TO_RECURSE, parse)
+}
+
+/// What the grammar alone says about a piece that does not parse.
+pub type GrammarError<'input> =
+    lalrpop_util::ParseError<usize, lalrpop_util::lexer::Token<'input>, String>;
+
+/// Read a score through the grammar alone, with room to recurse: no imports,
+/// no presets, no colour pass. Tests that look at what the grammar builds
+/// call this, because a test thread's own stack does not hold the grammar's
+/// frames in an unoptimised build.
+pub fn parse_score_with_room<'input>(
+    defs: &mut Defs,
+    source: &'input str,
+) -> Result<Init, GrammarError<'input>> {
+    with_room_to_recurse(|| socool::SoCoolParser::new().parse(defs, source))
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -296,87 +313,7 @@ fn parse_for_format_inner(
                 imports: imports_needed,
             })
         }
-        Err(error) => {
-            if !quiet {
-                eprintln!("\n");
-            }
-
-            if let lalrpop_util::ParseError::User { error: err_str } = &error {
-                // Drum preset error (format: "location:preset:message").
-                // Must be checked before the color shape — both start with
-                // a numeric location.
-                if let Some((line, column, msg)) = extract_preset_error(err_str, &composition) {
-                    if !quiet {
-                        weresocool_error::ErrorDisplay {
-                            source: &composition,
-                            line,
-                            column,
-                            label: &msg,
-                            use_cyan: false,
-                            ..Default::default()
-                        }.display(false);
-                    }
-                    return Err(ParseError { message: msg, line, column }.into_error());
-                }
-
-                // Color error (format: "location:colorname").
-                if let Some((loc_str, bad_color)) = err_str.split_once(':') {
-                    if let Ok(loc) = loc_str.parse::<usize>() {
-                        let start = loc;
-                        // Calculate line and column from position
-                        let mut line: usize = 0;
-                        let mut column: usize = 0;
-                        for (n_c, c) in composition.chars().enumerate() {
-                            if n_c >= start {
-                                break;
-                            }
-                            if c == '\n' {
-                                line += 1;
-                                column = 0;
-                            } else {
-                                column += 1;
-                            }
-                        }
-
-                        // Display error. No source_name here — this path
-                        // is reached from the formatter as well, where
-                        // we don't have one and don't render anyway.
-                        if !quiet {
-                            weresocool_error::ErrorDisplay {
-                                source: &composition,
-                                line,
-                                column,
-                                label: &format!("Invalid color '{}'", bad_color),
-                                use_cyan: false,
-                                ..Default::default()
-                            }.display(false);
-                        }
-
-                        return Err(ColorError {
-                            color: bad_color.to_string(),
-                            line,
-                            column,
-                        }
-                        .into_error());
-                    }
-                }
-            }
-
-            // Extract everything we want to show (location + expected
-            // list + actual token) BEFORE handing off — the old code
-            // here used `error.map_location` (which consumes the error)
-            // just to get the location, throwing the rest away. Now we
-            // pattern-match by ref and keep all of it.
-            let extracted = ExtractedParseError::from_lalrpop(&error, &composition);
-            let (line, column) = handle_parse_error(&extracted, &composition, None, quiet);
-
-            Err(ParseError {
-                message: "Unexpected Token".to_string(),
-                line,
-                column,
-            }
-            .into_error())
-        }
+        Err(error) => Err(report_grammar_error(&error, &composition, None, quiet)),
     }
 }
 
@@ -525,84 +462,79 @@ fn parse_file_with_room(
 
             Ok(ParsedComposition { init, defs: result_defs })
         }
-        Err(error) => {
-            eprintln!("\n");
+        Err(error) => Err(report_grammar_error(&error, &composition, source_name.as_deref(), false)),
+    }
+}
 
-            if let lalrpop_util::ParseError::User { error: err_str } = &error {
-                // Drum preset error (format: "location:preset:message") —
-                // checked before the color shape.
-                if let Some((line, column, msg)) = extract_preset_error(err_str, &composition) {
-                    weresocool_error::ErrorDisplay {
-                        source: &composition,
-                        line,
-                        column,
-                        label: &msg,
-                        use_cyan: false,
-                        file: source_name.clone(),
-                        ..Default::default()
-                    }.display(false);
-                    return Err(ParseError { message: msg, line, column }.into_error());
-                }
-
-                // Color error (format: "location:colorname").
-                if let Some((loc_str, bad_color)) = err_str.split_once(':') {
-                    if let Ok(loc) = loc_str.parse::<usize>() {
-                        let start = loc;
-                        // Calculate line and column from position
-                        let mut line: usize = 0;
-                        let mut column: usize = 0;
-                        for (n_c, c) in composition.chars().enumerate() {
-                            if n_c >= start {
-                                break;
-                            }
-                            if c == '\n' {
-                                line += 1;
-                                column = 0;
-                            } else {
-                                column += 1;
-                            }
-                        }
-
-                        // Display error
-                        weresocool_error::ErrorDisplay {
-                            source: &composition,
-                            line,
-                            column,
-                            label: &format!("Invalid color '{}'", bad_color),
-                            use_cyan: false,
-                            file: source_name.clone(),
-                            ..Default::default()
-                        }.display(false);
-
-                        return Err(ColorError {
-                            color: bad_color.to_string(),
-                            line,
-                            column,
-                        }
-                        .into_error());
-                    }
-                }
-            }
-
-            // See the formatter site above: pattern-match the lalrpop
-            // error by ref so the expected/actual-token info survives
-            // into the display.
-            let extracted = ExtractedParseError::from_lalrpop(&error, &composition);
-            let (line, column) = handle_parse_error(
-                &extracted,
-                &composition,
-                source_name.as_deref(),
-                false,
-            );
-
-            Err(ParseError {
-                message: "Unexpected Token".to_string(),
+/// Say what the grammar refused, on stderr unless `quiet`, and return it as
+/// the error the caller hands on. Every door into the grammar ends here.
+///
+/// The grammar's own actions report through one string, so what it holds is
+/// tried in this order:
+///
+/// 1. a drum preset error, written `location:preset:message`. First, because
+///    it and a colour error both begin with a numeric location;
+/// 2. a colour error, written `location:colourname`;
+/// 3. anything else is a token the grammar did not expect, shown with what
+///    it did expect and what it found.
+///
+/// `source_name` is the file the text came from, when there is one to name.
+fn report_grammar_error(
+    error: &GrammarError<'_>,
+    composition: &str,
+    source_name: Option<&str>,
+    quiet: bool,
+) -> Error {
+    if !quiet {
+        eprintln!("\n");
+    }
+    let show = |line: usize, column: usize, label: &str| {
+        if !quiet {
+            weresocool_error::ErrorDisplay {
+                source: composition,
                 line,
                 column,
+                label,
+                use_cyan: false,
+                file: source_name.map(str::to_string),
+                ..Default::default()
             }
-            .into_error())
+            .display(false);
+        }
+    };
+
+    if let lalrpop_util::ParseError::User { error: written } = error {
+        if let Some((line, column, message)) = extract_preset_error(written, composition) {
+            show(line, column, &message);
+            return ParseError { message, line, column }.into_error();
+        }
+        if let Some((location, bad_color)) = written.split_once(':') {
+            if let Ok(nth_char) = location.parse::<usize>() {
+                let (line, column) = line_and_column_of_nth_char(composition, nth_char);
+                show(line, column, &format!("Invalid color '{bad_color}'"));
+                return ColorError { color: bad_color.to_string(), line, column }.into_error();
+            }
         }
     }
+
+    let extracted = ExtractedParseError::from_lalrpop(error, composition);
+    let (line, column) = handle_parse_error(&extracted, composition, source_name, quiet);
+    ParseError { message: "Unexpected Token".to_string(), line, column }.into_error()
+}
+
+/// Line and column (both from zero) of the `nth_char` character of `text`,
+/// counting characters and not bytes, as the colour error always has.
+fn line_and_column_of_nth_char(text: &str, nth_char: usize) -> (usize, usize) {
+    let (mut line, mut column) = (0usize, 0usize);
+    for c in text.chars().take(nth_char) {
+        if c == '\n' {
+            line += 1;
+            column = 0;
+        } else {
+            column += 1;
+        }
+    }
+    (line, column)
 }
 
 fn handle_whitespace_and_imports(lines: Vec<String>) -> Result<(Vec<String>, String), Error> {
@@ -1048,80 +980,37 @@ fn param_error<T, V>(location: usize, msg: String) -> Result<V, lalrpop_util::Pa
 
 /// One `key: value` inside an effect block — a (modulatable) number, or a
 /// word such as `Bandpass` or `Fold`.
-#[derive(Debug, Clone, PartialEq)]
-pub enum EffectVal {
-    Mod(weresocool_ast::ModParam),
-    Word(&'static str),
-    /// `from: "sub"`: a name in quotes.
-    Str(String),
-}
+pub use weresocool_ast::effect_block::EffectVal;
+use weresocool_ast::effect_block::{EffectBlock, Written};
 
-fn take_params<T>(
+/// What an effect block's own reading said is wrong, as the grammar's error.
+fn or_param_error<T, V>(
     location: usize,
-    op: &str,
-    keys: &[&str],
-    kv: Vec<(String, EffectVal)>,
-) -> Result<Vec<Option<EffectVal>>, lalrpop_util::ParseError<usize, T, String>> {
-    let mut out: Vec<Option<EffectVal>> = vec![None; keys.len()];
-    for (name, value) in kv {
-        let Some(i) = keys.iter().position(|k| *k == name) else {
-            return param_error(
-                location,
-                format!("unknown {} key `{}` — keys: {}", op, name, keys.join(", ")),
-            );
-        };
-        if out[i].is_some() {
-            return param_error(location, format!("{} key `{}` given twice", op, name));
-        }
-        out[i] = Some(value);
-    }
-    Ok(out)
+    read: Result<V, String>,
+) -> Result<V, lalrpop_util::ParseError<usize, T, String>> {
+    read.or_else(|msg| param_error(location, msg))
 }
 
-fn num<T>(
-    location: usize,
-    op: &str,
-    key: &str,
-    v: Option<EffectVal>,
-) -> Result<Option<weresocool_ast::ModParam>, lalrpop_util::ParseError<usize, T, String>> {
-    match v {
-        Some(EffectVal::Mod(m)) => Ok(Some(m)),
-        Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
-        Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` wants a number, not `\"{}\"`", op, key, w)),
-        None => Ok(None),
-    }
-}
-
-fn word<T>(
-    location: usize,
-    op: &str,
-    key: &str,
-    v: Option<EffectVal>,
-    allowed: &[&str],
-) -> Result<Option<&'static str>, lalrpop_util::ParseError<usize, T, String>> {
-    match v {
-        Some(EffectVal::Word(w)) if allowed.contains(&w) => Ok(Some(w)),
-        Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` is one of {}, not `{}`", op, key, allowed.join(", "), w)),
-        Some(EffectVal::Mod(_)) => param_error(location, format!("{} `{}` is one of {}, not a number", op, key, allowed.join(", "))),
-        Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` is one of {}, not `\"{}\"`", op, key, allowed.join(", "), w)),
-        None => Ok(None),
-    }
-}
-
-pub fn delay_params<T>(
+/// The parameters of any effect whose keys are a table (`Delay`, `Reverb`,
+/// `Filter`, … — see `weresocool_ast::effect_block`): each key read by name
+/// into the field of that name. Which effect is the type asked for.
+pub fn effect_block<P: EffectBlock, T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::DelayParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Delay", weresocool_ast::effects::DELAY_KEYS, kv)?;
-    Ok(weresocool_ast::DelayParams {
-        time: num(location, "Delay", "time", v[0].take())?,
-        feedback: num(location, "Delay", "feedback", v[1].take())?,
-        mix: num(location, "Delay", "mix", v[2].take())?,
-        damp: num(location, "Delay", "damp", v[3].take())?,
-        cross: num(location, "Delay", "cross", v[4].take())?,
-        drive: num(location, "Delay", "drive", v[5].take())?,
-        shape: shape_word(location, "Delay", v[6].take())?,
-    })
+) -> Result<P, lalrpop_util::ParseError<usize, T, String>> {
+    or_param_error(location, P::from_pairs(kv))
+}
+
+/// What was written in a block whose reading is its own (a required key, a
+/// default, a key the block does not know until the piece is read): checked
+/// against `keys`, then asked for by name.
+fn written<'k, T>(
+    location: usize,
+    op: &'k str,
+    keys: &'k [&'k str],
+    kv: Vec<(String, EffectVal)>,
+) -> Result<Written<'k>, lalrpop_util::ParseError<usize, T, String>> {
+    or_param_error(location, Written::read(op, keys, kv))
 }
 
 /// A cell whose elements carry ops, taken from `defs.cell_tails` when the
@@ -1188,7 +1077,7 @@ pub fn fm_osc_params<T>(
     kv: Vec<(String, EffectVal)>,
     surface: &mut weresocool_shared::Surface,
 ) -> Result<Term, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "FmOsc", &["ratio", "index", "feedback"], kv)?;
+    let mut v = written(location, "FmOsc", &["ratio", "index", "feedback"], kv)?;
     // `ratio` and `feedback` are numbers; a knob on one (`FmOsc Ctl { … }`)
     // is structural, like a knob on a length.
     let mut constant = |key: &str, v: Option<EffectVal>, default: Rational64| -> Result<Rational64, lalrpop_util::ParseError<usize, T, String>> {
@@ -1206,34 +1095,15 @@ pub fn fm_osc_params<T>(
             Some(EffectVal::Str(w)) => param_error(location, format!("FmOsc `{key}` wants a number, not `\"{w}\"`")),
         }
     };
-    let ratio = constant("ratio", v[0].take(), Rational64::new(1, 1))?;
-    let index = match v[1].take() {
+    let ratio = constant("ratio", v.take("ratio"), Rational64::new(1, 1))?;
+    let index = match v.take("index") {
         Some(EffectVal::Mod(m)) => m,
         Some(EffectVal::Word(w)) => return param_error(location, format!("FmOsc `index` wants a number, not `{w}`")),
         Some(EffectVal::Str(w)) => return param_error(location, format!("FmOsc `index` wants a number, not `\"{w}\"`")),
         None => weresocool_ast::ModParam::constant(Rational64::new(1, 1)),
     };
-    let feedback = constant("feedback", v[2].take(), Rational64::new(0, 1))?;
+    let feedback = constant("feedback", v.take("feedback"), Rational64::new(0, 1))?;
     Ok(Term::Op(Op::FmOsc2 { ratio, index, feedback }))
-}
-
-pub fn reverb_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::ReverbParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Reverb", weresocool_ast::effects::REVERB_KEYS, kv)?;
-    Ok(weresocool_ast::ReverbParams {
-        size: num(location, "Reverb", "size", v[0].take())?,
-        damp: num(location, "Reverb", "damp", v[1].take())?,
-        mix: num(location, "Reverb", "mix", v[2].take())?,
-        decay: num(location, "Reverb", "decay", v[3].take())?,
-        predelay: num(location, "Reverb", "predelay", v[4].take())?,
-        low: num(location, "Reverb", "low", v[5].take())?,
-        high: num(location, "Reverb", "high", v[6].take())?,
-        width: num(location, "Reverb", "width", v[7].take())?,
-        freeze: num(location, "Reverb", "freeze", v[8].take())?,
-        shimmer: num(location, "Reverb", "shimmer", v[9].take())?,
-    })
 }
 
 /// `Plugin { name: "Neutone Terra", state: "kit", key: 36 }`.
@@ -1247,42 +1117,29 @@ pub fn plugin_params<T>(
         if params.iter().any(|(k, _)| *k == key) {
             return param_error(location, format!("Plugin key `{key}` given twice"));
         }
-        let Some(m) = num(location, "Plugin", &key, Some(value))? else { continue };
+        let m = match value {
+            EffectVal::Mod(m) => m,
+            EffectVal::Word(w) => return param_error(location, format!("Plugin `{}` wants a number, not `{}`", key, w)),
+            EffectVal::Str(w) => return param_error(location, format!("Plugin `{}` wants a number, not `\"{}\"`", key, w)),
+        };
         params.push((key, m));
     }
-    let mut v = take_params(location, "Plugin", weresocool_ast::effects::PLUGIN_KEYS, kv)?;
+    let mut v = written(location, "Plugin", weresocool_ast::effects::PLUGIN_KEYS, kv)?;
     let text = |key: &str, v: Option<EffectVal>| match v {
         Some(EffectVal::Str(s)) => Ok(Some(s)),
         Some(_) => param_error(location, format!("Plugin `{key}` wants a name in quotes")),
         None => Ok(None),
     };
-    let Some(name) = text("name", v[0].take())? else {
+    let Some(name) = text("name", v.take("name"))? else {
         return param_error(location, "Plugin wants a `name`: Plugin { name: \"Neutone Terra\" }".to_string());
     };
     Ok(weresocool_ast::PluginParams {
         name,
-        state: text("state", v[1].take())?,
-        key: num(location, "Plugin", "key", v[2].take())?,
-        bend: num(location, "Plugin", "bend", v[3].take())?,
-        level: num(location, "Plugin", "level", v[4].take())?,
+        state: text("state", v.take("state"))?,
+        key: or_param_error(location, v.number("key"))?,
+        bend: or_param_error(location, v.number("bend"))?,
+        level: or_param_error(location, v.number("level"))?,
         params,
-    })
-}
-
-pub fn filter_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::FilterParams, lalrpop_util::ParseError<usize, T, String>> {
-    use weresocool_ast::FilterMode;
-    let mut v = take_params(location, "Filter", weresocool_ast::effects::FILTER_KEYS, kv)?;
-    let mode = word(location, "Filter", "mode", v[3].take(), FilterMode::NAMES)?.and_then(FilterMode::from_name);
-    Ok(weresocool_ast::FilterParams {
-        cutoff: num(location, "Filter", "cutoff", v[0].take())?,
-        res: num(location, "Filter", "res", v[1].take())?,
-        drive: num(location, "Filter", "drive", v[2].take())?,
-        mode,
-        gain: num(location, "Filter", "gain", v[4].take())?,
-        shape: shape_word(location, "Filter", v[5].take())?,
     })
 }
 
@@ -1294,18 +1151,13 @@ pub fn voice_filter_params<T>(
     kv: Vec<(String, EffectVal)>,
 ) -> Result<weresocool_ast::effects::VoiceFilter, lalrpop_util::ParseError<usize, T, String>> {
     let name = mode.name();
-    let mut v = take_params(location, name, weresocool_ast::effects::VOICE_FILTER_KEYS, kv)?;
-    let point_num = |key: &str, v: Option<EffectVal>| match v {
-        Some(EffectVal::Mod(m)) => Ok(Some(m)),
-        Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", name, key, w)),
-        Some(EffectVal::Str(w)) => param_error(location, format!("{} `{}` wants a number, not `\"{}\"`", name, key, w)),
-        None => Ok(None),
-    };
-    let cutoff = point_num("cutoff", v[0].take())?.ok_or_else(|| lalrpop_util::ParseError::User {
+    let mut v = written(location, name, weresocool_ast::effects::VOICE_FILTER_KEYS, kv)?;
+    let one = || weresocool_ast::ModParam::constant(Rational64::new(1, 1));
+    let cutoff = or_param_error(location, v.number("cutoff"))?.ok_or_else(|| lalrpop_util::ParseError::User {
         error: format!("{}:param:{} needs `cutoff` (a ratio of f)", location, name),
     })?;
-    let q = point_num("q", v[1].take())?.unwrap_or_else(|| weresocool_ast::ModParam::constant(Rational64::new(1, 1)));
-    let gain = point_num("gain", v[2].take())?.unwrap_or_else(|| weresocool_ast::ModParam::constant(Rational64::new(1, 1)));
+    let q = or_param_error(location, v.number("q"))?.unwrap_or_else(one);
+    let gain = or_param_error(location, v.number("gain"))?.unwrap_or_else(one);
     Ok(weresocool_ast::effects::VoiceFilter { mode, cutoff, q, gain })
 }
 
@@ -1317,10 +1169,9 @@ pub fn exciter_params<T>(
     keys: &[&str],
     kv: Vec<(String, EffectVal)>,
 ) -> Result<Vec<Option<Rational64>>, lalrpop_util::ParseError<usize, T, String>> {
-    let v = take_params(location, op, keys, kv)?;
-    v.into_iter()
-        .zip(keys)
-        .map(|(v, key)| match v {
+    let mut v = written(location, op, keys, kv)?;
+    keys.iter()
+        .map(|key| match v.take(key) {
             Some(EffectVal::Mod(m)) if m.lfo.is_none() && m.knobs.is_empty() && m.later.is_empty() => Ok(Some(m.base)),
             Some(EffectVal::Mod(_)) => param_error(location, format!("{} `{}` is a number: the note is its clock, so no Lfo, knob or cell here yet", op, key)),
             Some(EffectVal::Word(w)) => param_error(location, format!("{} `{}` wants a number, not `{}`", op, key, w)),
@@ -1330,20 +1181,6 @@ pub fn exciter_params<T>(
         .collect()
 }
 
-/// `shape: Tanh | Fold | Clip` on anything with a drive.
-fn shape_word<T>(
-    location: usize,
-    op: &str,
-    v: Option<EffectVal>,
-) -> Result<Option<weresocool_ast::DriveShape>, lalrpop_util::ParseError<usize, T, String>> {
-    use weresocool_ast::DriveShape;
-    Ok(word(location, op, "shape", v, &["Tanh", "Fold", "Clip"])?.map(|w| match w {
-        "Fold" => DriveShape::Fold,
-        "Clip" => DriveShape::Clip,
-        _ => DriveShape::Tanh,
-    }))
-}
-
 /// `Body { fm: 1, modes: 12, decay: 3/2, bright: 3/4, spread: 3/2, mix: 1/2, drive: 1, shape: Tanh }`.
 /// A body belongs to the point, so its parameters take every shape and
 /// either clock. Unwritten keys take the defaults.
@@ -1351,150 +1188,22 @@ pub fn voice_body_params<T>(
     location: usize,
     kv: Vec<(String, EffectVal)>,
 ) -> Result<weresocool_ast::VoiceBody, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Body", weresocool_ast::effects::VOICE_BODY_KEYS, kv)?;
+    let mut v = written(location, "Body", weresocool_ast::effects::VOICE_BODY_KEYS, kv)?;
     let d = weresocool_ast::VoiceBody::default();
-    let point_num = |key: &str, v: Option<EffectVal>, or: weresocool_ast::ModParam| match v {
-        Some(EffectVal::Mod(m)) => Ok(m),
-        Some(EffectVal::Word(w)) => param_error(location, format!("Body `{}` wants a number, not `{}`", key, w)),
-        Some(EffectVal::Str(w)) => param_error(location, format!("Body `{}` wants a number, not `\"{}\"`", key, w)),
-        None => Ok(or),
+    let mut number_or = |key: &str, default: weresocool_ast::ModParam| {
+        or_param_error(location, v.number(key)).map(|written| written.unwrap_or(default))
     };
-    Ok(weresocool_ast::VoiceBody {
-        fm: point_num("fm", v[0].take(), d.fm)?,
-        modes: point_num("modes", v[1].take(), d.modes)?,
-        decay: point_num("decay", v[2].take(), d.decay)?,
-        bright: point_num("bright", v[3].take(), d.bright)?,
-        spread: point_num("spread", v[4].take(), d.spread)?,
-        mix: point_num("mix", v[5].take(), d.mix)?,
-        drive: point_num("drive", v[6].take(), d.drive)?,
-        shape: shape_word(location, "Body", v[7].take())?.unwrap_or_default(),
-        ratios: ratios_word(location, "Body", v[8].take())?.unwrap_or_default(),
-        strike: point_num("strike", v[9].take(), d.strike)?,
-    })
-}
-
-/// `ratios: Free | Bar | Marimba | Bell | Drum` on a body.
-fn ratios_word<T>(
-    location: usize,
-    op: &str,
-    v: Option<EffectVal>,
-) -> Result<Option<weresocool_ast::ModeSet>, lalrpop_util::ParseError<usize, T, String>> {
-    Ok(word(location, op, "ratios", v, weresocool_ast::ModeSet::NAMES)?.and_then(weresocool_ast::ModeSet::from_name))
-}
-
-pub fn drive_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::DriveParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Drive", weresocool_ast::effects::DRIVE_KEYS, kv)?;
-    let shape = shape_word(location, "Drive", v[2].take())?;
-    Ok(weresocool_ast::DriveParams {
-        gain: num(location, "Drive", "gain", v[0].take())?,
-        out: num(location, "Drive", "out", v[1].take())?,
-        shape,
-    })
-}
-
-pub fn ring_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::RingParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Ring", weresocool_ast::effects::RING_KEYS, kv)?;
-    Ok(weresocool_ast::RingParams {
-        fm: num(location, "Ring", "fm", v[0].take())?,
-        depth: num(location, "Ring", "depth", v[1].take())?,
-    })
-}
-
-pub fn comb_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::CombParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Comb", weresocool_ast::effects::COMB_KEYS, kv)?;
-    Ok(weresocool_ast::CombParams {
-        fm: num(location, "Comb", "fm", v[0].take())?,
-        feedback: num(location, "Comb", "feedback", v[1].take())?,
-        damp: num(location, "Comb", "damp", v[2].take())?,
-        mix: num(location, "Comb", "mix", v[3].take())?,
-        drive: num(location, "Comb", "drive", v[4].take())?,
-        shape: shape_word(location, "Comb", v[5].take())?,
-    })
-}
-
-pub fn resonator_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::ResonatorParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Resonator", weresocool_ast::effects::RESONATOR_KEYS, kv)?;
-    Ok(weresocool_ast::ResonatorParams {
-        fm: num(location, "Resonator", "fm", v[0].take())?,
-        modes: num(location, "Resonator", "modes", v[1].take())?,
-        decay: num(location, "Resonator", "decay", v[2].take())?,
-        bright: num(location, "Resonator", "bright", v[3].take())?,
-        spread: num(location, "Resonator", "spread", v[4].take())?,
-        mix: num(location, "Resonator", "mix", v[5].take())?,
-        drive: num(location, "Resonator", "drive", v[6].take())?,
-        shape: shape_word(location, "Resonator", v[7].take())?,
-        ratios: ratios_word(location, "Resonator", v[8].take())?,
-        strike: num(location, "Resonator", "strike", v[9].take())?,
-    })
-}
-
-pub fn loop_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::LoopParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Loop", weresocool_ast::effects::LOOP_KEYS, kv)?;
-    Ok(weresocool_ast::LoopParams {
-        chain: Vec::new(),
-        time: num(location, "Loop", "time", v[0].take())?,
-        fm: num(location, "Loop", "fm", v[1].take())?,
-        gain: num(location, "Loop", "gain", v[2].take())?,
-        damp: num(location, "Loop", "damp", v[3].take())?,
-        drive: num(location, "Loop", "drive", v[4].take())?,
-        shape: shape_word(location, "Loop", v[5].take())?,
-        mix: num(location, "Loop", "mix", v[6].take())?,
-    })
-}
-
-pub fn crush_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::CrushParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Crush", weresocool_ast::effects::CRUSH_KEYS, kv)?;
-    Ok(weresocool_ast::CrushParams {
-        bits: num(location, "Crush", "bits", v[0].take())?,
-        rate: num(location, "Crush", "rate", v[1].take())?,
-        mix: num(location, "Crush", "mix", v[2].take())?,
-    })
-}
-
-pub fn grain_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::GrainParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Grain", weresocool_ast::effects::GRAIN_KEYS, kv)?;
-    Ok(weresocool_ast::GrainParams {
-        size: num(location, "Grain", "size", v[0].take())?,
-        density: num(location, "Grain", "density", v[1].take())?,
-        pitch: num(location, "Grain", "pitch", v[2].take())?,
-        spray: num(location, "Grain", "spray", v[3].take())?,
-        freeze: num(location, "Grain", "freeze", v[4].take())?,
-        mix: num(location, "Grain", "mix", v[5].take())?,
-    })
-}
-
-pub fn limit_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::LimitParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Limit", weresocool_ast::effects::LIMIT_KEYS, kv)?;
-    Ok(weresocool_ast::LimitParams {
-        gain: num(location, "Limit", "gain", v[0].take())?,
-        ceiling: num(location, "Limit", "ceiling", v[1].take())?,
-        release: num(location, "Limit", "release", v[2].take())?,
-        lookahead: num(location, "Limit", "lookahead", v[3].take())?,
-    })
+    let fm = number_or("fm", d.fm)?;
+    let modes = number_or("modes", d.modes)?;
+    let decay = number_or("decay", d.decay)?;
+    let bright = number_or("bright", d.bright)?;
+    let spread = number_or("spread", d.spread)?;
+    let mix = number_or("mix", d.mix)?;
+    let drive = number_or("drive", d.drive)?;
+    let shape = or_param_error(location, v.field::<Option<weresocool_ast::DriveShape>>("shape"))?.unwrap_or_default();
+    let ratios = or_param_error(location, v.field::<Option<weresocool_ast::ModeSet>>("ratios"))?.unwrap_or_default();
+    let strike = or_param_error(location, v.number("strike"))?.unwrap_or(d.strike);
+    Ok(weresocool_ast::VoiceBody { fm, modes, decay, bright, spread, mix, drive, shape, ratios, strike })
 }
 
 /// Legacy. `Mod { on: Fm, rate: 1/4, depth: 1/16 [, shape, phase] }` is
@@ -1506,27 +1215,21 @@ pub fn mod_params<T>(
     kv: Vec<(String, EffectVal)>,
 ) -> Result<weresocool_ast::Op, lalrpop_util::ParseError<usize, T, String>> {
     use weresocool_ast::{LfoClock, LfoShape, ModParam, Op};
-    let mut v = take_params(location, "Mod", weresocool_ast::effects::MOD_KEYS, kv)?;
+    let mut v = written(location, "Mod", weresocool_ast::effects::MOD_KEYS, kv)?;
 
-    let on = word(location, "Mod", "on", v[0].take(), &["Fm", "Fa", "Gm", "Pa"])?;
+    let on = or_param_error(location, v.word("on", &["Fm", "Fa", "Gm", "Pa"]))?;
     let Some(on) = on else {
         return param_error(location, "Mod needs `on` — one of Fm, Fa, Gm, Pa".to_string());
     };
-    let rate = num(location, "Mod", "rate", v[1].take())?;
-    let depth = num(location, "Mod", "depth", v[2].take())?;
+    let rate = or_param_error(location, v.number("rate"))?;
+    let depth = or_param_error(location, v.number("depth"))?;
     let Some(rate) = rate else {
         return param_error(location, "Mod needs `rate` (cycles per l)".to_string());
     };
     let Some(depth) = depth else {
         return param_error(location, "Mod needs `depth`".to_string());
     };
-    let shape = match word(
-        location,
-        "Mod",
-        "shape",
-        v[3].take(),
-        &["Sine", "Tri", "Saw", "Square", "Sh", "Walk"],
-    )? {
+    let shape = match or_param_error(location, v.word("shape", &["Sine", "Tri", "Saw", "Square", "Sh", "Walk"]))? {
         Some("Tri") => LfoShape::Triangle,
         Some("Saw") => LfoShape::Saw,
         Some("Square") => LfoShape::Square,
@@ -1534,7 +1237,7 @@ pub fn mod_params<T>(
         Some("Walk") => LfoShape::Walk,
         _ => LfoShape::Sine,
     };
-    let phase = num(location, "Mod", "phase", v[4].take())?;
+    let phase = or_param_error(location, v.number("phase"))?;
     let lfo = weresocool_ast::Lfo {
         rate: rate.base,
         depth: depth.base,
@@ -1820,30 +1523,3 @@ mod tests {
     }
 }
 
-/// `At { x: 1/2, y: 0, z: 2 }` — a place in the room. Every key is optional
-/// and every one takes `~ Lfo { … }`, because a position that moves is far
-/// easier to hear than one that stands still. Omitted: `x` and `y` are 0 and
-/// `z` is 1, the reference distance dead ahead.
-pub fn at_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::Placement, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "At", weresocool_ast::effects::AT_KEYS, kv)?;
-    Ok(weresocool_ast::Placement {
-        x: num(location, "At", "x", v[0].take())?,
-        y: num(location, "At", "y", v[1].take())?,
-        z: num(location, "At", "z", v[2].take())?,
-    })
-}
-
-/// `Room { size: 3/4, damp: 1/2 }` — a stage: the space the listener is in.
-pub fn room_params<T>(
-    location: usize,
-    kv: Vec<(String, EffectVal)>,
-) -> Result<weresocool_ast::RoomParams, lalrpop_util::ParseError<usize, T, String>> {
-    let mut v = take_params(location, "Room", weresocool_ast::effects::ROOM_KEYS, kv)?;
-    Ok(weresocool_ast::RoomParams {
-        size: num(location, "Room", "size", v[0].take())?,
-        damp: num(location, "Room", "damp", v[1].take())?,
-    })
-}

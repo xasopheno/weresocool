@@ -6,6 +6,7 @@
 //!   - pre-arm: the user already typed `Perform("name")` → no source edit.
 
 use std::path::Path;
+use weresocool_parser::dsl_extract::{find_matching_brace, is_dotted_ident_byte};
 
 use super::store::DawStore;
 
@@ -72,9 +73,9 @@ pub fn find_def_braces(source: &str, track: &str) -> Option<(usize, usize)> {
 
         // Must be a standalone identifier (not a substring of a longer name).
         let prev_ok = name_start == 0
-            || !is_ident_byte(bytes[name_start - 1]);
+            || !is_dotted_ident_byte(bytes[name_start - 1]);
         let next = bytes.get(name_end).copied();
-        let next_ok = next.map_or(false, |c| !is_ident_byte(c));
+        let next_ok = next.map_or(false, |c| !is_dotted_ident_byte(c));
         if prev_ok && next_ok {
             // Expect `=` then `{` (allowing whitespace), and not a function def
             // `name(...) = {` — Perform-target voices are plain defs.
@@ -88,32 +89,13 @@ pub fn find_def_braces(source: &str, track: &str) -> Option<(usize, usize)> {
                     i += 1;
                 }
                 if bytes.get(i) == Some(&b'{') {
-                    if let Some(close) = matching_brace(bytes, i) {
+                    if let Some(close) = find_matching_brace(bytes, i) {
                         return Some((i, close));
                     }
                 }
             }
         }
         search_from = name_end;
-    }
-    None
-}
-
-fn matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    let mut i = open;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i);
-                }
-            }
-            _ => {}
-        }
-        i += 1;
     }
     None
 }
@@ -127,10 +109,6 @@ fn trim_end_index(source: &str, start: usize, close: usize) -> usize {
         i -= 1;
     }
     i
-}
-
-fn is_ident_byte(c: u8) -> bool {
-    c == b'_' || c.is_ascii_alphanumeric() || c == b'.'
 }
 
 // ── Source scanning ────────────────────────────────────────────────────────
@@ -260,5 +238,31 @@ main = { Overlay [thing1, thing2, thing3] }
         use super::follow_target;
         let src = "thing1 = { Fm 1 }\nmain = { thing1 }\n";
         assert_eq!(follow_target(src), None);
+    }
+}
+
+#[cfg(test)]
+mod scanning_tests {
+    use super::find_def_braces;
+
+    fn braces_of<'a>(source: &'a str, track: &str) -> Option<&'a str> {
+        find_def_braces(source, track).map(|(open, close)| &source[open..=close])
+    }
+
+    #[test]
+    fn a_def_closes_at_its_own_brace_past_nested_ones() {
+        let src = "thing = { a { b { c } } d }\nmain = { thing }\n";
+        assert_eq!(braces_of(src, "thing"), Some("{ a { b { c } } d }"));
+    }
+
+    #[test]
+    fn a_def_that_never_closes_is_not_found() {
+        assert_eq!(braces_of("thing = { a { b }\n", "thing"), None);
+    }
+
+    #[test]
+    fn a_dot_is_part_of_a_name_here() {
+        assert_eq!(braces_of("Mic.thing = { Fm 1 }\nthing = { Fm 2 }\n", "thing"), Some("{ Fm 2 }"));
+        assert_eq!(braces_of("thing.f = { Fm 1 }\n", "thing"), None);
     }
 }

@@ -5,61 +5,30 @@
 //! body, and the audio path has no use for it. Blocks are replaced byte for
 //! byte with spaces so every downstream byte-span stays aligned.
 
-use crate::dsl_extract::scan_def_blocks;
+use crate::dsl_extract::{extract_defs, DefError};
 use crate::dsl_parse_error::DslParseError;
 use crate::text_def::ast::TextDef;
 use crate::text_def::text_grammar::BodyParser;
 
 #[derive(Debug)]
 pub struct TextPreprocessed {
+    /// Source with every `text NAME = { … }` block blanked.
     pub stripped: String,
+    /// Parsed text defs, in source order.
     pub texts: Vec<TextDef>,
 }
 
-#[derive(Debug)]
-pub enum TextPreprocessError {
-    UnbalancedBraces { start: usize },
-    Parse { name: String, err: DslParseError },
-}
-
-impl TextPreprocessError {
-    pub fn display(&self, quiet: bool) {
-        if quiet { return; }
-        match self {
-            TextPreprocessError::Parse { name, err } => {
-                eprintln!("[text] inside `text {} = {{ … }}`:", name);
-                err.display(false);
-            }
-            TextPreprocessError::UnbalancedBraces { start } =>
-                eprintln!("[text] unbalanced braces starting at byte {}", start),
-        }
-    }
-}
-
-impl std::fmt::Display for TextPreprocessError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            TextPreprocessError::Parse { name, .. } => write!(f, "text `{}` failed to parse", name),
-            TextPreprocessError::UnbalancedBraces { start } =>
-                write!(f, "unbalanced braces starting at byte {}", start),
-        }
-    }
-}
+/// Why the texts could not be read: the error every def kind shares.
+pub type TextPreprocessError = DefError;
 
 pub fn extract_texts(source: &str) -> Result<TextPreprocessed, TextPreprocessError> {
-    let (stripped, blocks) = scan_def_blocks(source, "text")
-        .map_err(|e| TextPreprocessError::UnbalancedBraces { start: e.0 })?;
-    let mut texts = Vec::with_capacity(blocks.len());
-    for b in blocks {
-        let (string, fields) = BodyParser::new().parse(&b.body).map_err(|e| {
-            TextPreprocessError::Parse {
-                name: b.name.clone(),
-                err: DslParseError::from_lalrpop("text", e, &b.body),
-            }
-        })?;
-        texts.push(TextDef::from_fields(b.name, string, fields));
-    }
-    Ok(TextPreprocessed { stripped, texts })
+    let found = extract_defs(source, "text", |block| {
+        BodyParser::new()
+            .parse(&block.body)
+            .map(|(string, fields)| TextDef::from_fields(block.name.clone(), string, fields))
+            .map_err(|e| DslParseError::from_lalrpop("text", e, &block.body))
+    })?;
+    Ok(TextPreprocessed { stripped: found.stripped, texts: found.items })
 }
 
 #[cfg(test)]

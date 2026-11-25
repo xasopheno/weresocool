@@ -11,7 +11,7 @@
 //! downstream byte offset — the promote pass's source scan above all — stays
 //! aligned with the original file.
 
-use crate::dsl_extract::scan_def_blocks;
+use crate::dsl_extract::{extract_defs, DefError};
 use crate::dsl_parse_error::DslParseError;
 use crate::light::ast::LightDef;
 use crate::light::light_grammar::FieldsParser;
@@ -24,56 +24,17 @@ pub struct LightPreprocessed {
     pub lights: Vec<LightDef>,
 }
 
-#[derive(Debug)]
-pub enum LightPreprocessError {
-    UnbalancedBraces { start: usize },
-    Parse { name: String, err: DslParseError },
-}
-
-impl LightPreprocessError {
-    pub fn display(&self, quiet: bool) {
-        if quiet {
-            return;
-        }
-        match self {
-            LightPreprocessError::Parse { name, err } => {
-                eprintln!("[light] inside `light {} = {{ … }}`:", name);
-                err.display(false);
-            }
-            LightPreprocessError::UnbalancedBraces { start } => {
-                eprintln!("[light] unbalanced braces starting at byte {}", start)
-            }
-        }
-    }
-}
-
-impl std::fmt::Display for LightPreprocessError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            LightPreprocessError::Parse { name, .. } => {
-                write!(f, "light `{}` failed to parse", name)
-            }
-            LightPreprocessError::UnbalancedBraces { start } => {
-                write!(f, "unbalanced braces starting at byte {}", start)
-            }
-        }
-    }
-}
+/// Why the lights could not be read: the error every def kind shares.
+pub type LightPreprocessError = DefError;
 
 pub fn extract_lights(source: &str) -> Result<LightPreprocessed, LightPreprocessError> {
-    let (stripped, blocks) = scan_def_blocks(source, "light")
-        .map_err(|e| LightPreprocessError::UnbalancedBraces { start: e.0 })?;
-    let mut lights = Vec::with_capacity(blocks.len());
-    for b in blocks {
-        let fields = FieldsParser::new().parse(&b.body).map_err(|e| {
-            LightPreprocessError::Parse {
-                name: b.name.clone(),
-                err: DslParseError::from_lalrpop("light", e, &b.body),
-            }
-        })?;
-        lights.push(LightDef::from_fields(b.name, fields));
-    }
-    Ok(LightPreprocessed { stripped, lights })
+    let found = extract_defs(source, "light", |block| {
+        FieldsParser::new()
+            .parse(&block.body)
+            .map(|fields| LightDef::from_fields(block.name.clone(), fields))
+            .map_err(|e| DslParseError::from_lalrpop("light", e, &block.body))
+    })?;
+    Ok(LightPreprocessed { stripped: found.stripped, lights: found.items })
 }
 
 #[cfg(test)]

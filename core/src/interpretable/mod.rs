@@ -17,33 +17,50 @@ pub trait Interpretable {
     ) -> Result<RenderReturn, Error>;
 }
 
+impl InputType<'_> {
+    /// The file this input is, when it is one. A parse error names it, and
+    /// an in-memory snippet has no file to name.
+    fn file(&self) -> Option<&str> {
+        match self {
+            InputType::Filename(filename) => Some(filename),
+            InputType::Language(_) => None,
+        }
+    }
+}
+
+/// The whole text of a piece as written, the directory its `use` imports
+/// start from, and its path on disk when it has one.
+fn read_as_written(input: &InputType) -> Result<(String, PathBuf, Option<PathBuf>), Error> {
+    match input {
+        InputType::Filename(filename) => {
+            let raw = std::fs::read_to_string(filename)
+                .map_err(|_| Error::with_msg(format!("File not found: {}", filename)))?;
+            let path = PathBuf::from(filename);
+            let base = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| PathBuf::from("."));
+            Ok((raw, base, Some(path)))
+        }
+        InputType::Language(language) => Ok((language.to_string(), PathBuf::from("."), None)),
+    }
+}
+
 impl Interpretable for InputType<'_> {
+    /// The front door: [`preprocess_for_audio`], then the audio grammar.
+    ///
+    /// On plain audio every stage of the front end passes the text through;
+    /// on a kintaro composition it inlines `use` imports, injects DAW layers,
+    /// expands parameterized defs and strips the visual blocks. The grammar
+    /// carries no strippers of its own: this is the one place.
     fn make(
         &self,
         target: RenderType,
         working_path: Option<PathBuf>,
     ) -> Result<RenderReturn, Error> {
         let read_start = timing_now!();
-        // Read RAW source: the kintaro-DSL front end below wants whole text.
-        let (filename, raw, base_dir, socool_path) = match &self {
-            InputType::Filename(filename) => {
-                let raw = std::fs::read_to_string(filename)
-                    .map_err(|_| Error::with_msg(format!("File not found: {}", filename)))?;
-                let path = std::path::PathBuf::from(filename);
-                let base = path
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(|p| p.to_path_buf())
-                    .unwrap_or_else(|| std::path::PathBuf::from("."));
-                (*filename, raw, base, Some(path))
-            }
-            InputType::Language(language) => (
-                "Language",
-                language.to_string(),
-                std::path::PathBuf::from("."),
-                None,
-            ),
-        };
+        let (raw, base_dir, socool_path) = read_as_written(self)?;
         timing_print!("[Interpretable] Read file: {:?}", read_start.elapsed());
         weresocool_instrument::plugin_knob_ranges_from_units();
         weresocool_instrument::sample_lengths_from_files();
@@ -51,64 +68,74 @@ impl Interpretable for InputType<'_> {
             weresocool_instrument::set_plugin_state_dir(&base_dir.canonicalize().unwrap_or_else(|_| base_dir.clone()));
         }
 
-        // THE front end (one pipeline for every host): on plain audio each
-        // stage is a no-op passthrough; on a kintaro composition it inlines
-        // `use` imports, injects DAW layers, expands parameterized defs,
-        // and strips warp/draw/surface/palette blocks. parse_file no longer
-        // carries its own duplicate strippers — this is the single place.
         let audio = preprocess_for_audio(&raw, &base_dir, socool_path.as_deref())?;
-        let vec_string = language_to_vec_string(&audio.source);
-
-        let parse_start = timing_now!();
-        // For `Filename` we hand the actual path through so a parse
-        // error renders a clickable `file:line:col` header; for
-        // `Language` (an in-memory snippet) there is no file to point
-        // at, so we suppress the header by passing None.
-        let source_name = match &self {
-            InputType::Filename(filename) => Some(filename.to_string()),
-            InputType::Language(_) => None,
-        };
-        // Seed recorded layers (the `.socool.daw/` sidecar) so
-        // `Perform("name")` ops resolve during normalization.
-        let mut seed_defs = weresocool_ast::Defs::default();
-        seed_defs.recordings = audio.recordings;
-        let parsed_composition =
-            parse_file(vec_string, Some(seed_defs), working_path, source_name)?;
-        timing_print!("[Interpretable] parse_file: {:?}", parse_start.elapsed());
-
-        let render_start = timing_now!();
-        let result = parsed_to_render(filename, parsed_composition, target);
-        timing_print!("[Interpretable] parsed_to_render: {:?}", render_start.elapsed());
-        result
+        render_audio_lines(
+            language_to_vec_string(&audio.source),
+            self.file(),
+            target,
+            working_path,
+            audio.recordings,
+        )
     }
 }
 
-/// Like `Interpretable::make`, but seeds a recordings registry so that
-/// `Perform("name")` ops resolve during normalization. Unresolved names are
-/// not an error — they come back via `Defs::pending_performs` on the returned
-/// `RenderReturn::NfBasisAndTable(_, _, defs)`. Used by hosts (kintaro's DAW).
+/// Parse and render text the audio grammar can already read, WITHOUT the
+/// front end: no imports inlined, no visual blocks stripped, no DAW sidecar
+/// loaded. For a host that has run those steps itself (kintaro runs them one
+/// by one because it also wants the visual ASTs) and for plain audio text.
+///
+/// `recordings` are seeded so that `Perform("name")` ops resolve during
+/// normalization. Unresolved names are not an error: they come back via
+/// `Defs::pending_performs` on the returned
+/// `RenderReturn::NfBasisAndTable(_, _, defs)`.
+pub fn make_already_preprocessed(
+    input: &InputType,
+    target: RenderType,
+    working_path: Option<PathBuf>,
+    recordings: weresocool_ast::RecordingRegistry,
+) -> Result<RenderReturn, Error> {
+    let lines = match input {
+        InputType::Filename(filename) => filename_to_vec_string(filename)?,
+        InputType::Language(language) => language_to_vec_string(language),
+    };
+    render_audio_lines(lines, input.file(), target, working_path, recordings)
+}
+
+/// The name hosts know [`make_already_preprocessed`] by.
 pub fn make_with_recordings(
     input: &InputType,
     target: RenderType,
     working_path: Option<PathBuf>,
     recordings: weresocool_ast::RecordingRegistry,
 ) -> Result<RenderReturn, Error> {
-    let (filename, vec_string) = match input {
-        InputType::Filename(filename) => (*filename, filename_to_vec_string(filename)?),
-        InputType::Language(language) => ("Language", language_to_vec_string(language)),
-    };
-    let source_name = match input {
-        InputType::Filename(filename) => Some(filename.to_string()),
-        InputType::Language(_) => None,
-    };
+    make_already_preprocessed(input, target, working_path, recordings)
+}
 
-    // Seed the recordings into a fresh Defs and hand it to parse_file as the
-    // starting definitions, so they're present during normalization.
+/// What every door ends in: the audio grammar over `lines`, then the render.
+///
+/// `file` is the path a parse error points at (`file:line:col`); text with
+/// no file is called `Language` and its errors carry no header. The
+/// recordings go in as the starting definitions, so they are there when the
+/// piece is normalized.
+fn render_audio_lines(
+    lines: Vec<String>,
+    file: Option<&str>,
+    target: RenderType,
+    working_path: Option<PathBuf>,
+    recordings: weresocool_ast::RecordingRegistry,
+) -> Result<RenderReturn, Error> {
     let mut seed_defs = weresocool_ast::Defs::default();
     seed_defs.recordings = recordings;
 
-    let parsed_composition = parse_file(vec_string, Some(seed_defs), working_path, source_name)?;
-    parsed_to_render(filename, parsed_composition, target)
+    let parse_start = timing_now!();
+    let parsed_composition =
+        parse_file(lines, Some(seed_defs), working_path, file.map(str::to_string))?;
+    timing_print!("[Interpretable] parse_file: {:?}", parse_start.elapsed());
+
+    let render_start = timing_now!();
+    let result = parsed_to_render(file.unwrap_or("Language"), parsed_composition, target);
+    timing_print!("[Interpretable] parsed_to_render: {:?}", render_start.elapsed());
+    result
 }
 
 // ─── kintaro-DSL compositions ───────────────────────────────────────
@@ -120,7 +147,7 @@ pub struct AudioSource {
     /// parameterized defs expanded, all kintaro DSL blocks stripped.
     pub source: String,
     /// Recordings that resolve `Perform("name")` ops during normalization.
-    /// Hand to [`make_with_recordings`].
+    /// Hand to [`make_already_preprocessed`].
     pub recordings: weresocool_ast::RecordingRegistry,
 }
 
@@ -172,7 +199,7 @@ fn with_medium_library(source: String, _base_dir: &std::path::Path) -> String {
 /// `base_dir` anchors `use` imports (usually the composition's directory);
 /// `socool_path` enables the `.socool.daw/` sidecar (recorded layers + named
 /// recordings) and should be the on-disk path when there is one. Audio-only
-/// hosts (the Logic AU plugin) chain this into [`make_with_recordings`];
+/// hosts (the Logic AU plugin) chain this into [`make_already_preprocessed`];
 /// kintaro runs the steps individually because it also wants the visual ASTs.
 pub fn preprocess_for_audio(
     raw: &str,

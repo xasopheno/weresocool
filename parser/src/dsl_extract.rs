@@ -8,6 +8,7 @@
 //! `reaches` (BFS over the def graph) stays per-DSL for now — it's coupled to
 //! each module's local `DefInfo` shape.
 
+use crate::dsl_parse_error::DslParseError;
 use std::collections::HashSet;
 
 /// Is `b` a valid first byte of an identifier?
@@ -16,8 +17,15 @@ pub(crate) fn is_ident_start(b: u8) -> bool {
 }
 
 /// Is `b` a valid non-first byte of an identifier?
-pub(crate) fn is_ident_byte(b: u8) -> bool {
+pub fn is_ident_byte(b: u8) -> bool {
     (b as char).is_ascii_alphanumeric() || b == b'_'
+}
+
+/// Is `b` part of a word where a dot joins a name to its field (`Mic.f`,
+/// `voice.gain`)? The DAW and the palette ask this when they look for a
+/// name standing alone: `thing` in `Mic.thing` or `thing.f` is not it.
+pub fn is_dotted_ident_byte(b: u8) -> bool {
+    is_ident_byte(b) || b == b'.'
 }
 
 /// Does the keyword `kw` sit at byte offset `i` with identifier word
@@ -37,21 +45,40 @@ pub(crate) fn skip_ws(bytes: &[u8], mut i: usize) -> usize {
     i
 }
 
-/// Given the offset of an opening `{`, return the offset of its matching `}`
-/// (brace-balanced), or `None` if unbalanced.
-pub(crate) fn find_matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
-    debug_assert_eq!(bytes[open], b'{');
-    let mut depth = 1i32;
+/// Given the offset of an opening `opener`, the offset of the `closer` that
+/// balances it, or `None` if it never closes. Every byte is counted: this
+/// does not know a comment or a string from code, and no caller wants it to.
+fn find_matching(bytes: &[u8], open: usize, opener: u8, closer: u8) -> Option<usize> {
+    debug_assert_eq!(bytes[open], opener);
+    let mut depth = 1usize;
     let mut i = open + 1;
     while i < bytes.len() {
-        match bytes[i] {
-            b'{' => depth += 1,
-            b'}' => { depth -= 1; if depth == 0 { return Some(i); } }
-            _ => {}
+        if bytes[i] == opener {
+            depth += 1;
+        } else if bytes[i] == closer {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i);
+            }
         }
         i += 1;
     }
     None
+}
+
+/// Given the offset of an opening `{`, the offset of its matching `}`.
+pub fn find_matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
+    find_matching(bytes, open, b'{', b'}')
+}
+
+/// Given the offset of an opening `[`, the offset of its matching `]`.
+pub(crate) fn find_matching_bracket(bytes: &[u8], open: usize) -> Option<usize> {
+    find_matching(bytes, open, b'[', b']')
+}
+
+/// Given the offset of an opening `(`, the offset of its matching `)`.
+pub(crate) fn find_matching_paren(bytes: &[u8], open: usize) -> Option<usize> {
+    find_matching(bytes, open, b'(', b')')
 }
 
 /// One reference clause found in a def body by [`scan_def_body`].
@@ -560,6 +587,133 @@ pub fn scan_def_blocks(
         String::from_utf8(out).expect("block scanner preserves UTF-8"),
         blocks,
     ))
+}
+
+/// Every def of one kind in a source, parsed, and the source without them.
+#[derive(Debug)]
+pub struct Extracted<T> {
+    /// The source with every `KEYWORD name = { … }` block blanked byte for
+    /// byte (newlines kept), so offsets into it are offsets into the file.
+    pub stripped: String,
+    /// What each block parsed to, in source order.
+    pub items: Vec<T>,
+    /// `(name, byte range of the body within its braces)` in the ORIGINAL
+    /// source, in source order, parallel to `items`. A list and not a map
+    /// because a name can be written twice (a piece and the library appended
+    /// to it), and which one wins is the caller's rule.
+    pub body_spans: Vec<(String, (usize, usize))>,
+}
+
+/// Why the defs of one kind could not be taken out of a source.
+#[derive(Debug)]
+pub enum DefError {
+    /// A block whose `{` never closed; `start` is the byte the block begins at.
+    UnbalancedBraces { keyword: &'static str, start: usize },
+    /// A block whose body its own grammar refused.
+    Parse { keyword: &'static str, name: String, err: DslParseError },
+}
+
+impl DefError {
+    /// Print the error for a person: a parse error with its source context,
+    /// a structural one as a single line. `quiet` prints nothing.
+    pub fn display(&self, quiet: bool) {
+        if quiet {
+            return;
+        }
+        match self {
+            DefError::Parse { keyword, name, err } => {
+                eprintln!("[{keyword}] inside `{keyword} {name} = {{ … }}`:");
+                err.display(false);
+            }
+            DefError::UnbalancedBraces { keyword, start } => {
+                eprintln!("[{keyword}] unbalanced braces starting at byte {start}")
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for DefError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DefError::Parse { keyword, name, err } => write!(f, "{keyword} `{name}`: {err}"),
+            DefError::UnbalancedBraces { start, .. } => {
+                write!(f, "unbalanced braces starting at byte {start}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DefError {}
+
+/// Take every `KEYWORD name [tail] = { body }` out of `source` and parse each
+/// with `parse`, the one thing that differs between def kinds.
+///
+/// The scan is [`scan_def_blocks`], so comments are prose and the blanking is
+/// byte for byte. The first block that does not parse ends the pass, named.
+pub fn extract_defs<T>(
+    source: &str,
+    keyword: &'static str,
+    mut parse: impl FnMut(&DefBlock) -> Result<T, DslParseError>,
+) -> Result<Extracted<T>, DefError> {
+    let (stripped, blocks) = scan_def_blocks(source, keyword)
+        .map_err(|unbalanced| DefError::UnbalancedBraces { keyword, start: unbalanced.0 })?;
+    let mut items = Vec::with_capacity(blocks.len());
+    let mut body_spans = Vec::with_capacity(blocks.len());
+    for block in &blocks {
+        let item = parse(block).map_err(|err| DefError::Parse {
+            keyword,
+            name: block.name.clone(),
+            err,
+        })?;
+        items.push(item);
+        body_spans.push((block.name.clone(), block.body_span));
+    }
+    Ok(Extracted { stripped, items, body_spans })
+}
+
+#[cfg(test)]
+mod extract_defs_tests {
+    use super::*;
+
+    fn words(block: &DefBlock) -> Result<Vec<String>, DslParseError> {
+        if block.body.contains('!') {
+            return Err(DslParseError::new("word", "a word cannot shout"));
+        }
+        Ok(block.body.split_whitespace().map(str::to_string).collect())
+    }
+
+    #[test]
+    fn every_block_is_parsed_and_blanked_in_source_order() {
+        let src = "word a = { one two }\nx = { Fm 1 }\nword b = { three }";
+        let found = extract_defs(src, "word", words).unwrap();
+        assert_eq!(found.items, vec![vec!["one", "two"], vec!["three"]]);
+        assert_eq!(found.stripped.len(), src.len());
+        assert!(found.stripped.contains("x = { Fm 1 }"));
+        assert!(!found.stripped.contains("word"));
+        let names: Vec<&str> = found.body_spans.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["a", "b"]);
+        let (from, to) = found.body_spans[1].1;
+        assert_eq!(&src[from..to], " three ");
+    }
+
+    #[test]
+    fn a_block_that_does_not_parse_is_named_with_its_keyword() {
+        let err = extract_defs("word a = { ok }\nword b = { no! }", "word", words).unwrap_err();
+        match &err {
+            DefError::Parse { keyword, name, .. } => {
+                assert_eq!((*keyword, name.as_str()), ("word", "b"));
+            }
+            other => panic!("expected a parse error, got {other:?}"),
+        }
+        assert!(err.to_string().starts_with("word `b`: "), "{err}");
+    }
+
+    #[test]
+    fn an_unclosed_block_reports_where_it_starts() {
+        let err = extract_defs("x = { Fm 1 }\nword a = { one", "word", words).unwrap_err();
+        assert!(matches!(err, DefError::UnbalancedBraces { keyword: "word", start: 13 }));
+        assert_eq!(err.to_string(), "unbalanced braces starting at byte 13");
+    }
 }
 
 #[cfg(test)]

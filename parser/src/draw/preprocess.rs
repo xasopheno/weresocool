@@ -12,8 +12,9 @@
 use super::ast::{DrawDef, DrawPipeline};
 use super::parser_lalrpop::ParseError;
 use super::parser_lalrpop::parse_pipeline_lalrpop as parse_pipeline;
-use crate::dsl_extract::{scan_def_blocks, 
-    collect_refs, find_matching_brace, is_ident_byte, is_ident_start, skip_ws,
+use crate::dsl_extract::{
+    collect_refs, extract_defs, find_matching_brace, is_ident_byte, is_ident_start, skip_ws,
+    DefError,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -64,15 +65,23 @@ impl PreprocessError {
     }
 }
 
-pub fn extract_draws(source: &str) -> Result<Preprocessed, PreprocessError> {
-    let (out, blocks) = scan_def_blocks(source, "draw")
-        .map_err(|e| PreprocessError::UnbalancedBraces { start: e.0 })?;
-    let mut draws = Vec::with_capacity(blocks.len());
-    for b in blocks {
-        let pipeline = parse_pipeline(&b.body)
-            .map_err(|err| PreprocessError::Parse { name: b.name.clone(), err })?;
-        draws.push(DrawDef { name: b.name, pipeline });
+/// A draw is written inside a def as `Draw { … }`, so its error names the def
+/// it is in; otherwise it is the error every def kind shares.
+impl From<DefError> for PreprocessError {
+    fn from(shared: DefError) -> Self {
+        match shared {
+            DefError::UnbalancedBraces { start, .. } => PreprocessError::UnbalancedBraces { start },
+            DefError::Parse { name, err, .. } => PreprocessError::Parse { name, err },
+        }
     }
+}
+
+pub fn extract_draws(source: &str) -> Result<Preprocessed, PreprocessError> {
+    let found = extract_defs(source, "draw", |block| {
+        parse_pipeline(&block.body).map(|pipeline| DrawDef { name: block.name.clone(), pipeline })
+    })?;
+    let out = found.stripped;
+    let draws = found.items;
 
     let name_set: HashSet<String> = draws.iter().map(|d| d.name.clone()).collect();
     let (stripped, color_to_draw, inline_draws, bad) =

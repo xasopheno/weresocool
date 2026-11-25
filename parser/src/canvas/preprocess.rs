@@ -12,7 +12,7 @@
 
 use crate::canvas::ast::CanvasDef;
 use crate::canvas::canvas_grammar::FieldsParser;
-use crate::dsl_extract::scan_def_blocks;
+use crate::dsl_extract::{extract_defs, DefError};
 use crate::dsl_parse_error::DslParseError;
 
 #[derive(Debug)]
@@ -29,58 +29,21 @@ pub struct CanvasPreprocessed {
     pub body_spans: Vec<(String, (usize, usize))>,
 }
 
-#[derive(Debug)]
-pub enum CanvasPreprocessError {
-    UnbalancedBraces { start: usize },
-    Parse { name: String, err: DslParseError },
-}
-
-impl CanvasPreprocessError {
-    pub fn display(&self, quiet: bool) {
-        if quiet {
-            return;
-        }
-        match self {
-            CanvasPreprocessError::Parse { name, err } => {
-                eprintln!("[canvas] inside `canvas {} = {{ … }}`:", name);
-                err.display(false);
-            }
-            CanvasPreprocessError::UnbalancedBraces { start } => {
-                eprintln!("[canvas] unbalanced braces starting at byte {}", start)
-            }
-        }
-    }
-}
-
-impl std::fmt::Display for CanvasPreprocessError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            CanvasPreprocessError::Parse { name, .. } => {
-                write!(f, "canvas `{}` failed to parse", name)
-            }
-            CanvasPreprocessError::UnbalancedBraces { start } => {
-                write!(f, "unbalanced braces starting at byte {}", start)
-            }
-        }
-    }
-}
+/// Why the canvases could not be read: the error every def kind shares.
+pub type CanvasPreprocessError = DefError;
 
 pub fn extract_canvases(source: &str) -> Result<CanvasPreprocessed, CanvasPreprocessError> {
-    let (stripped, blocks) = scan_def_blocks(source, "canvas")
-        .map_err(|e| CanvasPreprocessError::UnbalancedBraces { start: e.0 })?;
-    let mut canvases = Vec::with_capacity(blocks.len());
-    let mut body_spans = Vec::with_capacity(blocks.len());
-    for b in blocks {
-        body_spans.push((b.name.clone(), b.body_span));
-        let fields = FieldsParser::new().parse(&b.body).map_err(|e| {
-            CanvasPreprocessError::Parse {
-                name: b.name.clone(),
-                err: DslParseError::from_lalrpop("canvas", e, &b.body),
-            }
-        })?;
-        canvases.push(CanvasDef::from_fields(b.name, fields));
-    }
-    Ok(CanvasPreprocessed { stripped, canvases, body_spans })
+    let found = extract_defs(source, "canvas", |block| {
+        FieldsParser::new()
+            .parse(&block.body)
+            .map(|fields| CanvasDef::from_fields(block.name.clone(), fields))
+            .map_err(|e| DslParseError::from_lalrpop("canvas", e, &block.body))
+    })?;
+    Ok(CanvasPreprocessed {
+        stripped: found.stripped,
+        canvases: found.items,
+        body_spans: found.body_spans,
+    })
 }
 
 #[cfg(test)]

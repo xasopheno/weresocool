@@ -6,9 +6,10 @@
 //! it encounters in its chain).
 
 use super::ast::{SurfaceDef, SurfacePipeline};
-use super::parser::{parse_surface_pipeline, ParseError};
-use crate::dsl_extract::{scan_def_blocks, 
-    collect_refs, find_matching_brace, is_ident_byte, is_ident_start, skip_ws,
+use super::parser::parse_surface_pipeline;
+use crate::dsl_extract::{
+    collect_refs, extract_defs, find_matching_brace, is_ident_byte, is_ident_start, skip_ws,
+    DefError,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -28,49 +29,16 @@ pub struct SurfacePreprocessed {
     pub color_to_surface: HashMap<String, Vec<String>>,
 }
 
-#[derive(Debug)]
-pub enum SurfacePreprocessError {
-    UnbalancedBraces { start: usize },
-    Parse { name: String, err: ParseError },
-}
-
-impl std::fmt::Display for SurfacePreprocessError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SurfacePreprocessError::UnbalancedBraces { start } =>
-                write!(f, "unbalanced braces starting at byte {}", start),
-            SurfacePreprocessError::Parse { name, err } =>
-                write!(f, "surface `{}`: {}", name, err),
-        }
-    }
-}
-
-impl SurfacePreprocessError {
-    /// If the variant carries a parse error, render it with full source
-    /// context. For structural errors prints a one-liner. `quiet`
-    /// suppresses output. See `warp::PreprocessError::display`.
-    pub fn display(&self, quiet: bool) {
-        if quiet { return; }
-        match self {
-            SurfacePreprocessError::Parse { name, err } => {
-                eprintln!("[surface] inside `surface {} = {{ … }}`:", name);
-                err.display(false);
-            }
-            SurfacePreprocessError::UnbalancedBraces { start } =>
-                eprintln!("[surface] unbalanced braces starting at byte {}", start),
-        }
-    }
-}
+/// Why the surfaces could not be read: the error every def kind shares.
+pub type SurfacePreprocessError = DefError;
 
 pub fn extract_surfaces(source: &str) -> Result<SurfacePreprocessed, SurfacePreprocessError> {
-    let (out, blocks) = scan_def_blocks(source, "surface")
-        .map_err(|e| SurfacePreprocessError::UnbalancedBraces { start: e.0 })?;
-    let mut surfaces: Vec<SurfaceDef> = Vec::with_capacity(blocks.len());
-    for b in blocks {
-        let pipeline = parse_surface_pipeline(&b.body)
-            .map_err(|err| SurfacePreprocessError::Parse { name: b.name.clone(), err })?;
-        surfaces.push(SurfaceDef { name: b.name, pipeline });
-    }
+    let found = extract_defs(source, "surface", |block| {
+        parse_surface_pipeline(&block.body)
+            .map(|pipeline| SurfaceDef { name: block.name.clone(), pipeline })
+    })?;
+    let out = found.stripped;
+    let mut surfaces: Vec<SurfaceDef> = found.items;
 
     // Pass 2: strip `| surface NAME` clauses from voice bodies and collect
     // brush-idx → surface routing. Same shape as the warp def walker.

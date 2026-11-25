@@ -10,8 +10,8 @@ use super::parser_lalrpop::ParseError;
 use super::parser_lalrpop::parse_pipeline_lalrpop as parse_pipeline;
 use super::parser_lalrpop::parse_pipeline_with_state_lalrpop as parse_pipeline_with_state;
 use crate::dsl_extract::{
-    collect_refs, find_matching_brace, is_ident_byte, is_ident_start, matches_keyword,
-    scan_def_blocks, skip_ws,
+    collect_refs, extract_defs, find_matching_brace, is_ident_byte, is_ident_start,
+    matches_keyword, skip_ws, DefBlock, DefError,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -107,52 +107,58 @@ impl PreprocessError {
     }
 }
 
+/// A warp is written inside a def as `Warp { … }`, so its error names the def
+/// it is in; otherwise it is the error every def kind shares.
+impl From<DefError> for PreprocessError {
+    fn from(shared: DefError) -> Self {
+        match shared {
+            DefError::UnbalancedBraces { start, .. } => PreprocessError::UnbalancedBraces { start },
+            DefError::Parse { name, err, .. } => PreprocessError::Parse { name, err },
+        }
+    }
+}
+
+/// `warp shadow multiply = { … }`: the word between the name and the `=` is
+/// how the warp is laid over what is under it. No word is additive, and so is
+/// a word that is not a blend mode, said once on stderr.
+fn blend_mode_written_on(block: &DefBlock) -> WarpBlendMode {
+    if block.tail.is_empty() {
+        return WarpBlendMode::Additive;
+    }
+    WarpBlendMode::from_keyword(&block.tail).unwrap_or_else(|| {
+        eprintln!(
+            "[warp] `{}`: unknown blend mode `{}` — using additive \
+             (known: additive, over, multiply, screen)",
+            block.name, block.tail
+        );
+        WarpBlendMode::Additive
+    })
+}
+
 /// Scan the source for `warp <name> = { ... }` blocks, pull them out, AND
 /// scan top-level brush defs for `| warp <name>` chain ops — for each such
 /// def, collect the color names it mentions (via `Color [...]`) and record
 /// `color → warp_name`. The chain `| warp X` is also stripped so weresocool
 /// doesn't see it.
 pub fn extract_warps(source: &str) -> Result<Preprocessed, PreprocessError> {
-    let (out_str, blocks) = scan_def_blocks(source, "warp")
-        .map_err(|e| PreprocessError::UnbalancedBraces { start: e.0 })?;
+    let found = extract_defs(source, "warp", |block| {
+        let blend_mode = blend_mode_written_on(block);
+        let body = rawify_raw_blocks(&block.body);
+        let (state_names, pipeline) = parse_pipeline_with_state(&body)?;
+        Ok((WarpDef { name: block.name.clone(), state_names, pipeline }, blend_mode))
+    })?;
+    let out_str = found.stripped;
 
-    let mut warps = Vec::with_capacity(blocks.len());
+    let mut warps = Vec::with_capacity(found.items.len());
     let mut warp_blend_modes: HashMap<String, WarpBlendMode> = HashMap::new();
-    // warp name → (body_start, body_end) in the ORIGINAL source — the
-    // promote-pass scopes its literal scan with this, which is why the
-    // scanner blanks blocks byte-for-byte instead of deleting them.
-    let mut warp_body_spans: HashMap<String, (usize, usize)> = HashMap::new();
-
-    for b in blocks {
-        // `warp shadow multiply = { … }` — the tail is the blend mode.
-        let blend_mode = if b.tail.is_empty() {
-            WarpBlendMode::Additive
-        } else {
-            match WarpBlendMode::from_keyword(&b.tail) {
-                Some(m) => m,
-                None => {
-                    eprintln!(
-                        "[warp] `{}`: unknown blend mode `{}` — using additive \
-                         (known: additive, over, multiply, screen)",
-                        b.name, b.tail
-                    );
-                    WarpBlendMode::Additive
-                }
-            }
-        };
-
-        // `Raw { … }` brace form → the lexer's backtick form, byte-count
-        // preserved (brace→tick) so spans stay stable. Braces are the
-        // language surface everywhere; warp defs get the same law as layers.
-        let body = rawify_raw_blocks(&b.body);
-        let (state_names, pipeline) = parse_pipeline_with_state(&body)
-            .map_err(|err| PreprocessError::Parse { name: b.name.clone(), err })?;
+    for (warp, blend_mode) in found.items {
         if blend_mode != WarpBlendMode::Additive {
-            warp_blend_modes.insert(b.name.clone(), blend_mode);
+            warp_blend_modes.insert(warp.name.clone(), blend_mode);
         }
-        warp_body_spans.insert(b.name.clone(), b.body_span);
-        warps.push(WarpDef { name: b.name, state_names, pipeline });
+        warps.push(warp);
     }
+    let mut warp_body_spans: HashMap<String, (usize, usize)> =
+        found.body_spans.into_iter().collect();
 
     let warp_name_set: HashSet<String> = warps.iter().map(|w| w.name.clone()).collect();
     // `out_str` is byte-aligned with the original source (blocks replaced by

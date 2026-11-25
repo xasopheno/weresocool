@@ -22,6 +22,8 @@
 //! (an `Overlay` of members is perfect); a `| Repeat N` or long `Seq` inside
 //! one multiplies the layer's voices N-fold (N× louder, N× render cost).
 
+use crate::dsl_extract::{find_matching_brace, is_dotted_ident_byte};
+
 #[derive(Debug, Clone, Default)]
 pub struct PaletteExtract {
     /// Source with the `palette { … }` wrapper removed (inner defs hoisted to
@@ -50,7 +52,7 @@ pub fn extract_palette(source: &str) -> PaletteExtract {
     // read an identifier if present (the palette name)
     let name = {
         let start = i;
-        while i < bytes.len() && is_ident_byte(bytes[i]) {
+        while i < bytes.len() && is_dotted_ident_byte(bytes[i]) {
             i += 1;
         }
         (i > start).then(|| source[start..i].to_string())
@@ -61,7 +63,7 @@ pub fn extract_palette(source: &str) -> PaletteExtract {
     let Some(open) = (i < bytes.len()).then_some(i) else {
         return PaletteExtract::default_passthrough(source);
     };
-    let Some(close) = matching_brace(bytes, open) else {
+    let Some(close) = find_matching_brace(bytes, open) else {
         return PaletteExtract::default_passthrough(source);
     };
 
@@ -92,7 +94,7 @@ fn find_keyword(source: &str, word: &str) -> Option<usize> {
     while let Some(rel) = source[from..].find(word) {
         let at = from + rel;
         let end = at + word.len();
-        let next_ok = bytes.get(end).map_or(true, |&c| !is_ident_byte(c));
+        let next_ok = bytes.get(end).map_or(true, |&c| !is_dotted_ident_byte(c));
         // Line-start: everything from the previous newline to `at` is whitespace.
         let mut k = at;
         let mut line_start = true;
@@ -124,7 +126,7 @@ fn def_names(inner: &str) -> Vec<String> {
             c if depth == 0 && (c == b'_' || c.is_ascii_lowercase()) => {
                 // Possible identifier start; read it.
                 let start = i;
-                while i < bytes.len() && is_ident_byte(bytes[i]) {
+                while i < bytes.len() && is_dotted_ident_byte(bytes[i]) {
                     i += 1;
                 }
                 let name = &inner[start..i];
@@ -149,29 +151,6 @@ fn def_names(inner: &str) -> Vec<String> {
         i += 1;
     }
     names
-}
-
-fn matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    let mut i = open;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i);
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
-fn is_ident_byte(c: u8) -> bool {
-    c == b'_' || c.is_ascii_alphanumeric() || c == b'.'
 }
 
 #[cfg(test)]
@@ -218,5 +197,38 @@ main = { thing1 }
         let p = extract_palette(src);
         assert!(p.names.is_empty());
         assert_eq!(p.stripped, src);
+    }
+}
+
+#[cfg(test)]
+mod scanning_tests {
+    use super::*;
+
+    #[test]
+    fn a_palette_closes_at_its_own_brace_past_nested_ones() {
+        let src = "palette {\n a = { Overlay [Fm 1] | wgsl { Sm { 1 } } }\n b = { Fm 2 }\n}\nmain = { a }\n";
+        let found = extract_palette(src);
+        assert_eq!(found.names, ["a", "b"]);
+        assert!(found.stripped.contains("a = { Overlay [Fm 1] | wgsl { Sm { 1 } } }"));
+        assert!(found.stripped.contains("main = { a }"));
+        assert!(!found.stripped.contains("palette"));
+    }
+
+    #[test]
+    fn a_palette_that_never_closes_is_left_as_written() {
+        let src = "palette {\n a = { Fm 1 }\nmain = { a }\n";
+        let found = extract_palette(src);
+        assert!(found.names.is_empty());
+        assert_eq!(found.stripped, src);
+    }
+
+    #[test]
+    fn a_dot_is_part_of_a_word_here() {
+        let dotted_keyword = "palette.old {\n a = { Fm 1 }\n}\n";
+        assert_eq!(extract_palette(dotted_keyword).stripped, dotted_keyword);
+
+        let dotted_name = extract_palette("palette my.set {\n a = { Fm 1 }\n}\n");
+        assert_eq!(dotted_name.name.as_deref(), Some("my.set"));
+        assert_eq!(dotted_name.names, ["a"]);
     }
 }

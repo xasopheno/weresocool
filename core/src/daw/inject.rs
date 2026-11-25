@@ -10,6 +10,7 @@
 
 use num_rational::Rational64;
 use weresocool_ast::{NormalForm, OscType, PointOp, RecordingRegistry};
+use weresocool_parser::dsl_extract::is_dotted_ident_byte;
 
 use super::store::{DawStore, Event};
 
@@ -288,8 +289,8 @@ pub fn contains_token(text: &str, name: &str) -> bool {
     while let Some(rel) = text[from..].find(name) {
         let at = from + rel;
         let end = at + name.len();
-        let prev_ok = at == 0 || !is_ident(b[at - 1]);
-        let next_ok = b.get(end).map_or(true, |&c| !is_ident(c));
+        let prev_ok = at == 0 || !is_dotted_ident_byte(b[at - 1]);
+        let next_ok = b.get(end).map_or(true, |&c| !is_dotted_ident_byte(c));
         if prev_ok && next_ok {
             return true;
         }
@@ -306,9 +307,9 @@ fn replace_token(text: &str, name: &str, with: &str) -> String {
     let mut i = 0;
     while i < text.len() {
         if text[i..].starts_with(name) {
-            let prev_ok = i == 0 || !is_ident(b[i - 1]);
+            let prev_ok = i == 0 || !is_dotted_ident_byte(b[i - 1]);
             let next = b.get(i + name.len()).copied();
-            let next_ok = next.map_or(true, |c| !is_ident(c));
+            let next_ok = next.map_or(true, |c| !is_dotted_ident_byte(c));
             if prev_ok && next_ok {
                 out.push_str(with);
                 i += name.len();
@@ -320,10 +321,6 @@ fn replace_token(text: &str, name: &str, with: &str) -> String {
         i += ch.len_utf8();
     }
     out
-}
-
-fn is_ident(c: u8) -> bool {
-    c == b'_' || c.is_ascii_alphanumeric() || c == b'.'
 }
 
 #[cfg(test)]
@@ -396,5 +393,19 @@ mod tests {
             assert!(*op.fm.denom() <= 1000 && op.fm.numer().abs() < 100_000);
             assert!(*op.l.denom() <= 1000);
         }
+    }
+}
+
+#[cfg(test)]
+mod scanning_tests {
+    use super::{contains_token, replace_token};
+
+    #[test]
+    fn a_dot_is_part_of_a_name_here() {
+        assert!(contains_token("Overlay [daw, a]", "daw"));
+        assert!(!contains_token("Mic.daw | a", "daw"));
+        assert!(!contains_token("daw.x | a", "daw"));
+        assert!(!contains_token("daw_2 | __daw", "daw"));
+        assert_eq!(replace_token("daw | my.daw | daw.x | daw_2 | daw", "daw", "X"), "X | my.daw | daw.x | daw_2 | X");
     }
 }

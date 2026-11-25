@@ -16,7 +16,7 @@
 
 use crate::color_def::ast::{ColorDef, ColorExpr, PaletteBase, PaletteExpr, PaletteOp};
 use crate::color_def::color_grammar::PaletteParser;
-use crate::dsl_extract::{is_ident_byte, matches_keyword, skip_ws};
+use crate::dsl_extract::{find_matching_bracket, is_ident_byte, matches_keyword, skip_ws};
 use std::collections::HashMap;
 
 #[derive(Debug)]
@@ -290,26 +290,6 @@ fn rewrite_refs(source: &str, table: &HashMap<String, Resolved>) -> String {
     out
 }
 
-/// `[` … `]`, bracket-balanced.
-fn find_matching_bracket(bytes: &[u8], open: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    let mut i = open;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'[' => depth += 1,
-            b']' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i);
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -388,5 +368,32 @@ mod tests {
     fn an_out_of_range_element_names_the_length() {
         let e = expand("color a = [#000000]\ncolor b = [a.4]").unwrap_err();
         assert!(format!("{e}").contains("last index is 0"), "{e}");
+    }
+}
+
+#[cfg(test)]
+mod scanning_tests {
+    use super::*;
+
+    #[test]
+    fn a_list_spread_over_lines_closes_at_its_own_bracket() {
+        let src = "color z = [\n  #000000,\n  #ffffff\n]\nx = { Seq [Fm 1, Fm 2] | z }";
+        let out = expand(src).unwrap();
+        assert!(out.contains("Color [#000000, #ffffff]"), "{out}");
+        assert!(out.contains("Seq [Fm 1, Fm 2]"), "{out}");
+        assert!(!out.contains("color z"));
+        assert_eq!(out.lines().count(), src.lines().count());
+    }
+
+    #[test]
+    fn a_list_that_never_closes_is_left_as_written() {
+        let src = "color z = [#000000\nx = { Fm 1 }";
+        assert_eq!(expand(src).unwrap(), src);
+    }
+
+    #[test]
+    fn a_dot_ends_a_colour_name() {
+        let out = expand("color z = [#000000]\nx = { Fm 1 | z.w | z }").unwrap();
+        assert_eq!(out.matches("Color [#000000]").count(), 2, "{out}");
     }
 }

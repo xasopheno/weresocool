@@ -6,15 +6,6 @@ pub mod test {
     use num_rational::Ratio;
     use weresocool_ast::{Op, Op::*, Term::*};
 
-    /// The grammar's frames are large unoptimised: a test thread's stack
-    /// does not hold them, so a test reads a piece the way `parse_file` does.
-    fn parse_with_room<'input>(
-        defs: &mut weresocool_ast::Defs,
-        src: &'input str,
-    ) -> Result<Init, lalrpop_util::ParseError<usize, lalrpop_util::lexer::Token<'input>, String>> {
-        with_room_to_recurse(|| socool::SoCoolParser::new().parse(defs, src))
-    }
-
     fn mock_init() -> String {
         "{ f: 200, l: 1.0, g: 1.0, p: 0.0 }
             main = {"
@@ -26,7 +17,7 @@ pub mod test {
 
         parse_str.push_str("}");
 
-        let _result = parse_with_room(&mut defs, &parse_str);
+        let _result = parse_score_with_room(&mut defs, &parse_str);
 
         let main = defs.ops.get("main").unwrap();
         assert_eq!(*main, Op(expected));
@@ -87,7 +78,7 @@ pub mod test {
         let mut parse_str = mock_init();
         let mut defs: weresocool_ast::Defs = Default::default();
         parse_str.push_str("AsIs }");
-        let init = parse_with_room(&mut defs, &parse_str)
+        let init = parse_score_with_room(&mut defs, &parse_str)
             .unwrap();
         assert_eq!(
             init,
@@ -263,7 +254,7 @@ pub mod test {
     #[test]
     fn let_insert() {
         let mut defs: weresocool_ast::Defs = Default::default();
-        parse_with_room(
+        parse_score_with_room(
                 &mut defs,
                 "
                     { f: 200, l: 1.0, g: 1.0, p: 0.0 }
@@ -311,7 +302,7 @@ pub mod test {
     fn fit_length_test() {
         let mut defs: weresocool_ast::Defs = Default::default();
 
-        let _result = parse_with_room(
+        let _result = parse_score_with_room(
             &mut defs,
             "
                             { f: 200, l: 1.0, g: 1.0, p: 0.0 }
@@ -458,7 +449,7 @@ pub mod test {
         let mut s = mock_init();
         s.push_str(body);
         s.push('}');
-        match parse_with_room(&mut defs, &s) {
+        match parse_score_with_room(&mut defs, &s) {
             Ok(_) => panic!("`{}` should not parse", body),
             Err(lalrpop_util::ParseError::User { error }) => error,
             Err(e) => panic!("`{}`: expected a User error, got {:?}", body, e),
@@ -482,7 +473,7 @@ pub mod test {
         let mut defs: weresocool_ast::Defs = Default::default();
         let mut s = mock_init();
         s.push_str("Fm 1.5e-3 | Gm 2.5E2 }");
-        assert!(parse_with_room(&mut defs, &s).is_ok());
+        assert!(parse_score_with_room(&mut defs, &s).is_ok());
     }
 
     #[test]

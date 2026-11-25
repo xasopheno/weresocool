@@ -13,7 +13,10 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
-use crate::dsl_extract::{find_matching_brace, is_ident_byte, is_ident_start, matches_keyword, skip_ws};
+use crate::dsl_extract::{
+    find_matching_brace, find_matching_paren, is_ident_byte, is_ident_start, matches_keyword,
+    skip_ws,
+};
 
 /// Fixpoint backstop — bounds recursion / fan-out so a missing base case
 /// reports an error instead of hanging.
@@ -702,26 +705,6 @@ fn split_args(s: &str) -> Vec<String> {
     args
 }
 
-fn find_matching_paren(bytes: &[u8], open: usize) -> Option<usize> {
-    debug_assert_eq!(bytes[open], b'(');
-    let mut depth = 1i32;
-    let mut i = open + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'(' => depth += 1,
-            b')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i);
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
 fn find_byte_from(bytes: &[u8], from: usize, target: u8) -> Option<usize> {
     (from..bytes.len()).find(|&i| bytes[i] == target)
 }
@@ -962,4 +945,24 @@ mod tests {
         assert!(out.contains("| jitter__"), "{out}");
     }
 
+}
+
+#[cfg(test)]
+mod scanning_tests {
+    use super::*;
+
+    #[test]
+    fn a_call_closes_at_its_own_paren_past_nested_ones() {
+        let src = "warp soften(k, d) = { Blur k | Decay d }\nwarp w = { Prev | soften((1.5), min(0.9, (1))) | Knee 0.3 }\n";
+        let out = expand(src).unwrap();
+        assert!(out.contains("warp w = { Prev | Blur (1.5) | Decay min(0.9, (1)) | Knee 0.3 }"), "{out}");
+        assert!(!out.contains("soften"), "{out}");
+    }
+
+    #[test]
+    fn a_dot_ends_a_name() {
+        assert!(calls_name("a.thing(1)", "thing"));
+        assert!(!calls_name("my_thing(1)", "thing"));
+        assert!(!calls_name("thing2(1)", "thing"));
+    }
 }

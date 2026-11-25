@@ -3,6 +3,7 @@
 //! knob gets its group, its path, its text and its default range.
 
 use super::{default_range, default_scale, label_of, CtlError};
+use crate::effect_block::EffectBlock;
 use crate::effects::{ModParam, VoiceBody, VoiceFilter};
 use crate::{Defs, Op, Term};
 use std::collections::HashMap;
@@ -17,22 +18,46 @@ pub struct Site {
     pub key: Option<&'static str>,
 }
 
+/// Which occurrence of `op` in its def this is: `counts` is per op keyword
+/// and belongs to the def, so nested terms keep counting.
+fn site(op: &'static str, counts: &mut HashMap<&'static str, usize>) -> usize {
+    let n = counts.entry(op).or_insert(0);
+    let index = *n;
+    *n += 1;
+    index
+}
+
+/// One site for the block, then each number written in it under its key, in
+/// the order the block's own table lists them.
+fn label_numbers<P: EffectBlock>(
+    params: &mut P,
+    counts: &mut HashMap<&'static str, usize>,
+    f: &mut dyn FnMut(Site, &mut ModParam),
+) {
+    let index = site(P::OP, counts);
+    for (key, number) in params.numbers_mut() {
+        f(Site { op: P::OP, index, key: Some(key) }, number);
+    }
+}
+
+/// Each number written in a block, as a value site.
+fn value_numbers<'a, P: EffectBlock>(params: &'a P, f: &mut dyn FnMut(ValueSite<'a>)) {
+    for (_, number) in params.numbers() {
+        f(ValueSite::Param(number));
+    }
+}
+
+/// Each number written in a block gets its draws keyed from `next`.
+fn rekey_numbers<P: EffectBlock>(params: &mut P, next: &mut dyn FnMut() -> usize) {
+    for (_, number) in params.numbers_mut() {
+        number.rekey_draws(next);
+    }
+}
+
 /// Visit every written parameter in `term`, in source order. `counts` is
 /// per op keyword and belongs to the def, so nested terms keep counting.
 pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, f: &mut dyn FnMut(Site, &mut ModParam)) {
     let Term::Op(op) = term else { return };
-    let site = |op: &'static str, counts: &mut HashMap<&'static str, usize>| {
-        let n = counts.entry(op).or_insert(0);
-        let index = *n;
-        *n += 1;
-        index
-    };
-    macro_rules! opt_keys {
-        ($op:literal, $params:expr, [$($key:ident),*]) => {{
-            let index = site($op, counts);
-            $( if let Some(p) = &mut $params.$key { f(Site { op: $op, index, key: Some(stringify!($key)) }, p); } )*
-        }};
-    }
     match op {
         Op::TransposeM { m } => f(Site { op: "Fm", index: site("Fm", counts), key: None }, m),
         Op::TransposeA { a } => f(Site { op: "Fa", index: site("Fa", counts), key: None }, a),
@@ -61,16 +86,16 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
             f(Site { op: "Body", index, key: Some("drive") }, drive);
             f(Site { op: "Body", index, key: Some("strike") }, strike);
         }
-        Op::Delay { params } => opt_keys!("Delay", params, [time, feedback, mix, damp, cross, drive]),
-        Op::Reverb { params } => opt_keys!("Reverb", params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
-        Op::Room { params } => opt_keys!("Room", params, [size, damp]),
-        Op::Filter { params } => opt_keys!("Filter", params, [cutoff, res, drive, gain]),
-        Op::Drive { params } => opt_keys!("Drive", params, [gain, out]),
-        Op::Ring { params } => opt_keys!("Ring", params, [fm, depth]),
-        Op::Comb { params } => opt_keys!("Comb", params, [fm, feedback, damp, mix, drive]),
-        Op::Crush { params } => opt_keys!("Crush", params, [bits, rate, mix]),
-        Op::Grain { params } => opt_keys!("Grain", params, [size, density, pitch, spray, freeze, mix]),
-        Op::Limit { params } => opt_keys!("Limit", params, [gain, ceiling, release, lookahead]),
+        Op::Delay { params } => label_numbers(params, counts, f),
+        Op::Reverb { params } => label_numbers(params, counts, f),
+        Op::Room { params } => label_numbers(params, counts, f),
+        Op::Filter { params } => label_numbers(params, counts, f),
+        Op::Drive { params } => label_numbers(params, counts, f),
+        Op::Ring { params } => label_numbers(params, counts, f),
+        Op::Comb { params } => label_numbers(params, counts, f),
+        Op::Crush { params } => label_numbers(params, counts, f),
+        Op::Grain { params } => label_numbers(params, counts, f),
+        Op::Limit { params } => label_numbers(params, counts, f),
         Op::Plugin { params } => {
             let index = site("Plugin", counts);
             for (key, p) in [("key", &mut params.key), ("bend", &mut params.bend), ("level", &mut params.level)] {
@@ -82,14 +107,14 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
             }
             super::labelling_unit(None);
         }
-        Op::Resonator { params } => opt_keys!("Resonator", params, [fm, modes, decay, bright, spread, mix, drive, strike]),
+        Op::Resonator { params } => label_numbers(params, counts, f),
         Op::Loop { chain, params } => {
-            opt_keys!("Loop", params, [time, fm, gain, damp, drive, mix]);
+            label_numbers(params, counts, f);
             for t in chain {
                 visit_params(t, counts, f);
             }
         }
-        Op::At { placement } => opt_keys!("At", placement, [x, y, z]),
+        Op::At { placement } => label_numbers(placement, counts, f),
         Op::Sequence { operations }
         | Op::Overlay { operations }
         | Op::Compose { operations }
@@ -168,28 +193,28 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
                 f(ValueSite::Param(p));
             }
         }
-        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross, drive]),
-        Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
-        Op::Room { params } => opt_keys!(params, [size, damp]),
-        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
-        Op::Drive { params } => opt_keys!(params, [gain, out]),
-        Op::Ring { params } => opt_keys!(params, [fm, depth]),
-        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix, drive]),
-        Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
-        Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
-        Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::Delay { params } => value_numbers(params, f),
+        Op::Reverb { params } => value_numbers(params, f),
+        Op::Room { params } => value_numbers(params, f),
+        Op::Filter { params } => value_numbers(params, f),
+        Op::Drive { params } => value_numbers(params, f),
+        Op::Ring { params } => value_numbers(params, f),
+        Op::Comb { params } => value_numbers(params, f),
+        Op::Crush { params } => value_numbers(params, f),
+        Op::Grain { params } => value_numbers(params, f),
+        Op::Limit { params } => value_numbers(params, f),
         Op::Plugin { params } => {
             opt_keys!(params, [key, bend, level]);
             for (_, p) in &params.params { f(ValueSite::Param(p)); }
         }
-        Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive, strike]),
+        Op::Resonator { params } => value_numbers(params, f),
         Op::Loop { chain, params } => {
-            opt_keys!(params, [time, fm, gain, damp, drive, mix]);
+            value_numbers(params, f);
             for t in chain {
                 visit_values(t, f);
             }
         }
-        Op::At { placement } => opt_keys!(placement, [x, y, z]),
+        Op::At { placement } => value_numbers(placement, f),
         Op::Sequence { operations }
         | Op::Overlay { operations }
         | Op::Compose { operations }
@@ -274,28 +299,28 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
                 p.rekey_draws(next);
             }
         }
-        Op::Delay { params } => opt_keys!(params, [time, feedback, mix, damp, cross, drive]),
-        Op::Reverb { params } => opt_keys!(params, [size, damp, mix, decay, predelay, low, high, width, freeze, shimmer]),
-        Op::Room { params } => opt_keys!(params, [size, damp]),
-        Op::Filter { params } => opt_keys!(params, [cutoff, res, drive, gain]),
-        Op::Drive { params } => opt_keys!(params, [gain, out]),
-        Op::Ring { params } => opt_keys!(params, [fm, depth]),
-        Op::Comb { params } => opt_keys!(params, [fm, feedback, damp, mix, drive]),
-        Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
-        Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
-        Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::Delay { params } => rekey_numbers(params, next),
+        Op::Reverb { params } => rekey_numbers(params, next),
+        Op::Room { params } => rekey_numbers(params, next),
+        Op::Filter { params } => rekey_numbers(params, next),
+        Op::Drive { params } => rekey_numbers(params, next),
+        Op::Ring { params } => rekey_numbers(params, next),
+        Op::Comb { params } => rekey_numbers(params, next),
+        Op::Crush { params } => rekey_numbers(params, next),
+        Op::Grain { params } => rekey_numbers(params, next),
+        Op::Limit { params } => rekey_numbers(params, next),
         Op::Plugin { params } => {
             opt_keys!(params, [key, bend, level]);
             for (_, p) in params.params.iter_mut() { p.rekey_draws(next); }
         }
-        Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive, strike]),
+        Op::Resonator { params } => rekey_numbers(params, next),
         Op::Loop { chain, params } => {
-            opt_keys!(params, [time, fm, gain, damp, drive, mix]);
+            rekey_numbers(params, next);
             for t in chain {
                 rekey_draws(t, next);
             }
         }
-        Op::At { placement } => opt_keys!(placement, [x, y, z]),
+        Op::At { placement } => rekey_numbers(placement, next),
         Op::Sequence { operations }
         | Op::Overlay { operations }
         | Op::Compose { operations }
