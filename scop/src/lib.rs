@@ -97,13 +97,6 @@ where
         }
     }
 
-    #[allow(dead_code)]
-    /// Creates a named scope with the name passed in.
-    pub fn create_named_scope<S: Into<String> + Clone>(&mut self, new_scope: S) {
-        self.defs.insert(new_scope.clone().into(), Def::new());
-        self.scopes.push(new_scope.into());
-    }
-
     /// Insert a into a given scope under the name provided.
     pub fn insert<S: Into<String>>(&mut self, scope: &str, name: S, value: T) {
         let current_scope = self.defs.entry(scope.to_string()).or_default();

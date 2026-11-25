@@ -1,5 +1,6 @@
 use crate::{
-    generation::{csv::get_length_op4d_1d, to_csv, to_json_file, Normalizer}, manager::render_op_to_normalized_op4d_list,
+    generation::{csv::get_length_op4d_1d, to_csv, to_json_file, Normalizer},
+    manager::VisualizationAdapter,
     ui::printed,
     write::{write_composition_to_mp3, write_composition_to_wav},
 };
@@ -229,7 +230,7 @@ pub fn parsed_to_render(
 
             #[cfg(feature = "app")]
             if cli {
-                stems_to_zip(&result, filename, output_dir).unwrap();
+                stems_to_zip(&result, filename, output_dir)?;
             }
             Ok(RenderReturn::Stems(result))
         }
@@ -293,30 +294,9 @@ pub fn parsed_to_render(
                 Ok(render_return)
             }
             #[cfg(feature = "app")]
-            WavType::OggVorbis { cli: _, output_dir: _ } 
-            => {
-                todo!()
-            }
-
-            // #[cfg(feature = "app")]
-            // WavType::OggVorbis {
-                // cli,
-                // mut output_dir,
-            // } => {
-                // let stereo_waveform = render(&basis, &nf, &mut parsed_composition.defs)?;
-                // let render_return =
-                    // RenderReturn::Wav(weresocool_vorbis::encode_lr_channels_to_ogg_vorbis(
-                        // stereo_waveform.l_buffer,
-                        // stereo_waveform.r_buffer,
-                    // ));
-                // if cli {
-                    // let audio: Vec<u8> = Vec::try_from(render_return.clone())?;
-                    // let f = filename_to_renderpath(filename);
-                    // output_dir.push(format!("{}.ogg", f));
-                    // write_audio_to_file(&audio, output_dir);
-                // };
-                // Ok(render_return)
-            // }
+            WavType::OggVorbis { .. } => Err(Error::with_msg(
+                "Ogg Vorbis output is not supported: print --wav or --mp3 instead",
+            )),
         },
     }
 }
@@ -451,31 +431,30 @@ fn render_from_voices_through_bus(
 pub const MAX_TAIL_SECONDS: f64 = 30.0;
 
 #[cfg(feature = "app")]
-fn stems_to_zip(
-    stems: &[Stem],
-    filename: &str,
-    mut output_dir: PathBuf,
-) -> zip::result::ZipResult<()> {
-    output_dir.push(format!(
-        "{}.stems.zip",
-        Path::new(filename)
-            .file_name()
-            .expect("No filename")
-            .to_string_lossy()
-    ));
-    let file = File::create(std::path::Path::new(&output_dir))?;
+fn stems_to_zip(stems: &[Stem], filename: &str, mut output_dir: PathBuf) -> Result<(), Error> {
+    let name = Path::new(filename).file_name().ok_or_else(|| {
+        Error::with_msg(format!("Invalid filename: no file name in '{}'", filename))
+    })?;
+    output_dir.push(format!("{}.stems.zip", name.to_string_lossy()));
+    let zip_error = |e: zip::result::ZipError| {
+        Error::with_msg(format!(
+            "Failed to write stems to '{}': {}",
+            output_dir.display(),
+            e
+        ))
+    };
+    let file = File::create(&output_dir)?;
     let mut zip = zip::ZipWriter::new(file);
 
     let options: zip::write::FileOptions<()> =
         zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for stem in stems {
-        zip.start_file(format!("{}.stem.wav", stem.name), options)?;
+        zip.start_file(format!("{}.stem.wav", stem.name), options)
+            .map_err(zip_error)?;
         zip.write_all(&stem.audio)?;
     }
 
-    // Apply the changes you've made.
-    // Dropping the `ZipWriter` will have the same effect, but may silently fail
-    zip.finish()?;
+    zip.finish().map_err(zip_error)?;
     Ok(())
 }
 
@@ -538,7 +517,7 @@ pub fn make_visuals_from_renderables(renderables: &[Vec<RenderOp>]) -> (Vec<Op4D
     let mut visual: Vec<Op4D> = renderables
         .iter()
         .flat_map(|voice| voice.iter())
-        .flat_map(|op| render_op_to_normalized_op4d_list(op, &normalizer, 1.0 / 30.0))
+        .flat_map(|op| VisualizationAdapter::render_op_to_normalized_op4d_list(op, &normalizer, 1.0 / 30.0))
         .collect();
 
     let length = get_length_op4d_1d(&visual);

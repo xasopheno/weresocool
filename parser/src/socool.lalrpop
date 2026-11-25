@@ -1,5 +1,4 @@
 use num_rational::{Rational64};
-use std::str::FromStr;
 use std::string::String;
 use weresocool_ast::{
         Op::*,
@@ -266,8 +265,8 @@ ValueLit: (Value, Option<Span>) = {
 // A number as written: its value, where it is, and whether it was written whole.
 Written: (Rational64, Span, bool) = {
     <l:@L> <n: Int> <r:@R> => (Rational64::new(n, 1), Span::new(l, r), true),
-    <l:@L> <n: Float> <r:@R> => (f32_to_rational(n), Span::new(l, r), false),
-    <l:@L> <n: Exponential> <r:@R> => (exponential_to_rational(n), Span::new(l, r), false),
+    <l:@L> <n: Float> <r:@R> => (n, Span::new(l, r), false),
+    <l:@L> <n: Exponential> <r:@R> => (n, Span::new(l, r), false),
     <l:@L> <f: Fraction> <r:@R> => (f, Span::new(l, r), false),
 };
 
@@ -315,8 +314,8 @@ UnrangedLit: (Value, Option<Span>) = {
 // A number in a value: `3/2` is one token, the ratio; `a / b` with a space
 // is division (of the same result). Both read as they always did.
 Number: Rational64 = {
-    <n: Float> => f32_to_rational(n),
-    <n: Exponential> => exponential_to_rational(n),
+    <n: Float> => n,
+    <n: Exponential> => n,
     <n: Int> => Rational64::new(n, 1),
     <f: Fraction> => f,
 };
@@ -677,7 +676,7 @@ BaseOperation: Term = {
     "Limit" => Term::Op(Limit { params: LimitParams::default() }),
     <start:@L> "Limit" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Limit { params: limit_params(start, kv)? })) },
     <start:@L> "Plugin" "(" <unit: PluginName> ")" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let mut kv = kv; kv.insert(0, ("name".to_string(), EffectVal::Str(unit), ModSpans::default())); let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Plugin { params: plugin_params(start, kv)? })) },
-    <start:@L> "Plugin" "(" <unit: PluginName> ")" =>? { Ok(Term::Op(Plugin { params: plugin_params(start, vec![("name".to_string(), EffectVal::Str(unit))])? })) },
+    <start:@L> "Plugin" "(" <unit: PluginName> ")" =>? Ok(Term::Op(Plugin { params: plugin_params(start, vec![("name".to_string(), EffectVal::Str(unit))])? })),
     <start:@L> "Plugin" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Plugin { params: plugin_params(start, kv)? })) },
     "Resonator" => Term::Op(Resonator { params: ResonatorParams::default() }),
     <start:@L> "Resonator" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Resonator { params: resonator_params(start, kv)? })) },
@@ -1448,11 +1447,8 @@ AudioImport: String = <s:r"(\.?\./)+[a-zA-Z0-9_/\-\.]+\.(wav|WAV|mp3|MP3)"> => s
 Name: String = <s:r"[a-z_][a-zA-Z_0-9.]*"> => s.to_string();
 // Double-quoted string literal (used by `Perform("name")`). No escapes.
 StringLit: String = <s:r#""[^"]*""#> => s[1..s.len()-1].to_string();
-Float: String = <s:r"-?(0|([1-9]\d*))\.\d+"> => s.to_string();
-Exponential: String = <s:r"-?(0|([1-9]\d*))\.\d+(?:[eE]([-+]?\d+))"> => s.to_string();
-Int: i64 = <s:r"-?[0-9]+"> => i64::from_str(s).unwrap();
+Float: Rational64 = <start:@L> <s:r"-?(0|([1-9]\d*))\.\d+"> =>? number_at(start, f32_to_rational(s));
+Exponential: Rational64 = <start:@L> <s:r"-?(0|([1-9]\d*))\.\d+(?:[eE]([-+]?\d+))"> =>? number_at(start, exponential_to_rational(s));
+Int: i64 = <start:@L> <s:r"-?[0-9]+"> =>? number_at(start, int_from_str(s));
 // `3/2` as one token, so a knob or a value reads a ratio whole.
-Fraction: Rational64 = <s:r"-?[0-9]+/[0-9]+"> => {
-    let (n, d) = s.split_once('/').unwrap();
-    Rational64::new(i64::from_str(n).unwrap(), i64::from_str(d).unwrap())
-};
+Fraction: Rational64 = <start:@L> <s:r"-?[0-9]+/[0-9]+"> =>? number_at(start, fraction_to_rational(s));

@@ -2,11 +2,11 @@ use crate::operations::Defs;
 use crate::{NameSet, NormalForm, Normalize, Op, OscType, PointOp, Term, ASR};
 use num_rational::{Ratio, Rational64};
 use serde::{Deserialize, Serialize};
-use std::str::FromStr;
-use std::{fs::File, path::Path};
 use weresocool_error::Error;
 use weresocool_ring_buffer::RingBuffer;
 use weresocool_shared::helpers::r_to_f32;
+
+use super::{f32_to_rational, file_name, open_csv};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CsvData {
@@ -15,23 +15,22 @@ pub struct CsvData {
 
 pub fn csv1d_to_normalform(filename: &str, scale: Option<Rational64>) -> Result<NormalForm, Error> {
     let data = get_data(filename.into())?;
-    let path = Path::new(&filename);
-    Ok(vec_eeg_data_to_normal_form(
+    vec_eeg_data_to_normal_form(
         data,
         if let Some(s) = scale {
             r_to_f32(s)
         } else {
             1.0
         },
-        path.file_name()
-            .unwrap()
-            .to_string_lossy()
-            .to_string()
-            .as_str(),
-    ))
+        &file_name(filename)?,
+    )
 }
 
-fn vec_eeg_data_to_normal_form(data: Vec<CsvData>, scale: f32, filename: &str) -> NormalForm {
+fn vec_eeg_data_to_normal_form(
+    data: Vec<CsvData>,
+    scale: f32,
+    filename: &str,
+) -> Result<NormalForm, Error> {
     let mut nfs: Vec<NormalForm> = data
         .iter()
         .map(|stream| eeg_data_to_normal_form(stream, scale, filename))
@@ -42,10 +41,8 @@ fn vec_eeg_data_to_normal_form(data: Vec<CsvData>, scale: f32, filename: &str) -
     };
 
     let mut nf = NormalForm::init();
-    overlay
-        .apply_to_normal_form(&mut nf, &mut Defs::default())
-        .expect("unable to normalize");
-    nf
+    overlay.apply_to_normal_form(&mut nf, &mut Defs::default())?;
+    Ok(nf)
 }
 
 pub fn eeg_data_to_normal_form(data: &CsvData, scale: f32, filename: &str) -> NormalForm {
@@ -69,19 +66,6 @@ pub fn eeg_data_to_normal_form(data: &CsvData, scale: f32, filename: &str) -> No
         // Datagen NFs are leaves — they never carry a Start marker.
         start_at: None,
     }
-}
-
-pub fn f32_to_rational(mut float: f32) -> Rational64 {
-    if !float.is_finite() || float > 100_000_000.0 {
-        float = 0.0
-    }
-    let float_string = format!("{:.8}", float);
-    let decimal = float_string.split('.').collect::<Vec<&str>>()[1];
-    let den = i64::pow(10, decimal.len() as u32);
-    let num = i64::from_str(&float_string.replace('.', ""))
-        .unwrap_or_else(|_| panic!("error converting {} to i64", float_string));
-
-    Ratio::new(num, den)
 }
 
 pub fn eeg_datum_to_point_op(
@@ -139,22 +123,13 @@ pub fn eeg_datum_to_point_op(
 }
 
 fn get_data(filename: String) -> Result<Vec<CsvData>, Error> {
-    let path = Path::new(&filename);
-    let cwd = std::env::current_dir()?;
-    let file = File::open(path).unwrap_or_else(|_| {
-        panic!(
-            "unable to read file: {}. current working directory is: {}",
-            path.display(),
-            cwd.display()
-        )
-    });
+    let file = open_csv(&filename)?;
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(false)
         .delimiter(b',')
         .from_reader(file);
 
-    Ok(rdr
-        .deserialize::<CsvData>()
-        .map(|datum| datum.expect("Error deserializing datum"))
-        .collect())
+    rdr.deserialize::<CsvData>()
+        .collect::<Result<Vec<CsvData>, _>>()
+        .map_err(|e| Error::with_msg(format!("Error deserializing CSV datum: {}", e)))
 }

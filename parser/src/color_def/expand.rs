@@ -16,7 +16,7 @@
 
 use crate::color_def::ast::{ColorDef, ColorExpr, PaletteBase, PaletteExpr, PaletteOp};
 use crate::color_def::color_grammar::PaletteParser;
-use crate::dsl_extract::{find_matching_brace, is_ident_byte, matches_keyword, skip_ws};
+use crate::dsl_extract::{is_ident_byte, matches_keyword, skip_ws};
 use std::collections::HashMap;
 
 #[derive(Debug)]
@@ -308,13 +308,6 @@ fn find_matching_bracket(bytes: &[u8], open: usize) -> Option<usize> {
         i += 1;
     }
     None
-}
-
-// `find_matching_brace` is imported for symmetry with the other extractors and
-// used by the brace form if one is ever added; silence the unused warning.
-#[allow(dead_code)]
-fn _unused(b: &[u8]) -> Option<usize> {
-    find_matching_brace(b, 0)
 }
 
 #[cfg(test)]

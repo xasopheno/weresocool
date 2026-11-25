@@ -36,8 +36,10 @@ pub mod parser;
 pub mod tests;
 #[cfg(test)]
 mod control_test;
+#[cfg(test)]
+mod test;
 
 pub use self::parser::{
-    filename_to_vec_string, parse_file, parse_for_format, parse_to_raw_ast, process_wgsl_blocks, process_wgsl_blocks_with_validation,
+    filename_to_vec_string, parse_file, parse_for_format, parse_to_raw_ast, reject_wgsl_blocks,
     FormatParseResult, Init, ParsedComposition,
 };

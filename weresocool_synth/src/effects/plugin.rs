@@ -419,7 +419,6 @@ mod host {
         fn CFDataGetLength(d: *const c_void) -> isize;
         fn CFDataGetBytePtr(d: *const c_void) -> *const u8;
         static kCFRunLoopDefaultMode: *const c_void;
-        fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, return_after_source: u8) -> i32;
     }
 
     #[link(name = "AppKit", kind = "framework")]
@@ -659,10 +658,6 @@ mod host {
                 }
             }
             Ok(())
-        }
-
-        fn save_state(&self, path: &std::path::Path) -> Result<(), String> {
-            save_state_of(self.au, path)
         }
     }
 

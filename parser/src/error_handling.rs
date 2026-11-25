@@ -1,4 +1,3 @@
-use crate::parser::SourceMap;
 use strsim::jaro_winkler;
 use weresocool_error::ErrorDisplay;
 
@@ -39,22 +38,21 @@ pub struct ExtractedParseError {
 }
 
 impl ExtractedParseError {
-    /// `processed_source` is the (post-WGSL-stripping) string that was
-    /// actually parsed — same one whose byte offsets the lalrpop error
-    /// is using. For `InvalidToken` we use it to peek the offending
+    /// `source` is the string that was parsed — the one whose byte
+    /// offsets the lalrpop error is using. For `InvalidToken` we use it to peek the offending
     /// text the lexer choked on, because the variant itself carries no
     /// token info — without this, the display would say "parse error
     /// at line 6 col 10" with no hint at what's wrong.
     pub fn from_lalrpop<T: std::fmt::Display, E>(
         error: &lalrpop_util::ParseError<usize, T, E>,
-        processed_source: &str,
+        source: &str,
     ) -> Self {
         use lalrpop_util::ParseError::*;
         match error {
             InvalidToken { location } => Self {
                 byte_offset: *location,
                 expected: Vec::new(),
-                unexpected: peek_token_at(processed_source, *location),
+                unexpected: peek_token_at(source, *location),
             },
             UnrecognizedEof { location, expected } => Self {
                 byte_offset: *location,
@@ -122,12 +120,10 @@ fn peek_token_at(source: &str, byte_offset: usize) -> Option<String> {
 pub fn handle_parse_error(
     extracted: &ExtractedParseError,
     original_composition: &str,
-    source_map: &SourceMap,
     source_name: Option<&str>,
     quiet: bool,
 ) -> (usize, usize) {
-    // Map processed → original byte offset.
-    let start = source_map.to_original(extracted.byte_offset);
+    let start = extracted.byte_offset;
 
     let mut line: usize = 1;
     let mut column: usize = 1;

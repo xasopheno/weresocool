@@ -1,8 +1,7 @@
 //! Parse every draw body in the given files with the current draw grammar,
 //! after the same source expansions the real pipeline runs (params, let,
 //! composition). `cargo run -p weresocool_parser --example check_draw -- FILE...`
-use weresocool_parser::draw::migrate::find_bodies;
-use weresocool_parser::draw::parse_pipeline;
+use weresocool_parser::draw::{find_bodies, parse_pipeline};
 
 fn main() {
     let (mut ok, mut bad) = (0, 0);

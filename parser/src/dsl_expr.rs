@@ -495,6 +495,16 @@ pub fn visit_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     for_each_subexpr(e, &mut |c| visit_expr(c, f));
 }
 
+/// Fold a `RATIONAL` token (`"a/b"`) to `a/b` as f32: the one reading the
+/// draw and warp grammars share. The lexer only hands over digits on both
+/// sides of the slash.
+pub fn parse_rational(s: &str) -> f32 {
+    let mut it = s.split('/');
+    let a: f32 = it.next().unwrap().parse().unwrap();
+    let b: f32 = it.next().unwrap().parse().unwrap();
+    a / b
+}
+
 pub fn as_const(e: &Expr) -> Option<f64> {
     match e {
         Expr::Lit(v) => Some(*v as f64),

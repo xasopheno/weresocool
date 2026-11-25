@@ -124,7 +124,7 @@ pub fn app() -> clap::Command {
                     Arg::new("oggvorbis")
                         .long("oggvorbis")
                         .action(ArgAction::SetTrue)
-                        .help("print an oggvorbis file"),
+                        .help("print an oggvorbis file (not supported yet)"),
                 )
                 .arg(
                     Arg::new("csv")

@@ -55,8 +55,7 @@ pub fn print(print_args: &ArgMatches) -> Result<(), Error> {
     }
 
     #[cfg(not(target_os = "windows"))]
-    if should_print(&["all", "oggvorbis", "sound"]) {
-        println!("printing .ogg...");
+    if should_print(&["oggvorbis"]) {
 
         InputType::Filename(filename).make(
             RenderType::Wav(WavType::OggVorbis {
@@ -69,7 +68,7 @@ pub fn print(print_args: &ArgMatches) -> Result<(), Error> {
     }
 
     #[cfg(target_os = "windows")]
-    if should_print(&["all", "oggvorbis", "sound"]) {
+    if should_print(&["oggvorbis"]) {
         println!("Printing to oggvorbis not yet supported on windows");
         printed.push("ogg");
     }

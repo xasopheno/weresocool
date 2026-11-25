@@ -8,13 +8,7 @@ pub fn preprocess(src: &str) -> String {
     src.replace('τ', "tau")
 }
 
-/// Fold a `RATIONAL` token (`"a/b"`) to `a/b` as f32.
-pub fn parse_rational(s: &str) -> f32 {
-    let mut it = s.split('/');
-    let a: f32 = it.next().unwrap().parse().unwrap();
-    let b: f32 = it.next().unwrap().parse().unwrap();
-    a / b
-}
+pub use crate::dsl_expr::parse_rational;
 
 /// A move with one value is a move; with several (`a..b`) it is a span.
 pub fn move_op(k: MoveKind, mut v: Vec<DrawExpr>) -> DrawOp {

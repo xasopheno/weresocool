@@ -9,9 +9,8 @@ license = "GPL-3.0"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-weresocool_ast = { path = "../ast", version = "^2.0.0", default-features=false, optional=true }
-weresocool_error = { path = "../error", version = "^2.0.0", default-features=false, optional=true }
-weresocool_filter = { path = "../filter", version = "^2.0.0" }
+weresocool_ast = { path = "../ast", version = "^2.0.0", default-features=false }
+weresocool_error = { path = "../error", version = "^2.0.0", default-features=false }
 weresocool_shared = { path = "../shared", version = "^2.0.0" }
 weresocool_synth = { path = "../weresocool_synth", version = "^2.0.0" }
 serde = { version = "1.0.164", features = ["derive"] }

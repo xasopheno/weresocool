@@ -33,12 +33,11 @@ web-time = "1"
 [dependencies]
 scop = { path = "../scop", version = "^2.0.0" }
 opmap = { path = "../opmap", version = "^2.0.0" }
-weresocool_ring_buffer = { path = "../ring_buffer", version = "^2.0.0" }
 weresocool_analyze = { path = "../analyze", version = "^2.0.0" }
-weresocool_parser = { path = "../parser", version = "^2.0.0", default-features=false, optional=true }
-weresocool_ast = { path = "../ast", version = "^2.0.0", default-features=false, optional=true }
-weresocool_error = { path = "../error", version = "^2.0.0", default-features=false, optional=true }
-weresocool_instrument = { path = "../instrument", version = "^2.0.0", default-features=false, optional=true }
+weresocool_parser = { path = "../parser", version = "^2.0.0", default-features=false }
+weresocool_ast = { path = "../ast", version = "^2.0.0", default-features=false }
+weresocool_error = { path = "../error", version = "^2.0.0", default-features=false }
+weresocool_instrument = { path = "../instrument", version = "^2.0.0", default-features=false }
 weresocool_shared = { path = "../shared", version = "^2.0.0" }
 weresocool_portaudio = { version = "1.0.47", optional = true, git = "https://github.com/xasopheno/weresocool_portaudio"}
 weresocool_events = { path = "../weresocool_events", version = "^2.0.0" }

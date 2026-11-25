@@ -13,7 +13,6 @@
 //!
 //! That's it. Everything below is the tiny implementation.
 
-#![allow(dead_code)]
 
 // =============================================================================
 // Core context (tiny, Copy-like footprint)

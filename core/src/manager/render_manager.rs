@@ -28,10 +28,6 @@ use crate::events::{Events, RenderEvent, StateEvent};
 
 pub type KillChannel = Option<Sender<bool>>;
 
-// Legacy type alias for backward compatibility
-#[deprecated(since = "1.0.48", note = "Use RenderEvent instead")]
-pub type VisEvent = RenderEvent;
-
 /// Latest live-analysis offset (mic YIN → freq/gain), published lock-free by
 /// an audio callback and read by the background (lookahead) renderer. Lets
 /// `Follow` voices in a PRE-RENDERED composition track the mic: response lag
@@ -84,7 +80,6 @@ pub struct RenderManager {
     pub audio_engine: AudioEngine,
     reverse_channel: Option<crossbeam_channel::Receiver<RenderEvent>>,
     volume_controller: VolumeController,
-    _read_idx: usize,
     kill_channel: KillChannel,
     once: bool,
     paused: bool,
@@ -129,7 +124,30 @@ impl RenderManager {
         once: bool,
         settings: Option<RenderManagerSettings>,
     ) -> Self {
-        // Only initialize settings if not already set (allows caller to pre-configure)
+        let midi_controller = crate::manager::midi_controller::MidiClient::new("127.0.0.1:6479")
+            .ok()
+            .map(MidiController::new);
+        Self::with_parts(reverse_channel, kill_channel, once, midi_controller, settings)
+    }
+
+    /// A manager with no MIDI client, no kill channel and no reverse
+    /// channel: what a host that drives it directly needs (the browser, the
+    /// AU plugin).
+    pub fn init_wasm(settings: Option<RenderManagerSettings>) -> Self {
+        Self::with_parts(None, None, false, None, settings)
+    }
+
+    /// The one body of `init` and `init_wasm`. Settings are only initialized
+    /// if not already set: a caller that already configured the process-wide
+    /// Settings (e.g. the AU plugin, which must keep the HOST's sample rate)
+    /// wins — re-running init here would reload config files over it.
+    fn with_parts(
+        reverse_channel: Option<crossbeam_channel::Receiver<RenderEvent>>,
+        kill_channel: KillChannel,
+        once: bool,
+        midi_controller: Option<MidiController>,
+        settings: Option<RenderManagerSettings>,
+    ) -> Self {
         if !cfg!(test) && !Settings::is_initialized() {
             if let Some(s) = settings {
                 Settings::init(s.sample_rate, s.buffer_size);
@@ -146,53 +164,13 @@ impl RenderManager {
             reverse_channel,
             audio_engine: AudioEngine::new(),
             volume_controller: VolumeController::new(),
-            _read_idx: 0,
             kill_channel,
             once,
             paused: false,
             paused_at: None,
             paused_for_vis: false,
             vis_ready_timeout: Duration::from_secs(1),
-            midi_controller: crate::manager::midi_controller::MidiClient::new("127.0.0.1:6479")
-                .ok()
-                .map(MidiController::new),
-            buffer_manager,
-            stream_active: Arc::new(AtomicBool::new(true)),
-            played_frames: Arc::new(AtomicU64::new(0)),
-            live_offset: Arc::new(LiveOffset::default()),
-            surface: None,
-        }
-    }
-
-    pub fn init_wasm(settings: Option<RenderManagerSettings>) -> Self {
-        // Same guard as `init`: a caller that already configured the
-        // process-wide Settings (e.g. the AU plugin, which must keep the
-        // HOST's sample rate) wins — re-running init here would reload
-        // config files over it.
-        if !cfg!(test) && !Settings::is_initialized() {
-            if let Some(s) = settings {
-                Settings::init(s.sample_rate, s.buffer_size);
-            } else {
-                Settings::init_default();
-            };
-        }
-
-        let lookahead_buffers = Settings::global().lookahead_buffers;
-        let buffer_manager = BufferManager::new(lookahead_buffers);
-
-        Self {
-            events: Events::new(),
-            reverse_channel: None,
-            audio_engine: AudioEngine::new(),
-            volume_controller: VolumeController::new(),
-            _read_idx: 0,
-            kill_channel: None,
-            once: false,
-            paused: false,
-            paused_at: None,
-            paused_for_vis: false,
-            vis_ready_timeout: Duration::from_secs(1),
-            midi_controller: None,
+            midi_controller,
             buffer_manager,
             stream_active: Arc::new(AtomicBool::new(true)),
             played_frames: Arc::new(AtomicU64::new(0)),

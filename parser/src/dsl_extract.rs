@@ -231,7 +231,6 @@ pub(crate) fn scan_def_body(
                             if bytes[p] == b'\n' { out.push('\n'); }
                         }
                         i = close + 1;
-                    prev_code = Some(b'}');
                         prev_code = Some(b'}');
                         while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
                         continue;

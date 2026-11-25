@@ -15,8 +15,6 @@ pub use xkcd::{lookup_xkcd_color, all_xkcd_colors, XKCD_COLORS};
 // has exactly one answer in this language.
 pub mod oklab;
 
-// pub type GenColorMap = IndexMap<String, Box<dyn GenColor>>;
-
 /// Palette table: id → colour, plus the id counter.
 ///
 /// IDENTITY. A colour id is a BRUSH's identity downstream — warp chains, draw
@@ -270,7 +268,6 @@ pub struct RandColorSet {
     colors: Vec<Color>,
 }
 
-#[allow(dead_code)]
 impl RandColorSet {
     pub fn init(n: usize) -> Self {
         let r = || rand::random::<f32>() * 2.0 - 1.0;
@@ -369,7 +366,6 @@ pub struct ColorSets {
     colorsets: Vec<Box<dyn GenColor>>,
 }
 
-#[allow(dead_code)]
 impl ColorSets {
     pub fn new(colorsets: Vec<Box<dyn GenColor>>) -> Self {
         ColorSets {

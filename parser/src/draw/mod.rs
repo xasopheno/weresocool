@@ -6,7 +6,7 @@
 //! lives in the kintaro crate.
 
 pub mod ast;
-pub mod migrate;
+pub mod bodies;
 pub mod parser_lalrpop;
 pub mod preprocess;
 
@@ -27,5 +27,6 @@ lalrpop_util::lalrpop_mod!(
 pub const TAG_PREFIX: &str = "kdraw_";
 
 pub use ast::*;
+pub use bodies::find_bodies;
 pub use parser_lalrpop::{parse_pipeline_lalrpop as parse_pipeline, ParseError};
 pub use preprocess::{extract_draws, Preprocessed, PreprocessError};

@@ -6,7 +6,6 @@ use std::str::FromStr;
 use std::{fs::File, path::Path};
 use weresocool_error::Error;
 use weresocool_ring_buffer::RingBuffer;
-use weresocool_shared::helpers::r_to_f32;
 mod csv1d_test;
 mod csv2d_test;
 pub mod mod_1d;
@@ -48,16 +47,7 @@ impl Scale {
 
 pub fn csv2d_to_normalform(filename: &str, scales: Vec<Scale>) -> Result<Term, Error> {
     let data = get_data2d(filename.into())?;
-    let path = Path::new(&filename);
-    Ok(csv_data_to_normal_form(
-        &data,
-        scales,
-        path.file_name()
-            .unwrap()
-            .to_string_lossy()
-            .to_string()
-            .as_str(),
-    ))
+    Ok(csv_data_to_normal_form(&data, scales, &file_name(filename)?))
 }
 
 fn csv_data_to_normal_form(data: &[Vec<f32>], scales: Vec<Scale>, filename: &str) -> Term {
@@ -124,42 +114,31 @@ fn point_to_point_op(
     })
 }
 
-fn _get_data1d(filename: String, length: Rational64) -> Result<Vec<Vec<f32>>, Error> {
-    let length = r_to_f32(length);
-    let path = Path::new(&filename);
-    let cwd = std::env::current_dir()?;
-    let file = File::open(path).unwrap_or_else(|_| {
-        panic!(
-            "unable to read file: {}. current working directory is: {}",
+/// The last component of a data file's path: the name its points carry.
+fn file_name(filename: &str) -> Result<String, Error> {
+    Path::new(filename)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .ok_or_else(|| Error::with_msg(format!("no file name in data path: {}", filename)))
+}
+
+fn open_csv(filename: &str) -> Result<File, Error> {
+    let path = Path::new(filename);
+    File::open(path).map_err(|e| {
+        let cwd = std::env::current_dir()
+            .map(|d| d.display().to_string())
+            .unwrap_or_default();
+        Error::with_msg(format!(
+            "unable to read file: {} ({}). current working directory is: {}",
             path.display(),
-            cwd.display()
-        )
-    });
-
-    let mut rdr = csv::ReaderBuilder::new()
-        .has_headers(false)
-        .delimiter(b',')
-        .from_reader(file);
-
-    let deserialized: Vec<Vec<f32>> = rdr
-        .deserialize::<Vec<f32>>()
-        .collect::<Result<Vec<Vec<f32>>, _>>()
-        .map_err(|e| Error::with_msg(format!("Error deserializing CSV datum: {}", e)))?;
-    let result: Vec<Vec<f32>> = deserialized[0].iter().map(|v| vec![*v, length]).collect();
-
-    Ok(result)
+            e,
+            cwd
+        ))
+    })
 }
 
 fn get_data2d(filename: String) -> Result<Vec<Vec<f32>>, Error> {
-    let path = Path::new(&filename);
-    let cwd = std::env::current_dir()?;
-    let file = File::open(path).unwrap_or_else(|_| {
-        panic!(
-            "unable to read file: {}. current working directory is: {}",
-            path.display(),
-            cwd.display()
-        )
-    });
+    let file = open_csv(&filename)?;
 
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(false)

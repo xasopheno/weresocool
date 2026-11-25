@@ -6,6 +6,15 @@ pub mod test {
     use num_rational::Ratio;
     use weresocool_ast::{Op, Op::*, Term::*};
 
+    /// The grammar's frames are large unoptimised: a test thread's stack
+    /// does not hold them, so a test reads a piece the way `parse_file` does.
+    fn parse_with_room<'input>(
+        defs: &mut weresocool_ast::Defs,
+        src: &'input str,
+    ) -> Result<Init, lalrpop_util::ParseError<usize, lalrpop_util::lexer::Token<'input>, String>> {
+        with_room_to_recurse(|| socool::SoCoolParser::new().parse(defs, src))
+    }
+
     fn mock_init() -> String {
         "{ f: 200, l: 1.0, g: 1.0, p: 0.0 }
             main = {"
@@ -17,7 +26,7 @@ pub mod test {
 
         parse_str.push_str("}");
 
-        let _result = socool::SoCoolParser::new().parse(&mut defs, &parse_str);
+        let _result = parse_with_room(&mut defs, &parse_str);
 
         let main = defs.ops.get("main").unwrap();
         assert_eq!(*main, Op(expected));
@@ -78,8 +87,7 @@ pub mod test {
         let mut parse_str = mock_init();
         let mut defs: weresocool_ast::Defs = Default::default();
         parse_str.push_str("AsIs }");
-        let init = socool::SoCoolParser::new()
-            .parse(&mut defs, &parse_str)
+        let init = parse_with_room(&mut defs, &parse_str)
             .unwrap();
         assert_eq!(
             init,
@@ -255,8 +263,7 @@ pub mod test {
     #[test]
     fn let_insert() {
         let mut defs: weresocool_ast::Defs = Default::default();
-        socool::SoCoolParser::new()
-            .parse(
+        parse_with_room(
                 &mut defs,
                 "
                     { f: 200, l: 1.0, g: 1.0, p: 0.0 }
@@ -304,7 +311,7 @@ pub mod test {
     fn fit_length_test() {
         let mut defs: weresocool_ast::Defs = Default::default();
 
-        let _result = socool::SoCoolParser::new().parse(
+        let _result = parse_with_room(
             &mut defs,
             "
                             { f: 200, l: 1.0, g: 1.0, p: 0.0 }
@@ -451,11 +458,31 @@ pub mod test {
         let mut s = mock_init();
         s.push_str(body);
         s.push('}');
-        match socool::SoCoolParser::new().parse(&mut defs, &s) {
+        match parse_with_room(&mut defs, &s) {
             Ok(_) => panic!("`{}` should not parse", body),
             Err(lalrpop_util::ParseError::User { error }) => error,
             Err(e) => panic!("`{}`: expected a User error, got {:?}", body, e),
         }
+    }
+
+    #[test]
+    fn a_number_that_cannot_be_held_is_an_error_not_a_panic() {
+        let msg = parse_error_message("Fm 3/0");
+        assert!(msg.contains("`3/0` divides by zero"), "{msg}");
+        let msg = parse_error_message("Fm 1234567890123456789012345");
+        assert!(msg.contains("more digits than a number here can hold"), "{msg}");
+        let msg = parse_error_message("Fm 0.1234567890123456789012345678901234567890");
+        assert!(msg.contains("more digits than a number here can hold"), "{msg}");
+        let msg = parse_error_message("Fm 1.5e40");
+        assert!(msg.contains("more digits than a number here can hold"), "{msg}");
+    }
+
+    #[test]
+    fn a_written_exponent_is_read_either_way() {
+        let mut defs: weresocool_ast::Defs = Default::default();
+        let mut s = mock_init();
+        s.push_str("Fm 1.5e-3 | Gm 2.5E2 }");
+        assert!(parse_with_room(&mut defs, &s).is_ok());
     }
 
     #[test]
@@ -671,17 +698,14 @@ pub mod test {
 }
 
 mod tests {
-    use crate::parser::process_wgsl_blocks;
-    use weresocool_ast::Defs;
+    use crate::parser::reject_wgsl_blocks;
 
     #[test]
     fn a_wgsl_block_says_what_to_write_instead() {
-        let mut defs = Defs::default();
-        let err = process_wgsl_blocks("main = { Fm 1 | wgsl { Sm 0.3; } }", &mut defs, true, true).unwrap_err();
+        let err = reject_wgsl_blocks("main = { Fm 1 | wgsl { Sm 0.3; } }").unwrap_err();
         assert!(format!("{err:?}").contains("write `Draw"), "{err:?}");
         // in a comment it is only text
-        let src = "-- | wgsl { Sm 0.3; }\nmain = { Fm 1 }";
-        assert_eq!(process_wgsl_blocks(src, &mut defs, true, true).unwrap().0, src);
+        assert!(reject_wgsl_blocks("-- | wgsl { Sm 0.3; }\nmain = { Fm 1 }").is_ok());
     }
 }
 

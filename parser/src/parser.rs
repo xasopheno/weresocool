@@ -16,40 +16,6 @@ use weresocool_error::{ColorError, Error, ParseError};
 use weresocool_shared::{timing_now, timing_print};
 use regex;
 
-/// Tracks offset adjustments when WGSL blocks are replaced with tokens.
-/// Used to map error positions back to the original source.
-#[derive(Clone, Debug, Default)]
-pub struct SourceMap {
-    /// Sorted list of (processed_pos, cumulative_delta)
-    /// where cumulative_delta = original_pos - processed_pos at that point
-    adjustments: Vec<(usize, isize)>,
-}
-
-impl SourceMap {
-    pub fn new() -> Self {
-        Self { adjustments: vec![] }
-    }
-
-    /// Record a replacement: original text of `original_len` was replaced with text of `replacement_len`
-    /// at position `processed_pos` in the processed string.
-    pub fn add_replacement(&mut self, processed_pos: usize, original_len: usize, replacement_len: usize) {
-        let delta = (original_len as isize) - (replacement_len as isize);
-        let prev_delta = self.adjustments.last().map(|(_, d)| *d).unwrap_or(0);
-        self.adjustments.push((processed_pos, prev_delta + delta));
-    }
-
-    /// Convert a position in the processed string back to the original source position.
-    pub fn to_original(&self, processed_pos: usize) -> usize {
-        let delta = self.adjustments
-            .iter()
-            .take_while(|(pos, _)| *pos <= processed_pos)
-            .last()
-            .map(|(_, d)| *d)
-            .unwrap_or(0);
-        (processed_pos as isize + delta) as usize
-    }
-}
-
 /// How much stack the grammar is given. Its generated parser keeps every
 /// rule's locals in one frame and recurses once per nesting of a piece: an
 /// unoptimised build runs out of a test thread's two megabytes on a short
@@ -58,7 +24,7 @@ const ROOM_TO_RECURSE: usize = 64 << 20;
 
 /// Run a whole reading of a piece on a stack of its own, on the same thread, so what the
 /// thread holds (its thread-locals) is still there.
-fn with_room_to_recurse<T>(parse: impl FnOnce() -> T) -> T {
+pub(crate) fn with_room_to_recurse<T>(parse: impl FnOnce() -> T) -> T {
     stacker::grow(ROOM_TO_RECURSE, parse)
 }
 
@@ -246,263 +212,11 @@ fn count_lines_before(text: &str, offset: usize) -> usize {
     text[..offset].chars().filter(|&c| c == '\n').count()
 }
 
-// Extract WGSL code blocks from source code and replace with IDs
-// If skip_validation is true, validation will be skipped (used in tests)
-// If quiet is true, error display is suppressed (used in formatter)
-// Returns the processed string and a SourceMap for error position mapping
-// Fails fast on the first WGSL validation error
-/// Strip kintaro's `warp` extensions so vanilla weresocool can parse a file
-/// that uses them. Removes:
-///   - top-level `warp NAME = { ... }` blocks (collects names along the way)
-///   - inline `| warp { ... }` blocks within def bodies
-///   - `| <name>` chain ops where `<name>` is one of the collected warp names
-///
-/// Replaces removed regions with spaces so byte offsets in any downstream
-/// error messages still point to roughly the right place. Pure stripping —
-/// the audio interpretation is unaffected because warps never produce sound.
-pub fn strip_warp_extensions(src: &str) -> String {
-    let bytes = src.as_bytes();
-    let mut out: Vec<u8> = src.as_bytes().to_vec();
-
-    // Pass 1: find `warp NAME = { ... }` blocks. Collect names + blank them out.
-    let mut warp_names: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        // Word-boundary check before `warp` keyword.
-        let at_boundary = i == 0 || !is_socool_ident_byte(bytes[i - 1]);
-        if at_boundary && i + 4 <= bytes.len() && &bytes[i..i + 4] == b"warp" {
-            let after_kw = i + 4;
-            if after_kw < bytes.len() && !is_socool_ident_byte(bytes[after_kw]) {
-                // Eat whitespace, then read NAME.
-                let mut j = after_kw;
-                while j < bytes.len() && (bytes[j] as char).is_whitespace() { j += 1; }
-                let name_start = j;
-                while j < bytes.len() && is_socool_ident_byte(bytes[j]) { j += 1; }
-                if j > name_start {
-                    let name = std::str::from_utf8(&bytes[name_start..j]).unwrap().to_string();
-                    // Optional blend-mode keyword between NAME and `=`
-                    // (kintaro's `warp shadow multiply = { ... }` form).
-                    let mut k = j;
-                    while k < bytes.len() && (bytes[k] as char).is_whitespace() { k += 1; }
-                    let mode_start = k;
-                    let mut mode_end = k;
-                    while mode_end < bytes.len() && is_socool_ident_byte(bytes[mode_end]) { mode_end += 1; }
-                    if mode_end > mode_start {
-                        let word = std::str::from_utf8(&bytes[mode_start..mode_end]).unwrap();
-                        if matches!(word, "additive" | "add" | "over" | "multiply" | "mult" | "screen") {
-                            k = mode_end;
-                        }
-                    }
-                    // Eat whitespace, expect `=`, then `{`.
-                    while k < bytes.len() && (bytes[k] as char).is_whitespace() { k += 1; }
-                    if k < bytes.len() && bytes[k] == b'=' {
-                        k += 1;
-                        while k < bytes.len() && (bytes[k] as char).is_whitespace() { k += 1; }
-                        if k < bytes.len() && bytes[k] == b'{' {
-                            if let Some(close) = find_matching_brace(bytes, k) {
-                                warp_names.insert(name);
-                                blank_range(&mut out, i, close + 1);
-                                i = close + 1;
-                                continue;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-
-    // Pass 2: find `| warp { ... }` inline blocks (anywhere in source).
-    let bytes2 = out.clone();
-    let mut i = 0;
-    while i < bytes2.len() {
-        if bytes2[i] == b'|' {
-            let mut j = i + 1;
-            while j < bytes2.len() && matches!(bytes2[j], b' ' | b'\t') { j += 1; }
-            if j + 4 <= bytes2.len() && &bytes2[j..j + 4] == b"warp" {
-                let after_kw = j + 4;
-                if after_kw >= bytes2.len() || !is_socool_ident_byte(bytes2[after_kw]) {
-                    let mut k = after_kw;
-                    while k < bytes2.len() && matches!(bytes2[k], b' ' | b'\t') { k += 1; }
-                    if k < bytes2.len() && bytes2[k] == b'{' {
-                        if let Some(close) = find_matching_brace(&bytes2, k) {
-                            blank_range(&mut out, i, close + 1);
-                            i = close + 1;
-                            continue;
-                        }
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-
-    // Pass 3: find `| <warpname>` chain refs and blank them.
-    if !warp_names.is_empty() {
-        let bytes3 = out.clone();
-        let mut i = 0;
-        while i < bytes3.len() {
-            if bytes3[i] == b'|' {
-                let mut j = i + 1;
-                while j < bytes3.len() && matches!(bytes3[j], b' ' | b'\t') { j += 1; }
-                let name_start = j;
-                while j < bytes3.len() && is_socool_ident_byte(bytes3[j]) { j += 1; }
-                if j > name_start {
-                    let candidate = std::str::from_utf8(&bytes3[name_start..j]).unwrap();
-                    if warp_names.contains(candidate) {
-                        blank_range(&mut out, i, j);
-                        i = j;
-                        continue;
-                    }
-                }
-            }
-            i += 1;
-        }
-    }
-
-    String::from_utf8(out).unwrap_or_else(|_| src.to_string())
-}
-
-/// Strip kintaro's `draw` extensions so vanilla weresocool can parse a file
-/// that uses them. Same pattern as `strip_warp_extensions` above — find the
-/// three syntactic forms (`draw NAME = { … }`, `| draw { … }`, `| <draw>`)
-/// and blank them in-place, preserving newlines so error spans stay aligned.
-pub fn strip_draw_extensions(src: &str) -> String {
-    let bytes = src.as_bytes();
-    let mut out: Vec<u8> = src.as_bytes().to_vec();
-
-    // Pass 1: `draw NAME = { … }` top-level blocks.
-    let mut draw_names: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        let at_boundary = i == 0 || !is_socool_ident_byte(bytes[i - 1]);
-        if at_boundary && i + 4 <= bytes.len() && &bytes[i..i + 4] == b"draw" {
-            let after_kw = i + 4;
-            if after_kw < bytes.len() && !is_socool_ident_byte(bytes[after_kw]) {
-                let mut j = after_kw;
-                while j < bytes.len() && (bytes[j] as char).is_whitespace() { j += 1; }
-                let name_start = j;
-                while j < bytes.len() && is_socool_ident_byte(bytes[j]) { j += 1; }
-                if j > name_start {
-                    let name = std::str::from_utf8(&bytes[name_start..j]).unwrap().to_string();
-                    let mut k = j;
-                    while k < bytes.len() && (bytes[k] as char).is_whitespace() { k += 1; }
-                    if k < bytes.len() && bytes[k] == b'=' {
-                        k += 1;
-                        while k < bytes.len() && (bytes[k] as char).is_whitespace() { k += 1; }
-                        if k < bytes.len() && bytes[k] == b'{' {
-                            if let Some(close) = find_matching_brace(bytes, k) {
-                                draw_names.insert(name);
-                                blank_range(&mut out, i, close + 1);
-                                i = close + 1;
-                                continue;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-
-    // Pass 2: `| draw { … }` inline blocks.
-    let bytes2 = out.clone();
-    let mut i = 0;
-    while i < bytes2.len() {
-        if bytes2[i] == b'|' {
-            let mut j = i + 1;
-            while j < bytes2.len() && matches!(bytes2[j], b' ' | b'\t') { j += 1; }
-            if j + 4 <= bytes2.len() && &bytes2[j..j + 4] == b"draw" {
-                let after_kw = j + 4;
-                if after_kw >= bytes2.len() || !is_socool_ident_byte(bytes2[after_kw]) {
-                    let mut k = after_kw;
-                    while k < bytes2.len() && matches!(bytes2[k], b' ' | b'\t') { k += 1; }
-                    if k < bytes2.len() && bytes2[k] == b'{' {
-                        if let Some(close) = find_matching_brace(&bytes2, k) {
-                            blank_range(&mut out, i, close + 1);
-                            i = close + 1;
-                            continue;
-                        }
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-
-    // Pass 3: `| draw <name>` named chain refs, AND bare `| <name>` refs
-    // where <name> is a known draw def (the form compositions actually
-    // write: `bd = { ... | circles }`). Vanilla weresocool must drop both
-    // so the audio parses; kintaro re-derives the routing itself.
-    if !draw_names.is_empty() {
-        let bytes3 = out.clone();
-        let mut i = 0;
-        while i < bytes3.len() {
-            if bytes3[i] == b'|' {
-                let mut j = i + 1;
-                while j < bytes3.len() && matches!(bytes3[j], b' ' | b'\t') { j += 1; }
-                // Optional `draw` keyword before the name.
-                let mut k = j;
-                if k + 4 <= bytes3.len()
-                    && &bytes3[k..k + 4] == b"draw"
-                    && (k + 4 == bytes3.len() || !is_socool_ident_byte(bytes3[k + 4]))
-                {
-                    k += 4;
-                    while k < bytes3.len() && matches!(bytes3[k], b' ' | b'\t') { k += 1; }
-                }
-                let name_start = k;
-                while k < bytes3.len() && is_socool_ident_byte(bytes3[k]) { k += 1; }
-                if k > name_start {
-                    let candidate = std::str::from_utf8(&bytes3[name_start..k]).unwrap();
-                    if draw_names.contains(candidate) {
-                        blank_range(&mut out, i, k);
-                        i = k;
-                        continue;
-                    }
-                }
-            }
-            i += 1;
-        }
-    }
-
-    String::from_utf8(out).unwrap_or_else(|_| src.to_string())
-}
-
-fn is_socool_ident_byte(b: u8) -> bool {
-    (b as char).is_ascii_alphanumeric() || b == b'_'
-}
-
-fn find_matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
-    debug_assert_eq!(bytes[open], b'{');
-    let mut depth = 1i32;
-    let mut i = open + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'{' => depth += 1,
-            b'}' => { depth -= 1; if depth == 0 { return Some(i); } }
-            _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
-/// Replace a byte range with spaces (preserving newlines) so positions in
-/// the rest of the source don't shift — error spans remain correct.
-fn blank_range(out: &mut [u8], start: usize, end: usize) {
-    for b in &mut out[start..end] {
-        if *b != b'\n' && *b != b'\r' {
-            *b = b' ';
-        }
-    }
-}
-
 /// `wgsl { }` HAS LEFT THE LANGUAGE. What a mark does over its life is said
 /// in a draw, with the same words. This only looks for a block still written
 /// and says what to write instead; the source goes through unchanged. (A
 /// block inside a comment is only text.)
-pub fn process_wgsl_blocks(composition: &str, _defs: &mut Defs, _skip_validation: bool, _quiet: bool) -> Result<(String, SourceMap), Error> {
+pub fn reject_wgsl_blocks(composition: &str) -> Result<(), Error> {
     let re = regex::Regex::new(r"(?i)\bwgsl\s*\{").unwrap();
     for m in re.find_iter(composition) {
         let line_start = composition[..m.start()].rfind('\n').map_or(0, |i| i + 1);
@@ -521,23 +235,15 @@ pub fn process_wgsl_blocks(composition: &str, _defs: &mut Defs, _skip_validation
         }
         .into_error());
     }
-    Ok((composition.to_string(), SourceMap::new()))
-}
-
-// For backwards compatibility with existing code
-// This wrapper calls the new function with skip_validation=false, quiet=false
-pub fn process_wgsl_blocks_with_validation(composition: &str, defs: &mut Defs) -> Result<(String, SourceMap), Error> {
-    process_wgsl_blocks(composition, defs, false, false)
+    Ok(())
 }
 
 /// Result from parsing for formatting - includes source for span extraction
 #[derive(Clone, Debug)]
 pub struct FormatParseResult {
     pub composition: ParsedComposition,
-    /// Original source (with WGSL blocks intact)
+    /// The source the spans index into
     pub source: String,
-    /// Processed source (WGSL replaced with @WGSL@N tokens) - spans match this
-    pub processed_source: Option<String>,
     /// Import statements from the source file
     pub imports: Vec<String>,
 }
@@ -552,10 +258,6 @@ pub fn parse_to_raw_ast(
 
 /// Parse source code for formatting - returns AST plus original source.
 /// The source can be used to extract original text via spans.
-///
-/// IMPORTANT: For formatting, we use the processed source (with WGSL tokens replaced)
-/// because that's what the parser sees and generates spans for. The original WGSL
-/// content is stored in defs.wgsl and can be looked up by ID.
 pub fn parse_for_format(
     vec_string: Vec<String>,
 ) -> Result<FormatParseResult, Error> {
@@ -575,16 +277,12 @@ fn parse_for_format_inner(
         // TODO: Handle imports for formatting
     }
 
-    // Process WGSL blocks - extract them and replace with IDs
-    // We use the PROCESSED source for spans because that's what the parser operates on
-    // skip_validation=true for formatting (we just want to format, not validate WGSL)
-    let (processed_composition, source_map) = process_wgsl_blocks(&composition, &mut defs, true, quiet)?;
+    reject_wgsl_blocks(&composition)?;
 
-    let init = socool::SoCoolParser::new().parse(&mut defs, &processed_composition);
+    let init = socool::SoCoolParser::new().parse(&mut defs, &composition);
     match init {
         Ok(init) => {
             // Don't process to NormalForm - keep raw AST
-            // Just copy WGSL and colors
             let mut result_defs = defs.clone();
 
             if let Some(background_color) = init.background_color.clone() {
@@ -593,11 +291,7 @@ fn parse_for_format_inner(
 
             Ok(FormatParseResult {
                 composition: ParsedComposition { init, defs: result_defs },
-                // Return ORIGINAL source - we'll need to map spans or fall back to AST formatting
-                // when spans don't match (e.g., when WGSL processing changed positions)
                 source: composition,
-                // Also return processed source for span-accurate lookups
-                processed_source: Some(processed_composition),
                 // Preserve import statements for formatting
                 imports: imports_needed,
             })
@@ -611,7 +305,7 @@ fn parse_for_format_inner(
                 // Drum preset error (format: "location:preset:message").
                 // Must be checked before the color shape — both start with
                 // a numeric location.
-                if let Some((line, column, msg)) = extract_preset_error(err_str, &composition, &source_map) {
+                if let Some((line, column, msg)) = extract_preset_error(err_str, &composition) {
                     if !quiet {
                         weresocool_error::ErrorDisplay {
                             source: &composition,
@@ -628,7 +322,7 @@ fn parse_for_format_inner(
                 // Color error (format: "location:colorname").
                 if let Some((loc_str, bad_color)) = err_str.split_once(':') {
                     if let Ok(loc) = loc_str.parse::<usize>() {
-                        let start = source_map.to_original(loc);
+                        let start = loc;
                         // Calculate line and column from position
                         let mut line: usize = 0;
                         let mut column: usize = 0;
@@ -673,8 +367,8 @@ fn parse_for_format_inner(
             // here used `error.map_location` (which consumes the error)
             // just to get the location, throwing the rest away. Now we
             // pattern-match by ref and keep all of it.
-            let extracted = ExtractedParseError::from_lalrpop(&error, &processed_composition);
-            let (line, column) = handle_parse_error(&extracted, &composition, &source_map, None, quiet);
+            let extracted = ExtractedParseError::from_lalrpop(&error, &composition);
+            let (line, column) = handle_parse_error(&extracted, &composition, None, quiet);
 
             Err(ParseError {
                 message: "Unexpected Token".to_string(),
@@ -711,19 +405,11 @@ fn parse_file_with_room(
     let (imports_needed, composition) = handle_whitespace_and_imports(vec_string)?;
     timing_print!("[parse_file] handle_whitespace_and_imports: {:?}", ws_start.elapsed());
 
-    // NOTE: warp/draw stripping no longer happens here. The kintaro-DSL
+    // NOTE: warp/draw stripping does not happen here. The kintaro-DSL
     // front end (`weresocool::interpretable::preprocess_for_audio`) is the
     // ONE place visual blocks are extracted — every host runs it before
-    // parse_file (Interpretable::make does it automatically). The old
-    // strip_warp_extensions/strip_draw_extensions byte-scanners remain
-    // exported for external callers but are no longer part of parsing.
-
-    // Process WGSL blocks - extract them and replace with IDs
-    // This validates each WGSL block and fails fast on the first error
-    // quiet=false to show errors during actual parsing
-    let wgsl_start = timing_now!();
-    let (processed_composition, source_map) = process_wgsl_blocks(&composition, &mut defs, false, false)?;
-    timing_print!("[parse_file] process_wgsl_blocks: {:?}", wgsl_start.elapsed());
+    // parse_file (Interpretable::make does it automatically).
+    reject_wgsl_blocks(&composition)?;
 
     for import in imports_needed {
         let (mut filepath, import_name) = get_filepath_and_import_name(import);
@@ -800,12 +486,12 @@ fn parse_file_with_room(
     }
 
     let parse_start = timing_now!();
-    let init = socool::SoCoolParser::new().parse(&mut defs, &processed_composition);
+    let init = socool::SoCoolParser::new().parse(&mut defs, &composition);
     timing_print!("[parse_file] SoCoolParser::parse: {:?}", parse_start.elapsed());
 
     match init {
         Ok(init) => {
-            let labeled = weresocool_ast::control::label(&mut defs, &processed_composition)
+            let labeled = weresocool_ast::control::label(&mut defs, &composition)
                 .map_err(|e| (e.at, e.msg))
                 .and_then(|()| check_value_names(&defs))
                 .and_then(|()| match defs.cell_tails.keys().min() {
@@ -814,7 +500,7 @@ fn parse_file_with_room(
                 });
             if let Err((at, msg)) = labeled {
                 let e = weresocool_ast::control::CtlError::new(at, msg);
-                let (line, column) = line_col(&composition, &source_map, e.at);
+                let (line, column) = line_col(&composition, e.at);
                 weresocool_error::ErrorDisplay {
                     source: &composition,
                     line,
@@ -845,7 +531,7 @@ fn parse_file_with_room(
             if let lalrpop_util::ParseError::User { error: err_str } = &error {
                 // Drum preset error (format: "location:preset:message") —
                 // checked before the color shape.
-                if let Some((line, column, msg)) = extract_preset_error(err_str, &composition, &source_map) {
+                if let Some((line, column, msg)) = extract_preset_error(err_str, &composition) {
                     weresocool_error::ErrorDisplay {
                         source: &composition,
                         line,
@@ -861,7 +547,7 @@ fn parse_file_with_room(
                 // Color error (format: "location:colorname").
                 if let Some((loc_str, bad_color)) = err_str.split_once(':') {
                     if let Ok(loc) = loc_str.parse::<usize>() {
-                        let start = source_map.to_original(loc);
+                        let start = loc;
                         // Calculate line and column from position
                         let mut line: usize = 0;
                         let mut column: usize = 0;
@@ -901,11 +587,10 @@ fn parse_file_with_room(
             // See the formatter site above: pattern-match the lalrpop
             // error by ref so the expected/actual-token info survives
             // into the display.
-            let extracted = ExtractedParseError::from_lalrpop(&error, &processed_composition);
+            let extracted = ExtractedParseError::from_lalrpop(&error, &composition);
             let (line, column) = handle_parse_error(
                 &extracted,
                 &composition,
-                &source_map,
                 source_name.as_deref(),
                 false,
             );
@@ -1999,20 +1684,18 @@ pub fn validate_drum_preset<T>(
 fn extract_preset_error(
     err_str: &str,
     composition: &str,
-    source_map: &SourceMap,
 ) -> Option<(usize, usize, String)> {
     let (loc_str, rest) = err_str.split_once(':')?;
     let msg = rest
         .strip_prefix("preset:")
         .or_else(|| rest.strip_prefix("param:"))?;
     let loc = loc_str.parse::<usize>().ok()?;
-    let (line, column) = line_col(composition, source_map, loc);
+    let (line, column) = line_col(composition, loc);
     Some((line, column, msg.to_string()))
 }
 
-/// Line and column of a processed-text offset, in the composition.
-fn line_col(composition: &str, source_map: &SourceMap, loc: usize) -> (usize, usize) {
-    let start = source_map.to_original(loc);
+/// Line and column of an offset in the composition.
+fn line_col(composition: &str, start: usize) -> (usize, usize) {
     let mut line: usize = 0;
     let mut column: usize = 0;
     for (n_c, c) in composition.chars().enumerate() {

@@ -150,9 +150,6 @@ pub enum FormatNode {
         body: Box<FormatNode>,
     },
 
-    /// WGSL block - span captures the entire wgsl { ... } including braces
-    Wgsl { span: Span },
-
     /// Simple op with no children (AsIs, Noise, etc.)
     Simple { span: Span },
 
@@ -220,7 +217,6 @@ impl FormatNode {
             FormatNode::FunDef { span, .. } => *span,
             FormatNode::FunctionCall { span, .. } => *span,
             FormatNode::Lambda { span, .. } => *span,
-            FormatNode::Wgsl { span } => *span,
             FormatNode::Simple { span } => *span,
             FormatNode::Definition { span, .. } => *span,
             FormatNode::Init { span, .. } => *span,

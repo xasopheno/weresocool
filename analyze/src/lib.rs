@@ -1,5 +1,4 @@
 pub mod drum_profile;
-pub mod fourier;
 pub mod pitch;
 
 pub use pitch::{PitchTracker, Track};

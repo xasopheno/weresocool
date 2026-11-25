@@ -86,12 +86,7 @@ fn warn_leftover(op: &str, args: &[(String, WarpExpr)], known: &[&str]) {
     }
 }
 
-pub fn parse_rational(s: &str) -> f32 {
-    let mut it = s.split('/');
-    let a: f32 = it.next().unwrap().parse().unwrap();
-    let b: f32 = it.next().unwrap().parse().unwrap();
-    a / b
-}
+pub use crate::dsl_expr::parse_rational;
 
 /// Extract two named args by name (order-independent). If both are missing,
 /// returns `(Lit(0.0), Lit(0.0))` — matches the hand-parser fallback shape.
