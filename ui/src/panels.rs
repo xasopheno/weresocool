@@ -99,14 +99,16 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                     crate::meter(ui, state.levels.get(&gname), egui::vec2(90.0, 10.0));
                     if taggable || gm_control.is_some() {
                         let mut m = muted;
-                        if ui.toggle_value(&mut m, "M").on_hover_text("mute").changed() {
+                        if theme::chip(ui, "M", m).on_hover_text("mute").clicked() {
+                            m = !m;
                             if let Some(i) = meta_i {
                                 state.groups[i].muted = m;
                             }
                             actions.push(UiAction::Mute { group: gname.clone(), on: m });
                         }
                         let mut s = soloed;
-                        if ui.toggle_value(&mut s, "S").on_hover_text("solo").changed() {
+                        if theme::chip(ui, "S", s).on_hover_text("solo").clicked() {
+                            s = !s;
                             if let Some(i) = meta_i {
                                 state.groups[i].soloed = s;
                             }
@@ -119,9 +121,10 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                     if !mixes.is_empty() {
                         let mut on = !mixes.iter().all(|i| state.bypassed.contains(&state.surface.controls[*i].id));
                         let hint = if on { "switch every stage in this group off: dry, knobs stay" } else { "switch the stages back on" };
-                        let r = ui.toggle_value(&mut on, "⏻").on_hover_text(hint);
+                        let r = theme::power(ui, on).on_hover_text(hint);
                         state.switch_rects.push((gname.clone(), r.rect));
-                        if r.changed() {
+                        if r.clicked() {
+                            on = !on;
                             for i in mixes {
                                 set_bypass(state, i, on, actions);
                             }
@@ -262,7 +265,7 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         if switch {
             let mut on = !off;
             let hint = if on { "switch this stage off: dry, the knob stays" } else { "switch this stage back on" };
-            if ui.add_sized([18.0, 18.0], egui::Button::selectable(on, "⏻").small()).on_hover_text(hint).clicked() {
+            if theme::power(ui, on).on_hover_text(hint).clicked() {
                 on = !on;
                 set_bypass(state, i, on, actions);
             }
@@ -289,7 +292,7 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
             CtlStyle::Knob => knob(ui, value, c.min..=c.max, c.init, scale),
             CtlStyle::Toggle => {
                 let mut on = *value >= 0.5;
-                let r = ui.checkbox(&mut on, "");
+                let r = theme::switch(ui, &mut on, "");
                 if r.changed() {
                     *value = if on { 1.0 } else { 0.0 };
                 }

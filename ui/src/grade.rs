@@ -10,70 +10,13 @@ use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke};
 /// is a balance between two colours.
 pub type Between = (Color32, Color32);
 
-/// A value dragged to within a hair of the one that changes nothing is
-/// that one: the hand cannot find it exactly, and "almost unchanged" is
-/// never what was meant.
-pub fn settled(value: f32, unchanged: f32, bounds: (f32, f32)) -> f32 {
-    if (value - unchanged).abs() < (bounds.1 - bounds.0) * 0.012 {
-        unchanged
-    } else {
-        value
-    }
-}
+pub use crate::widgets::settled;
 
-/// One control on a row: its name, a rail, its number. The rail fills from
-/// where the control changes nothing to where it is now, so a glance says
-/// what was moved and which way. Drag anywhere on the rail; a double click
-/// puts it back. Returns whether it was changed.
+/// One control of a grade on a row: `widgets::value_row`, with the rail a
+/// balance between two colours when the control is one. Returns whether it
+/// was changed.
 pub fn row(ui: &mut egui::Ui, name: &str, value: &mut f32, bounds: (f32, f32), unchanged: f32, between: Option<Between>) -> bool {
-    let (lo, hi) = bounds;
-    let was = *value;
-    let moved = (*value - unchanged).abs() > 1e-6;
-    let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 22.0), egui::Sense::click_and_drag());
-    let name_w = 92.0_f32.min(width * 0.36);
-    let number_w = 46.0;
-    let rail = egui::Rect::from_min_max(egui::pos2(rect.left() + name_w, rect.center().y - 1.5), egui::pos2(rect.right() - number_w, rect.center().y + 1.5));
-    let x_of = |v: f32| rail.left() + ((v - lo) / (hi - lo)).clamp(0.0, 1.0) * rail.width();
-
-    if response.double_clicked() {
-        *value = unchanged;
-    } else if response.dragged() || response.is_pointer_button_down_on() {
-        if let Some(at) = response.interact_pointer_pos() {
-            let under_the_pointer = lo + ((at.x - rail.left()) / rail.width()).clamp(0.0, 1.0) * (hi - lo);
-            *value = settled(under_the_pointer, unchanged, bounds);
-        }
-    }
-
-    let painter = ui.painter_at(rect);
-    let lit = response.hovered() || response.dragged();
-    let ink = if moved || lit { Color32::WHITE } else { theme::dim() };
-    painter.text(egui::pos2(rect.left(), rect.center().y), egui::Align2::LEFT_CENTER, name, FontId::new(12.0, FontFamily::Proportional), ink);
-    match between {
-        Some((from, to)) => {
-            let mut mesh = egui::Mesh::default();
-            mesh.colored_vertex(rail.left_top(), from);
-            mesh.colored_vertex(rail.right_top(), to);
-            mesh.colored_vertex(rail.right_bottom(), to);
-            mesh.colored_vertex(rail.left_bottom(), from);
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(0, 2, 3);
-            painter.add(egui::Shape::mesh(mesh));
-        }
-        None => {
-            painter.rect_filled(rail, CornerRadius::same(1), Color32::from_gray(if lit { 62 } else { 48 }));
-            let (a, b) = (x_of(unchanged).min(x_of(*value)), x_of(unchanged).max(x_of(*value)));
-            if b - a > 0.5 {
-                painter.rect_filled(egui::Rect::from_min_max(egui::pos2(a, rail.top()), egui::pos2(b, rail.bottom())), CornerRadius::same(1), theme::accent());
-            }
-        }
-    }
-    let home = x_of(unchanged);
-    painter.line_segment([egui::pos2(home, rail.center().y - 4.0), egui::pos2(home, rail.center().y + 4.0)], Stroke::new(1.0f32, Color32::from_gray(96)));
-    let handle = egui::Rect::from_center_size(egui::pos2(x_of(*value), rail.center().y), egui::vec2(4.0, 13.0));
-    painter.rect_filled(handle, CornerRadius::same(2), if lit { Color32::WHITE } else { Color32::from_gray(214) });
-    painter.text(egui::pos2(rect.right(), rect.center().y), egui::Align2::RIGHT_CENTER, format!("{:.2}", *value), FontId::new(11.0, FontFamily::Monospace), if moved { theme::accent() } else { theme::dim() });
-    *value != was
+    crate::widgets::value_row(ui, name, value, bounds, unchanged, crate::widgets::RowHow { between, ..Default::default() }).changed
 }
 
 /// One tone curve: the name on its tab, the colour it is drawn in (none:
