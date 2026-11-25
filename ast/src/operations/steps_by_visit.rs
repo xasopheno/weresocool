@@ -56,6 +56,7 @@ fn op_steps(op: &Op, defs: &Defs, depth: u32) -> bool {
         Op::Crush { params } => params.steps_by_visit(&env),
         Op::Grain { params } => params.steps_by_visit(&env),
         Op::Limit { params } => params.steps_by_visit(&env),
+        Op::Plugin { params } => params.steps_by_visit(&env),
         Op::Resonator { params } => params.steps_by_visit(&env),
         Op::Room { params } => params.steps_by_visit(&env),
         Op::Loop { chain, params } => params.steps_by_visit(&env) || any(chain, defs, depth),

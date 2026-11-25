@@ -241,7 +241,7 @@ fn leading_comments(src: &str, start: usize) -> Option<String> {
 }
 
 /// Normalize whitespace in a definition while preserving tokens
-fn normalize_def_whitespace(def: &str) -> String {
+pub(crate) fn normalize_def_whitespace(def: &str) -> String {
     let mut result = String::new();
     let mut chars = def.chars().peekable();
     let mut indent_level: usize = 0;
@@ -249,29 +249,22 @@ fn normalize_def_whitespace(def: &str) -> String {
     let mut in_string = false;
     let mut in_comment = false;
     let mut prev_was_space = false;
+    // Spaces the current line was written with, before its first token.
+    let mut leading: usize = 0;
+    let mut parens: Vec<bool> = Vec::new();
 
     while let Some(ch) = chars.next() {
         // Handle comments: -- or // style
-        if !in_string && !in_comment && ch == '-' && chars.peek() == Some(&'-') {
-            // Start of -- comment
+        if !in_string && !in_comment && (ch == '-' || ch == '/') && chars.peek() == Some(&ch) {
             if at_line_start {
-                add_indent(&mut result, indent_level);
+                // A comment keeps the indent it was written with when that is
+                // deeper: commented-out code stays nested.
+                let level = (indent_level * INDENT as usize).max(leading);
+                result.push_str(&" ".repeat(level));
                 at_line_start = false;
             }
             result.push(ch);
-            result.push(chars.next().unwrap()); // consume second -
-            in_comment = true;
-            prev_was_space = false;
-            continue;
-        }
-        if !in_string && !in_comment && ch == '/' && chars.peek() == Some(&'/') {
-            // Start of // comment
-            if at_line_start {
-                add_indent(&mut result, indent_level);
-                at_line_start = false;
-            }
-            result.push(ch);
-            result.push(chars.next().unwrap()); // consume second /
+            result.push(chars.next().unwrap());
             in_comment = true;
             prev_was_space = false;
             continue;
@@ -281,12 +274,12 @@ fn normalize_def_whitespace(def: &str) -> String {
         if in_comment {
             if ch == '\n' {
                 in_comment = false;
-                // Remove trailing whitespace from comment
                 while result.ends_with(' ') {
                     result.pop();
                 }
                 result.push('\n');
                 at_line_start = true;
+                leading = 0;
                 prev_was_space = false;
             } else {
                 result.push(ch);
@@ -326,19 +319,21 @@ fn normalize_def_whitespace(def: &str) -> String {
                 at_line_start = false;
                 prev_was_space = false;
 
-                // Peek ahead to see if content follows on same line
                 skip_whitespace_except_newline(&mut chars);
                 if chars.peek() == Some(&'\n') {
-                    // Content on next line - consume the newline
                     chars.next();
                     result.push('\n');
                     at_line_start = true;
+                    leading = 0;
                 } else if chars.peek().is_some() {
                     result.push(' ');
                 }
             }
             '}' => {
                 indent_level = indent_level.saturating_sub(1);
+                if at_line_start && result.ends_with("\n\n") {
+                    result.pop();
+                }
                 if at_line_start {
                     add_indent(&mut result, indent_level);
                 } else if !prev_was_space && !result.ends_with('\n') {
@@ -357,62 +352,93 @@ fn normalize_def_whitespace(def: &str) -> String {
                 at_line_start = false;
                 prev_was_space = false;
 
-                // Peek ahead for newline
                 skip_whitespace_except_newline(&mut chars);
                 if chars.peek() == Some(&'\n') {
-                    // Look ahead to see if the ] is on the next non-blank line with content
-                    // If so, keep it on one line (e.g., "Overlay [\n  Fm 1, Fm 2]" -> "Overlay [Fm 1, Fm 2]")
                     let remaining: String = chars.clone().collect();
-                    let should_collapse = should_collapse_bracket(&remaining);
-
-                    if should_collapse {
-                        // Skip the newline and whitespace, content will follow
-                        chars.next(); // consume newline
+                    if should_collapse_bracket(&remaining) {
+                        chars.next();
                         while chars.peek() == Some(&'\n') {
                             chars.next();
                         }
                         skip_whitespace_except_newline(&mut chars);
-                        // Don't add newline - keep on same line
                     } else {
-                        chars.next(); // consume the newline
-                        // Skip any additional blank lines
+                        chars.next();
                         while chars.peek() == Some(&'\n') {
                             chars.next();
                         }
-                        // Skip any leading whitespace on the next content line
-                        skip_whitespace_except_newline(&mut chars);
                         result.push('\n');
                         at_line_start = true;
+                        leading = 0;
                     }
                 }
             }
-            ']' => {
-                indent_level = indent_level.saturating_sub(1);
+            '(' => {
                 if at_line_start {
                     add_indent(&mut result, indent_level);
                 }
                 result.push(ch);
                 at_line_start = false;
                 prev_was_space = false;
+                skip_whitespace_except_newline(&mut chars);
+                let opens_block = chars.peek() == Some(&'\n');
+                parens.push(opens_block);
+                if opens_block {
+                    indent_level += 1;
+                    while chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    result.push('\n');
+                    at_line_start = true;
+                    leading = 0;
+                }
+            }
+            ')' => {
+                if parens.pop() == Some(true) {
+                    indent_level = indent_level.saturating_sub(1);
+                }
+                if at_line_start {
+                    add_indent(&mut result, indent_level);
+                } else {
+                    while result.ends_with(' ') {
+                        result.pop();
+                    }
+                }
+                result.push(ch);
+                at_line_start = false;
+                prev_was_space = false;
+            }
+            ']' => {
+                indent_level = indent_level.saturating_sub(1);
+                if at_line_start && result.ends_with("\n\n") {
+                    result.pop();
+                }
+                if at_line_start {
+                    add_indent(&mut result, indent_level);
+                } else {
+                    while result.ends_with(' ') {
+                        result.pop();
+                    }
+                }
+                result.push(ch);
+                at_line_start = false;
+                prev_was_space = false;
             }
             '\n' => {
-                // Remove trailing whitespace
                 while result.ends_with(' ') {
                     result.pop();
                 }
-                // Skip blank lines entirely inside brackets/braces (indent_level > 0)
-                // This handles cases where comments were stripped leaving blank lines
-                if indent_level > 0 && result.ends_with('\n') {
-                    // Inside a block and previous line was also a newline - skip
-                } else {
+                // One blank line inside a block is kept (it groups); more
+                // are one.
+                if !result.ends_with("\n\n") {
                     result.push('\n');
                 }
                 at_line_start = true;
+                leading = 0;
                 prev_was_space = false;
             }
             ' ' | '\t' => {
                 if at_line_start {
-                    // Skip leading whitespace - we add our own indent
+                    leading += if ch == '\t' { INDENT as usize } else { 1 };
                 } else if !prev_was_space && !result.ends_with('\n') {
                     result.push(' ');
                     prev_was_space = true;
@@ -427,7 +453,6 @@ fn normalize_def_whitespace(def: &str) -> String {
                 result.push(ch);
                 at_line_start = false;
                 prev_was_space = false;
-                // Add space after pipe
                 skip_whitespace_except_newline(&mut chars);
                 if chars.peek() != Some(&'\n') && chars.peek().is_some() {
                     result.push(' ');
@@ -438,7 +463,6 @@ fn normalize_def_whitespace(def: &str) -> String {
                 result.push(ch);
                 at_line_start = false;
                 prev_was_space = false;
-                // Add space after comma if not followed by newline
                 skip_whitespace_except_newline(&mut chars);
                 if chars.peek() != Some(&'\n') && chars.peek().is_some() {
                     result.push(' ');
@@ -456,7 +480,6 @@ fn normalize_def_whitespace(def: &str) -> String {
         }
     }
 
-    // Remove trailing whitespace
     while result.ends_with(' ') || result.ends_with('\n') {
         result.pop();
     }
@@ -991,6 +1014,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Lag { m } => format_const_op(arena, ctx, "Lag", m),
         Op::Silence { m } => format_const_op(arena, ctx, "Silence", m),
         Op::Portamento { m } => format_single_rational_op(arena, "Portamento", m),
+        Op::Key { key } => format_single_rational_op(arena, "Key", key),
         Op::Ext(ExtOp::Fade { m }) => format_single_rational_op(arena, "Fade", m),
         Op::Ext(ExtOp::Layer { name }) => arena.text(format!("Layer(\"{}\")", name)),
         Op::Ext(ExtOp::Attach { name }) => arena.text(format!("Attach(\"{}\")", name)),
@@ -1161,6 +1185,15 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             let mut v = vec![];
             if let Some(ref p) = params.size { v.push(("size", FxPrint::Mod(p))); }
             if let Some(ref p) = params.damp { v.push(("damp", FxPrint::Mod(p))); }
+            v
+        }),
+        Op::Plugin { params } => format_effect_op(arena, &ctx.defs.surface, weresocool_ast::effects::intern(&plugin_head(&params.name)), {
+            let mut v = vec![];
+            if let Some(ref s) = params.state { v.push(("state", FxPrint::Str(s))); }
+            if let Some(ref p) = params.key { v.push(("key", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.bend { v.push(("bend", FxPrint::Mod(p))); }
+            if let Some(ref p) = params.level { v.push(("level", FxPrint::Mod(p))); }
+            for (key, p) in &params.params { v.push((weresocool_ast::effects::intern(key), FxPrint::Mod(p))); }
             v
         }),
         Op::Limit { params } => format_effect_op(arena, &ctx.defs.surface, "Limit", {
@@ -1458,6 +1491,24 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::FromSound { path, voices, fps } => arena.text(format!("FromSound({}, {}) {}", voices, fps, path)),
         Op::FromSoundYin { path, fps } => arena.text(format!("FromSoundYin({}) {}", fps, path)),
         Op::Perform { name } => arena.text(format!("Perform(\"{}\")", name)),
+        Op::Video { file } => arena.text(format!("Video(\"{}\")", file)),
+        Op::Sample { params } => {
+            let mut doc = arena.text(format!("Sample(\"{}\")", params.file));
+            let one = Some(Rational64::from_integer(1));
+            let (fine, formant, hit) = (if params.fine { &one } else { &None }, if params.formant { &one } else { &None }, if params.hit { &one } else { &None });
+            let keys: Vec<_> = [("from", &params.from), ("to", &params.to), ("fine", fine), ("formant", formant), ("hit", hit)].into_iter().filter_map(|(k, v)| v.as_ref().map(|v| (k, v))).collect();
+            if !keys.is_empty() {
+                doc = doc.append(arena.text(" { "));
+                for (i, (key, value)) in keys.into_iter().enumerate() {
+                    if i > 0 {
+                        doc = doc.append(arena.text(", "));
+                    }
+                    doc = doc.append(arena.text(format!("{key}: "))).append(format_rational(arena, value));
+                }
+                doc = doc.append(arena.text(" }"));
+            }
+            doc
+        }
 
         // WithLengthRatioOf
         // Note: When this appears in a Compose, the `main` content is already
@@ -1596,6 +1647,7 @@ fn format_drum_op<'a>(
 enum FxPrint<'p> {
     Mod(&'p weresocool_ast::ModParam),
     Word(&'static str),
+    Str(&'p str),
 }
 
 fn format_effect_op<'a>(
@@ -1613,6 +1665,7 @@ fn format_effect_op<'a>(
             let value = match p {
                 FxPrint::Mod(m) => format_mod_param(arena, surface, m),
                 FxPrint::Word(w) => arena.text(w),
+                FxPrint::Str(s) => arena.text(format!("\"{s}\"")),
             };
             arena.text(key).append(arena.text(": ")).append(value)
         })
@@ -1622,6 +1675,14 @@ fn format_effect_op<'a>(
         .append(arena.text(" { "))
         .append(arena.intersperse(docs, arena.text(", ")))
         .append(arena.text(" }"))
+}
+
+/// `Plugin(terra)` where the unit's name can be written bare, and
+/// `Plugin("Pro-L 2")` where it cannot.
+fn plugin_head(name: &str) -> String {
+    let mut chars = name.chars();
+    let bare = chars.next().is_some_and(|c| c.is_ascii_lowercase() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if bare { format!("Plugin({name})") } else { format!("Plugin(\"{name}\")") }
 }
 
 /// `Fm 3/2`, or `Fm Lfo { base: 3/2, … }`: a core op whose argument may vary.

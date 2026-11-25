@@ -22,7 +22,7 @@ pub use crate::{
         RandColor, RandColorSet,
     },
     datagen::{Axis, Scale},
-    effects::{ResonatorParams, CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FilterMode, ModeSet, FilterParams, GrainParams, Const, KnobTerm, Later, LaterKind, Lfo, LfoClock, LfoCtl, LfoShape, LimitParams, LoopParams, ModParam, ModTarget, Placement, Term as ModTerm, Value, VoiceBody, Wave, WaveCtl, ReverbParams, RoomParams, RingParams},
+    effects::{PluginParams, ResonatorParams, CombParams, CrushParams, DelayParams, DriveParams, DriveShape, EffectDef, FilterMode, ModeSet, FilterParams, GrainParams, Const, KnobTerm, Later, LaterKind, Lfo, LfoClock, LfoCtl, LfoShape, LimitParams, LoopParams, ModParam, ModTarget, Placement, Term as ModTerm, Value, VoiceBody, Wave, WaveCtl, ReverbParams, RoomParams, RingParams},
     nameset::{Groups, NameSet},
     operations::{
         helpers::{handle_id_error, join_sequence},

@@ -20,5 +20,11 @@ lalrpop_util::lalrpop_mod!(
     "/warp/warp_grammar.rs"
 );
 
+/// The tag a warp clause leaves on the notes that flow through it, where it
+/// was written: `| air` becomes `| #kwarp_air`. A note's tags say which
+/// warps it went through, inner first, so a colour whose notes went
+/// different ways can be given one brush per way.
+pub const TAG_PREFIX: &str = "kwarp_";
+
 pub use ast::{Source, WarpBlendMode, WarpDef, WarpExpr, WarpOp, WarpPipeline};
 pub use preprocess::{extract_warps, Preprocessed, PreprocessError};

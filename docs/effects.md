@@ -408,6 +408,183 @@ pitch, gain or place. For those, position in the pipe carries no meaning, and
 `a | At { … } | Reverb` and `a | Reverb | At { … }` render identically. Several
 `Mod`s accumulate and commute, for the same reason `Fm 2 | Fm 3` is `fm = 6`.
 
+## Plugins: somebody else's instrument on the bus
+
+`Plugin(terra) { state: "kit" }` is a stage that is an Audio Unit, hosted in
+process (macOS). `kintaro plugin` lists the units installed.
+
+The unit is named in the brackets, as loosely as you like: case and
+punctuation do not count, and part of the name will do, so `Plugin(terra)` is
+Neutone Terra and `Plugin(prol2)` is FabFilter Pro-L 2. A name that is not a
+plain lower-case word goes in quotes: `Plugin("Pro-L 2")`. Where several units
+hold the name the shortest is taken and the others are listed.
+`Plugin { name: "Neutone Terra", … }` is the same thing written long.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `name` | the unit, when it is not given in the brackets | required one way or the other |
+| `state` | a saved setting beside the piece: `"kit"` is `kit.aupreset` | the unit as it comes up |
+| `key` | pin the notes written here to one MIDI key (a drum pad); `\| Key 36` after the plugin does the same | none |
+| `bend` | the unit's pitch-bend range in semitones; `0` sends no bend | `2` |
+| `level` | scales what comes back; takes a knob or an Lfo | `1` |
+| anything else | one of the unit's own parameters, in the unit's own range | as the state has it |
+
+An **instrument** plays the notes routed into it: each note's start, length,
+pitch and gain become MIDI, and what the unit plays replaces the voice's own
+sound (the waveform is not heard). An **effect** processes the audio like any
+other stage.
+
+Pitch is exact: a note is sent as the nearest MIDI key plus a pitch bend on a
+channel of its own (channels 2 to 16 in turn), so `Fm 7/4` over `f: 220` sounds
+at 385 Hz on any unit that honours bend. Measured through Apple's
+`DLSMusicDevice`: 1/1, 3/2, 7/4 came back at 219.9, 329.8 and 384.9 Hz. Gain
+becomes velocity. Pan is not sent; the unit's own stereo comes back as it is.
+
+A unit's setting is made in its own window:
+
+```
+kintaro plugin "Neutone Terra" kit
+```
+
+opens the window, plays the unit through the speakers, and writes
+`kit.aupreset` whenever the setting changes and when the window closes. That
+file is an ordinary `.aupreset`, so one saved from Logic works too. A piece
+loads it with no window, and renders the same every time.
+
+While a piece plays in `kintaro watch`, `K` opens the knobs, and above them is
+a **Plugins** row for every unit the piece has loaded: `Open` shows the unit's
+own window on the very instance that is playing, so a change is heard at once,
+and it is written to the unit's state file every two seconds while the window
+is open. A `state` that names a file not there yet is not an error: the unit
+comes up as it is and the window makes the file.
+
+There is one unit per `name` and `state`, so a unit is best written once, as
+a def, and its pads made from it with `Key`:
+
+```
+terra = { Plugin(terra) { state: "kit" } }
+kick  = { terra | Key 36 }
+snare = { terra | Key 38 }
+
+main = { Overlay [
+    Seq [Fm 1, Fm 0, Fm 1, Fm 1] | Lm 1/4 | kick,
+    Seq [Fm 0, Fm 1] | Lm 1/2 | snare,
+] }
+```
+
+The unit's own parameters are keys too. `kintaro plugin "Neutone Terra"`
+lists them: a parameter's key is its name in lower case with `_` for whatever
+is not a letter or a digit, so `Pad 3 LPF` is `pad_3_lpf`. They take what any
+bus key takes:
+
+```
+terra = { Plugin(terra) { state: "kit",
+    pad_3_lpf: ^1/2,
+    pad_3_crush: Lfo { base: 1/2, rate: 1/4, depth: 1/2 },
+} }
+```
+
+puts a knob on the pad's filter (it shows in the knob panel as
+`Plugin pad_3_lpf`) and sweeps its crusher. A key the unit does not have is
+reported when the piece loads, and ignored. Since every place that names the
+unit shares it, a parameter set in two places is whichever was heard last.
+
+A parameter is written in the unit's own units, and a knob on one takes the
+unit's range unless it is given another: on FabFilter Pro-L 2, `gain: ^6` is
+6 dB on a slider from 0 to 30. The stage's own output is `level` and not
+`gain` because so many units have a `gain`. Where a unit does have a
+parameter called `key`, `bend`, `level`, `name` or `state`, it is reached as
+`unit_key`, `unit_level` and so on.
+
+There is no need to know a parameter's name to keep it. With the unit's
+window open from the Plugins row, turn **Learn** on and move something in the
+window: it is listed under **Moved in its window** with its new value (the
+latest three are shown). `Write` adds it to the unit's `Plugin` in the piece
+as a number, `Knob` adds it as `^number` so it joins the sliders, and `×`
+forgets it, leaving it in the state file alone. More than four parameters
+moving at once is a preset loading or a kit being generated, not a hand, and
+is not listed.
+
+Not there yet: glides (`Portamento` re-strikes), and plugins in formats other
+than Audio Unit.
+
+## Recordings: `Sample`
+
+`Sample("take.wav")` makes a recording the note's sound. The file is read
+from beside the piece.
+
+```
+vox = { Sample("take.wav") }
+main = { vox }
+```
+
+The note becomes as long as the recording, so that plays it once, as it was
+recorded: at the engine's rate the samples reach the output untouched. From
+there the note's length and pitch are the recording's, each without the
+other:
+
+```
+Sample("take.wav") | Lm 2            -- twice as slow, same pitch
+Sample("take.wav") | Fm 2            -- an octave up, same length
+Sample("take.wav") | FitLength bar   -- as long as `bar`, same pitch
+Seq [Fm 1, Fm 3/2] | Sample("take.wav")   -- twice: as recorded, then a fifth up
+Sample("take.wav") { from: 2.1, to: 4.5 } -- that part of it, in seconds
+```
+
+A note that is cut keeps the recording with it. `ModBy` cuts a note at each
+of its steps, so `Sample("take.wav") | ModBy [Fm 1, Fm 3/2, Fm 2]` is one
+pass of the recording in three pieces, the second a fifth up and the third
+an octave up, each piece carrying on where the last stopped.
+
+`Fm 1` is the pitch it was recorded at, whatever the piece's `f`. `Gm`
+scales it. Everything after it on the chain (`Reverb`, `Filter`, a `Plugin`
+effect) hears it as it hears any voice.
+
+A recording is stretched and shifted once for each length and pitch a note
+asks for, when the piece is read, and kept: the second note that asks the
+same costs nothing, and no note waits for it. The stretching is Signalsmith
+Stretch. Two keys change how it is done:
+
+```
+Sample("voice.wav") { formant: 1 } | Fm 5/4   -- up a third, still that voice
+Sample("drums.wav") { fine: 1 } | Lm 3/2      -- Rubber Band's finer engine
+```
+
+`formant: 1` leaves the formants where they were when the pitch moves, so a
+voice is not made smaller or larger with it. `fine: 1` hands the stretch to
+Rubber Band's finer engine, which is slower and may hold a drum's attacks
+better; it needs the `rubberband` program installed (`brew install
+rubberband`), and without it the built-in stretch is used and says so once.
+
+**A sound struck by a note.** In a drum grid the note's length is the
+step, not the sound. `hit: 1` keeps them apart:
+
+```
+kick = { Sample("kick.wav") { hit: 1 } }
+beat = { Seq [kick, Fm 0, kick, kick | Fm 3/2] | FitLength bar }
+```
+
+The note keeps its own length, the recording starts where the note does,
+plays at its own speed and rings to its end. `Fm` tunes it as tape does:
+higher is shorter. Nothing is stretched.
+
+A `.wav` at the engine's rate is read directly. Any other rate or kind
+(`.aiff`, `.flac`, `.mp3`) is read by `ffmpeg`, which must then be
+installed. A file that is not there is said when the piece is read.
+
+**A part of a piece as a recording.** `kintaro freeze piece.socool kick`
+renders the part `kick` alone and writes `kick.wav` beside the piece,
+exactly as long as the part is; `kick = { Sample("kick.wav") }` then plays
+it in the part's place, sample for sample. That pins a plugin that never
+plays the same way twice, and makes a part something to cut, stretch and
+shift. What rang on past the part's length (a reverb's tail) is not in the
+file. The file is not refreshed when the part changes: freeze it again.
+
+Not yet: the note's `Pa` (a recording keeps its own left and right), a
+glide or a knob on `Fm` while it plays (the pitch is the one the note
+starts with), and playing at tape speed, where pitch and length move
+together.
+
 ## What this is not
 
 Effects do not touch note envelopes, and a point's own `Lm` does not scale a

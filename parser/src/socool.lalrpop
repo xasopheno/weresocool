@@ -40,7 +40,7 @@ use weresocool_ast::{
         LoopParams,
 };
 use weresocool_ast::color::*;
-use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, counted_copies, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, chosen_in_range, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
+use crate::parser::{Init, HeaderTerm, handle_fit_length_recursively, handle_prefix_binders, counted_copies, validate_drum_preset, delay_params, reverb_params, filter_params, drive_params, ring_params, comb_params, crush_params, grain_params, limit_params, plugin_params, resonator_params, loop_params, mod_params, at_params, room_params, voice_filter_params, voice_body_params, exciter_params, lfo_def, LfoArg, EffectVal, CtlArg, chosen_in_range, ctl_decl, alloc_ctl, knob_all, drum_number, ModSpans, value_div, structural, fm_osc_params, slot_cell, const_cell};
 use weresocool_ast::effects::{Value, LaterKind};
 use weresocool_ast::Op::ValueArg;
 use weresocool_ast::control::{CtlScale, CtlStyle};
@@ -77,6 +77,7 @@ Point: Init = {
          <p_axis: P> <p: Rational>
          <terms: HeaderTerms>
     "}" ";"? => {
+        defs.basis_l = l;
         let mut init = Init { f, l, g, p, x: None, y: None, z: None, background_color: None, w: None, h: None, d: None, light: None, rand_seed: None };
         for t in terms {
             match t {
@@ -622,6 +623,23 @@ BaseOperation: Term = {
           Term::Op(AD {attack, decay, asr})
         },
     "Portamento" <m:Rational> => Term::Op(Portamento {m}),
+    "Key" <key:Rational> => Term::Op(Key {key}),
+    "Video" "(" <file: StringLit> ")" => Term::Op(Video { file }),
+    "Sample" "(" <file: StringLit> ")" => Term::Op(Sample { params: weresocool_ast::effects::SampleParams { file, ..Default::default() } }),
+    <start:@L> "Sample" "(" <file: StringLit> ")" "{" <keys: Comma<SampleKey>> "}" =>? {
+        let mut params = weresocool_ast::effects::SampleParams { file, ..Default::default() };
+        for (key, value) in keys {
+            match key.as_str() {
+                "from" => params.from = Some(value),
+                "to" => params.to = Some(value),
+                "fine" => params.fine = value != Rational64::from_integer(0),
+                "formant" => params.formant = value != Rational64::from_integer(0),
+                "hit" => params.hit = value != Rational64::from_integer(0),
+                other => return Err(lalrpop_util::ParseError::User { error: format!("{}:param:Sample has no key `{}`: it takes `from` and `to`, in seconds, and `fine: 1`, `formant: 1` and `hit: 1`", start, other) }),
+            }
+        }
+        Ok(Term::Op(Sample { params }))
+    },
     "Fade" <m:Rational> => Term::Op(Ext(Fade {m})),
     "Layer" "(" <name: StringLit> ")" => Term::Op(Ext(Layer { name })),
     "Attach" "(" <name: StringLit> ")" => Term::Op(Ext(Attach { name })),
@@ -658,6 +676,9 @@ BaseOperation: Term = {
     <start:@L> "Room" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Room { params: room_params(start, kv)? })) },
     "Limit" => Term::Op(Limit { params: LimitParams::default() }),
     <start:@L> "Limit" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Limit { params: limit_params(start, kv)? })) },
+    <start:@L> "Plugin" "(" <unit: PluginName> ")" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let mut kv = kv; kv.insert(0, ("name".to_string(), EffectVal::Str(unit), ModSpans::default())); let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Plugin { params: plugin_params(start, kv)? })) },
+    <start:@L> "Plugin" "(" <unit: PluginName> ")" =>? { Ok(Term::Op(Plugin { params: plugin_params(start, vec![("name".to_string(), EffectVal::Str(unit))])? })) },
+    <start:@L> "Plugin" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Plugin { params: plugin_params(start, kv)? })) },
     "Resonator" => Term::Op(Resonator { params: ResonatorParams::default() }),
     <start:@L> "Resonator" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Resonator { params: resonator_params(start, kv)? })) },
     <start:@L> "Loop" "[" <chain: Operations> "]" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Loop { chain, params: loop_params(start, kv)? })) },
@@ -1253,6 +1274,15 @@ Ints = Comma<Int>;
 // (`mode: Bandpass`, `shape: Fold`)
 // The value's spans ride along so `Delay Ctl { … }` can put a knob on each
 // number it finds and still know where to save it.
+SampleKey: (String, Rational64) = {
+    <key: Name> ":" <value: Rational> => (key, value),
+};
+
+PluginName: String = {
+    Name,
+    StringLit,
+};
+
 EffectParam: (String, EffectVal, ModSpans) = {
     <name: Name> ":" <value: ModValue> => (name, EffectVal::Mod(value.0), value.1),
     <name: Name> ":" <word: EffectWord> => (name, EffectVal::Word(word), ModSpans::default()),

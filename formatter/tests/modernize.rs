@@ -19,7 +19,7 @@ fn old_spellings_are_printed_the_one_way_and_mean_the_same() {
     for gone in ["O[", "Sequence", "Tm ", "Ta ", "Length", "Gain", "PanA", "Lowpass 30", "Reverb 1/2", "At {", "~ Lfo", "Mod {", "Triangle"] {
         assert!(!new.contains(gone), "{gone} should be gone:\n{new}");
     }
-    for now in ["Overlay [{ 3/2, 0, 1/2, 1 }, { 1/1, 2, 1, -1 } ]", "Seq [Fm 1, Fm 9/8 | Lm 1/2, Fa 3]", "Gm 1/2 | Pa 1/4", "Lowpass { cutoff: 30, q: 1 }", "Reverb { mix: 1/2 }", "Xa 1/2 | Ya 0 | Za 1/2 | Binaural", "Lfo { base: 1/8, rate: 1/4, depth: 1/64 }", "Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }", "Pa Lfo { base: 0, rate: 1, depth: 1, shape: Tri }"] {
+    for now in ["Overlay [{ 3/2, 0, 1/2, 1 }, { 1/1, 2, 1, -1 }]", "Seq [Fm 1, Fm 9/8 | Lm 1/2, Fa 3]", "Gm 1/2 | Pa 1/4", "Lowpass { cutoff: 30, q: 1 }", "Reverb { mix: 1/2 }", "Xa 1/2 | Ya 0 | Za 1/2 | Binaural", "Lfo { base: 1/8, rate: 1/4, depth: 1/64 }", "Fm Lfo { base: 1, rate: 1/4, depth: 1/16 }", "Pa Lfo { base: 0, rate: 1, depth: 1, shape: Tri }"] {
         assert!(new.contains(now), "{now} expected in:\n{new}");
     }
     assert_eq!(main_of(old), main_of(&new), "the print means the same");

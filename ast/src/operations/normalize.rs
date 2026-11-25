@@ -252,6 +252,31 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Grain(params.clone())))
             }
 
+            Op::Plugin { params } => {
+                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Plugin(params.clone())))
+            }
+
+            Op::Video { file } => {
+                let l = *defs.basis_l.numer() as f64 / *defs.basis_l.denom() as f64;
+                let by = match crate::effects::film_seconds(file).map_err(Error::with_msg)? {
+                    Some(seconds) if l > 0.0 => num_rational::Rational64::new((seconds / l * 1000.0).round().max(1.0) as i64, 1000),
+                    _ => num_rational::Rational64::from_integer(1),
+                };
+                Op::Silence { m: by.into() }.apply_to_normal_form(input, defs)?;
+            }
+
+            Op::Sample { params } => {
+                if let Some(seconds) = params.seconds().map_err(Error::with_msg)? {
+                    let l = *defs.basis_l.numer() as f64 / *defs.basis_l.denom() as f64;
+                    if l > 0.0 {
+                        let thousandths = (seconds / l * 1000.0).round().max(1.0) as i64;
+                        Op::Length { m: num_rational::Rational64::new(thousandths, 1000).into() }.apply_to_normal_form(input, defs)?;
+                    }
+                }
+                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Sample(params.clone())))
+            }
+
             Op::Limit { params } => {
                 let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Limit(params.clone())))
@@ -398,6 +423,12 @@ impl Normalize for Op {
 
             Op::Portamento { m } => input.fmap_mut(|op| {
                 op.portamento *= m;
+            }),
+
+            Op::Key { key } => input.fmap_mut(|op| {
+                if let Some(crate::effects::EffectDef::Plugin(p)) = op.effects.iter_mut().rev().find(|e| matches!(e, crate::effects::EffectDef::Plugin(_))) {
+                    p.key = Some(crate::effects::ModParam::constant(*key));
+                }
             }),
 
 

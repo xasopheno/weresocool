@@ -1,4 +1,4 @@
-use super::{Resonator, Comb, Crush, Delay, Drive, Effect, FxDef, FxKind, Granular, Limit, LoopFx, ReverbFx, Ring, Svf};
+use super::{Resonator, Comb, Crush, Delay, Drive, Effect, FxDef, FxKind, Granular, Limit, LoopFx, NoteEvent, PluginFx, SampleFx, ReverbFx, Ring, Svf};
 use crate::StereoWaveform;
 use std::collections::HashMap;
 
@@ -27,6 +27,9 @@ struct Node {
     note_clock: u64,
     /// Where notes start inside this block: `(offset, note clock there)`.
     marks: Vec<(usize, u64)>,
+    /// The notes that start in this block, for a stage that plays them:
+    /// `(offset, note)`.
+    notes: Vec<(usize, NoteEvent)>,
     /// Consecutive samples of (near-)silent output while unfed.
     quiet_samples: usize,
 }
@@ -44,6 +47,8 @@ pub(crate) enum FxState {
     Limit(Limit),
     Resonator(Resonator),
     Loop(Box<LoopFx>),
+    Plugin(Box<PluginFx>),
+    Sample(Box<SampleFx>),
 }
 
 impl FxState {
@@ -61,6 +66,8 @@ impl FxState {
             FxKind::Resonator(b) => FxState::Resonator(Resonator::new(b.clone(), sample_rate)),
             FxKind::Loop(d) => FxState::Loop(Box::new(LoopFx::new(d.clone(), sample_rate))),
             FxKind::Room(r) => FxState::Reverb(ReverbFx::new(wet(r), sample_rate)),
+            FxKind::Plugin(p) => FxState::Plugin(Box::new(PluginFx::new(p.clone(), sample_rate))),
+            FxKind::Sample(s) => FxState::Sample(Box::new(SampleFx::new(s.clone(), sample_rate))),
         }
     }
 
@@ -77,6 +84,8 @@ impl FxState {
             FxState::Limit(x) => x,
             FxState::Resonator(b) => b,
             FxState::Loop(x) => x.as_mut(),
+            FxState::Plugin(p) => p.as_mut(),
+            FxState::Sample(s) => s.as_mut(),
         }
     }
 }
@@ -133,6 +142,7 @@ impl BusTree {
             node.input = StereoWaveform::new(len);
             node.fed_this_block = false;
             node.marks.clear();
+            node.notes.clear();
         }
     }
 
@@ -153,7 +163,10 @@ impl BusTree {
     /// clock gets an instance per voice, since each voice's notes are its
     /// own. `marks` says where notes start inside `wave`: `(offset within
     /// wave, note clock there)`, so such a stage restarts with the note.
-    pub fn add(&mut self, chain: &[FxDef], offset: usize, wave: &StereoWaveform, voice: usize, marks: &[(usize, u64)]) {
+    ///
+    /// `notes` is the same starts as notes to be played, for a `Plugin`
+    /// stage anywhere on the chain.
+    pub fn add(&mut self, chain: &[FxDef], offset: usize, wave: &StereoWaveform, voice: usize, marks: &[(usize, u64)], notes: &[NoteEvent]) {
         if chain.is_empty() {
             sum_into(&mut self.master, offset, wave);
             return;
@@ -172,8 +185,13 @@ impl BusTree {
                 fed_this_block: false,
                 note_clock: 0,
                 marks: Vec::new(),
+                notes: Vec::new(),
                 quiet_samples: 0,
             });
+            if matches!(chain[i].kind, FxKind::Plugin(_) | FxKind::Sample(_)) {
+                node.notes.extend(notes.iter().filter(|n| offset + n.offset < len).map(|n| (offset + n.offset, *n)));
+                node.fed_this_block |= !notes.is_empty();
+            }
             if per_voice {
                 for (at, note) in marks {
                     let at = offset + at;
@@ -210,6 +228,9 @@ impl BusTree {
             let n = out.l_buffer.len();
             let mut marks = std::mem::take(&mut node.marks);
             marks.sort_by_key(|(at, _)| *at);
+            if !node.notes.is_empty() {
+                node.fx.effect().notes(start_sample, &node.notes);
+            }
             let mut at = 0usize;
             let mut note = node.note_clock;
             for (m_at, m_note) in marks {
@@ -312,13 +333,13 @@ mod tests {
     fn a_room_head_is_fed_what_it_is_given() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[room(9)], 0, &impulse(8), 0, &[]);
+        t.add(&[room(9)], 0, &impulse(8), 0, &[], &[]);
         let fed = t.nodes.get(&vec![9]).unwrap().input.l_buffer[0];
         assert_eq!(fed, 1.0);
 
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[delay(9, 2.0)], 0, &impulse(8), 0, &[]);
+        t.add(&[delay(9, 2.0)], 0, &impulse(8), 0, &[], &[]);
         let fed = t.nodes.get(&vec![9]).unwrap().input.l_buffer[0];
         assert_eq!(fed, 1.0);
     }
@@ -339,8 +360,8 @@ mod tests {
     fn two_chains_ending_in_the_same_room_share_it() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[delay(1, 2.0), room(9)], 0, &impulse(8), 0, &[]);
-        t.add(&[room(9)], 0, &impulse(8), 0, &[]);
+        t.add(&[delay(1, 2.0), room(9)], 0, &impulse(8), 0, &[], &[]);
+        t.add(&[room(9)], 0, &impulse(8), 0, &[], &[]);
         assert_eq!(t.nodes.len(), 2, "the delay node and ONE room node");
         assert!(t.nodes.contains_key(&vec![9]));
     }
@@ -349,8 +370,8 @@ mod tests {
     fn empty_chain_is_a_plain_sum() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(8);
-        t.add(&[], 0, &impulse(8), 0, &[]);
-        t.add(&[], 2, &impulse(4), 0, &[]);
+        t.add(&[], 0, &impulse(8), 0, &[], &[]);
+        t.add(&[], 2, &impulse(4), 0, &[], &[]);
         let out = t.finish_block(0);
         assert_eq!(out.l_buffer[0], 1.0);
         assert_eq!(out.l_buffer[2], 1.0);
@@ -361,7 +382,7 @@ mod tests {
     fn chain_of_two_delays_adds_their_times() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), 0, &[]);
+        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), 0, &[], &[]);
         let out = t.finish_block(0);
         assert!(
             (out.l_buffer[7] - 1.0).abs() < 1e-9,
@@ -376,8 +397,8 @@ mod tests {
         // a | Delay#1 | Delay#2   and   b | Delay#2
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), 0, &[]);
-        t.add(&[delay(2, 4.0)], 0, &impulse(32), 0, &[]);
+        t.add(&[delay(1, 3.0), delay(2, 4.0)], 0, &impulse(32), 0, &[], &[]);
+        t.add(&[delay(2, 4.0)], 0, &impulse(32), 0, &[], &[]);
         let out = t.finish_block(0);
         assert!((out.l_buffer[4] - 1.0).abs() < 1e-9, "b's echo");
         assert!((out.l_buffer[7] - 1.0).abs() < 1e-9, "a's echo");
@@ -388,7 +409,7 @@ mod tests {
     fn segments_offset_inside_the_block_land_in_time() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(32);
-        t.add(&[delay(1, 5.0)], 10, &impulse(8), 0, &[]);
+        t.add(&[delay(1, 5.0)], 10, &impulse(8), 0, &[], &[]);
         let out = t.finish_block(0);
         assert!(
             (out.l_buffer[15] - 1.0).abs() < 1e-9,
@@ -401,7 +422,7 @@ mod tests {
     fn tails_persist_across_blocks() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(4);
-        t.add(&[delay(1, 6.0)], 0, &impulse(4), 0, &[]);
+        t.add(&[delay(1, 6.0)], 0, &impulse(4), 0, &[], &[]);
         let a = t.finish_block(0);
         assert!(a.l_buffer.iter().all(|x| x.abs() < 1e-12));
         assert!(t.is_ringing());
@@ -414,7 +435,7 @@ mod tests {
     fn quiet_unfed_nodes_are_dropped() {
         let mut t = BusTree::new(48_000.0);
         t.begin_block(4);
-        t.add(&[delay(1, 2.0)], 0, &impulse(4), 0, &[]);
+        t.add(&[delay(1, 2.0)], 0, &impulse(4), 0, &[], &[]);
         t.finish_block(0);
         assert_eq!(t.nodes.len(), 1);
         let block = 4800;
@@ -453,8 +474,8 @@ mod tests {
             w.r_buffer[i] = 0.5;
         }
         // two notes in the block: the second starts halfway, its clock at 0
-        t.add(&[d.clone()], 0, &w, 0, &[(0, 0), (2400, 0)]);
-        t.add(&[d.clone()], 0, &StereoWaveform::new(n), 1, &[(0, 0)]);
+        t.add(&[d.clone()], 0, &w, 0, &[(0, 0), (2400, 0)], &[]);
+        t.add(&[d.clone()], 0, &StereoWaveform::new(n), 1, &[(0, 0)], &[]);
         assert_eq!(t.nodes.len(), 2, "an instance per voice");
         let out = t.finish_block(0);
         let unit = 0.5f64.tanh();

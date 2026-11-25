@@ -483,6 +483,96 @@ fn resonator_and_drives_parse_and_old_delays_hash_as_before() {
     assert!(err.contains("unknown Resonator key `size`") && err.contains("fm, modes, decay, bright, spread, mix"), "{err}");
 }
 
+/// `Plugin(terra)` names the unit bare or in quotes, with or without keys;
+/// `Key` pins the notes of the `Plugin` before it.
+#[test]
+fn a_plugin_is_named_in_brackets_and_a_key_pins_it() {
+    let defs = parse("terra = { Plugin(terra) { state: \"kit\" } }\nkick = { Fm 1 | terra | Key 36 }\nbare = { Fm 1 | terra }\nlim = { Fm 1 | Plugin(\"Pro-L 2\") }\nmain = { Overlay [kick, bare, lim] }\n").unwrap();
+    let plugin_of = |name: &str| match first_op(&defs, name).effects.last() {
+        Some(weresocool_ast::EffectDef::Plugin(p)) => p.clone(),
+        other => panic!("{name}: {other:?}"),
+    };
+    let kick = plugin_of("kick");
+    assert_eq!((kick.name.as_str(), kick.state.as_deref(), kick.key.map(|k| k.base)), ("terra", Some("kit"), Some(r(36, 1))));
+    assert_eq!(plugin_of("bare").key, None, "without `Key` the notes keep their pitch");
+    assert_eq!(plugin_of("lim").name, "Pro-L 2");
+}
+
+/// A `Sample` makes its note as long as its recording, in the piece's own
+/// `l`; a part of it is that part's length; `Lm` then scales it.
+#[test]
+fn a_sample_is_a_note_as_long_as_its_recording() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let defs = parse_src("{ f: 220, l: 1/2, g: 1, p: 0 }
+whole = { Sample(\"take.wav\") }
+part = { Sample(\"take.wav\") { from: 1, to: 2.5 } | Lm 2 }
+main = { Overlay [whole, part] }
+").unwrap();
+    assert_eq!(first_op(&defs, "whole").l, r(6, 1), "three seconds of half-second units");
+    assert_eq!(first_op(&defs, "part").l, r(6, 1), "a second and a half, twice as long");
+    match first_op(&defs, "part").effects.last() {
+        Some(weresocool_ast::EffectDef::Sample(p)) => assert_eq!((p.file.as_str(), p.from, p.to), ("take.wav", Some(r(1, 1)), Some(r(5, 2)))),
+        other => panic!("not a sample: {other:?}"),
+    }
+    assert!(parse("a = { Sample(\"take.wav\") { speed: 2 } }\nmain = { a }\n").is_err(), "an unknown key is refused");
+    let struck = parse("a = { Lm 1/4 | Sample(\"kick.wav\") { hit: 1 } }\nmain = { a }\n").unwrap();
+    assert_eq!(first_op(&struck, "a").l, r(1, 4), "a hit keeps the note's own length");
+}
+
+/// `ModBy` cuts a note at each of its steps; a recording on the note is cut
+/// with it, each piece playing its own share, so the pieces are one pass.
+#[test]
+fn a_sample_cut_by_a_modulator_is_one_pass_in_pieces() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let defs = parse("a = { Sample(\"take.wav\") | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
+    let parts: Vec<_> = nf(&defs, "a").operations[0]
+        .iter()
+        .map(|op| match op.effects.last() {
+            Some(weresocool_ast::EffectDef::Sample(p)) => p.part,
+            other => panic!("not a sample: {other:?}"),
+        })
+        .collect();
+    assert_eq!(parts, vec![Some((r(0, 1), r(1, 3))), Some((r(1, 3), r(2, 3))), Some((r(2, 3), r(1, 1)))]);
+}
+
+/// `Video` is a rest as long as its film, for a piece to be fitted to.
+#[test]
+fn a_piece_is_fitted_to_a_film() {
+    weresocool_ast::effects::set_film_seconds(|_| Ok(7.5));
+    let defs = parse_src("{ f: 220, l: 1/2, g: 1, p: 0 }\nfilm = { Video(\"rain.mp4\") }\nmain = { Seq [Fm 1, Fm 2, Fm 3] | FitLength film }\n").unwrap();
+    let film = first_op(&defs, "film");
+    assert_eq!((film.l, film.g), (r(15, 1), r(0, 1)), "seven and a half seconds of half-second units, silent");
+    let total: Rational64 = nf(&defs, "main").operations[0].iter().map(|op| op.l).sum();
+    assert_eq!(total, r(15, 1));
+}
+
+/// `Plugin` wants its unit named, in quotes; `key` and `state` ride along.
+#[test]
+fn a_plugin_names_its_unit() {
+    let defs = parse("a = { Fm 1 | Plugin { name: \"Neutone Terra\", state: \"kit\", key: 36 } }\nmain = { a }\n").unwrap();
+    match &first_op(&defs, "a").effects[0] {
+        weresocool_ast::EffectDef::Plugin(p) => {
+            assert_eq!(p.name, "Neutone Terra");
+            assert_eq!(p.state.as_deref(), Some("kit"));
+            assert_eq!(p.key.as_ref().unwrap().base, r(36, 1));
+        }
+        other => panic!("not a plugin: {other:?}"),
+    }
+    let defs = parse("a = { Fm 1 | Plugin { name: \"Neutone Terra\", pad_3_lpf: ^1/2, pad_1_x: 1/4 } }\nmain = { a }\n").unwrap();
+    match &first_op(&defs, "a").effects[0] {
+        weresocool_ast::EffectDef::Plugin(p) => {
+            assert_eq!(p.params.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["pad_3_lpf", "pad_1_x"], "the unit's own keys, in order");
+            assert_eq!(p.params[1].1.base, r(1, 4));
+        }
+        other => panic!("not a plugin: {other:?}"),
+    }
+    assert_eq!(defs.surface.controls[0].id, "a.Plugin.pad_3_lpf", "a knob on a unit's own parameter");
+    let err = parse("main = { Fm 1 | Plugin { key: 36 } }\n").unwrap_err();
+    assert!(err.contains("Plugin wants a `name`"), "{err}");
+    let err = parse("main = { Fm 1 | Plugin { name: 3 } }\n").unwrap_err();
+    assert!(err.contains("wants a name in quotes"), "{err}");
+}
+
 /// `Body` on a point: defaults fill the unwritten keys, a knob rides `decay`,
 /// and the point carries it in series with the filters.
 #[test]

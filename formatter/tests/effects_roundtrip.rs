@@ -159,6 +159,29 @@ fn a_voice_body_prints_only_what_was_written() {
     assert!(!out.contains("modes"), "a default is not printed:\n{}", out);
 }
 
+/// A plugin's unit is named in brackets, bare where it can be; its state
+/// is quoted; its numbers are numbers.
+#[test]
+fn a_plugin_roundtrips() {
+    assert_roundtrip("Plugin(terra)");
+    assert_roundtrip("Plugin(\"Neutone Terra\")");
+    assert_roundtrip("Plugin(terra) { state: \"kit\", key: 36 }");
+    assert_roundtrip("Plugin(\"DLSMusicDevice\") { bend: 12, level: 1/2 }");
+    assert_roundtrip("Plugin(terra) { key: 38, pad_3_lpf: 1/2, pad_1_x: 1/4, gain: 6 }");
+    assert_roundtrip("Plugin(terra) | Key 36");
+}
+
+/// A recording is named in quotes; the part played is in seconds.
+#[test]
+fn a_sample_roundtrips() {
+    assert_roundtrip("Sample(\"take.wav\")");
+    assert_roundtrip("Sample(\"takes/three.wav\") { from: 1/2, to: 2 }");
+    assert_roundtrip("Sample(\"take.wav\") | Fm 2 | Lm 2");
+    assert_roundtrip("Video(\"clips/rain.mp4\")");
+    assert_roundtrip("Sample(\"take.wav\") { fine: 1, formant: 1 }");
+    assert_roundtrip("Sample(\"kick.wav\") { hit: 1 }");
+}
+
 #[test]
 fn body_feedback_and_the_loop_drives_roundtrip() {
     assert_roundtrip("Resonator { fm: 2, modes: 9, decay: 3/2, bright: 4/5, spread: 3/2, mix: 1 }");

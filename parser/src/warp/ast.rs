@@ -50,6 +50,11 @@ pub enum Source {
     /// the scene slot every frame. Reads the referenced def's most recent
     /// output; mutual references are legal (one-frame-delayed coupling).
     SceneOf(String),
+    /// A file's picture as this pipeline's input: `Image("wall.png")`, or
+    /// `Video("rain.mp4")`, which plays on the piece's clock and loops. The
+    /// path is as written, read from beside the piece. It fills the canvas,
+    /// cropped rather than squeezed. Bound through the slot `Scene(name)` uses.
+    Media(String),
     /// The 3D backend (MEDIUM.md's field3d): this def's fields live in a
     /// volume lattice; marks deposit at their true depth; display is a
     /// raymarched projection. The source picks the backend (Law 7).

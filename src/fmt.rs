@@ -19,8 +19,8 @@ pub fn fmt(matches: &ArgMatches) -> Result<(), Error> {
 
     let formatted = match format_source(&source, &config) {
         Ok(f) => f,
-        Err(_) => {
-            // Silently return original source if formatting fails
+        Err(e) => {
+            eprintln!("weresocool fmt: left as written, it did not parse: {e:?}");
             io::stdout().write_all(source.as_bytes())?;
             return Ok(());
         }

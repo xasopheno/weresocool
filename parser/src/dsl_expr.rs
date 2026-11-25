@@ -28,6 +28,11 @@ pub enum NoteField {
     /// `note.t` — the note's onset (seconds). The per-note timestamp; was the
     /// capital `Time` atom before Law 4 folded it into the `note.*` family.
     T,
+    /// `note.dt` — how far into the note this slice begins (seconds). A held
+    /// note is drawn again with every slice of it the audio hands over; the
+    /// first slice reads 0, so `Overlay (dt == 0)` style gates draw a figure
+    /// once per note.
+    Dt,
     Event,
     Voice,
 }

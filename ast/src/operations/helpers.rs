@@ -30,6 +30,7 @@ pub fn modulate(input: &[PointOp], modulator: &[PointOp]) -> Vec<PointOp> {
     let mut i: VecDeque<PointOp> = input.iter().cloned().collect();
     let mut result = Vec::with_capacity(input.len() + modulator.len());
 
+    let mut cut = CutNote::default();
     while let (Some(i_front), Some(m_front)) = (i.front_mut(), m.front()) {
         let mut inpu = i_front.clone();
         let modu = m_front.clone();
@@ -37,11 +38,14 @@ pub fn modulate(input: &[PointOp], modulator: &[PointOp]) -> Vec<PointOp> {
         let inpu_l = inpu.l;
 
         if modu_l < inpu_l {
+            cut.keeps(&mut inpu, modu_l);
             inpu.mod_by(modu, modu_l);
             result.push(inpu);
             i_front.l -= modu_l;
             m.pop_front();
         } else if modu_l > inpu_l {
+            cut.keeps(&mut inpu, inpu_l);
+            cut = CutNote::default();
             inpu.mod_by(modu, inpu_l);
             result.push(inpu);
             // Need to re-borrow m mutably after the immutable borrow ends
@@ -50,6 +54,8 @@ pub fn modulate(input: &[PointOp], modulator: &[PointOp]) -> Vec<PointOp> {
             }
             i.pop_front();
         } else {
+            cut.keeps(&mut inpu, inpu_l);
+            cut = CutNote::default();
             inpu.mod_by(modu, inpu_l);
             result.push(inpu);
             i.pop_front();
@@ -58,6 +64,32 @@ pub fn modulate(input: &[PointOp], modulator: &[PointOp]) -> Vec<PointOp> {
     }
 
     result
+}
+
+/// One note being cut into pieces by a modulator: how long it was, and how
+/// much of it has gone into pieces. A `Sample` on a piece plays that
+/// piece's share of the recording, so the pieces together are one pass.
+#[derive(Default)]
+struct CutNote {
+    whole: Option<Rational64>,
+    gone: Rational64,
+}
+
+impl CutNote {
+    /// `piece`, the next `l` of the note, keeps its share of a recording.
+    fn keeps(&mut self, piece: &mut PointOp, l: Rational64) {
+        let whole = *self.whole.get_or_insert(piece.l);
+        let from = self.gone;
+        self.gone += l;
+        if whole <= Rational64::from_integer(0) || (from == Rational64::from_integer(0) && l == whole) {
+            return;
+        }
+        for effect in piece.effects.iter_mut() {
+            if let crate::effects::EffectDef::Sample(sample) = effect {
+                sample.keep(from / whole, self.gone / whole);
+            }
+        }
+    }
 }
 
 /// Like modulate, but only keeps pieces that fall within "keeper" regions

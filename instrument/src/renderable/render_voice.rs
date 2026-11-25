@@ -15,6 +15,8 @@ pub struct Segment {
     /// Where the ops in this run start: `(offset within audio, note clock
     /// there)`, so a stage on the note clock restarts with each.
     pub marks: Vec<(usize, u64)>,
+    /// The notes that start in this run, for a `Plugin` stage on the chain.
+    pub notes: Vec<weresocool_synth::NoteEvent>,
     /// The room send riding this run — its chain (`Room` first) and the
     /// signal for it — when the ops here carry one. Same length as `audio`.
     pub room: Option<(Vec<FxDef>, StereoWaveform)>,
@@ -80,6 +82,7 @@ pub fn render_segments(
             continue;
         }
         let note_at = weresocool_synth::SynthOp::note_sample_index(op);
+        let note = plugin_note(op, note_at);
         let rendered = op.render_with_send(oscillator, offset);
         let mut wave = rendered.audio;
         let room = rendered.send.map(|s| (op.room_send.as_ref().expect("a send has a chain").chain.clone(), s));
@@ -103,13 +106,34 @@ pub fn render_segments(
             fade.remaining -= k;
             // The room send is the source itself and does not change chain
             // with the dry path, so it rides the faded-in run whole.
-            push_segment(&mut segments, &fade.from, at, out, None, note_at);
+            push_segment(&mut segments, &fade.from, at, out, None, note_at, None);
         }
 
-        push_segment(&mut segments, &op.effects, at, wave, room, note_at);
+        push_segment(&mut segments, &op.effects, at, wave, room, note_at, note);
         at += n;
     }
     segments
+}
+
+/// The note a `Plugin` stage on this op's chain should play: one per
+/// sounding note, where it starts.
+fn plugin_note(op: &RenderOp, note_at: u64) -> Option<weresocool_synth::NoteEvent> {
+    let (key, bend) = op.effects.iter().find_map(|f| match &f.kind {
+        weresocool_synth::FxKind::Plugin(p) => Some((p.key, p.bend)),
+        weresocool_synth::FxKind::Sample(_) => Some((None, 0.0)),
+        _ => None,
+    })?;
+    if note_at != 0 || op.f <= 0.0 || op.gain_scalar <= 0.0 {
+        return None;
+    }
+    Some(weresocool_synth::NoteEvent {
+        offset: 0,
+        len: op.total_samples,
+        freq: op.f,
+        gain: op.gain_scalar,
+        key,
+        bend,
+    })
 }
 
 fn push_segment(
@@ -119,6 +143,7 @@ fn push_segment(
     wave: StereoWaveform,
     room: Option<(Vec<FxDef>, StereoWaveform)>,
     note_at: u64,
+    note: Option<weresocool_synth::NoteEvent>,
 ) {
     let n = wave.l_buffer.len();
     if n == 0 {
@@ -156,6 +181,7 @@ fn push_segment(
                 (None, None) => {}
             }
             last.marks.push((have, note_at));
+            last.notes.extend(note.map(|n| weresocool_synth::NoteEvent { offset: have, ..n }));
             last.audio.append(wave);
         }
         _ => segments.push(Segment {
@@ -164,6 +190,7 @@ fn push_segment(
             audio: wave,
             voice: 0,
             marks: vec![(0, note_at)],
+            notes: note.into_iter().collect(),
             room,
         }),
     }

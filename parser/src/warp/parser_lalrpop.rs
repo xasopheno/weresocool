@@ -61,4 +61,14 @@ mod tests {
             .expect("parses");
         assert_eq!(names[0].0, "fields");
     }
+
+    /// A file is a source like any other: its path is kept as written.
+    #[test]
+    fn a_picture_and_a_film_are_sources() {
+        let film = parse_pipeline_lalrpop("Video(\"clips/rain.mp4\") | Rz 0.02").expect("a film parses");
+        assert_eq!(film.source, crate::warp::Source::Media("clips/rain.mp4".to_string()));
+        assert_eq!(film.ops.len(), 1);
+        let still = parse_pipeline_lalrpop("Image(\"wall.png\")").expect("a picture parses");
+        assert_eq!(still.source, crate::warp::Source::Media("wall.png".to_string()));
+    }
 }

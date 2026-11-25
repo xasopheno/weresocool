@@ -4,6 +4,32 @@
 
 use weresocool_shared::{CtlKey, CtlPath, CtlScale};
 
+/// Asks a plugin host for a unit parameter's range: unit name, its state
+/// as written, the parameter's key.
+pub type UnitRanges = fn(&str, Option<&str>, &str) -> Option<(f64, f64)>;
+
+static UNIT_RANGES: std::sync::OnceLock<UnitRanges> = std::sync::OnceLock::new();
+
+thread_local! {
+    static UNIT: std::cell::RefCell<Option<(String, Option<String>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Give knobs on a `Plugin`'s own parameters the unit's range. Whoever
+/// hosts plugins sets this once; without it such a knob is 0..1.
+pub fn set_unit_ranges(ranges: UnitRanges) {
+    let _ = UNIT_RANGES.set(ranges);
+}
+
+/// The `Plugin` whose own parameters are being labelled, or none.
+pub fn labelling_unit(unit: Option<(&str, Option<&str>)>) {
+    UNIT.with(|u| *u.borrow_mut() = unit.map(|(name, state)| (name.to_string(), state.map(str::to_string))));
+}
+
+fn unit_range(key: &str) -> Option<(f64, f64)> {
+    let ranges = UNIT_RANGES.get()?;
+    UNIT.with(|u| u.borrow().as_ref().and_then(|(name, state)| ranges(name, state.as_deref(), key)))
+}
+
 /// `(min, max, unit)` for a path with the given init.
 pub fn default_range(path: &CtlPath, init: f64) -> (f64, f64, &'static str) {
     let op = path.op.as_str();
@@ -67,6 +93,11 @@ fn ratio_slot(op: &str, key: &str) -> bool {
 }
 
 fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
+    if op == "Plugin" {
+        if let Some((lo, hi)) = unit_range(key) {
+            return (lo, hi, "");
+        }
+    }
     match (op, key) {
         // A named value knows nothing about its unit; 0..1, widened to the
         // number by the caller.

@@ -149,6 +149,9 @@ pub struct Defs {
     /// labeller; an import brings its file's in under its prefix, since
     /// that file's text is not here to be read.
     pub refs: HashMap<String, Vec<String>>,
+    /// The header's `l`, in seconds: what makes a `Sample`'s note as long
+    /// as its recording.
+    pub basis_l: num_rational::Rational64,
 }
 
 /// Value defs by name, in definition order.
@@ -199,6 +202,7 @@ impl Default for Defs {
             drum_ctl: false,
             values: indexmap::IndexMap::new(),
             refs: HashMap::new(),
+            basis_l: num_rational::Rational64::from_integer(1),
         }
     }
 }

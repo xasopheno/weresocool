@@ -24,6 +24,7 @@ pub mod prefs;
 pub mod theme;
 pub mod timeline;
 pub mod transport;
+pub mod waveform;
 pub mod widgets;
 
 pub use clock::PlayClock;
@@ -136,7 +137,8 @@ impl UiState {
 /// the knobs filling the rest. A host that wants a different arrangement
 /// calls the parts.
 pub fn control_surface(ctx: &egui::Context, state: &mut UiState, actions: &mut Vec<UiAction>) {
-    let frame = theme::panel_frame(&ctx.style());
+    theme::apply(ctx);
+    let frame = theme::bar_frame();
     egui::TopBottomPanel::top("wsc_transport").frame(frame.clone()).show(ctx, |ui| {
         theme::apply_text(ui);
         transport(ui, &state.stats, &state.scrub, &state.title, state.last_reload.as_ref(), state.levels.get(weresocool_shared::MASTER), actions);

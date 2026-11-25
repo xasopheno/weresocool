@@ -45,6 +45,11 @@ impl Interpretable for InputType<'_> {
             ),
         };
         timing_print!("[Interpretable] Read file: {:?}", read_start.elapsed());
+        weresocool_instrument::plugin_knob_ranges_from_units();
+        weresocool_instrument::sample_lengths_from_files();
+        if socool_path.is_some() {
+            weresocool_instrument::set_plugin_state_dir(&base_dir.canonicalize().unwrap_or_else(|_| base_dir.clone()));
+        }
 
         // THE front end (one pipeline for every host): on plain audio each
         // stage is a no-op passthrough; on a kintaro composition it inlines

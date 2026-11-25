@@ -26,8 +26,10 @@ pub mod grain;
 pub mod limit;
 pub mod lfo;
 pub mod loop_fx;
+pub mod plugin;
 pub mod reverb;
 pub mod ring;
+pub mod sample;
 
 use serde::{Deserialize, Serialize};
 
@@ -42,8 +44,10 @@ pub use filter::{FilterMode, Svf};
 pub use limit::{Limit, LimitDef};
 pub use loop_fx::{LoopDef, LoopFx};
 pub use lfo::{LfoDef, LfoShape};
+pub use plugin::{NoteEvent, PluginDef, PluginFx};
 pub use reverb::ReverbFx;
 pub use ring::Ring;
+pub use sample::{SampleDef, SampleFx};
 
 /// A parameter value on a bus stage: a constant plus terms, each a depth
 /// times a product of waves — the same polynomial a point's slot is
@@ -226,6 +230,10 @@ pub enum FxKind {
     /// A `Reverb` fed with the distance law taken back out, and fully wet.
     /// Same tank; the mixer is what differs. See `bus::BusTree::add`.
     Room(ReverbDef),
+    /// Somebody else's instrument or effect, hosted. See [`plugin`].
+    Plugin(PluginDef),
+    /// A recording played by the notes. See [`sample`].
+    Sample(SampleDef),
 }
 
 pub use drive::DriveDef;
@@ -273,6 +281,8 @@ impl FxKind {
                 v.extend(l.chain.iter().flat_map(|f| f.kind.signals()));
                 v
             }
+            FxKind::Plugin(p) => vec![&p.level],
+            FxKind::Sample(_) => Vec::new(),
         }
     }
 
@@ -290,6 +300,9 @@ pub trait Effect {
     /// of `l[0]` on the piece clock; `note_start` the same on the note
     /// clock — where the note feeding this instance is, at `l[0]`.
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, note_start: u64);
+    /// The notes that start in the block about to be processed, each at its
+    /// offset from `start_sample`. Only a stage that plays notes listens.
+    fn notes(&mut self, _start_sample: u64, _events: &[(usize, NoteEvent)]) {}
 }
 
 #[cfg(test)]

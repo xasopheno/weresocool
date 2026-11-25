@@ -37,7 +37,7 @@ grammar;
 match {
     "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "+", "-", "*", "/",
 
-    "Prev", "Scene", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient",
+    "Prev", "Scene", "Image", "Video", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient",
     "Clock", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Relief", "Raking", "Stain", "Watercolor",
 
     // The moves and looks a mark has, done to the whole image.
@@ -46,7 +46,7 @@ match {
     "Iterate",
 
     "Decay", "Knee", "Blur",
-    "Tint", "Bloom", "Lay", "Paint",
+    "Tint", "Bloom", "Lay", "Paint", "Color",
 
     "Opaque", "Persist",
 
@@ -68,6 +68,7 @@ match {
     r"--[^\n]*"     => { },
 } else {
     r"`[^`]*`" => RAW_WGSL_LIT,
+    r#""[^"\n]*""# => STRING_LIT,
     // Rational literal: `INT/INT` with NO surrounding whitespace folds to a
     // single number, matching the hand tokenizer (`9/8` → 1.125). Longest-
     // match beats `INT "/" INT`; the no-whitespace requirement keeps `9 / 8`
@@ -76,6 +77,7 @@ match {
     r"[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?" => FLOAT_LIT,
     r"[0-9]+([eE][+-]?[0-9]+)?"         => INT_LIT,
     r"[a-zA-Z_][a-zA-Z0-9_]*"           => IDENT,
+    r"#[0-9a-fA-F]{6}"                  => HEX,
 }
 
 // ---------------------------------------------------------------------------
@@ -212,6 +214,10 @@ SrcExpr: Source = {
     "Scene" => Source::Scene,
     // A NAMED def's image as input — the image face of the projection law.
     "Scene" "(" <n:Name> ")" => Source::SceneOf(n.to_string()),
+    // A picture or a film from a file beside the piece. A film plays on
+    // the piece's clock and starts again when it ends.
+    "Image" "(" <f:STRING_LIT> ")" => Source::Media(f.trim_matches('"').to_string()),
+    "Video" "(" <f:STRING_LIT> ")" => Source::Media(f.trim_matches('"').to_string()),
     "Volume" => Source::Volume,
     "Fluid" => Source::Fluid,
 
@@ -251,6 +257,11 @@ Op: WarpOp = {
 
     // Three-arg positional Tint
     "Tint" "(" <r:Expr> "," <g:Expr> "," <b:Expr> ")" => WarpOp::Tint(r, g, b),
+    // `Color [red]`: the picture through that colour, as `Tint` of its
+    // r, g, b. One colour: a picture has no copies for several to run over.
+    <start:@L> "Color" "[" <n:ColourName> ","? "]" =>? h::colour_tint(&n).map_err(|e| lalrpop_util::ParseError::User {
+        error: Box::leak(format!("{start}: {e}").into_boxed_str()) as &'static str,
+    }),
 
     // Raking(...) — light a channel's height field with a NAMED light.
     "Raking" "{" "from" ":" <c:Chan> "," "light" ":" <n:Name> "}" =>
@@ -374,6 +385,11 @@ Op: WarpOp = {
     "Overlay" "[" <layers:OverlayLayerList> "]" => h::overlay(ast::OverlayRule::Sum, layers),
     // The same list, another rule for where the layers meet.
     "Overlay" <rule:OverlayRule> "[" <layers:OverlayLayerList> "]" => h::overlay(rule, layers),
+    // A count, as in a draw: copy k is the item done k times, copy 0 the
+    // picture as it is. `Overlay Max 8 [Sm 0.8 | Rz 0.05]` is a spiral of
+    // eight, all this frame.
+    "Overlay" <n:INT_LIT> "[" <layers:OverlayLayerList> "]" => h::counted_overlay(ast::OverlayRule::Sum, n, layers),
+    "Overlay" <rule:OverlayRule> <n:INT_LIT> "[" <layers:OverlayLayerList> "]" => h::counted_overlay(rule, n, layers),
     "Seq" "[" <phases:SeqPhaseList> "]" =>
         WarpOp::Seq { phases },
 
@@ -525,6 +541,11 @@ BareOrParenArg: WarpExpr = {
 };
 
 Name: String = { <s:IDENT> => s.to_string() };
+
+ColourName: String = {
+    <s:IDENT> => s.to_string(),
+    <s:HEX> => s.to_string(),
+};
 
 // A hit-channel reference: the part's NAME (normal) or a raw slot (escape
 // hatch). Kintaro resolves names to slots before codegen.

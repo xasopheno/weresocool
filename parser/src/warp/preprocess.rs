@@ -283,6 +283,8 @@ struct DefInfo {
     warp_tags: Vec<WarpTagSource>,
     refs: Vec<String>,
     stripped_body: String,
+    /// Where each warp clause was in `stripped_body`, parallel to `warp_tags`.
+    tag_at: Vec<usize>,
 }
 
 /// Two-pass: (1) find every top-level `name = { body }` and parse its tag,
@@ -316,7 +318,7 @@ fn strip_chain_warp_ops(
                         let body = &source[k + 1..body_end];
                         // Placeholder for now; refs filled in below once we
                         // know all def names.
-                        let (stripped_body, warp_tags, has_color, tag_colors, n_colors) = scan_def_body(body, warp_names, &name, bad);
+                        let (stripped_body, warp_tags, has_color, tag_colors, n_colors, tag_at) = scan_def_body(body, warp_names, &name, bad);
                         if !defs.contains_key(&name) {
                             def_order.push(name.clone());
                         }
@@ -329,6 +331,7 @@ fn strip_chain_warp_ops(
                             warp_tags,
                             refs: Vec::new(),
                             stripped_body,
+                            tag_at,
                         });
                         i = body_end + 1;
                         continue;
@@ -415,6 +418,18 @@ fn strip_chain_warp_ops(
             });
         }
         names_for_def.insert(name.clone(), resolved);
+    }
+
+    // Pass 4b: a `#kwarp_<name>` tag WHERE each warp clause was, so every
+    // note carries the warps it went through (as draw clauses do).
+    for name in &def_order {
+        let Some(all) = names_for_def.get(name).cloned() else { continue };
+        if let Some(info) = defs.get_mut(name) {
+            for (n, at) in all.iter().zip(info.tag_at.clone().iter()).rev() {
+                let at = (*at).min(info.stripped_body.len());
+                info.stripped_body.insert_str(at, &format!("| #{}{} ", super::TAG_PREFIX, n));
+            }
+        }
     }
 
     // Pass 5: build each leaf brush's CASCADE CHAIN.
@@ -508,16 +523,19 @@ fn reaches(from: &str, to: &str, defs: &HashMap<String, DefInfo>) -> bool {
 /// Scan a def's body for warp clauses. Returns (stripped_body, tags_in_order, has_color).
 /// Tags are APPENDED, not overwritten — multiple `| warp { ... }` / `| NAME`
 /// blocks in the same chain compose, each one becoming a stage in the cascade.
-fn scan_def_body(body: &str, warp_names: &HashSet<String>, def: &str, bad: &mut Vec<(String, ParseError)>) -> (String, Vec<WarpTagSource>, bool, Vec<Vec<usize>>, usize) {
+#[allow(clippy::type_complexity)]
+fn scan_def_body(body: &str, warp_names: &HashSet<String>, def: &str, bad: &mut Vec<(String, ParseError)>) -> (String, Vec<WarpTagSource>, bool, Vec<Vec<usize>>, usize, Vec<usize>) {
     let scan = crate::dsl_extract::scan_def_body(body, b"warp", warp_names, /* allow_inline = */ true);
     let mut warp_tags = Vec::with_capacity(scan.tags.len());
     let mut tag_colors: Vec<Vec<usize>> = Vec::with_capacity(scan.tags.len());
-    for (t, at) in scan.tags.into_iter().zip(scan.tag_pos.iter().copied()) {
+    let mut tag_at: Vec<usize> = Vec::with_capacity(scan.tags.len());
+    for ((t, at), out_at) in scan.tags.into_iter().zip(scan.tag_pos.iter().copied()).zip(scan.tag_out_pos.iter().copied()) {
         let scope = crate::dsl_extract::colors_in_scope(body, at, &scan.color_pos);
         match t {
             crate::dsl_extract::RefTag::Named(n) => {
                 warp_tags.push(WarpTagSource::Named(n));
                 tag_colors.push(scope);
+                tag_at.push(out_at);
             }
             // Inline `| warp { … }`. `body_span` stays relative to this def's
             // body slice (materialization lifts it to a global span via
@@ -532,13 +550,14 @@ fn scan_def_body(body: &str, warp_names: &HashSet<String>, def: &str, bad: &mut 
                             body_span: (open + 1, close),
                         });
                         tag_colors.push(scope);
+                        tag_at.push(out_at);
                     }
                     Err(e) => bad.push((def.to_string(), e)),
                 }
             }
         }
     }
-    (scan.stripped, warp_tags, scan.has_color, tag_colors, scan.color_pos.len())
+    (scan.stripped, warp_tags, scan.has_color, tag_colors, scan.color_pos.len(), tag_at)
 }
 
 pub fn rawify_raw_blocks(body: &str) -> String {

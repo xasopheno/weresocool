@@ -50,6 +50,18 @@ impl SourceMap {
     }
 }
 
+/// How much stack the grammar is given. Its generated parser keeps every
+/// rule's locals in one frame and recurses once per nesting of a piece: an
+/// unoptimised build runs out of a test thread's two megabytes on a short
+/// piece, and every rule added to the grammar makes the frame larger.
+const ROOM_TO_RECURSE: usize = 64 << 20;
+
+/// Run a whole reading of a piece on a stack of its own, on the same thread, so what the
+/// thread holds (its thread-locals) is still there.
+fn with_room_to_recurse<T>(parse: impl FnOnce() -> T) -> T {
+    stacker::grow(ROOM_TO_RECURSE, parse)
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Init {
     pub f: Rational64,
@@ -547,7 +559,7 @@ pub fn parse_to_raw_ast(
 pub fn parse_for_format(
     vec_string: Vec<String>,
 ) -> Result<FormatParseResult, Error> {
-    parse_for_format_inner(vec_string, true)  // quiet=true for formatter
+    with_room_to_recurse(|| parse_for_format_inner(vec_string, true))
 }
 
 fn parse_for_format_inner(
@@ -675,6 +687,15 @@ fn parse_for_format_inner(
 }
 
 pub fn parse_file(
+    vec_string: Vec<String>,
+    prev_defs: Option<Defs>,
+    working_path: Option<PathBuf>,
+    source_name: Option<String>,
+) -> Result<ParsedComposition, Error> {
+    with_room_to_recurse(|| parse_file_with_room(vec_string, prev_defs, working_path, source_name))
+}
+
+fn parse_file_with_room(
     vec_string: Vec<String>,
     prev_defs: Option<Defs>,
     working_path: Option<PathBuf>,
@@ -1527,6 +1548,39 @@ pub fn reverb_params<T>(
         width: num(location, "Reverb", "width", v[7].take())?,
         freeze: num(location, "Reverb", "freeze", v[8].take())?,
         shimmer: num(location, "Reverb", "shimmer", v[9].take())?,
+    })
+}
+
+/// `Plugin { name: "Neutone Terra", state: "kit", key: 36 }`.
+pub fn plugin_params<T>(
+    location: usize,
+    kv: Vec<(String, EffectVal)>,
+) -> Result<weresocool_ast::PluginParams, lalrpop_util::ParseError<usize, T, String>> {
+    let (kv, own): (Vec<_>, Vec<_>) = kv.into_iter().partition(|(k, _)| weresocool_ast::effects::PLUGIN_KEYS.contains(&k.as_str()));
+    let mut params: Vec<(String, weresocool_ast::ModParam)> = Vec::with_capacity(own.len());
+    for (key, value) in own {
+        if params.iter().any(|(k, _)| *k == key) {
+            return param_error(location, format!("Plugin key `{key}` given twice"));
+        }
+        let Some(m) = num(location, "Plugin", &key, Some(value))? else { continue };
+        params.push((key, m));
+    }
+    let mut v = take_params(location, "Plugin", weresocool_ast::effects::PLUGIN_KEYS, kv)?;
+    let text = |key: &str, v: Option<EffectVal>| match v {
+        Some(EffectVal::Str(s)) => Ok(Some(s)),
+        Some(_) => param_error(location, format!("Plugin `{key}` wants a name in quotes")),
+        None => Ok(None),
+    };
+    let Some(name) = text("name", v[0].take())? else {
+        return param_error(location, "Plugin wants a `name`: Plugin { name: \"Neutone Terra\" }".to_string());
+    };
+    Ok(weresocool_ast::PluginParams {
+        name,
+        state: text("state", v[1].take())?,
+        key: num(location, "Plugin", "key", v[2].take())?,
+        bend: num(location, "Plugin", "bend", v[3].take())?,
+        level: num(location, "Plugin", "level", v[4].take())?,
+        params,
     })
 }
 

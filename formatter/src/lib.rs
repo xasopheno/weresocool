@@ -15,29 +15,18 @@ mod error;
 mod format;
 mod format_ast;
 pub mod modernize;
+mod text;
 
 pub use config::FormatConfig;
 pub use error::FormatError;
 pub use format_ast::{FormatDef, FormatNode, FormatParseResult, FormatTerm, Span};
 
-use weresocool_parser::{Init, ParsedComposition, parse_for_format};
+use weresocool_parser::{Init, ParsedComposition};
 
-/// Format source code string
-pub fn format_source(source: &str, config: &FormatConfig) -> Result<String, FormatError> {
-    let lines: Vec<String> = source.lines().map(|s| s.to_string()).collect();
-    let result = parse_for_format(lines)?;
-    // Use original source for final output, but processed_source for span lookups
-    // (spans are captured from processed source where WGSL is replaced with tokens)
-    let span_source = result.processed_source.as_deref().unwrap_or(&result.source);
-    let formatted = format::format_composition_with_source(&result.composition, &result.source, span_source, config);
-
-    // Prepend import statements if present
-    if result.imports.is_empty() {
-        Ok(formatted)
-    } else {
-        let imports_str = result.imports.join("\n");
-        Ok(format!("{}\n\n{}", imports_str, formatted))
-    }
+/// Format source code string. Works on the text, statement by statement,
+/// so it formats any piece the current language reads, with no parse.
+pub fn format_source(source: &str, _config: &FormatConfig) -> Result<String, FormatError> {
+    Ok(text::format_text(source))
 }
 
 /// Format with access to original source (for span-based text extraction)

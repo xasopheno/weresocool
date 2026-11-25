@@ -1,0 +1,539 @@
+//! A recording as a note's sound: `Sample("take.wav")`.
+//!
+//! The stage plays one copy of the recording per note routed into it, in
+//! place of the note's own sound. A note's length is how long the copy
+//! lasts and its frequency is how far it is shifted, each without the
+//! other: the recording is stretched and shifted once, ahead of time, for
+//! the length and pitch a note asks for, and kept for the next note that
+//! asks the same. A note at the recording's own length and pitch plays the
+//! file's samples untouched.
+//!
+//! A `.wav` at the engine's rate is read directly. Anything else (another
+//! rate, `.aiff`, `.flac`, `.mp3`) is read by `ffmpeg`, which must then be
+//! installed.
+
+use super::{Effect, FxKind, NoteEvent};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// The stage as the bus sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SampleDef {
+    /// The file, as a path that can be opened.
+    pub file: String,
+    /// The part played, in seconds; `to` of `None` is the end.
+    pub from: f64,
+    pub to: Option<f64>,
+    /// The share of that part this note plays, 0 to 1: a note cut out of a
+    /// longer one plays its own share.
+    pub part: (f64, f64),
+    /// Stretch with Rubber Band's finer engine when it is installed.
+    #[serde(default)]
+    pub fine: bool,
+    /// Keep the formants where they were when the pitch is shifted.
+    #[serde(default)]
+    pub formant: bool,
+    /// A sound struck by the note: played at its own speed, tuned as tape
+    /// is, and left to ring whatever the note's length.
+    #[serde(default)]
+    pub hit: bool,
+    /// The frequency a note has when the recording plays at its own pitch:
+    /// the piece's `f`.
+    pub root_hz: f64,
+}
+
+/// A recording, or a stretched copy of one, at the engine's rate.
+pub struct Audio {
+    pub l: Vec<f32>,
+    pub r: Vec<f32>,
+}
+
+/// A cut edge is faded over this many samples so it does not click.
+const EDGE: usize = 96;
+
+/// A recording as read, with when its file was written: a file written
+/// again (a part frozen again, a take exported again) is read again.
+struct Read {
+    written: u64,
+    audio: Arc<Audio>,
+}
+
+fn recordings() -> &'static Mutex<HashMap<(String, u64), Read>> {
+    static ALL: OnceLock<Mutex<HashMap<(String, u64), Read>>> = OnceLock::new();
+    ALL.get_or_init(Default::default)
+}
+
+/// When a file was last written and how long it is, as one number.
+fn written(path: &std::path::Path) -> u64 {
+    let Ok(meta) = std::fs::metadata(path) else { return 0 };
+    let when = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+    when ^ meta.len().rotate_left(40)
+}
+
+type CopyKey = (String, u64, u64, u64, usize, u64, u64, (bool, bool, bool));
+
+/// Stretched copies are kept up to this many samples in all (two channels
+/// of `f32`: about half a gigabyte); past it the ones longest unused go. A
+/// copy still sounding is held by its note and is not lost.
+const COPIES_KEPT: usize = 64_000_000;
+
+#[derive(Default)]
+struct Copies {
+    made: HashMap<CopyKey, (u64, Arc<Audio>)>,
+    samples: usize,
+    uses: u64,
+}
+
+impl Copies {
+    fn get(&mut self, key: &CopyKey) -> Option<Arc<Audio>> {
+        self.uses += 1;
+        let uses = self.uses;
+        self.made.get_mut(key).map(|(used, audio)| {
+            *used = uses;
+            audio.clone()
+        })
+    }
+
+    fn keep(&mut self, key: CopyKey, audio: Arc<Audio>, limit: usize) {
+        self.uses += 1;
+        self.samples += audio.l.len() * 2;
+        self.made.insert(key, (self.uses, audio));
+        while self.samples > limit && self.made.len() > 1 {
+            let Some(oldest) = self.made.iter().min_by_key(|(_, (used, _))| *used).map(|(k, _)| k.clone()) else { break };
+            if let Some((_, gone)) = self.made.remove(&oldest) {
+                self.samples -= gone.l.len() * 2;
+            }
+        }
+    }
+}
+
+fn copies() -> &'static Mutex<Copies> {
+    static ALL: OnceLock<Mutex<Copies>> = OnceLock::new();
+    ALL.get_or_init(Default::default)
+}
+
+fn read_wav(path: &std::path::Path, rate: f64) -> Option<Audio> {
+    let mut reader = hound::WavReader::open(path).ok()?;
+    let spec = reader.spec();
+    if spec.sample_rate as f64 != rate || spec.channels == 0 {
+        return None;
+    }
+    let flat: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>().ok()?,
+        hound::SampleFormat::Int => {
+            let full = (1i64 << (spec.bits_per_sample.max(1) - 1)) as f32;
+            reader.samples::<i32>().map(|s| s.map(|v| v as f32 / full)).collect::<Result<_, _>>().ok()?
+        }
+    };
+    let channels = spec.channels as usize;
+    let l = flat.iter().step_by(channels).copied().collect();
+    let r = if channels > 1 { flat.iter().skip(1).step_by(channels).copied().collect() } else { flat.iter().step_by(channels).copied().collect() };
+    Some(Audio { l, r })
+}
+
+fn read_with_ffmpeg(path: &std::path::Path, rate: f64) -> Result<Audio, String> {
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-i"])
+        .arg(path)
+        .args(["-vn", "-ac", "2", "-ar", &format!("{}", rate as u32), "-f", "f32le", "-"])
+        .output()
+        .map_err(|e| format!("it is not a .wav at {} Hz, and ffmpeg, which reads anything else, could not be run ({e})", rate as u32))?;
+    if !out.status.success() || out.stdout.is_empty() {
+        return Err(format!("ffmpeg cannot read it: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let mut l = Vec::with_capacity(out.stdout.len() / 8);
+    let mut r = Vec::with_capacity(out.stdout.len() / 8);
+    for frame in out.stdout.chunks_exact(8) {
+        l.push(f32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]));
+        r.push(f32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]));
+    }
+    Ok(Audio { l, r })
+}
+
+/// The whole recording at `rate`, read once.
+pub fn recording(file: &str, rate: f64) -> Result<Arc<Audio>, String> {
+    let key = (file.to_string(), rate.to_bits());
+    let path = std::path::Path::new(file);
+    if !path.is_file() {
+        return Err(format!("no file `{file}`"));
+    }
+    let written = written(path);
+    if let Some(have) = recordings().lock().unwrap().get(&key).filter(|have| have.written == written) {
+        return Ok(have.audio.clone());
+    }
+    let audio = match read_wav(path, rate) {
+        Some(audio) => audio,
+        None => read_with_ffmpeg(path, rate)?,
+    };
+    if audio.l.is_empty() {
+        return Err("it has no sound in it".into());
+    }
+    let audio = Arc::new(audio);
+    recordings().lock().unwrap().insert(key, Read { written, audio: audio.clone() });
+    Ok(audio)
+}
+
+/// Where a file named in a piece is: beside the piece.
+pub fn path_of(file: &str) -> String {
+    let path = std::path::Path::new(file);
+    if path.is_relative() {
+        if let Some(dir) = super::plugin::state_dir() {
+            return dir.join(path).to_string_lossy().into_owned();
+        }
+    }
+    file.to_string()
+}
+
+/// How long the recording a piece names is, in seconds.
+pub fn seconds(file: &str) -> Result<f64, String> {
+    let rate = weresocool_shared::Settings::global().sample_rate;
+    Ok(recording(&path_of(file), rate)?.l.len() as f64 / rate)
+}
+
+/// The language asks the synth how long a recording is.
+pub fn lengths_from_files() {
+    weresocool_ast::effects::set_sample_seconds(seconds);
+}
+
+fn fade_edges(audio: &mut Audio) {
+    let n = audio.l.len();
+    let edge = EDGE.min(n / 2);
+    for i in 0..edge {
+        let g = i as f32 / edge as f32;
+        audio.l[i] *= g;
+        audio.r[i] *= g;
+        audio.l[n - 1 - i] *= g;
+        audio.r[n - 1 - i] *= g;
+    }
+}
+
+/// A note this close to the recording's own length, in seconds, plays it
+/// as it is: a note's length is a ratio of the piece's `l`, and lands that
+/// near, not on, the length of a file.
+const AS_LONG_AS_THE_FILE: f64 = 0.0015;
+
+/// How a copy is made: which engine, and what it keeps.
+#[derive(Clone, Copy, Default)]
+struct How {
+    fine: bool,
+    formant: bool,
+}
+
+/// `part` made `frames` long and shifted by `pitch`, each without the other.
+fn stretch(part: &Audio, frames: usize, pitch: f64, rate: f64, how: How) -> Audio {
+    let have = part.l.len();
+    if (pitch - 1.0).abs() < 1e-9 && (frames as f64 - have as f64).abs() <= AS_LONG_AS_THE_FILE * rate {
+        let mut same = Audio { l: part.l.clone(), r: part.r.clone() };
+        same.l.resize(frames, 0.0);
+        same.r.resize(frames, 0.0);
+        return same;
+    }
+    if how.fine {
+        match rubber_band(part, frames, pitch, rate, how.formant) {
+            Ok(copy) => return copy,
+            Err(why) => {
+                static SAID: std::sync::Once = std::sync::Once::new();
+                SAID.call_once(|| eprintln!("Sample: `fine: 1` wants Rubber Band, and {why}; using the built-in stretch"));
+            }
+        }
+    }
+    let mut input = Vec::with_capacity(have * 2);
+    for i in 0..have {
+        input.push(part.l[i]);
+        input.push(part.r[i]);
+    }
+    let mut output = vec![0.0f32; frames * 2];
+    let mut engine = signalsmith_stretch::Stretch::preset_default(2, rate as u32);
+    engine.set_transpose_factor(pitch as f32, None);
+    if how.formant {
+        engine.set_formant_factor(1.0, true);
+    }
+    if !engine.exact(&input, &mut output) {
+        return resampled(part, frames);
+    }
+    Audio { l: output.iter().step_by(2).copied().collect(), r: output.iter().skip(1).step_by(2).copied().collect() }
+}
+
+/// The same, by Rubber Band's finer engine: its command-line program,
+/// given the part as a file and asked for the length in seconds.
+fn rubber_band(part: &Audio, frames: usize, pitch: f64, rate: f64, formant: bool) -> Result<Audio, String> {
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let folder = std::env::temp_dir();
+    let given = folder.join(format!("weresocool_rb_{}_{run}_in.wav", std::process::id()));
+    let made = folder.join(format!("weresocool_rb_{}_{run}_out.wav", std::process::id()));
+    let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+    let write = || -> Result<(), hound::Error> {
+        let mut out = hound::WavWriter::create(&given, spec)?;
+        for i in 0..part.l.len() {
+            out.write_sample(part.l[i])?;
+            out.write_sample(part.r[i])?;
+        }
+        out.finalize()
+    };
+    write().map_err(|e| format!("the part could not be written for it ({e})"))?;
+    let mut command = std::process::Command::new("rubberband");
+    command.args(["-q", "--fine", "--ignore-clipping", "-D", &format!("{:.6}", frames as f64 / rate), "-f", &format!("{pitch:.6}")]);
+    if formant {
+        command.arg("--formant");
+    }
+    let ran = command.arg(&given).arg(&made).output();
+    let _ = std::fs::remove_file(&given);
+    let ran = ran.map_err(|e| format!("its program `rubberband` could not be run ({e})"))?;
+    let copy = if ran.status.success() { read_wav(&made, rate) } else { None };
+    let _ = std::fs::remove_file(&made);
+    let mut copy = copy.ok_or_else(|| format!("it failed: {}", String::from_utf8_lossy(&ran.stderr).trim()))?;
+    copy.l.resize(frames, 0.0);
+    copy.r.resize(frames, 0.0);
+    Ok(copy)
+}
+
+/// `part` played `speed` times as fast, as tape is: that much higher and
+/// that much shorter. Read between samples along a curve through four.
+fn at_tape_speed(part: &Audio, speed: f64) -> Audio {
+    let have = part.l.len();
+    let frames = ((have as f64 / speed).round() as usize).max(1);
+    let read = |channel: &[f32], at: f64| {
+        let i = at.floor() as isize;
+        let t = (at - i as f64) as f32;
+        let s = |k: isize| channel[(i + k).clamp(0, have as isize - 1) as usize];
+        let (a, b, c, d) = (s(-1), s(0), s(1), s(2));
+        b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+    };
+    Audio { l: (0..frames).map(|i| read(&part.l, i as f64 * speed)).collect(), r: (0..frames).map(|i| read(&part.r, i as f64 * speed)).collect() }
+}
+
+/// A part too short for the stretcher: read at another speed, as tape is.
+fn resampled(part: &Audio, frames: usize) -> Audio {
+    let have = part.l.len();
+    let read = |channel: &[f32], at: f64| {
+        let i = (at.floor() as usize).min(have - 1);
+        let j = (i + 1).min(have - 1);
+        let t = (at - i as f64) as f32;
+        channel[i] * (1.0 - t) + channel[j] * t
+    };
+    let step = have as f64 / frames.max(1) as f64;
+    Audio { l: (0..frames).map(|i| read(&part.l, i as f64 * step)).collect(), r: (0..frames).map(|i| read(&part.r, i as f64 * step)).collect() }
+}
+
+/// The copy of `def`'s part that is `frames` long at `pitch`, made once.
+fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) -> Option<Arc<Audio>> {
+    let pitch = (pitch * 4096.0).round() / 4096.0;
+    let frames = if def.hit { 0 } else { frames };
+    let key: CopyKey = (def.file.clone(), rate.to_bits(), def.from.to_bits() ^ def.part.0.to_bits().rotate_left(17), def.to.map_or(u64::MAX, f64::to_bits) ^ def.part.1.to_bits().rotate_left(29), frames, pitch.to_bits(), written(std::path::Path::new(&def.file)), (def.fine, def.formant, def.hit));
+    if let Some(have) = copies().lock().unwrap().get(&key) {
+        return Some(have);
+    }
+    let whole = match recording(&def.file, rate) {
+        Ok(whole) => whole,
+        Err(why) => {
+            eprintln!("Sample: `{}`: {why}", def.file);
+            return None;
+        }
+    };
+    let total = whole.l.len();
+    let part_from = ((def.from * rate).round() as usize).min(total);
+    let part_to = def.to.map_or(total, |t| ((t * rate).round() as usize).min(total));
+    let span = part_to.saturating_sub(part_from) as f64;
+    let from = part_from + (span * def.part.0.clamp(0.0, 1.0)).round() as usize;
+    let to = part_from + (span * def.part.1.clamp(0.0, 1.0)).round() as usize;
+    if to <= from || (frames == 0 && !def.hit) {
+        return None;
+    }
+    let cut = from > 0 || to < total;
+    let how = How { fine: def.fine, formant: def.formant };
+    let mut copy = if def.hit {
+        let part = Audio { l: whole.l[from..to].to_vec(), r: whole.r[from..to].to_vec() };
+        if (pitch - 1.0).abs() < 1e-9 || pitch <= 0.0 { part } else { at_tape_speed(&part, pitch) }
+    } else if cut {
+        stretch(&Audio { l: whole.l[from..to].to_vec(), r: whole.r[from..to].to_vec() }, frames, pitch, rate, how)
+    } else {
+        stretch(&whole, frames, pitch, rate, how)
+    };
+    if cut {
+        fade_edges(&mut copy);
+    }
+    let copy = Arc::new(copy);
+    copies().lock().unwrap().keep(key, copy.clone(), COPIES_KEPT);
+    Some(copy)
+}
+
+/// Make, ahead of time, the copy a note of `frames` at `freq` will ask
+/// for, so the note does not wait for it when it sounds.
+pub fn prepare(def: &SampleDef, frames: usize, freq: f64, rate: f64) {
+    let pitch = if def.root_hz > 0.0 { freq / def.root_hz } else { 1.0 };
+    let _ = copy_for(def, frames, pitch, rate);
+}
+
+struct Playing {
+    /// Where the copy's first sample is, on the piece clock.
+    start: u64,
+    gain: f32,
+    audio: Arc<Audio>,
+}
+
+pub struct SampleFx {
+    def: SampleDef,
+    sample_rate: f64,
+    playing: Vec<Playing>,
+    /// Where the next block should start; anywhere else is a seek.
+    expect: Option<u64>,
+}
+
+impl std::fmt::Debug for SampleFx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SampleFx").field("def", &self.def).field("playing", &self.playing.len()).finish()
+    }
+}
+
+impl SampleFx {
+    pub fn new(def: SampleDef, sample_rate: f64) -> Self {
+        SampleFx { def, sample_rate, playing: Vec::new(), expect: None }
+    }
+}
+
+impl Effect for SampleFx {
+    fn set_kind(&mut self, kind: &FxKind) {
+        if let FxKind::Sample(def) = kind {
+            if *def != self.def {
+                self.def = def.clone();
+            }
+        }
+    }
+
+    fn notes(&mut self, start_sample: u64, events: &[(usize, NoteEvent)]) {
+        for (at, note) in events {
+            let pitch = if self.def.root_hz > 0.0 { note.freq / self.def.root_hz } else { 1.0 };
+            if let Some(audio) = copy_for(&self.def, note.len, pitch, self.sample_rate) {
+                self.playing.push(Playing { start: start_sample + *at as u64, gain: note.gain as f32, audio });
+            }
+        }
+    }
+
+    fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, _note_start: u64) {
+        if self.expect.is_some_and(|e| e != start_sample) {
+            self.playing.retain(|p| p.start >= start_sample);
+        }
+        self.expect = Some(start_sample + l.len() as u64);
+        l.fill(0.0);
+        r.fill(0.0);
+        let end = start_sample + l.len() as u64;
+        for p in &self.playing {
+            let first = p.start.max(start_sample);
+            let last = (p.start + p.audio.l.len() as u64).min(end);
+            for at in first..last {
+                let out = (at - start_sample) as usize;
+                let src = (at - p.start) as usize;
+                l[out] += (p.audio.l[src] * p.gain) as f64;
+                r[out] += (p.audio.r[src] * p.gain) as f64;
+            }
+        }
+        self.playing.retain(|p| p.start + p.audio.l.len() as u64 > end);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(frames: usize, hz: f64, rate: f64) -> Audio {
+        let l: Vec<f32> = (0..frames).map(|i| (i as f64 * hz * std::f64::consts::TAU / rate).sin() as f32 * 0.5).collect();
+        Audio { r: l.clone(), l }
+    }
+
+    /// Zero crossings per second, halved: the pitch of a plain tone.
+    fn pitch_of(audio: &Audio, rate: f64) -> f64 {
+        let body = &audio.l[audio.l.len() / 4..audio.l.len() * 3 / 4];
+        let crossings = body.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        crossings as f64 * rate / body.len() as f64
+    }
+
+    #[test]
+    fn its_own_length_and_pitch_is_the_file_untouched() {
+        let part = tone(48_000, 220.0, 48_000.0);
+        let same = stretch(&part, 48_000, 1.0, 48_000.0, How::default());
+        assert_eq!(same.l, part.l);
+    }
+
+    #[test]
+    fn twice_as_long_is_the_same_pitch_and_twice_the_pitch_is_the_same_length() {
+        let rate = 48_000.0;
+        let part = tone(48_000, 220.0, rate);
+        let long = stretch(&part, 96_000, 1.0, rate, How::default());
+        assert_eq!(long.l.len(), 96_000);
+        assert!((pitch_of(&long, rate) - 220.0).abs() < 3.0, "pitch {}", pitch_of(&long, rate));
+        let high = stretch(&part, 48_000, 2.0, rate, How::default());
+        assert_eq!(high.l.len(), 48_000);
+        assert!((pitch_of(&high, rate) - 440.0).abs() < 6.0, "pitch {}", pitch_of(&high, rate));
+    }
+
+    #[test]
+    fn the_copies_longest_unused_go_first_when_there_are_too_many() {
+        let key = |n: usize| -> CopyKey { ("a.wav".into(), 0, 0, 0, n, 0, 0, (false, false, false)) };
+        let copy = || Arc::new(Audio { l: vec![0.0; 100], r: vec![0.0; 100] });
+        let mut copies = Copies::default();
+        copies.keep(key(1), copy(), 500);
+        copies.keep(key(2), copy(), 500);
+        assert!(copies.get(&key(1)).is_some(), "the first is used again");
+        copies.keep(key(3), copy(), 500);
+        assert!(copies.get(&key(2)).is_none(), "the second, longest unused, went");
+        assert!(copies.get(&key(1)).is_some() && copies.get(&key(3)).is_some());
+        assert_eq!(copies.samples, 400);
+    }
+
+    #[test]
+    fn a_recording_written_again_is_read_again() {
+        let path = std::env::temp_dir().join("weresocool_sample_written_again.wav");
+        let write = |value: i16, frames: usize| {
+            let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+            let mut out = hound::WavWriter::create(&path, spec).unwrap();
+            for _ in 0..frames {
+                out.write_sample(value).unwrap();
+            }
+            out.finalize().unwrap();
+        };
+        write(1000, 480);
+        let file = path.to_string_lossy().into_owned();
+        assert_eq!(recording(&file, 48_000.0).unwrap().l.len(), 480);
+        write(2000, 960);
+        let again = recording(&file, 48_000.0).unwrap();
+        assert_eq!(again.l.len(), 960);
+        assert!(again.l[0] > 0.05);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_note_a_hair_off_the_files_length_plays_the_file_as_it_is() {
+        let part = tone(48_000, 220.0, 48_000.0);
+        let near = stretch(&part, 48_030, 1.0, 48_000.0, How::default());
+        assert_eq!(near.l.len(), 48_030);
+        assert_eq!(near.l[..48_000], part.l[..]);
+    }
+
+    #[test]
+    fn formants_kept_is_still_the_pitch_and_length_asked_for() {
+        let rate = 48_000.0;
+        let part = tone(48_000, 220.0, rate);
+        let high = stretch(&part, 48_000, 1.5, rate, How { fine: false, formant: true });
+        assert_eq!(high.l.len(), 48_000);
+        assert!((pitch_of(&high, rate) - 330.0).abs() < 5.0, "pitch {}", pitch_of(&high, rate));
+    }
+
+    #[test]
+    fn without_rubber_band_the_finer_engine_falls_back_and_with_it_lands_right() {
+        let rate = 48_000.0;
+        let part = tone(48_000, 220.0, rate);
+        let long = stretch(&part, 72_000, 1.0, rate, How { fine: true, formant: false });
+        assert_eq!(long.l.len(), 72_000);
+        assert!((pitch_of(&long, rate) - 220.0).abs() < 3.0, "pitch {}", pitch_of(&long, rate));
+    }
+
+    #[test]
+    fn tape_twice_as_fast_is_an_octave_up_and_half_as_long() {
+        let rate = 48_000.0;
+        let fast = at_tape_speed(&tone(48_000, 220.0, rate), 2.0);
+        assert_eq!(fast.l.len(), 24_000);
+        assert!((pitch_of(&fast, rate) - 440.0).abs() < 6.0, "pitch {}", pitch_of(&fast, rate));
+    }
+}

@@ -163,6 +163,11 @@ pub enum Op {
     Portamento {
         m: Rational64,
     },
+    /// Pin the notes to one MIDI key of the `Plugin` already on the chain:
+    /// `terra | Key 36`.
+    Key {
+        key: Rational64,
+    },
     //
     Reverse,
     FInvert,
@@ -230,6 +235,20 @@ pub enum Op {
     /// Bus brick-wall limiter — see `crate::effects`.
     Limit {
         params: crate::effects::LimitParams,
+    },
+    /// A hosted instrument or effect on the bus — see `crate::effects::PluginParams`.
+    Plugin {
+        params: crate::effects::PluginParams,
+    },
+    /// `Video("rain.mp4")`: a rest as long as a film. It is what a piece
+    /// is fitted to so that it ends when the film does:
+    /// `main = { piece | FitLength film }` with `film = { Video("rain.mp4") }`.
+    Video {
+        file: String,
+    },
+    /// A recording as the note's sound: see `crate::effects::SampleParams`.
+    Sample {
+        params: crate::effects::SampleParams,
     },
     /// Bus modal resonator — see `crate::effects`.
     Resonator {

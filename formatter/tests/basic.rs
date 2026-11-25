@@ -43,7 +43,7 @@ fn a_reformat_keeps_the_visual_basis() {
     let input = "{ f: 220, l: 1, g: 1, p: 0, w: 1.6, h: 0.9, d: 2, light: (-1, 1, 0.3), background_color: #0a0908 }\n\nmain = { Fm 1 }";
     let result = format_source(input, &FormatConfig::default()).unwrap();
     assert!(
-        result.contains("{ f: 220, l: 1, g: 1, p: 0, w: 8/5, h: 9/10, d: 2, light: (-1, 1, 3/10), background_color: #0a0908 }"),
+        result.contains("{ f: 220, l: 1, g: 1, p: 0, w: 1.6, h: 0.9, d: 2, light: (-1, 1, 0.3), background_color: #0a0908 }"),
         "got: {result}"
     );
 }
@@ -217,4 +217,35 @@ main = {
     // Should be collapsed to one line
     assert!(result.contains("Overlay [Fm 1, Fm 2]"),
         "Single-line bracket content should be collapsed. Got:\n{}", result);
+}
+
+#[test]
+fn a_piece_in_the_visual_language_is_formatted() {
+    let input = "{ f: 220, l: 1, g: 1, p: 0 }\nfoo = {Seq [Fm 1,Fm 9/8,   Fm 5/4]|Lm 1/2}\nmain = {foo|Draw {Xa 1/2|Ta 0.2}   | Color [orange]}\n";
+    let result = format_source(input, &FormatConfig::default()).unwrap();
+    assert_eq!(
+        result,
+        "{ f: 220, l: 1, g: 1, p: 0 }\nfoo = { Seq [Fm 1, Fm 9/8, Fm 5/4] | Lm 1/2 }\nmain = { foo | Draw { Xa 1/2 | Ta 0.2 } | Color [orange] }\n"
+    );
+}
+
+#[test]
+fn a_raw_body_keeps_its_lines() {
+    let input = "main = {\n  ring\n  | Warp {\n      Raw {\n          if (a || b) { uv = uv*2.0; }\n            let x = 1;\n      }\n  }\n}\n";
+    let result = format_source(input, &FormatConfig::default()).unwrap();
+    assert_eq!(
+        result,
+        "main = {\n    ring\n    | Warp {\n        Raw {\n            if (a || b) { uv = uv*2.0; }\n              let x = 1;\n        }\n    }\n}\n"
+    );
+}
+
+#[test]
+fn call_args_on_their_own_lines_are_indented() {
+    let input = "{ f: 220, l: 1, g: 1/8, p: 0 }\n\nmelody(a, b) = { Seq [a, b] }\n\nmain = {\n    melody(\nFm 1, Color [red, blue],\n)\n    | Seq [AsIs, Reverse]\n}\n";
+    let out = format_source(input, &FormatConfig::default()).unwrap();
+    assert!(
+        out.contains("    melody(\n        Fm 1, Color [red, blue],\n    )\n    | Seq [AsIs, Reverse]"),
+        "{out}"
+    );
+    assert!(out.contains("melody(a, b) = { Seq [a, b] }"), "{out}");
 }

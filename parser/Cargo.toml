@@ -29,6 +29,7 @@ num-rational = "0.4"
 rand = { version="0.8", features=["std"]}
 path-clean = "1.0"
 uuid = { version = "1.11", features = ["v4"] }
+stacker = "0.1.25"
 
 [dev-dependencies]
 num-traits = "0.2"

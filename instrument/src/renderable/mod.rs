@@ -683,6 +683,14 @@ fn pointop_to_renderop(
 
     *time += point_op.l * basis.l;
 
+    if render_op.f > 0.0 && render_op.gain_scalar > 0.0 {
+        for fx in &render_op.effects {
+            if let FxKind::Sample(def) = &fx.kind {
+                weresocool_synth::sample_prepare(def, render_op.total_samples, render_op.f, sample_rate);
+            }
+        }
+    }
+
     render_op
 }
 
@@ -758,12 +766,23 @@ fn knob_terms(terms: &[weresocool_ast::KnobTerm], scale: f64) -> Vec<weresocool_
         .collect()
 }
 
+/// A plugin is one unit per `name` and `state`, whatever key each place in
+/// the piece pins its notes to and whatever the tempo.
+fn plugin_id(p: &weresocool_ast::PluginParams) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    ("Plugin", &p.name, &p.state).hash(&mut hasher);
+    hasher.finish()
+}
+
 fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[(f64, f64)]) -> FxDef {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     def.hash(&mut hasher);
     basis.l.hash(&mut hasher);
     basis.f.hash(&mut hasher);
-    let id = hasher.finish();
+    let id = match def {
+        EffectDef::Plugin(p) => plugin_id(p),
+        _ => hasher.finish(),
+    };
 
     let l_seconds = r_to_f64(basis.l);
     let f_hz = r_to_f64(basis.f);
@@ -874,6 +893,31 @@ fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl_ranges: &[
                 bits: signal(&p.bits, 1.0),
                 rate_hz: signal(&p.rate, f_hz),
                 mix: signal(&p.mix, 1.0),
+            })
+        }
+        EffectDef::Plugin(p) => {
+            let state = p.state.as_ref().map(|s| weresocool_synth::plugin_state_path(s).to_string_lossy().into_owned());
+            weresocool_synth::plugin_preload(&p.name, state.as_deref(), sample_rate);
+            FxKind::Plugin(weresocool_synth::PluginDef {
+            name: p.name.clone(),
+            state,
+            key: p.key.as_ref().map(|k| r_to_f64(k.base).round().clamp(0.0, 127.0) as u8),
+            bend: p.bend.as_ref().map_or(2.0, |b| r_to_f64(b.base)),
+            level: p.level.as_ref().map_or(Signal::constant(1.0), |g| signal(g, 1.0)),
+            params: p.params.iter().map(|(k, v)| (k.clone(), signal(v, 1.0))).collect(),
+            })
+        }
+        EffectDef::Sample(p) => {
+            let seconds = |r: &num_rational::Rational64| r_to_f64(*r);
+            FxKind::Sample(weresocool_synth::SampleDef {
+                file: weresocool_synth::sample_path(&p.file),
+                from: p.from.as_ref().map_or(0.0, seconds),
+                to: p.to.as_ref().map(seconds),
+                part: p.part.as_ref().map_or((0.0, 1.0), |(a, b)| (seconds(a), seconds(b))),
+                fine: p.fine,
+                formant: p.formant,
+                hit: p.hit,
+                root_hz: f_hz,
             })
         }
         EffectDef::Limit(p) => {

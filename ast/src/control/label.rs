@@ -71,6 +71,17 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
         Op::Crush { params } => opt_keys!("Crush", params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!("Grain", params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!("Limit", params, [gain, ceiling, release, lookahead]),
+        Op::Plugin { params } => {
+            let index = site("Plugin", counts);
+            for (key, p) in [("key", &mut params.key), ("bend", &mut params.bend), ("level", &mut params.level)] {
+                if let Some(p) = p { f(Site { op: "Plugin", index, key: Some(key) }, p); }
+            }
+            super::labelling_unit(Some((&params.name, params.state.as_deref())));
+            for (key, p) in params.params.iter_mut() {
+                f(Site { op: "Plugin", index, key: Some(crate::effects::intern(key)) }, p);
+            }
+            super::labelling_unit(None);
+        }
         Op::Resonator { params } => opt_keys!("Resonator", params, [fm, modes, decay, bright, spread, mix, drive, strike]),
         Op::Loop { chain, params } => {
             opt_keys!("Loop", params, [time, fm, gain, damp, drive, mix]);
@@ -167,6 +178,10 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
         Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::Plugin { params } => {
+            opt_keys!(params, [key, bend, level]);
+            for (_, p) in &params.params { f(ValueSite::Param(p)); }
+        }
         Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive, strike]),
         Op::Loop { chain, params } => {
             opt_keys!(params, [time, fm, gain, damp, drive, mix]);
@@ -269,6 +284,10 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
         Op::Crush { params } => opt_keys!(params, [bits, rate, mix]),
         Op::Grain { params } => opt_keys!(params, [size, density, pitch, spray, freeze, mix]),
         Op::Limit { params } => opt_keys!(params, [gain, ceiling, release, lookahead]),
+        Op::Plugin { params } => {
+            opt_keys!(params, [key, bend, level]);
+            for (_, p) in params.params.iter_mut() { p.rekey_draws(next); }
+        }
         Op::Resonator { params } => opt_keys!(params, [fm, modes, decay, bright, spread, mix, drive, strike]),
         Op::Loop { chain, params } => {
             opt_keys!(params, [time, fm, gain, damp, drive, mix]);

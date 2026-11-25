@@ -223,6 +223,33 @@ pub fn overlay(rule: crate::warp::ast::OverlayRule, mut layers: Vec<Vec<WarpOp>>
     WarpOp::Overlay { rule, layers }
 }
 
+/// The most copies a counted `Overlay` makes. Each copy is one more read of
+/// the picture, and copy k does the item's words k times.
+pub const OVERLAY_COUNT_MAX: usize = 64;
+
+/// `Overlay <rule> n [item]`: n copies of each item, copy k being the item
+/// done k times, so `Overlay 5 [Rz 1/5]` is five turns a fifth apart, as in
+/// a draw. Copy 0 is the picture as it is (an item that is its own image
+/// starts from that image instead).
+#[allow(clippy::needless_pass_by_value)]
+pub fn counted_overlay(rule: crate::warp::ast::OverlayRule, count: &str, layers: Vec<Vec<WarpOp>>) -> WarpOp {
+    let n = count.parse::<f64>().map(|c| c.max(1.0) as usize).unwrap_or(1).min(OVERLAY_COUNT_MAX);
+    let mut copies: Vec<Vec<WarpOp>> = Vec::with_capacity(n * layers.len());
+    for item in layers {
+        for k in 0..n {
+            copies.push(match item.as_slice() {
+                [WarpOp::Mute, WarpOp::Add(p)] => {
+                    let ops: Vec<WarpOp> = std::iter::repeat(p.ops.clone()).take(k).flatten().collect();
+                    sourced_item(WarpPipeline { source: p.source.clone(), ops })
+                }
+                _ if k == 0 => vec![WarpOp::AsIs],
+                _ => std::iter::repeat(item.clone()).take(k).flatten().collect(),
+            });
+        }
+    }
+    overlay(rule, copies)
+}
+
 // ── Set ────────────────────────────────────────────────────────────────────
 
 /// `Set F (…)`. Inside the expression the field's own name means "this
@@ -242,4 +269,18 @@ pub fn set(field: crate::warp::ast::Chan, mut value: Vec<WarpExpr>) -> WarpOp {
         own(v, &field);
     }
     WarpOp::Set { field, value }
+}
+
+/// `Color [name]` in a warp: a `Tint` by that colour's r, g, b. `Err` says
+/// the word is not a colour.
+pub fn colour_tint(name: &str) -> Result<WarpOp, String> {
+    use weresocool_ast::{color::ColorValue, CssOrHex};
+    let written = if name.starts_with('#') { CssOrHex::Hex(name.to_string()) } else { CssOrHex::Css(name.to_string()) };
+    match weresocool_ast::color::parse_color_set(vec![written], None) {
+        Ok(ColorValue::ColorSet { colors, .. }) if !colors.is_empty() => {
+            let c = &colors[0];
+            Ok(WarpOp::Tint(WarpExpr::Lit(c.r), WarpExpr::Lit(c.g), WarpExpr::Lit(c.b)))
+        }
+        _ => Err(format!("`{name}` is not a colour")),
+    }
 }

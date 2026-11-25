@@ -568,6 +568,37 @@ resolve_opt_fields!(ResonatorParams, [fm, modes, decay, bright, spread, mix, dri
 resolve_opt_fields!(CrushParams, [bits, rate, mix]);
 resolve_opt_fields!(GrainParams, [size, density, pitch, spray, freeze, mix]);
 resolve_opt_fields!(LimitParams, [gain, ceiling, release, lookahead]);
+impl ResolveLater for PluginParams {
+    fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
+        let mut out = self.clone();
+        if let Some(p) = &self.key { out.key = Some(p.resolve(env, ctx, visit)?); }
+        if let Some(p) = &self.bend { out.bend = Some(p.resolve(env, ctx, visit)?); }
+        if let Some(p) = &self.level { out.level = Some(p.resolve(env, ctx, visit)?); }
+        for (i, (_, p)) in self.params.iter().enumerate() {
+            out.params[i].1 = p.resolve(env, ctx, visit)?;
+        }
+        Ok(out)
+    }
+    fn steps_by_visit(&self, env: &ValueEnv) -> bool {
+        [&self.key, &self.bend, &self.level].iter().any(|p| p.as_ref().is_some_and(|p| p.steps_by_visit(env)))
+            || self.params.iter().any(|(_, p)| p.steps_by_visit(env))
+    }
+}
+
+/// A name that lives as long as the program: a plugin's parameter keys are
+/// only known when the piece is read, and a knob's site holds a `&'static str`.
+pub fn intern(name: &str) -> &'static str {
+    static NAMES: std::sync::Mutex<std::collections::BTreeSet<&'static str>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    match names.get(name) {
+        Some(known) => known,
+        None => {
+            let kept: &'static str = Box::leak(name.to_string().into_boxed_str());
+            names.insert(kept);
+            kept
+        }
+    }
+}
 impl ResolveLater for Placement {
     fn resolve_later(&self, env: &ValueEnv, ctx: &RandCtx, visit: u64) -> Result<Self, String> {
         let mut out = self.clone();
@@ -1524,6 +1555,129 @@ pub struct LimitParams {
     pub lookahead: Option<ModParam>,
 }
 
+/// `Plugin { name: "Neutone Terra", state: "kit", key: 36 }` — somebody
+/// else's instrument or effect on the bus: an Audio Unit, found by `name`.
+///
+/// An instrument plays the notes routed into it (their own sound is
+/// replaced); an effect processes their audio. `state` is a saved setting
+/// beside the piece (`kit.aupreset`), made with `kintaro plugin`. `key` pins
+/// the notes written here to one MIDI key (a drum pad); without it a note is
+/// the nearest key bent to its exact pitch, `bend` being the unit's bend
+/// range in semitones (2 unless told; 0 sends none). `gain` scales what
+/// comes back.
+///
+/// Any other key is one of the unit's OWN parameters, by its name in lower
+/// case with `_` for everything that is not a letter or a digit (`Pad 1 X`
+/// is `pad_1_x`), in the unit's own range; `kintaro plugin "name"` lists
+/// them. They take what any bus key takes: a knob, an Lfo.
+///
+/// One unit per `name` and `state`: places in the piece that differ only in
+/// `key` or in the parameters they set play the same unit.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct PluginParams {
+    pub name: String,
+    pub state: Option<String>,
+    pub key: Option<ModParam>,
+    pub bend: Option<ModParam>,
+    /// The stage's own output level. Not `gain`: units have one of their own.
+    pub level: Option<ModParam>,
+    /// The unit's own parameters, as written, in the order written.
+    #[serde(default)]
+    pub params: Vec<(String, ModParam)>,
+}
+
+/// `Sample("take.wav")`: a recording as the note's sound. The file is read
+/// from beside the piece.
+///
+/// The note becomes as long as the recording, so on its own it plays
+/// through once at the pitch it was recorded at. From there length and
+/// pitch are the note's, and independent: `Lm 2` plays it twice as slowly
+/// at the same pitch, `Fm 2` an octave up at the same length, `FitLength
+/// bar` fits it to a bar. `from` and `to`, in seconds, take a part of it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
+pub struct SampleParams {
+    pub file: String,
+    pub from: Option<Rational64>,
+    pub to: Option<Rational64>,
+    /// The share of that this note plays, when the note was cut out of a
+    /// longer one (`ModBy` cuts a note at each of its steps): from 0 to 1.
+    /// Not written in a piece.
+    #[serde(default)]
+    pub part: Option<(Rational64, Rational64)>,
+    /// `fine: 1`: stretch with Rubber Band's finer engine, when it is
+    /// installed, in place of the built-in one.
+    #[serde(default)]
+    pub fine: bool,
+    /// `formant: 1`: a shift in pitch leaves the formants where they were,
+    /// so a voice moved up or down is still that voice.
+    #[serde(default)]
+    pub formant: bool,
+    /// `hit: 1`: a sound struck by the note, as a drum is. The note keeps
+    /// its own length, the recording plays at its own speed from where the
+    /// note starts and rings to its end, and `Fm` tunes it as tape does,
+    /// higher being shorter.
+    #[serde(default)]
+    pub hit: bool,
+}
+
+impl SampleParams {
+    /// The note this is on was cut: it keeps `from..to` of what it played.
+    pub fn keep(&mut self, from: Rational64, to: Rational64) {
+        let (a, b) = self.part.unwrap_or((Rational64::from_integer(0), Rational64::from_integer(1)));
+        self.part = Some((a + (b - a) * from, a + (b - a) * to));
+    }
+}
+
+/// How long a recording is, in seconds, by the path written in the piece.
+/// The synth, which reads audio files, gives this to the language.
+pub type SecondsOf = fn(&str) -> Result<f64, String>;
+
+static SECONDS_OF: std::sync::RwLock<Option<SecondsOf>> = std::sync::RwLock::new(None);
+
+pub fn set_sample_seconds(read: SecondsOf) {
+    if let Ok(mut slot) = SECONDS_OF.write() {
+        *slot = Some(read);
+    }
+}
+
+impl SampleParams {
+    /// The seconds of the recording this plays: `from` to `to`, or all of
+    /// it. `None` when nothing here can read audio files.
+    pub fn seconds(&self) -> Result<Option<f64>, String> {
+        if self.hit {
+            return Ok(None);
+        }
+        let Some(read) = SECONDS_OF.read().ok().and_then(|slot| *slot) else { return Ok(None) };
+        let whole = read(&self.file).map_err(|why| format!("Sample(\"{}\"): {why}", self.file))?;
+        let f = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
+        let from = self.from.map(f).unwrap_or(0.0).clamp(0.0, whole);
+        let to = self.to.map(f).unwrap_or(whole).clamp(0.0, whole);
+        if to <= from {
+            return Err(format!("Sample(\"{}\"): nothing between {from} and {to} seconds; the recording is {whole:.3} seconds long", self.file));
+        }
+        Ok(Some(to - from))
+    }
+}
+
+static FILM_SECONDS_OF: std::sync::RwLock<Option<SecondsOf>> = std::sync::RwLock::new(None);
+
+/// How long a film is, in seconds, by the path written in the piece. The
+/// host that shows films gives this to the language.
+pub fn set_film_seconds(read: SecondsOf) {
+    if let Ok(mut slot) = FILM_SECONDS_OF.write() {
+        *slot = Some(read);
+    }
+}
+
+/// The length of the film a piece names, or `None` when nothing here can
+/// read films.
+pub fn film_seconds(file: &str) -> Result<Option<f64>, String> {
+    let Some(read) = FILM_SECONDS_OF.read().ok().and_then(|slot| *slot) else { return Ok(None) };
+    read(file).map(Some).map_err(|why| format!("Video(\"{file}\"): {why}"))
+}
+
+pub const PLUGIN_KEYS: &[&str] = &["name", "state", "key", "bend", "level"];
+
 /// What a `Mod` moves. `Fm` and `Fa` both reach the note's frequency; the
 /// difference is only whether depth was written as a ratio of `f` or in Hz.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize, Default)]
@@ -1837,6 +1991,8 @@ pub enum EffectDef {
     Room(RoomParams),
     Resonator(ResonatorParams),
     Loop(LoopParams),
+    Plugin(PluginParams),
+    Sample(SampleParams),
 }
 
 /// LEGACY. `At { x: 1/2, y: 0, z: 2 }` is `Xa 1/2 | Ya 0 | Za 1 | Binaural`:

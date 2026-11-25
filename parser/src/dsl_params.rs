@@ -607,15 +607,23 @@ fn substitute_mapped(body: &str, params: &[String], args: &[String]) -> (String,
 }
 
 /// Is this argument arithmetic at its top level — an operator outside every
-/// bracket — and not a chain of ops (`|`)?
+/// bracket — and not a chain of ops (`|`)? A sign written against its number
+/// after a space (`Ya -0.005`) is not an operator.
 fn needs_brackets(arg: &str) -> bool {
     let (mut depth, mut op) = (0i32, false);
-    for b in arg.bytes() {
+    let bytes = arg.as_bytes();
+    let is_sign = |i: usize| {
+        matches!(bytes[i], b'-' | b'+')
+            && i > 0
+            && bytes[i - 1].is_ascii_whitespace()
+            && bytes.get(i + 1).is_some_and(|c| !c.is_ascii_whitespace())
+    };
+    for (i, &b) in bytes.iter().enumerate() {
         match b {
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
             b'|' if depth == 0 => return false,
-            b'+' | b'-' | b'*' | b'/' if depth == 0 => op = true,
+            b'+' | b'-' | b'*' | b'/' if depth == 0 && !is_sign(i) => op = true,
             _ => {}
         }
     }
@@ -665,7 +673,8 @@ fn is_line_comment(bytes: &[u8], i: usize) -> bool {
         && ((bytes[i] == b'/' && bytes[i + 1] == b'/') || (bytes[i] == b'-' && bytes[i + 1] == b'-'))
 }
 
-/// Split on top-level commas (paren/bracket/brace-depth aware). `""` → `[]`.
+/// Split on top-level commas (paren/bracket/brace-depth aware). `""` → `[]`;
+/// a trailing comma adds no argument.
 fn split_args(s: &str) -> Vec<String> {
     let s = s.trim();
     if s.is_empty() {
@@ -686,7 +695,10 @@ fn split_args(s: &str) -> Vec<String> {
             _ => {}
         }
     }
-    args.push(s[start..].trim().to_string());
+    let last = s[start..].trim();
+    if !last.is_empty() || args.is_empty() {
+        args.push(last.to_string());
+    }
     args
 }
 
@@ -748,6 +760,25 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_trailing_comma_adds_no_argument() {
+        assert_eq!(split_args("Fm 1, Color [red, blue],"), vec!["Fm 1", "Color [red, blue]"]);
+        assert_eq!(split_args("a,\n"), vec!["a"]);
+        assert_eq!(split_args(""), Vec::<String>::new());
+        let src = "part(a, b) = { a | b }\nmain = { part(\n    Fm 1,\n    Color [red, blue],\n) }\n";
+        assert!(expand(src).is_ok());
+    }
+
+    #[test]
+    fn an_op_with_a_negative_number_goes_in_bare() {
+        assert!(!needs_brackets("Ya -0.005"));
+        assert!(!needs_brackets("Fm +2"));
+        assert!(needs_brackets("1 - k"));
+        assert!(needs_brackets("1-k"));
+        assert!(needs_brackets("Tau / 3"));
+        assert!(needs_brackets("2 * -k"));
+    }
 
     #[test]
     fn a_warp_with_no_source_is_spliced_where_it_is_called() {

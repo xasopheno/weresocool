@@ -22,7 +22,7 @@ match {
     "X", "Y", "Z", "Random", "Noise", "Width", "Height",
 
     // Note field names (matched after `Note .`)
-    "x", "y", "z", "l", "t", "gain", "voice",
+    "x", "y", "z", "l", "t", "dt", "gain", "voice",
 
     // Moves
     "Xa", "Ya", "Za", "Xm", "Ym", "Zm", "Sm", "Smx", "Smy", "Smz", "Rx", "Ry", "Rz",
@@ -220,6 +220,8 @@ Factor: DrawExpr = {
         DrawExpr::Noise(v)
     },
     "Mod" <name:Name> => DrawExpr::LoopName(name),
+    // a named value of the piece (`sway = ^0..0.1`); the host looks it up
+    <name:Name> => DrawExpr::Field(name),
     "Tau"   => DrawExpr::Lit(std::f32::consts::TAU),
     <f:UnaryFn> "(" <a:Expr> ")" => DrawExpr::Call(f, vec![a]),
     <f:BinaryFn> "(" <a:Expr> "," <b:Expr> ")" => DrawExpr::Call(f, vec![a, b]),
@@ -245,11 +247,13 @@ Factor: DrawExpr = {
             vec![DrawExpr::Note(NoteField::Event), span]);
         DrawExpr::Bin(BinOp::Add, Box::new(a), Box::new(wrapped))
     },
-    "Cycle" "(" <n:Expr> ")" => DrawExpr::Call(MathFn::Wrap,
-        vec![DrawExpr::Note(NoteField::Event), n]),
-    // cycle(<name>) — 0→1 phase through a named audio cycle (time-sibling of
-    // cycle(n)); resolved against the length env like `mod`.
-    "Cycle" "(" <name:Name> ")" => DrawExpr::LoopPhase(name),
+    // `Cycle(n)` walks 0, 1, … n-1. `Cycle(<name>)` is the 0→1 phase through
+    // a named audio cycle (its time-sibling), resolved against the length env
+    // like `Mod`: a bare name here is that, not a named value.
+    "Cycle" "(" <n:Expr> ")" => match n {
+        DrawExpr::Field(name) if name != "Width" && name != "Height" => DrawExpr::LoopPhase(name),
+        n => DrawExpr::Call(MathFn::Wrap, vec![DrawExpr::Note(NoteField::Event), n]),
+    },
     // Randomness — deterministic per-note (hashed from count):
     "Rand" "(" <s:Expr> ")" => DrawExpr::Rand(Box::new(s)),
     "Choose" "(" "[" <first:Expr> <rest:("," <Expr>)*> "]" ")" => {
@@ -278,6 +282,7 @@ NoteFieldName: NoteField = {
     "z"     => NoteField::Z,
     "l"     => NoteField::L,
     "t"     => NoteField::T,
+    "dt"    => NoteField::Dt,
     // `gain` is what brush-wgsl has always called `z`. One field, one
     // meaning, two spellings — the alias keeps both working while the
     // grammar knows they are the same thing.
