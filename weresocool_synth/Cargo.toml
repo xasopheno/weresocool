@@ -12,8 +12,12 @@ weresocool_shared = { path = "../shared", version = "^2.0.0" }
 weresocool_ast = { path = "../ast", version = "^2.0.0", default-features=false }
 num-rational = "0.4.1"
 serde = { version = "1.0.164", features = ["derive"] }
-signalsmith-stretch = "0.1.3"
 hound = "3.5"
 
 [features]
 default=[]
+
+# The stretch engine is C++: it is built for a machine, not for the browser,
+# which stretches with the plain one in `effects/sample.rs`.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+signalsmith-stretch = "0.1.3"

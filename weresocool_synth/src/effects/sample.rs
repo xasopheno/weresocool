@@ -238,6 +238,13 @@ fn stretch(part: &Audio, frames: usize, pitch: f64, rate: f64, how: How) -> Audi
             }
         }
     }
+    by_the_engine(part, frames, pitch, rate, how).unwrap_or_else(|| plain_stretch(part, frames, pitch))
+}
+
+/// Signalsmith Stretch, where it is built: everywhere but the browser.
+#[cfg(not(target_arch = "wasm32"))]
+fn by_the_engine(part: &Audio, frames: usize, pitch: f64, rate: f64, how: How) -> Option<Audio> {
+    let have = part.l.len();
     let mut input = Vec::with_capacity(have * 2);
     for i in 0..have {
         input.push(part.l[i]);
@@ -249,10 +256,85 @@ fn stretch(part: &Audio, frames: usize, pitch: f64, rate: f64, how: How) -> Audi
     if how.formant {
         engine.set_formant_factor(1.0, true);
     }
-    if !engine.exact(&input, &mut output) {
+    engine.exact(&input, &mut output).then(|| Audio { l: output.iter().step_by(2).copied().collect(), r: output.iter().skip(1).step_by(2).copied().collect() })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn by_the_engine(_part: &Audio, _frames: usize, _pitch: f64, _rate: f64, _how: How) -> Option<Audio> {
+    None
+}
+
+/// How long a grain of the plain stretch is, and how far either side of
+/// where it should start it may be moved to line up with the last one.
+const GRAIN: usize = 2048;
+const REACH: usize = 384;
+
+/// A stretch and shift with nothing but this file: the browser's, and the
+/// engine's stand-in when a part is too short for it. The length is made
+/// by laying overlapping grains of the part down at a new spacing, each
+/// slid to where it best continues the one before; the pitch by making it
+/// `pitch` times too long first and then playing that at tape speed.
+/// Plainer than the engine: it can flutter on a held note and soften an
+/// attack.
+fn plain_stretch(part: &Audio, frames: usize, pitch: f64) -> Audio {
+    let pitch = if pitch > 0.0 { pitch } else { 1.0 };
+    let long = ((frames as f64 * pitch).round() as usize).max(1);
+    let spaced = respaced(part, long);
+    let mut out = if (pitch - 1.0).abs() < 1e-9 { spaced } else { at_tape_speed(&spaced, pitch) };
+    out.l.resize(frames, 0.0);
+    out.r.resize(frames, 0.0);
+    out
+}
+
+/// `part` made `frames` long at its own pitch, grain by grain.
+fn respaced(part: &Audio, frames: usize) -> Audio {
+    let have = part.l.len();
+    if have < GRAIN * 2 || frames < GRAIN * 2 {
         return resampled(part, frames);
     }
-    Audio { l: output.iter().step_by(2).copied().collect(), r: output.iter().skip(1).step_by(2).copied().collect() }
+    let hop = GRAIN / 2;
+    let window: Vec<f32> = (0..GRAIN).map(|i| (0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / GRAIN as f64).cos()) as f32).collect();
+    let mono: Vec<f32> = part.l.iter().zip(&part.r).map(|(a, b)| 0.5 * (a + b)).collect();
+    let mut out = Audio { l: vec![0.0; frames + GRAIN], r: vec![0.0; frames + GRAIN] };
+    let mut laid = vec![0.0f32; frames + GRAIN];
+    let step = have as f64 / frames as f64;
+    let mut last_from: Option<usize> = None;
+    let mut to = 0;
+    while to < frames {
+        let wanted = ((to as f64 * step) as usize).min(have - GRAIN);
+        let from = match last_from {
+            None => wanted,
+            Some(last) => {
+                let carries_on = (last + hop).min(have - GRAIN);
+                let (low, high) = (wanted.saturating_sub(REACH), (wanted + REACH).min(have - GRAIN));
+                let mut best = (f32::MIN, wanted);
+                let mut at = low;
+                while at <= high {
+                    let alike: f32 = (0..hop).step_by(4).map(|i| mono[at + i] * mono[carries_on + i]).sum();
+                    if alike > best.0 {
+                        best = (alike, at);
+                    }
+                    at += 8;
+                }
+                best.1
+            }
+        };
+        for i in 0..GRAIN {
+            out.l[to + i] += part.l[from + i] * window[i];
+            out.r[to + i] += part.r[from + i] * window[i];
+            laid[to + i] += window[i];
+        }
+        last_from = Some(from);
+        to += hop;
+    }
+    for i in 0..frames {
+        let weight = laid[i].max(1e-3);
+        out.l[i] /= weight;
+        out.r[i] /= weight;
+    }
+    out.l.truncate(frames);
+    out.r.truncate(frames);
+    out
 }
 
 /// The same, by Rubber Band's finer engine: its command-line program,
@@ -535,5 +617,20 @@ mod tests {
         let fast = at_tape_speed(&tone(48_000, 220.0, rate), 2.0);
         assert_eq!(fast.l.len(), 24_000);
         assert!((pitch_of(&fast, rate) - 440.0).abs() < 6.0, "pitch {}", pitch_of(&fast, rate));
+    }
+
+    #[test]
+    fn the_plain_stretch_lands_on_the_length_and_pitch_asked_for() {
+        let rate = 48_000.0;
+        let part = tone(48_000, 220.0, rate);
+        let long = plain_stretch(&part, 96_000, 1.0);
+        assert_eq!(long.l.len(), 96_000);
+        assert!((pitch_of(&long, rate) - 220.0).abs() < 4.0, "pitch {}", pitch_of(&long, rate));
+        let high = plain_stretch(&part, 48_000, 1.5);
+        assert_eq!(high.l.len(), 48_000);
+        assert!((pitch_of(&high, rate) - 330.0).abs() < 6.0, "pitch {}", pitch_of(&high, rate));
+        let body = &long.l[24_000..72_000];
+        let peak = body.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!((peak - 0.5).abs() < 0.08, "its level is kept: peak {peak}");
     }
 }
