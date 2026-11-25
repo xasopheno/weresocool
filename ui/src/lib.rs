@@ -18,6 +18,7 @@
 //! and [`control_surface`] which arranges them.
 
 pub mod clock;
+pub mod grade;
 pub mod meters;
 pub mod panels;
 pub mod prefs;
