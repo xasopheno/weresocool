@@ -10,7 +10,7 @@ use crate::draw::grammar_helpers as h;
 /// pretty source-context display across all kintaro DSLs.
 pub use crate::dsl_parse_error::DslParseError as ParseError;
 
-pub fn parse_pipeline_lalrpop(src: &str) -> Result<DrawPipeline, ParseError> {
+pub fn parse_pipeline(src: &str) -> Result<DrawPipeline, ParseError> {
     let rewritten = h::preprocess(src);
     let pipeline = PipelineParser::new()
         .parse(&rewritten)
@@ -26,9 +26,12 @@ pub fn parse_pipeline_lalrpop(src: &str) -> Result<DrawPipeline, ParseError> {
 /// which is how wgsl ended up with its own dialect (quoted strings, an
 /// uppercase-vs-lowercase lexer split, `Cycle` handled by a text rewrite).
 /// This is that missing entry point.
-pub fn parse_expr_lalrpop(src: &str) -> Result<DrawExpr, ParseError> {
+pub fn parse_expr(src: &str) -> Result<DrawExpr, ParseError> {
     let rewritten = h::preprocess(src);
     ExprParser::new()
         .parse(&rewritten)
         .map_err(|e| ParseError::from_lalrpop("expression", e, &rewritten))
 }
+
+/// The names these had while a hand-written parser stood beside the grammar.
+pub use self::{parse_expr as parse_expr_lalrpop, parse_pipeline as parse_pipeline_lalrpop};

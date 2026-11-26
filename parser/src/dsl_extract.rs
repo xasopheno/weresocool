@@ -66,6 +66,52 @@ fn find_matching(bytes: &[u8], open: usize, opener: u8, closer: u8) -> Option<us
     None
 }
 
+/// The def a host writes beside a piece to measure its loop: `main` again,
+/// with the slot its recorded layers sit in left empty.
+pub const LOOP_LENGTH_COPY: &str = "__daw_len";
+
+/// The def a host writes beside a piece for its live monitor: `main` again,
+/// with the monitor in the slot.
+pub const MONITOR_COPY: &str = "__monitor_main";
+
+/// The def whose body `def` repeats, when `def` is one a host writes beside
+/// a piece ([`LOOP_LENGTH_COPY`], [`MONITOR_COPY`]).
+///
+/// A copy is there for its length or its sound. A visual clause in it is
+/// the clause of the def it repeats, written once: the extractors give it
+/// that def's names, so a note through the copy carries the tags it would
+/// carry through the original, and they count it no second time. It adds
+/// no warp to a chain, makes no brush, and defines no draw of its own.
+pub fn repeats_the_body_of(def: &str) -> Option<&'static str> {
+    matches!(def, LOOP_LENGTH_COPY | MONITOR_COPY).then_some("main")
+}
+
+/// The names a copy's clauses go by: those of the def it repeats, when that
+/// def has been read and has as many clauses. `None` for any other def.
+pub fn names_a_copy_borrows(
+    def: &str,
+    clauses: usize,
+    names_for_def: &std::collections::HashMap<String, Vec<String>>,
+) -> Option<Vec<String>> {
+    repeats_the_body_of(def)
+        .and_then(|original| names_for_def.get(original))
+        .filter(|names| names.len() == clauses)
+        .cloned()
+}
+
+/// Where each body copy in `source` sits, as `(open brace, close brace)`.
+pub fn spans_of_body_copies(source: &str) -> Vec<(usize, usize)> {
+    let bytes = source.as_bytes();
+    [LOOP_LENGTH_COPY, MONITOR_COPY]
+        .iter()
+        .filter_map(|name| {
+            let written = format!("\n{name} = {{");
+            let open = source.find(&written)? + written.len() - 1;
+            find_matching_brace(bytes, open).map(|close| (open, close))
+        })
+        .collect()
+}
+
 /// Given the offset of an opening `{`, the offset of its matching `}`.
 pub fn find_matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
     find_matching(bytes, open, b'{', b'}')

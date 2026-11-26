@@ -9,7 +9,7 @@ use weresocool::interpretable::InputType::Filename;
 use weresocool::manager::prepare_render_outside;
 use weresocool::manager::RenderManager;
 use weresocool::portaudio::create_portaudio_stream;
-use weresocool::ui::were_so_cool_logo;
+use weresocool::banner::were_so_cool_logo;
 
 pub enum Play {
     Once,

@@ -7,6 +7,7 @@ use std::{
 };
 use weresocool_error::Error;
 pub mod ext;
+mod control_slots;
 mod get_length_ratio;
 pub mod helpers;
 mod normalize;

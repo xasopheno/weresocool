@@ -1,7 +1,7 @@
 use crate::{
     generation::{csv::get_length_op4d_1d, to_csv, to_json_file, Normalizer},
     manager::VisualizationAdapter,
-    ui::printed,
+    banner::printed,
     write::{write_composition_to_mp3, write_composition_to_wav},
 };
 use std::path::PathBuf;

@@ -7,7 +7,9 @@
 
 pub mod ast;
 pub mod bodies;
-pub mod parser_lalrpop;
+pub mod parser;
+/// The old name of [`parser`].
+pub use parser as parser_lalrpop;
 pub mod preprocess;
 
 // The lalrpop-generated parser for the draw DSL.
@@ -28,5 +30,5 @@ pub const TAG_PREFIX: &str = "kdraw_";
 
 pub use ast::*;
 pub use bodies::find_bodies;
-pub use parser_lalrpop::{parse_pipeline_lalrpop as parse_pipeline, ParseError};
+pub use parser::{parse_pipeline, ParseError};
 pub use preprocess::{extract_draws, Preprocessed, PreprocessError};

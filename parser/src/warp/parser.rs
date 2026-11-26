@@ -9,14 +9,14 @@ use crate::warp::warp_grammar::{OpsOnlyPipelineParser, PipelineParser, PipelineW
 /// pretty source-context display across all kintaro DSLs.
 pub use crate::dsl_parse_error::DslParseError as ParseError;
 
-pub fn parse_pipeline_lalrpop(src: &str) -> Result<WarpPipeline, ParseError> {
+pub fn parse_pipeline(src: &str) -> Result<WarpPipeline, ParseError> {
     PipelineParser::new()
         .parse(src)
         .map_err(|e| ParseError::from_lalrpop("warp", e, src))
 }
 
 /// Parse a warp body that may begin with a `state { name: chan, ... }` block.
-pub fn parse_pipeline_with_state_lalrpop(
+pub fn parse_pipeline_with_state(
     src: &str,
 ) -> Result<(Vec<(String, Chan)>, WarpPipeline), ParseError> {
     PipelineWithStateParser::new()
@@ -27,11 +27,17 @@ pub fn parse_pipeline_with_state_lalrpop(
 /// Parse an ops-only warp body (no source — implicit `Prev`). Used by the
 /// inline `| warp { … }` form and by `background` bodies that start straight
 /// at an op (`Raw { … } | Bloom …`).
-pub fn parse_ops_only_lalrpop(src: &str) -> Result<WarpPipeline, ParseError> {
+pub fn parse_ops_only(src: &str) -> Result<WarpPipeline, ParseError> {
     OpsOnlyPipelineParser::new()
         .parse(src)
         .map_err(|e| ParseError::from_lalrpop("warp", e, src))
 }
+
+/// The names these had while a hand-written parser stood beside the grammar.
+pub use self::{
+    parse_ops_only as parse_ops_only_lalrpop, parse_pipeline as parse_pipeline_lalrpop,
+    parse_pipeline_with_state as parse_pipeline_with_state_lalrpop,
+};
 
 #[cfg(test)]
 mod tests {
@@ -43,9 +49,9 @@ mod tests {
     /// those 17 keep working under.
     #[test]
     fn fields_and_state_are_the_same_block() {
-        let a = parse_pipeline_with_state_lalrpop("fields { pigment: RGB, height: Sx } Prev")
+        let a = parse_pipeline_with_state("fields { pigment: RGB, height: Sx } Prev")
             .expect("fields parses");
-        let b = parse_pipeline_with_state_lalrpop("state { pigment: RGB, height: Sx } Prev")
+        let b = parse_pipeline_with_state("state { pigment: RGB, height: Sx } Prev")
             .expect("state still parses");
         assert_eq!(a, b);
         assert_eq!(a.0.len(), 2);
@@ -57,7 +63,7 @@ mod tests {
     /// composer calling a channel `fields`.
     #[test]
     fn the_keyword_is_still_usable_as_a_field_name() {
-        let (names, _) = parse_pipeline_with_state_lalrpop("fields { fields: Sx } Prev")
+        let (names, _) = parse_pipeline_with_state("fields { fields: Sx } Prev")
             .expect("parses");
         assert_eq!(names[0].0, "fields");
     }
@@ -65,10 +71,10 @@ mod tests {
     /// A file is a source like any other: its path is kept as written.
     #[test]
     fn a_picture_and_a_film_are_sources() {
-        let film = parse_pipeline_lalrpop("Video(\"clips/rain.mp4\") | Rz 0.02").expect("a film parses");
+        let film = parse_pipeline("Video(\"clips/rain.mp4\") | Rz 0.02").expect("a film parses");
         assert_eq!(film.source, crate::warp::Source::Media("clips/rain.mp4".to_string()));
         assert_eq!(film.ops.len(), 1);
-        let still = parse_pipeline_lalrpop("Image(\"wall.png\")").expect("a picture parses");
+        let still = parse_pipeline("Image(\"wall.png\")").expect("a picture parses");
         assert_eq!(still.source, crate::warp::Source::Media("wall.png".to_string()));
     }
 
@@ -76,7 +82,7 @@ mod tests {
     /// and refuses a key it does not have.
     #[test]
     fn a_colour_pass_keeps_its_keys_in_the_order_written() {
-        let graded = parse_pipeline_lalrpop("Scene | ColorGrade { contrast: 1.2, exposure: 0.5 }").expect("parses");
+        let graded = parse_pipeline("Scene | ColorGrade { contrast: 1.2, exposure: 0.5 }").expect("parses");
         match &graded.ops[0] {
             crate::warp::WarpOp::ColorGrade(keys) => {
                 let names: Vec<&str> = keys.iter().map(|(k, _)| k.as_str()).collect();
@@ -84,8 +90,8 @@ mod tests {
             }
             other => panic!("not a colour pass: {other:?}"),
         }
-        assert!(parse_pipeline_lalrpop("Scene | ColorGrade").is_ok());
-        assert!(parse_pipeline_lalrpop("Scene | ColorGrade { brightness: 1 }").is_err());
-        assert!(parse_pipeline_lalrpop("Scene | ColorGrade { gain: 1, gain: 2 }").is_err());
+        assert!(parse_pipeline("Scene | ColorGrade").is_ok());
+        assert!(parse_pipeline("Scene | ColorGrade { brightness: 1 }").is_err());
+        assert!(parse_pipeline("Scene | ColorGrade { gain: 1, gain: 2 }").is_err());
     }
 }

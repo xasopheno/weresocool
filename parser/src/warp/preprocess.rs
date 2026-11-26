@@ -6,9 +6,9 @@
 //! and return the parsed defs alongside.
 
 use super::ast::{WarpBlendMode, WarpDef, WarpPipeline};
-use super::parser_lalrpop::ParseError;
-use super::parser_lalrpop::parse_pipeline_lalrpop as parse_pipeline;
-use super::parser_lalrpop::parse_pipeline_with_state_lalrpop as parse_pipeline_with_state;
+use super::parser::ParseError;
+use super::parser::parse_pipeline;
+use super::parser::parse_pipeline_with_state;
 use crate::dsl_extract::{
     collect_refs, extract_defs, find_matching_brace, is_ident_byte, is_ident_start,
     matches_keyword, skip_ws, DefBlock, DefError,
@@ -383,7 +383,8 @@ fn strip_chain_warp_ops(
     let mut weak_brushes: Vec<(String, u32)> = Vec::new();
     for name in &def_order {
         if let Some(d) = defs.get(name) {
-            if !d.has_color && !d.warp_tags.is_empty() {
+            let is_a_copy = crate::dsl_extract::repeats_the_body_of(name).is_some();
+            if !d.has_color && !d.warp_tags.is_empty() && !is_a_copy {
                 weak_brushes.push((name.clone(), WEAK_BRUSH_BASE + weak_brushes.len() as u32));
             }
         }
@@ -406,6 +407,10 @@ fn strip_chain_warp_ops(
     let mut names_for_def: HashMap<String, Vec<String>> = HashMap::new();
     for name in &def_order {
         let Some(info) = defs.get(name) else { continue };
+        if let Some(borrowed) = crate::dsl_extract::names_a_copy_borrows(name, info.warp_tags.len(), &names_for_def) {
+            names_for_def.insert(name.clone(), borrowed);
+            continue;
+        }
         let mut resolved: Vec<String> = Vec::with_capacity(info.warp_tags.len());
         for (i, tag) in info.warp_tags.iter().enumerate() {
             resolved.push(match tag {
@@ -465,6 +470,7 @@ fn strip_chain_warp_ops(
             if comp_name == leaf_name { continue }
             let Some(comp_info) = defs.get(comp_name) else { continue };
             if comp_info.has_color { continue }
+            if crate::dsl_extract::repeats_the_body_of(comp_name).is_some() { continue }
             let comp_names = names_for_def.get(comp_name);
             if comp_names.map_or(true, |v| v.is_empty()) { continue }
             if reaches(comp_name, leaf_name, &defs) {

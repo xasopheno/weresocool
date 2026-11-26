@@ -42,7 +42,7 @@ use crate::palette::PaletteExtract;
 use crate::surface_dsl::preprocess::SurfacePreprocessed;
 use crate::text_def::ast::TextDef;
 use crate::{
-    camera, canvas, color_def, draw, dsl_compose, dsl_imports, dsl_let, dsl_params, dsl_surface,
+    camera, canvas, color_def, draw, dsl_compose, dsl_imports, dsl_let, dsl_params, draw_warp_ops,
     layer, light, palette, surface_dsl, text_def, warp,
 };
 use std::path::Path;
@@ -434,8 +434,8 @@ impl Piece {
         match stage {
             Stage::Imports => {}
             Stage::SurfaceSpelling => {
-                dsl_surface::check(&self.text).map_err(one_line)?;
-                self.text = dsl_surface::lower(&self.text);
+                draw_warp_ops::check(&self.text).map_err(one_line)?;
+                self.text = draw_warp_ops::lower(&self.text);
                 self.sources.as_written = self.snapshot();
             }
             Stage::Templates => {
@@ -580,7 +580,7 @@ mod tests {
             );
             let Some(keyword) = stage.keyword() else { continue };
             assert!(
-                has_the_word(&dsl_surface::lower(&piece), keyword),
+                has_the_word(&draw_warp_ops::lower(&piece), keyword),
                 "the test piece has no `{keyword}` def, so it proves nothing about {stage:?}"
             );
             assert!(

@@ -12,7 +12,9 @@ pub mod compose;
 // The lalrpop-generated parser for the warp DSL.
 // Grammar source: `src/warp/warp_grammar.lalrpop` (compiled by build.rs).
 pub mod grammar_helpers;
-pub mod parser_lalrpop;
+pub mod parser;
+/// The old name of [`parser`].
+pub use parser as parser_lalrpop;
 lalrpop_util::lalrpop_mod!(
     #[allow(clippy::all)]
     #[allow(dead_code)]

@@ -14,7 +14,9 @@ pub mod dsl_imports;
 pub mod dsl_compose;
 pub mod dsl_let;
 pub mod dsl_params;
-pub mod dsl_surface;
+pub mod draw_warp_ops;
+/// The old name of [`draw_warp_ops`].
+pub use draw_warp_ops as dsl_surface;
 pub mod dsl_parse_error;
 pub mod camera;
 pub mod canvas;

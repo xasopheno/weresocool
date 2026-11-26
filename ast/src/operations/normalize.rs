@@ -1,5 +1,5 @@
 use crate::datagen::{csv2d_to_normalform, mod_1d::csv1d_to_normalform};
-use crate::effects::ResolveLater;
+use crate::effects::{EffectDef, ResolveLater};
 use crate::operations::Rational64;
 use crate::operations::{
     helpers::*, substitute::insert_function_args, GetLengthRatio, NormalForm, Normalize, Substitute, Defs,
@@ -9,6 +9,21 @@ use num_rational::Ratio;
 use num_traits::CheckedMul;
 use weresocool_error::Error;
 use weresocool_shared::lossy_rational_mul;
+
+/// A bus stage as it lands on the points it is piped onto: its numbers
+/// resolved at this visit (a cell's element, a draw's roll), then the
+/// stage added to the end of every point's chain.
+fn put_on_the_bus<P: ResolveLater>(
+    input: &mut NormalForm,
+    defs: &Defs,
+    params: &P,
+    stage: fn(P) -> EffectDef,
+) -> Result<(), Error> {
+    let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+    let stage = stage(params);
+    input.fmap_mut(|op| op.effects.push(stage.clone()));
+    Ok(())
+}
 
 impl Normalize for Op {
     #[allow(clippy::cognitive_complexity)]
@@ -212,50 +227,15 @@ impl Normalize for Op {
                 }
             }
 
-            Op::Reverb { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Reverb(params.clone())))
-            }
-
-            Op::Delay { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Delay(params.clone())))
-            }
-
-            Op::Filter { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Filter(params.clone())))
-            }
-
-            Op::Drive { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Drive(params.clone())))
-            }
-
-            Op::Ring { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Ring(params.clone())))
-            }
-
-            Op::Comb { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Comb(params.clone())))
-            }
-
-            Op::Crush { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Crush(params.clone())))
-            }
-
-            Op::Grain { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Grain(params.clone())))
-            }
-
-            Op::Plugin { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Plugin(params.clone())))
-            }
+            Op::Reverb { params } => put_on_the_bus(input, defs, params, EffectDef::Reverb)?,
+            Op::Delay { params } => put_on_the_bus(input, defs, params, EffectDef::Delay)?,
+            Op::Filter { params } => put_on_the_bus(input, defs, params, EffectDef::Filter)?,
+            Op::Drive { params } => put_on_the_bus(input, defs, params, EffectDef::Drive)?,
+            Op::Ring { params } => put_on_the_bus(input, defs, params, EffectDef::Ring)?,
+            Op::Comb { params } => put_on_the_bus(input, defs, params, EffectDef::Comb)?,
+            Op::Crush { params } => put_on_the_bus(input, defs, params, EffectDef::Crush)?,
+            Op::Grain { params } => put_on_the_bus(input, defs, params, EffectDef::Grain)?,
+            Op::Plugin { params } => put_on_the_bus(input, defs, params, EffectDef::Plugin)?,
 
             Op::Video { file } => {
                 let l = *defs.basis_l.numer() as f64 / *defs.basis_l.denom() as f64;
@@ -277,15 +257,8 @@ impl Normalize for Op {
                 input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Sample(params.clone())))
             }
 
-            Op::Limit { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Limit(params.clone())))
-            }
-
-            Op::Resonator { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Resonator(params.clone())))
-            }
+            Op::Limit { params } => put_on_the_bus(input, defs, params, EffectDef::Limit)?,
+            Op::Resonator { params } => put_on_the_bus(input, defs, params, EffectDef::Resonator)?,
 
 
             // The stages inside are normalized on a unit point of their
@@ -356,10 +329,7 @@ impl Normalize for Op {
 
             // A stage like `Reverb`; what makes it a room is what the mixer
             // feeds it, not where it sits.
-            Op::Room { params } => {
-                let params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                input.fmap_mut(|op| op.effects.push(crate::effects::EffectDef::Room(params.clone())))
-            }
+            Op::Room { params } => put_on_the_bus(input, defs, params, EffectDef::Room)?,
 
             Op::Wavefolder {
                 threshold,

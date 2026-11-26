@@ -1,5 +1,5 @@
 use super::{composition_to_vec_timed_op, op4d::normalize_op4d_1d, vec_timed_op_to_vec_op4d, Op4D};
-use crate::{ui::banner, write::write_composition_to_csv};
+use crate::{banner::banner, write::write_composition_to_csv};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use weresocool_ast::{NormalForm, Defs};

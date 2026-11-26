@@ -43,11 +43,12 @@ impl Voice {
         }
     }
 
+    /// Whether this voice's side of `op` is silent: the left for voice 0,
+    /// the right for any other, as [`Voice::current_gain_from_op`] reads it.
     pub fn silence_next<Op: SynthOp>(&self, op: &Op) -> bool {
         match self.index {
             0 => op.next_left_silent(),
-            1 => op.next_right_silent(),
-            _ => unimplemented!(),
+            _ => op.next_right_silent(),
         }
     }
 

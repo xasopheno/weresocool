@@ -219,7 +219,7 @@ impl BusTree {
         let quiet_limit = (QUIET_SECONDS * self.sample_rate) as usize;
 
         for key in keys {
-            let mut node = self.nodes.remove(&key).expect("key came from the map");
+            let Some(mut node) = self.nodes.remove(&key) else { continue };
             let mut out = std::mem::replace(&mut node.input, StereoWaveform::new_empty());
             let fed = node.fed_this_block || !is_silent(&out);
             // The block in slices, one per note that starts in it: the

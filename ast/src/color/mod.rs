@@ -246,6 +246,15 @@ impl Hash for Color {
 
 impl Eq for Color {}
 
+/// What a colour set with no colours in it gives: opaque black, as
+/// [`ColorValue::extract_color`] gives for one. Said once on stderr, since
+/// a generator is asked for a colour per note and cannot return an error.
+fn the_colour_of_an_empty_set(kind: &str) -> Color {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| eprintln!("[color] an empty {kind} has no colour to give: using black"));
+    Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+}
+
 #[derive(Clone, Debug)]
 pub struct RandColor;
 
@@ -289,8 +298,8 @@ impl GenColor for RandColorSet {
     fn generate_color(&self) -> Color {
         self.colors
             .choose(&mut rand::thread_rng())
-            .expect("Color choice failed")
-            .clone()
+            .cloned()
+            .unwrap_or_else(|| the_colour_of_an_empty_set("colour set"))
     }
     fn update(&mut self) {}
 }
@@ -319,8 +328,8 @@ impl GenColor for ColorSet {
     fn generate_color(&self) -> Color {
         self.colors
             .choose(&mut rand::thread_rng())
-            .expect("Color choice failed")
-            .clone()
+            .cloned()
+            .unwrap_or_else(|| the_colour_of_an_empty_set("colour set"))
     }
     fn update(&mut self) {}
 }
@@ -352,9 +361,10 @@ impl<'a> GradientColor {
 impl GenColor for GradientColor {
     fn generate_color(&self) -> Color {
         let position: f32 = thread_rng().gen_range(0.0..1.0);
-        let [r, g, b, a] = css::gradient_at(&self.stops, position)
-            .expect("GradientColor needs at least one color");
-        Color { r, g, b, a }
+        match css::gradient_at(&self.stops, position) {
+            Some([r, g, b, a]) => Color { r, g, b, a },
+            None => the_colour_of_an_empty_set("gradient"),
+        }
     }
 
     fn update(&mut self) {}
@@ -666,5 +676,29 @@ impl ColorDistribution {
     /// Check if this is the default (pure random) distribution
     pub fn is_random(&self) -> bool {
         self.gradient.is_none()
+    }
+}
+
+#[cfg(test)]
+mod empty_set_tests {
+    use super::*;
+
+    const BLACK: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
+
+    #[test]
+    fn a_colour_set_with_no_colours_gives_black() {
+        assert_eq!(ColorSet { colors: Vec::new() }.generate_color(), BLACK);
+        assert_eq!(RandColorSet::init(0).generate_color(), BLACK);
+    }
+
+    #[test]
+    fn a_gradient_with_no_stops_gives_black() {
+        assert_eq!(GradientColor::init(Vec::<&str>::new()).generate_color(), BLACK);
+    }
+
+    #[test]
+    fn a_colour_set_with_one_colour_gives_it() {
+        let red = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+        assert_eq!(ColorSet { colors: vec![red.clone()] }.generate_color(), red);
     }
 }

@@ -47,27 +47,29 @@ impl Scale {
 
 pub fn csv2d_to_normalform(filename: &str, scales: Vec<Scale>) -> Result<Term, Error> {
     let data = get_data2d(filename.into())?;
-    Ok(csv_data_to_normal_form(&data, scales, &file_name(filename)?))
+    csv_data_to_normal_form(&data, scales, &file_name(filename)?)
 }
 
-fn csv_data_to_normal_form(data: &[Vec<f32>], scales: Vec<Scale>, filename: &str) -> Term {
-    // let mut buffer = RingBuffer::<f32>::new(50);
-
-    let point_ops: Vec<Term> = data
+/// One note per row, in sequence. A row with too few columns is an error
+/// that names the file and the row.
+fn csv_data_to_normal_form(data: &[Vec<f32>], scales: Vec<Scale>, filename: &str) -> Result<Term, Error> {
+    let point_ops = data
         .iter()
-        .map(|value| {
-            point_to_point_op(
-                value, None, // Some(&mut buffer),
-                &scales, filename,
-            )
+        .enumerate()
+        .map(|(row, value)| {
+            point_to_point_op(value, None, &scales, filename).map_err(|reason| {
+                Error::with_msg(format!("Csv2d {}, row {}: {}", filename, row + 1, reason))
+            })
         })
-        .collect();
+        .collect::<Result<Vec<Term>, Error>>()?;
 
-    Term::Op(Op::Sequence {
+    Ok(Term::Op(Op::Sequence {
         operations: point_ops,
-    })
+    }))
 }
 
+/// A float as a rational, to eight decimal places. A number that is not
+/// finite, or too large to hold at that precision, is zero.
 pub fn f32_to_rational(mut float: f32) -> Rational64 {
     if !float.is_finite() || float > 100_000_000.0 {
         float = 0.0
@@ -75,21 +77,36 @@ pub fn f32_to_rational(mut float: f32) -> Rational64 {
     let float_string = format!("{:.8}", float);
     let decimal = float_string.split('.').collect::<Vec<&str>>()[1];
     let den = i64::pow(10, decimal.len() as u32);
-    let num = i64::from_str(&float_string.replace('.', ""))
-        .unwrap_or_else(|_| panic!("error converting {} to i64", float_string));
+    let num = i64::from_str(&float_string.replace('.', "")).unwrap_or(0);
 
     Ratio::new(num, den)
 }
 
+/// One row of a 2d data file as a note: its first column a frequency to
+/// add, scaled by the first scale, and its second a length. `Err` says what
+/// the row or the scales are missing.
 fn point_to_point_op(
     point: &[f32],
     buffer: Option<&mut RingBuffer<f32>>,
     scales: &[Scale],
     filename: &str,
-) -> Term {
+) -> Result<Term, String> {
     let mut nameset = NameSet::new();
     nameset.insert(filename.to_string());
-    let result: Vec<f32> = scales.iter().enumerate().map(|(i, _s)| point[i]).collect();
+    if scales.len() < 2 {
+        return Err(format!(
+            "a 2d data file is read with two scales, a frequency and a length; {} given",
+            scales.len()
+        ));
+    }
+    if point.len() < scales.len() {
+        return Err(format!(
+            "{} columns, and {} are read",
+            point.len(),
+            scales.len()
+        ));
+    }
+    let result: &[f32] = &point[..scales.len()];
 
     let mut fa = result[0];
     if let Some(b) = buffer {
@@ -102,7 +119,7 @@ fn point_to_point_op(
 
     let lm = result[1];
 
-    Term::Op(Op::Compose {
+    Ok(Term::Op(Op::Compose {
         operations: vec![
             Term::Op(Op::TransposeA {
                 a: ModParam::constant(scales[0].apply(fa)),
@@ -111,7 +128,7 @@ fn point_to_point_op(
                 m: f32_to_rational(lm).into(),
             }),
         ],
-    })
+    }))
 }
 
 /// The last component of a data file's path: the name its points carry.

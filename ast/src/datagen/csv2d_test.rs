@@ -29,7 +29,8 @@ mod csv2d_tests {
                 },
             ],
             "2d_test_data.csv",
-        );
+        )
+        .unwrap();
         let expected = Term::Op(Op::Compose {
             operations: vec![
                 Term::Op(Op::TransposeA {
@@ -59,7 +60,7 @@ mod csv2d_tests {
             },
         ];
 
-        let result = csv_data_to_normal_form(&csv_data, scales, "2d_test_data.csv");
+        let result = csv_data_to_normal_form(&csv_data, scales, "2d_test_data.csv").unwrap();
         let expected = Term::Op(Op::Sequence {
             operations: vec![
                 Term::Op(Op::Compose {
@@ -148,5 +149,36 @@ mod csv2d_tests {
             ],
         });
         assert_eq!(result, expected);
+    }
+
+    fn a_frequency_and_a_length() -> Vec<Scale> {
+        vec![
+            Scale { axis: Axis::F, value: Rational64::new(2, 1) },
+            Scale { axis: Axis::L, value: Rational64::new(1, 2) },
+        ]
+    }
+
+    #[test]
+    fn a_row_with_too_few_columns_is_an_error_that_names_the_row() {
+        let rows = vec![vec![1.0, 1.0], vec![1.0]];
+        let error = csv_data_to_normal_form(&rows, a_frequency_and_a_length(), "short.csv").unwrap_err();
+        let said = error.to_string();
+        assert!(said.contains("short.csv"), "{said}");
+        assert!(said.contains("row 2"), "{said}");
+        assert!(said.contains("1 columns"), "{said}");
+    }
+
+    #[test]
+    fn a_data_file_read_with_one_scale_is_an_error() {
+        let one_scale = vec![Scale { axis: Axis::F, value: Rational64::new(2, 1) }];
+        assert!(point_to_point_op(&[1.0, 2.0], None, &one_scale, "a.csv").is_err());
+        assert!(point_to_point_op(&[1.0, 2.0], None, &[], "a.csv").is_err());
+    }
+
+    #[test]
+    fn a_number_too_large_to_hold_is_zero() {
+        assert_eq!(f32_to_rational(-1.0e30), Rational64::new(0, 1));
+        assert_eq!(f32_to_rational(f32::NAN), Rational64::new(0, 1));
+        assert_eq!(f32_to_rational(1.5), Rational64::new(3, 2));
     }
 }

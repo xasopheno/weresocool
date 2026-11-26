@@ -105,9 +105,9 @@ pub fn extract_layers(source: &str) -> Result<LayerExtract, String> {
         // starts from its own last frame (`Prev`). Tried first: a warp's body
         // with no source means "what was piped in", which a layer has none of.
         let (state_names, pipeline) =
-            match crate::warp::parser_lalrpop::parse_ops_only_lalrpop(&body) {
+            match crate::warp::parser::parse_ops_only(&body) {
                 Ok(p) => (Vec::new(), p),
-                Err(_) => match crate::warp::parser_lalrpop::parse_pipeline_with_state_lalrpop(&body)
+                Err(_) => match crate::warp::parser::parse_pipeline_with_state(&body)
                 {
                     Ok(parsed) => parsed,
                     Err(first_err) => {
@@ -140,6 +140,8 @@ pub fn extract_layers(source: &str) -> Result<LayerExtract, String> {
             .collect();
         let s = String::from_utf8_lossy(&shadow).into_owned();
         let b = s.as_bytes();
+        let copies = crate::dsl_extract::spans_of_body_copies(&s);
+        let in_a_copy = |at: usize| copies.iter().any(|(open, close)| *open < at && at < *close);
         for name in &names {
             let mut from = 0;
             while let Some(at) = find_keyword(&s, name, from) {
@@ -166,6 +168,7 @@ pub fn extract_layers(source: &str) -> Result<LayerExtract, String> {
                     .map(str::to_string)
                     .filter(|t| is_ident(t));
                 match target {
+                    Some(_) if in_a_copy(at) => {}
                     Some(t) => attachments.push((t, name.clone())),
                     None => eprintln!(
                         "[background] `| {}` attachment: couldn't find the def it's piped \

@@ -40,7 +40,7 @@ pub struct LayerInjection {
 /// A loop-length anchor def (= `main` with the slot neutralized) so the monitor
 /// can `FitLength` to the whole loop without depending on itself (no circular
 /// FitLength).
-const FIT_ANCHOR: &str = "__daw_len";
+const FIT_ANCHOR: &str = weresocool_parser::dsl_extract::LOOP_LENGTH_COPY;
 
 /// Build the injection from the store: a `Perform` voice per non-muted layer,
 /// plus a live mic monitor (`Fm Mic.f | Gm Mic.g`) for the armed palette sound (if any). The layers
@@ -129,7 +129,7 @@ pub const MONITOR_DEF: &str = "__monitor";
 /// EXACTLY the treatment a frozen layer will get at that position (downstream
 /// wgsl / gain / pitch ops). rm_mon renders only the `#daw_monitor`-tagged
 /// voices filtered out of this def's NormalForm.
-pub const MONITOR_MAIN: &str = "__monitor_main";
+pub const MONITOR_MAIN: &str = weresocool_parser::dsl_extract::MONITOR_COPY;
 
 /// The `#tag` marking the monitor's ops inside `__monitor_main` (provenance —
 /// how build_monitor_voices separates the monitor from the rest of main).
@@ -224,6 +224,12 @@ pub fn events_to_normalform(events: &[Event]) -> NormalForm {
 /// placed in `main` (so they inherit whatever wraps that position — level, warp,
 /// wgsl). If the slot isn't in `main`, fall back to appending it as a sibling.
 /// Returns the source unchanged if there are no layers (or `main` can't be found).
+///
+/// The two helper defs written here repeat `main`'s body, visual clauses
+/// and all: the loop-length anchor and, when a sound is armed, the monitor's
+/// `main`. They carry the names the front end knows as body copies
+/// (`weresocool_parser::dsl_extract::repeats_the_body_of`), so a warp, draw
+/// or layer clause in them is read as `main`'s and counted once.
 pub fn apply_injection(source: &str, inj: &LayerInjection) -> String {
     let Some((open, close)) = super::push::find_def_braces(source, "main") else {
         return source.to_string();

@@ -105,7 +105,7 @@ pub fn expand(source: &str) -> Result<String, String> {
 pub fn expand_mapped(source: &str) -> Result<(String, Origin), String> {
     // The surface (`Draw { … }`, `name = { Draw { … } }`) read into the
     // spelling everything below takes. Same length, so `Origin` is unmoved.
-    let lowered = crate::dsl_surface::lower(source);
+    let lowered = crate::draw_warp_ops::lower(source);
     let source = lowered.as_str();
     let (mut src, mut templates, cut) = extract_templates(source)?;
     // The library: built-in templates, taken only where the piece has not
@@ -304,7 +304,7 @@ pub const PRELUDE: &str = include_str!("../std/prelude.socool");
 
 fn prelude() -> &'static HashMap<String, Template> {
     static T: std::sync::OnceLock<HashMap<String, Template>> = std::sync::OnceLock::new();
-    T.get_or_init(|| extract_templates(&crate::dsl_surface::lower(PRELUDE)).map(|(_, t, _)| t).unwrap_or_default())
+    T.get_or_init(|| extract_templates(&crate::draw_warp_ops::lower(PRELUDE)).map(|(_, t, _)| t).unwrap_or_default())
 }
 
 /// Does the piece define `name` itself — `name = {`, `name(…) = {`, or after

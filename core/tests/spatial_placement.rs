@@ -15,8 +15,18 @@ use weresocool_shared::Settings;
 const HEAD: &str = "{ f: 220, l: 1, g: 1, p: 0 }\n";
 
 fn render(body: &str) -> (Vec<f64>, Vec<f64>) {
+    render_under(HEAD, body)
+}
+
+/// As [`render`], with every draw in the piece pinned by `rand_seed`, so a
+/// test of what a draw does reads the same rolls on every run.
+fn render_with_the_draws_pinned(rand_seed: u32, body: &str) -> (Vec<f64>, Vec<f64>) {
+    render_under(&format!("{{ f: 220, l: 1, g: 1, p: 0, rand_seed: {rand_seed} }}\n"), body)
+}
+
+fn render_under(head: &str, body: &str) -> (Vec<f64>, Vec<f64>) {
     Settings::init(48_000.0, 1024);
-    let src = format!("{HEAD}main = {{ {body} }}\n");
+    let src = format!("{head}main = {{ {body} }}\n");
     let (nf, basis, mut defs) = match InputType::Language(&src)
         .make(RenderType::NfBasisAndTable, None)
         .expect("parses")
@@ -237,7 +247,7 @@ fn a_drum_is_placed_like_any_note_and_a_draw_moves_each_hit() {
     assert!(rms(&r) > rms(&l) * 1.4, "on the right: l {} r {}", rms(&l), rms(&r));
     let (l, r) = render("Snare crush | Xa -1 | Binaural | Lm 1/2");
     assert!(rms(&l) > rms(&r) * 1.4, "on the left: l {} r {}", rms(&l), rms(&r));
-    let (l, r) = render("Snare crush | Xa Rr(-1..1) | Binaural | Lm 1/2 | Repeat 6");
+    let (l, r) = render_with_the_draws_pinned(1, "Snare crush | Xa Rr(-1..1) | Binaural | Lm 1/2 | Repeat 6");
     let n = 24_000;
     let sides: Vec<f64> = (0..6).map(|h| rms(&r[h * n..(h + 1) * n]) / rms(&l[h * n..(h + 1) * n])).collect();
     assert!(sides.iter().any(|s| *s > 1.2) && sides.iter().any(|s| *s < 1.0 / 1.2), "some hits left, some right: {sides:?}");

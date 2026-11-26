@@ -1,7 +1,7 @@
 use super::{csv::get_length_op4d_1d, op4d::normalize_op4d_1d, TimedOp};
 use crate::{
     generation::Op4D,
-    ui::{banner, printed},
+    banner::{banner, printed},
     write::write_composition_to_json,
 };
 use num_rational::Rational64;

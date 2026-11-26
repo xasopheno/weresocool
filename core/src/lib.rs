@@ -9,5 +9,8 @@ pub mod manager;
 #[cfg(feature = "app")]
 pub mod portaudio;
 pub mod renderable;
-pub mod ui;
+/// The banner and the lines the command line prints as it works.
+pub mod banner;
+/// The old name of [`banner`].
+pub use banner as ui;
 pub mod write;

@@ -6,7 +6,7 @@ use weresocool::interpretable::InputType::Language;
 use weresocool::manager::prepare_render_outside;
 use weresocool::manager::RenderManager;
 use weresocool::portaudio::create_portaudio_stream;
-use weresocool::ui::were_so_cool_logo;
+use weresocool::banner::were_so_cool_logo;
 
 pub fn demo() -> Result<(), Error> {
     were_so_cool_logo(Some("Playing"), Some("Demo".to_owned()));
