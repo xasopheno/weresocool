@@ -69,6 +69,7 @@ impl TimedOp {
             color_mix: self.ext.visual.color_distribution.mix,
             // A TimedOp does not carry position; the live adapter does.
             pos: None,
+            place: None,
         }
     }
 

@@ -34,25 +34,26 @@ flow(scale, amount) = {
 }
 
 -- ── SHAPES ─────────────────────────────────────────────────────────────────
--- Figures with names. Each is built about the mark it is given (on a voice:
--- the note) and leaves the mark's life alone, so it goes beside a draw that
--- sets `Lm`, `Vm`, `Direction` or a fade. Counts first, sizes after.
+-- Figures with names, each written as a `Brush`: the marks of one note.
+-- Every move in a shape is measured from the note, so shapes piped on a
+-- voice build one figure about the note: `| ring(12, 0.1) | mirror()` is the
+-- ring and its mirror image, `| line(8, 0.2, 0) | mirror() | rings(3, 0.6)`
+-- a line, its image, and both again at 0.6 and 0.36 of the size. A shape
+-- leaves the mark's life alone, so it goes beside a block that sets `Lm`,
+-- `Vm`, `Direction` or a fade. Counts first, sizes after.
 --
--- Each is a bracket, and a bracket's moves are about the mark the OUTERMOST
--- bracket was given. So on a voice `| ring(12, 0.1) | burst(5, 4, 0.03)` is
--- a burst at every ring point, and the three that take the figure so far
--- (`rings`, `mirror`, `echo`) take it whole, about the note, when they share
--- a bracket with it: `Overlay [line(8, 0.2, 0) | mirror() | rings(3, 0.6)]`.
+-- Called inside a `Draw` or a `Brush` block, a shape's words join that block
+-- and are read by its rule.
 
 -- n marks from the note to the point (x, y), both ends drawn
-line(n, x, y) = { Draw { Overlay n [(0, 0)..(x, y)] } }
+line(n, x, y) = { Brush { Overlay n [(0, 0)..(x, y)] } }
 
 -- a row of n marks, `gap` apart, centred on the note
-dots(n, gap) = { Draw { Overlay n [Xa ((1 - n) * gap / 2)..((n - 1) * gap / 2)] } }
+dots(n, gap) = { Brush { Overlay n [Xa ((1 - n) * gap / 2)..((n - 1) * gap / 2)] } }
 
 -- nx by ny marks, `gap` apart both ways, centred on the note
 grid(nx, ny, gap) = {
-    Draw {
+    Brush {
         Overlay nx [Xa ((1 - nx) * gap / 2)..((nx - 1) * gap / 2)]
         | Overlay ny [Ya ((1 - ny) * gap / 2)..((ny - 1) * gap / 2)]
     }
@@ -60,28 +61,29 @@ grid(nx, ny, gap) = {
 
 -- n marks on a circle of radius r, centred on the note. `0..<1` stops one
 -- step short of the whole turn, so the last mark does not land on the first.
-ring(n, r) = { Draw { Overlay n [Xa r | Rz 0..<1] } }
+ring(n, r) = { Brush { Overlay n [Xa r | Rz 0..<1] } }
 
 -- part of that circle: n marks from `from` turns round to `to`, both ends
 -- drawn
-arc(n, r, from, to) = { Draw { Overlay n [Xa r | Rz from..to] } }
+arc(n, r, from, to) = { Brush { Overlay n [Xa r | Rz from..to] } }
 
 -- n spokes out from the note, each of m marks, the last one `len` away. A
 -- spoke starts one step out, so the spokes do not pile n marks on the centre.
-burst(n, m, len) = { Draw { Overlay [Overlay m [Xa (len / m)..len] | Overlay n [Rz 0..<1]] } }
+burst(n, m, len) = { Brush { Overlay [Overlay m [Xa (len / m)..len] | Overlay n [Rz 0..<1]] } }
 
 -- n marks winding out from the note to radius r, over `turns` turns
-spiral(n, r, turns) = { Draw { Overlay n [Xa 0..r | Rz 0..turns] } }
+spiral(n, r, turns) = { Brush { Overlay n [Xa 0..r | Rz 0..turns] } }
 
--- the figure so far, k times, each `ratio` the size of the one before
-rings(k, ratio) = { Draw { Overlay k [Sm ratio] } }
+-- the figure so far, k times, each `ratio` the size of the one before:
+-- where the marks are from the note, and the marks themselves
+rings(k, ratio) = { Brush { Overlay k [Xm ratio | Ym ratio | Sm ratio] } }
 
--- the figure so far and its mirror image, left for right
-mirror() = { Draw { Overlay [AsIs, Xm -1] } }
+-- the figure so far and its mirror image, left for right, about the note
+mirror() = { Brush { Overlay [AsIs, Xm -1] } }
 
 -- the figure so far, n times, each born `dt` later than the one before.
 -- (`Lm` scales delays too: write the life first and the echo after it.)
-echo(n, dt) = { Draw { Overlay n [Ta dt] } }
+echo(n, dt) = { Brush { Overlay n [Ta dt] } }
 
 -- swirl without sinks: the image moved along the curl of a slow noise field
 -- — it stirs, and nothing piles up or thins out. `amount` is how far per

@@ -211,13 +211,13 @@ fn format_statement(text: &str) -> String {
     out
 }
 
-/// Old spellings are the sound language's: a `Draw { }` or `Warp { }` has
-/// its own words (`Ta` there is born-later, not a transpose), so those
-/// blocks pass through untouched.
+/// Old spellings are the sound language's: a `Draw { }`, `Brush { }` or
+/// `Warp { }` has its own words (`Ta` there is born-later, not a
+/// transpose), so those blocks pass through untouched.
 fn modernize_sound_only(text: &str) -> String {
     let mut out = String::new();
     let mut at = 0;
-    while let Some((start, _, close)) = next_block(text, at, &["Draw", "Warp"]) {
+    while let Some((start, _, close)) = next_block(text, at, &["Draw", "Brush", "Warp"]) {
         out.push_str(&modernize(&text[at..start]));
         out.push_str(&text[start..=close]);
         at = close + 1;

@@ -83,7 +83,7 @@ fn each_shape_is_the_brackets_a_composer_would_write() {
         "Overlay 3 [Xa ((1 - 3) * 0.1 / 2)..((3 - 1) * 0.1 / 2)] | Overlay 2 [Ya ((1 - 2) * 0.1 / 2)..((2 - 1) * 0.1 / 2)]"
     );
     assert_eq!(written_out("spiral(9, 0.3, 2)"), "Overlay 9 [Xa 0..0.3 | Rz 0..2]");
-    assert_eq!(written_out("rings(3, 0.6)"), "Overlay 3 [Sm 0.6]");
+    assert_eq!(written_out("rings(3, 0.6)"), "Overlay 3 [Xm 0.6 | Ym 0.6 | Sm 0.6]");
     assert_eq!(written_out("mirror()"), "Overlay [AsIs, Xm -1]");
     assert_eq!(written_out("echo(3, 0.125)"), "Overlay 3 [Ta 0.125]");
     assert_eq!(written_out("dots(5, 0.1)"), "Overlay 5 [Xa ((1 - 5) * 0.1 / 2)..((5 - 1) * 0.1 / 2)]");
@@ -119,8 +119,65 @@ fn shapes_join_by_the_pipe_on_a_voice_and_inside_a_bracket() {
     draw_named(&on_a_voice, "burst__");
     assert_eq!(
         written_out("Overlay [line(8, 0.2, 0) | mirror() | rings(3, 0.6)]"),
-        "Overlay [Overlay 8 [(0, 0)..(0.2, 0)] | Overlay [AsIs, Xm -1] | Overlay 3 [Sm 0.6]]"
+        "Overlay [Overlay 8 [(0, 0)..(0.2, 0)] | Overlay [AsIs, Xm -1] | Overlay 3 [Xm 0.6 | Ym 0.6 | Sm 0.6]]"
     );
+}
+
+fn is_about_the_note(def: &DrawDef) -> bool {
+    matches!(def.pipeline.ops.as_slice(), [DrawOp::AboutNote(_)])
+}
+
+#[test]
+fn on_a_voice_every_shape_is_a_brush_and_each_keeps_its_own_block() {
+    for (name, call) in SHAPES.iter().zip(ONE_OF_EACH) {
+        let front = front_end(&format!("main = {{ Fm 1 | {call} }}\n"));
+        assert!(is_about_the_note(draw_named(&front, &format!("{name}__"))), "{call}");
+    }
+    let piped = front_end("main = { Fm 1 | ring(12, 0.1) | mirror() }\n");
+    assert_eq!(piped.draws.draws.len(), 2);
+    assert!(piped.draws.draws.iter().all(is_about_the_note));
+    let tags_in_order = piped.audio_source.find("kdraw_ring__").unwrap() < piped.audio_source.find("kdraw_mirror__").unwrap();
+    assert!(tags_in_order, "{}", piped.audio_source);
+}
+
+#[test]
+fn called_inside_a_block_a_shape_is_read_by_that_blocks_rule() {
+    let in_a_draw = front_end("main = { Fm 1 | Draw { ring(12, 0.1) | mirror() } }\n");
+    let ops = &in_a_draw.draws.draws[0].pipeline.ops;
+    assert_eq!(ops.len(), 2, "{ops:?}");
+    assert!(ops.iter().all(|op| !matches!(op, DrawOp::AboutNote(_))), "{ops:?}");
+    let in_a_brush = front_end("main = { Fm 1 | Brush { ring(12, 0.1) | mirror() } }\n");
+    let ops = &in_a_brush.draws.draws[0].pipeline.ops;
+    assert!(matches!(ops.as_slice(), [DrawOp::AboutNote(body)] if body.len() == 2 && !body.iter().any(|op| matches!(op, DrawOp::AboutNote(_)))), "{ops:?}");
+}
+
+#[test]
+fn a_brush_is_written_wherever_a_draw_is() {
+    let piece = "\
+halo = { Brush { Overlay 6 [Xa 0.1 | Rz 0..<1] } }
+petal(n, r) = {
+    Brush {
+        Overlay n [Xa r | Rz 0..<1]
+    }
+}
+both = { Brush { halo | petal(3, 0.2) } }
+old = { Draw { Xm 1/2 } }
+main = { Fm 1 | old | halo | petal(5, 0.3) | Brush { Color [red] | Sm 2 } | Brush{Xm -1} | both }
+";
+    let front = front_end(piece);
+    assert!(is_about_the_note(draw_named(&front, "halo")));
+    assert!(is_about_the_note(draw_named(&front, "petal__")));
+    assert!(!is_about_the_note(draw_named(&front, "old")));
+    let both = &draw_named(&front, "both").pipeline.ops;
+    assert!(matches!(both.as_slice(), [DrawOp::AboutNote(body)] if body.len() == 2 && body.iter().all(|op| matches!(op, DrawOp::Count { .. }))), "{both:?}");
+    let inline: Vec<&DrawDef> = front.draws.draws.iter().filter(|d| d.name.starts_with("__inline_draw_main")).collect();
+    assert_eq!(inline.len(), 2);
+    assert!(inline.iter().all(|d| is_about_the_note(d)));
+    assert!(matches!(&inline[0].pipeline.ops[0], DrawOp::AboutNote(body) if matches!(body.as_slice(), [DrawOp::Move(MoveKind::Sm, _)])), "the palette went to the voice: {:?}", inline[0]);
+    for word in ["Brush", "draw {", "draw{", "Sm", "@"] {
+        assert!(!front.audio_source.contains(word), "`{word}` reached the audio grammar:\n{}", front.audio_source);
+    }
+    assert!(front.audio_source.contains("Color"), "{}", front.audio_source);
 }
 
 #[test]

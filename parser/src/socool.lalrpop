@@ -414,9 +414,9 @@ BaseOperation: Term = {
     // The point hears the world this much later, in `l`.
     "Lag" <m:Const> => const_cell(defs, "Lag", m, &|m| Lag {m}),
     <gain: Gm> <m:ModValue> => slot_cell(defs, m.0, &|m| Gain {m}),
-    // Position: three offset slots and a turn, the pan law. `Xa` adds and
-    // takes an Lfo; `Xm` scales the offset. `Ry` is in turns about the
-    // vertical. `Binaural` renders the position for a head.
+    // Where the note is DRAWN, and nothing of how it sounds: pan and pitch
+    // place it, `Xm` multiplies that about the canvas centre, `Xa` adds and
+    // takes an Lfo. `Ry` is in turns about the centre's vertical axis.
     "Xa" <a:ModValue> => slot_cell(defs, a.0, &|a| Xa {a}),
     "Ya" <a:ModValue> => slot_cell(defs, a.0, &|a| Ya {a}),
     "Za" <a:ModValue> => slot_cell(defs, a.0, &|a| Za {a}),

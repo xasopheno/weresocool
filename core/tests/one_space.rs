@@ -4,6 +4,12 @@
 //! visualiser consumes, evaluated at each slice's own time, so a moving point
 //! moves frame by frame. The ear renders that same position only when the
 //! point is `Binaural`; the eye needs no ears.
+//!
+//! The voice position words (`Xa Ya Za Xm Ym Zm Ry`) no longer make that
+//! position: they say where the note is drawn and reach the eye as
+//! `Op4D::place` (see `voice_position_words.rs`). The tests here that asked
+//! for `Op4D::pos` from those words are ignored, not deleted, until spatial
+//! sound comes back.
 
 use weresocool_core::generation::parsed_to_render::render_from_voices;
 use weresocool_core::generation::{Normalizer, RenderReturn, RenderType};
@@ -34,6 +40,7 @@ fn render(body: &str) -> (Vec<f64>, Vec<f64>) {
 }
 
 #[test]
+#[ignore = "spatial sound is unhooked from the voice position words"]
 fn a_placed_point_carries_its_position_to_the_eye() {
     let voices = ops("Sine | Lm 2 | Xa 1/2 | Ya -1/4 | Za 2");
     let op = voices.iter().flatten().find(|o| o.f > 0.0).expect("the note");
@@ -53,6 +60,7 @@ fn an_unplaced_point_has_no_position_and_keeps_the_old_projection() {
 
 /// A moving point moves: each slice is evaluated at its own time.
 #[test]
+#[ignore = "spatial sound is unhooked from the voice position words"]
 fn a_moving_point_moves_slice_by_slice() {
     let voices = ops("Sine | Lm 2 | Xa Lfo { rate: 1/2, depth: 1 } | Za 1");
     let op = voices.iter().flatten().find(|o| o.f > 0.0).expect("the note");

@@ -2,7 +2,7 @@
 //! of source rewriting the default lalrpop lexer can't: `τ` → `tau` (in
 //! `grammar_helpers::preprocess`).
 
-use crate::draw::ast::{DrawExpr, DrawPipeline};
+use crate::draw::ast::{without_about_note_mark, DrawExpr, DrawOp, DrawPipeline, ABOUT_NOTE_MARK};
 use crate::draw::draw_grammar::{ExprParser, PipelineParser};
 use crate::draw::grammar_helpers as h;
 
@@ -10,11 +10,21 @@ use crate::draw::grammar_helpers as h;
 /// pretty source-context display across all kintaro DSLs.
 pub use crate::dsl_parse_error::DslParseError as ParseError;
 
+/// A draw body, parsed. The body of a `Brush { … }` arrives with
+/// [`ABOUT_NOTE_MARK`] at its head and comes back as one
+/// [`DrawOp::AboutNote`] holding its ops; a `Draw { … }` body comes back as
+/// its ops. The mark is read as a space, so every byte offset in an error
+/// is where the composer wrote it.
 pub fn parse_pipeline(src: &str) -> Result<DrawPipeline, ParseError> {
-    let rewritten = h::preprocess(src);
+    let about_note = without_about_note_mark(src).1;
+    let body = if about_note { src.replacen(ABOUT_NOTE_MARK, " ", 1) } else { src.to_string() };
+    let rewritten = h::preprocess(&body);
     let pipeline = PipelineParser::new()
         .parse(&rewritten)
         .map_err(|e| ParseError::from_lalrpop("draw", e, &rewritten))?;
+    if about_note {
+        return Ok(DrawPipeline { ops: vec![DrawOp::AboutNote(pipeline.ops)] });
+    }
     Ok(pipeline)
 }
 

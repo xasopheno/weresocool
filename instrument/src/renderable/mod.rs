@@ -152,6 +152,34 @@ pub struct RenderExt {
     pub xa: f64,
     pub ya: f64,
     pub rot: f64,
+    /// Where the note is drawn, when its voice wrote a position word
+    /// (`Xa Ya Za Xm Ym Zm Ry`). The picture's alone: these words make no
+    /// sound.
+    #[serde(default)]
+    pub place: Option<DrawnPlace>,
+}
+
+/// The voice's position words as the picture reads them. Pan and pitch put
+/// the note somewhere; `mul` (`Xm Ym Zm`) multiplies that about the canvas
+/// centre, `add` (`Xa Ya Za`, each a value in time, so an `Lfo` moves the
+/// note) is added, and `ry` turns the result about the centre's vertical
+/// axis, in turns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DrawnPlace {
+    pub add: [weresocool_synth::Poly; 3],
+    pub mul: [f64; 3],
+    pub ry: weresocool_synth::Poly,
+}
+
+impl DrawnPlace {
+    /// What is added on each axis, and the turn, at one instant.
+    pub fn at(&self, piece_at: u64, note_at: u64, sr: f64) -> ([f64; 3], f64) {
+        let [x, y, z] = &self.add;
+        (
+            [x.at(piece_at, note_at, sr), y.at(piece_at, note_at, sr), z.at(piece_at, note_at, sr)],
+            self.ry.at(piece_at, note_at, sr),
+        )
+    }
 }
 
 impl RenderExt {
@@ -171,6 +199,7 @@ impl RenderExt {
             xa: 0.0,
             ya: 0.0,
             rot: 0.0,
+            place: None,
         }
     }
 
@@ -198,6 +227,7 @@ impl RenderExt {
             xa: r_to_f64(v.xa),
             ya: r_to_f64(v.ya),
             rot: r_to_f64(v.rot),
+            place: None,
         }
     }
 }
@@ -519,11 +549,14 @@ fn pointop_to_renderop(
             .filter(|t| !t.target.is_position())
             .map(|t| term_to_def(t, basis, point_op))
             .collect(),
-        placement: if point_op.placed { Some(placement_to_def(point_op, basis)) } else { None },
+        placement: point_op.binaural.then(|| convert::placement_in_the_listeners_frame(basis)),
         binaural: point_op.binaural,
         next_out,
         gain_scalar: r_to_f64(point_op.g * basis.g).clamp(0.0, 2.0),
-        ext: RenderExt::from_point_op(point_op, color_map, layer_opacity),
+        ext: RenderExt {
+            place: point_op.placed.then(|| convert::drawn_place(point_op, basis)),
+            ..RenderExt::from_point_op(point_op, color_map, layer_opacity)
+        },
         initial_phase: point_op.phase.map(r_to_f64),
         note_clock_offset: 0,
         room_send: None,

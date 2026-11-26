@@ -594,6 +594,26 @@ mod tests {
     }
 
     #[test]
+    fn a_brush_reaches_the_audio_grammar_no_more_than_a_draw_does() {
+        let with = |block: &str| {
+            format!(
+                "{{ f: 220, l: 1, g: 1, p: 0 }}\nhalo = {{ {block} {{ Overlay 6 [Xa 0.1 | Rz 0..<1] }} }}\n\
+                 main = {{ Seq [Fm 1, Fm 3/2] | {block} {{ let k = 2; Sm k }} | halo | ring(12, 0.1) | mirror() }}\n"
+            )
+        };
+        let brushed = run(&with("Brush"), Options::for_audio()).expect("a Brush is read wherever a Draw is");
+        let drawn = run(&with("Draw"), Options::for_audio()).unwrap();
+        for word in ["Brush", "Draw", "draw", "Overlay", "Sm"] {
+            assert!(!has_the_word(&brushed.audio_source, word), "`{word}` is still in the audio source:\n{}", brushed.audio_source);
+        }
+        assert!(!brushed.audio_source.contains(crate::draw::ast::ABOUT_NOTE_MARK), "{}", brushed.audio_source);
+        let words = |source: &str| source.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(words(&brushed.audio_source), words(&drawn.audio_source), "the two blocks leave the same score behind");
+        let seen = run(&with("Brush"), Options::for_visuals()).unwrap();
+        assert_eq!(seen.audio_source, brushed.audio_source);
+    }
+
+    #[test]
     fn every_host_is_handed_the_same_audio_source() {
         let piece = a_piece_with_a_def_of_every_kind();
         let heard = run(&piece, Options::for_audio()).unwrap();

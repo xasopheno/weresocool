@@ -230,6 +230,17 @@ fn a_piece_in_the_visual_language_is_formatted() {
 }
 
 #[test]
+fn a_brush_is_formatted_as_a_draw_is_and_comes_back_the_same() {
+    let input = "{ f: 220, l: 1, g: 1, p: 0 }\nhalo(n) = {Brush {Overlay n [Xa 0.1|Rz 0..<1]}}\nmain = {Fm 1|Xm 1/2|Brush {Xm 1/2|Ta 0.2}   | halo(6)|Brush {Sm 2}}\n";
+    let formatted = format_source(input, &FormatConfig::default()).unwrap();
+    assert_eq!(
+        formatted,
+        "{ f: 220, l: 1, g: 1, p: 0 }\nhalo(n) = { Brush { Overlay n [Xa 0.1 | Rz 0..<1] } }\nmain = { Fm 1 | Xm 1/2 | Brush { Xm 1/2 | Ta 0.2 } | halo(6) | Brush { Sm 2 } }\n"
+    );
+    assert_eq!(format_source(&formatted, &FormatConfig::default()).unwrap(), formatted);
+}
+
+#[test]
 fn a_raw_body_keeps_its_lines() {
     let input = "main = {\n  ring\n  | Warp {\n      Raw {\n          if (a || b) { uv = uv*2.0; }\n            let x = 1;\n      }\n  }\n}\n";
     let result = format_source(input, &FormatConfig::default()).unwrap();

@@ -82,10 +82,13 @@ pub fn expand(source: &str) -> Result<String, String> {
             continue;
         };
 
-        let body = &source[brace + 1..body_close];
+        let (body, about_note) = crate::draw::ast::without_about_note_mark(&source[brace + 1..body_close]);
         match rewrite_body(body)? {
             Some(rewritten) => {
                 out.push_str(&source[copied..brace + 1]);
+                if about_note {
+                    out.push(crate::draw::ast::ABOUT_NOTE_MARK);
+                }
                 out.push_str(&rewritten);
                 copied = body_close;
             }

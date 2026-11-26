@@ -33,6 +33,23 @@ pub struct Op4D {
     /// an export when absent, so a piece with no positions exports as it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos: Option<[f64; 3]>,
+    /// WHERE THE NOTE IS DRAWN, when its voice says: the voice's own
+    /// `Xm Ym Zm` and `Xa Ya Za` (and `Ry`), read at this op's own time, so a
+    /// moving `Xa` moves. Picture only: no sound is made from it. `None` for
+    /// a voice that wrote none of them. Left out of an export when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<NotePlace>,
+}
+
+/// The voice's position words, as the picture reads them: pan and pitch put
+/// the note somewhere, `mul` multiplies that about the canvas centre, `add`
+/// is added, and `ry` turns the result about the centre's vertical axis (in
+/// turns). Each array is `x`, `y`, `z`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct NotePlace {
+    pub add: [f64; 3],
+    pub mul: [f64; 3],
+    pub ry: f64,
 }
 
 impl std::default::Default for Op4D {
@@ -51,6 +68,7 @@ impl std::default::Default for Op4D {
             color_gradient: None,
             color_mix: 1.0,
             pos: None,
+            place: None,
         }
     }
 }

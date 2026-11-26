@@ -16,6 +16,11 @@
 //! arguments. There is no `draw NAME = { … }` form and no lowercase op.
 //! Raw shader text takes braces like every other block: `Raw { … }`.
 //!
+//! `Brush { … }` is written wherever `Draw { … }` is, with the same words:
+//! the marks of one note, every move in it about the note. It is lowered to
+//! a draw block whose body begins with a mark (`draw{@ … }`), still in the
+//! same bytes.
+//!
 //! Everything behind this file still reads the older spelling, in which a
 //! named draw was declared with a keyword. [`lower`] turns the surface into
 //! that spelling WITHOUT MOVING A BYTE — same length, same offsets, the same
@@ -24,6 +29,7 @@
 //! refuses the old spellings in what a person wrote, so the language has one
 //! way to say this and not two.
 
+use crate::draw::ast::ABOUT_NOTE_MARK;
 use crate::dsl_extract::{find_matching_brace, is_ident_byte, is_ident_start, matches_keyword, skip_ws};
 
 /// The two block operations, as written and as the machinery reads them.
@@ -42,6 +48,33 @@ fn comment_end(bytes: &[u8], i: usize) -> Option<usize> {
     None
 }
 
+/// The third block operation. `Brush { … }` is a draw whose whole body is
+/// about the note, and the machinery reads it as a draw block with
+/// [`ABOUT_NOTE_MARK`] at the head of its body.
+const BRUSH: &[u8] = b"Brush";
+
+/// If `Brush {` starts at `i`, the offset of its `{`.
+fn brush_opens_at(bytes: &[u8], i: usize) -> Option<usize> {
+    if !matches_keyword(bytes, i, BRUSH) {
+        return None;
+    }
+    let open = skip_ws(bytes, i + BRUSH.len());
+    (open < bytes.len() && bytes[open] == b'{').then_some(open)
+}
+
+/// `Brush   {` → `draw{@  `, in the same bytes: the word is one byte longer
+/// than `draw`, so the brace moves up against the word and the mark takes
+/// the byte the brace left. Whatever stood between the word and its brace
+/// (spaces, a newline) follows the mark, so no line moves and the body is
+/// where it was.
+fn lower_brush_head(out: &mut [u8], at: usize, open: usize) {
+    let word_end = at + BRUSH.len();
+    out.copy_within(word_end..open, word_end + 1);
+    out[at..at + 4].copy_from_slice(b"draw");
+    out[at + 4] = b'{';
+    out[at + 5] = ABOUT_NOTE_MARK as u8;
+}
+
 /// The surface, read into the spelling the rest of the front end takes.
 /// Length-preserving and idempotent: text already lowered passes unchanged.
 pub fn lower(source: &str) -> String {
@@ -56,6 +89,11 @@ pub fn lower(source: &str) -> String {
     while i < out.len() {
         if let Some(e) = comment_end(&out, i) {
             i = e;
+            continue;
+        }
+        if let Some(open) = brush_opens_at(&out, i) {
+            lower_brush_head(&mut out, i, open);
+            i += 4;
             continue;
         }
         let mut hit = false;
@@ -300,6 +338,43 @@ mod tests {
         let src = "voice = { Fm 1 | Draw { Sm 2 } | Warp { Prev } }\nlead = { Draw { Xa 1 } | Fm 2 }\n";
         let out = lower(src);
         assert_eq!(out, "voice = { Fm 1 | draw { Sm 2 } | warp { Prev } }\nlead = { draw { Xa 1 } | Fm 2 }\n");
+    }
+
+    #[test]
+    fn a_brush_is_a_draw_block_with_a_mark_at_the_head_of_its_body() {
+        let src = "voice = { Fm 1 | Brush { Xm 1/2 } | Brush{Sm 2} | Draw { Xa 1 } }\n";
+        let out = lower(src);
+        same_shape(src, &out);
+        assert_eq!(out, "voice = { Fm 1 | draw{@  Xm 1/2 } | draw{@Sm 2} | draw { Xa 1 } }\n");
+        assert_eq!(src.find("Xm 1/2"), out.find("Xm 1/2"), "the body kept its place");
+        assert_eq!(lower(&out), out);
+    }
+
+    #[test]
+    fn a_def_that_is_one_brush_is_a_draw_def_with_the_mark() {
+        let src = "ring(n, r) = { Brush { Overlay n [Xa r | Rz 0..<1] } }\n";
+        let out = lower(src);
+        same_shape(src, &out);
+        assert!(out.starts_with("draw ring(n, r)={"), "{out}");
+        let body = &out[out.find('{').unwrap() + 1..out.rfind('}').unwrap()];
+        assert_eq!(body.trim().strip_prefix(ABOUT_NOTE_MARK).map(str::trim), Some("Overlay n [Xa r | Rz 0..<1]"));
+        assert_eq!(src.find("Overlay"), out.find("Overlay"));
+        assert_eq!(lower(&out), out);
+
+        let on_its_own_lines = "halo = {\n    Brush\n    {\n        Sm 2\n    }\n}\nnext = { Fm 1 }\n";
+        let out = lower(on_its_own_lines);
+        same_shape(on_its_own_lines, &out);
+        let line_of = |s: &str, pat: &str| s[..s.find(pat).unwrap()].matches('\n').count();
+        assert_eq!(line_of(on_its_own_lines, "Sm 2"), line_of(&out, "Sm 2"));
+        assert_eq!(on_its_own_lines.find("Sm 2"), out.find("Sm 2"));
+        assert!(out.contains("draw halo={") && out.contains('@'), "{out}");
+    }
+
+    #[test]
+    fn the_word_brush_is_only_read_before_a_brace_and_never_in_a_comment() {
+        let src = "-- Brush { not this }\nBrushes = { Fm 1 }\nv = { Fm 1 | Brush }\n";
+        assert_eq!(lower(src), src);
+        assert!(check("halo = { Brush { Sm 2 } }\nv = { Fm 1 | Brush { Xa 1 } | halo }\n").is_ok());
     }
 
     #[test]

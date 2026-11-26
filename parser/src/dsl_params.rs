@@ -176,7 +176,7 @@ pub fn expand_mapped(source: &str) -> Result<(String, Origin), String> {
         // the chain it was called in. (Called on a voice, it is a def with
         // a name the voice can route to, and is specialized below.)
         if is_warp_fragment(t) || (t.keyword == "draw" && inside_draw(&src, call.span.0)) {
-            let (body, pastes) = substitute_mapped(&flatten(&t.body), &t.params, &call.args);
+            let (body, pastes) = substitute_mapped(&body_to_splice(t), &t.params, &call.args);
             // An argument's text keeps pointing at where it was written, and
             // says which parameter it filled — so a number written in a call
             // is as much a knob as one written on a primitive.
@@ -276,6 +276,18 @@ fn inside_draw(src: &str, pos: usize) -> bool {
         }
     }
     false
+}
+
+/// A fragment's body as it joins the chain that called it. A def written
+/// with `Brush { … }` leaves its mark behind: its words are then inside the
+/// block that called it, and are read by that block's rule (about the note
+/// in a `Brush`, as a `Draw` reads them in a `Draw`).
+fn body_to_splice(t: &Template) -> String {
+    let body = flatten(&t.body);
+    if t.keyword != "draw" {
+        return body;
+    }
+    crate::draw::ast::without_about_note_mark(&body).0.trim_start().to_string()
 }
 
 /// A body on one line: comments dropped, whitespace runs collapsed — so it

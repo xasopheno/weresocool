@@ -171,6 +171,27 @@ pub enum DrawOp {
     /// is applied once; if not, copy k is the rule applied k times. `seq` lays the copies out one
     /// after another in time.
     Count { seq: bool, n: DrawExpr, rule: Vec<DrawOp> },
+
+    /// The body of a `Brush { … }`: the marks of one note. Every move in it
+    /// is about the note, in a bracket or out of one — `Xm Ym Zm` multiply a
+    /// mark's offset from the note, `Rx Ry Rz` turn it about the note, `X Y
+    /// Z` read that offset — and `Sm` is the size of the mark at every
+    /// depth. Always the whole of a pipeline (see `parse_pipeline`), so a
+    /// voice wearing a `Draw` and a `Brush` runs each by its own rule.
+    AboutNote(Vec<DrawOp>),
+}
+
+/// The byte the surface writes at the head of a `Brush { … }` body when it
+/// lowers it to a draw block (`draw_warp_ops::lower`); `parse_pipeline` reads
+/// it as "this whole body is about the note".
+pub const ABOUT_NOTE_MARK: char = '@';
+
+/// `body` without the mark at its head, and whether it had one.
+pub fn without_about_note_mark(body: &str) -> (&str, bool) {
+    match body.trim_start().strip_prefix(ABOUT_NOTE_MARK) {
+        Some(rest) => (rest, true),
+        None => (body, false),
+    }
 }
 
 /// A draw pipeline: ops applied left to right to the note's figure.
@@ -208,6 +229,7 @@ pub fn for_each_child<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a [DrawOp])) {
             }
         }
         DrawOp::Count { rule, .. } => f(rule),
+        DrawOp::AboutNote(body) => f(body),
         DrawOp::Move(..)
         | DrawOp::Offset(..)
         | DrawOp::Direction(..)
@@ -235,6 +257,7 @@ pub fn for_each_child_mut<'a>(op: &'a mut DrawOp, f: &mut dyn FnMut(&'a mut Vec<
             }
         }
         DrawOp::Count { rule, .. } => f(rule),
+        DrawOp::AboutNote(body) => f(body),
         DrawOp::Move(..)
         | DrawOp::Offset(..)
         | DrawOp::Direction(..)
@@ -315,7 +338,7 @@ pub fn for_each_expr<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a DrawExpr)) {
         }
         DrawOp::Count { n, .. } => f(n),
         DrawOp::HalfOpen(range) => for_each_expr(range, f),
-        DrawOp::Overlay { .. } | DrawOp::Seq { .. } | DrawOp::AsIs => {}
+        DrawOp::Overlay { .. } | DrawOp::Seq { .. } | DrawOp::AboutNote(_) | DrawOp::AsIs => {}
     }
 }
 
@@ -361,7 +384,7 @@ pub fn for_each_expr_mut(op: &mut DrawOp, f: &mut dyn FnMut(&mut DrawExpr)) {
         }
         DrawOp::Count { n, .. } => f(n),
         DrawOp::HalfOpen(range) => for_each_expr_mut(range, f),
-        DrawOp::Overlay { .. } | DrawOp::Seq { .. } | DrawOp::AsIs => {}
+        DrawOp::Overlay { .. } | DrawOp::Seq { .. } | DrawOp::AboutNote(_) | DrawOp::AsIs => {}
     }
 }
 

@@ -280,8 +280,10 @@ pub struct PointOp {
     /// the ring product for the multiplicative slots and concatenation for the
     /// additive ones.
     pub modulations: Vec<crate::effects::Term>,
-    /// Position, with the offset law: `x = xa × xm + basis.x`. Offsets add,
-    /// scales multiply, like `pa` and `pm`.
+    /// WHERE THE NOTE IS DRAWN. Picture only: nothing here reaches the sound.
+    /// Pan and pitch put the note somewhere; `xm ym zm` multiply that about
+    /// the canvas centre and `xa ya za` are added. Offsets add, scales
+    /// multiply, like `pa` and `pm`.
     pub xa: Rational64,
     pub xm: Rational64,
     pub ya: Rational64,
@@ -290,11 +292,11 @@ pub struct PointOp {
     pub zm: Rational64,
     /// A turn about the vertical, in turns. Adds.
     pub ry: Rational64,
-    /// Render the position for a head. Assign law: once set, set.
+    /// Render the point for a head, where the header's frame puts it. Assign
+    /// law: once set, set.
     pub binaural: bool,
-    /// Any position op was written. The eye draws a placed point where it
-    /// is; an unplaced one falls back to the pan-and-pitch projection. Assign
-    /// law, like `binaural`. `Binaural` implies it.
+    /// Any position op was written, so the picture has a place to read.
+    /// Assign law, like `binaural`. `Binaural` implies it.
     pub placed: bool,
     /// Should fade out to nothing
     pub is_out: bool,

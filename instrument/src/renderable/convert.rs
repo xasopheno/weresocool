@@ -406,6 +406,38 @@ pub fn placement_to_def(point_op: &PointOp, basis: &Basis) -> PlacementDef {
     }
 }
 
+/// Where a `Binaural` point is for a head: where the piece's header puts
+/// every point (`x`, `y`, `z`; dead ahead at 1 unless it says otherwise),
+/// and still. The voice's position words do not move it: they are the
+/// picture's (see [`drawn_place`]). [`placement_to_def`] is the placement
+/// that followed them.
+pub(super) fn placement_in_the_listeners_frame(basis: &Basis) -> PlacementDef {
+    PlacementDef {
+        x: Poly::constant(0.0),
+        y: Poly::constant(0.0),
+        z: Poly::constant(0.0),
+        ry: Poly::constant(0.0),
+        origin: [r_to_f64(basis.x), r_to_f64(basis.y), r_to_f64(basis.z)],
+    }
+}
+
+/// The voice's `Xa Ya Za`, `Xm Ym Zm` and `Ry` for the picture: what is
+/// added, as values in time, apart from what multiplies.
+pub(super) fn drawn_place(point_op: &PointOp, basis: &Basis) -> super::DrawnPlace {
+    use weresocool_ast::ModTarget as T;
+    let l = r_to_f64(basis.l);
+    let one = Rational64::new(1, 1);
+    super::DrawnPlace {
+        add: [
+            axis_poly(point_op, T::Xa, point_op.xa, one, l),
+            axis_poly(point_op, T::Ya, point_op.ya, one, l),
+            axis_poly(point_op, T::Za, point_op.za, one, l),
+        ],
+        mul: [r_to_f64(point_op.xm), r_to_f64(point_op.ym), r_to_f64(point_op.zm)],
+        ry: axis_poly(point_op, T::Ry, point_op.ry, one, l),
+    }
+}
+
 /// The six built-in shapes, for a bus stage's `LfoDef`. The data-carrying
 /// shapes never reach a bus stage: the parser refuses them there.
 fn lfo_shape_to_def(s: &weresocool_ast::LfoShape) -> LfoShape {

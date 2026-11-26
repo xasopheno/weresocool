@@ -108,11 +108,8 @@ impl VisualizationAdapter {
             y: (visual_freq * bend).log10(),  // Convert to log scale before normalization
             z: (render_op.g.0 + render_op.g.1) / 2.0 * gk,
             x: (render_op.p + dp).clamp(-1.0, 1.0),
-            pos: render_op.placement.as_ref().map(|p| {
-                let at = (render_op.t * sr) as u64 + render_op.index as u64;
-                let (x, y, z) = p.at(at, render_op.index as u64, sr);
-                [x, y, z]
-            }),
+            pos: None,
+            place: place_at(render_op, (render_op.t * sr) as u64 + render_op.index as u64, render_op.index as u64, sr),
             l: visual_length,
             t: render_op.t,
             // This chunk's place in the note: `index` is its first sample.
@@ -205,12 +202,12 @@ impl VisualizationAdapter {
             // Build a brand-new Op4D for just this slice
             // Where the point is DURING this slice, not at the op's start:
             // a moving point moves frame by frame.
-            let pos = render_op.placement.as_ref().map(|p| {
-                let piece_at = (current_time * sr) as u64;
-                let note_at = ((current_time - render_op.t).max(0.0) * sr) as u64;
-                let (x, y, z) = p.at(piece_at, note_at, sr);
-                [x, y, z]
-            });
+            let place = place_at(
+                render_op,
+                (current_time * sr) as u64,
+                ((current_time - render_op.t).max(0.0) * sr) as u64,
+                sr,
+            );
             let (bend, gk, dp) = slot_waves(
                 render_op,
                 (current_time * sr) as u64,
@@ -221,7 +218,8 @@ impl VisualizationAdapter {
                 y: (visual_freq * bend).log10(),  // Convert to log scale before normalization
                 z: (render_op.g.0 + render_op.g.1) / 2.0 * gk,
                 x: (render_op.p + dp).clamp(-1.0, 1.0),
-                pos,
+                pos: None,
+                place,
                 l: slice_len,
                 t: current_time,
                 dt: 0.0,
@@ -252,6 +250,17 @@ impl VisualizationAdapter {
 /// What a point's slot waves do to its drawing at one instant: the factor on
 /// its frequency, the factor on its gain, and the tilt on its pan. Read the
 /// way the voice reads them (`ModDef::value`), so the eye and the ear agree.
+/// Where the voice's position words put the note at one instant, for the
+/// picture. `None` when the voice wrote none. (`Op4D::pos`, the place in the
+/// listener's frame, is no longer filled from the language: the words stopped
+/// being heard, and what is drawn is this.)
+fn place_at(render_op: &RenderOp, piece_at: u64, note_at: u64, sr: f64) -> Option<crate::generation::NotePlace> {
+    render_op.ext.place.as_ref().map(|place| {
+        let (add, ry) = place.at(piece_at, note_at, sr);
+        crate::generation::NotePlace { add, mul: place.mul, ry }
+    })
+}
+
 fn slot_waves(render_op: &RenderOp, piece_at: u64, note_at: u64, sr: f64) -> (f64, f64, f64) {
     let (mut df, mut gk, mut dp) = (0.0, 1.0, 0.0);
     for m in render_op.modulations.iter() {

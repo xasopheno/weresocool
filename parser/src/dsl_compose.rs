@@ -184,10 +184,17 @@ fn collect_draw_defs(source: &str) -> HashMap<String, String> {
             continue;
         }
         let Some(close) = find_matching_brace(bytes, brace) else { i += 1; continue };
-        defs.insert(source[j..k].to_string(), source[brace + 1..close].trim().to_string());
+        defs.insert(source[j..k].to_string(), text_a_name_stands_for(&source[brace + 1..close]));
         i = close + 1;
     }
     defs
+}
+
+/// The ops a def's name is replaced by where another draw body uses it. A
+/// def written with `Brush { … }` leaves its mark behind: spliced, its words
+/// are inside the block that named it and are read by that block's rule.
+fn text_a_name_stands_for(body: &str) -> String {
+    crate::draw::ast::without_about_note_mark(body).0.trim().to_string()
 }
 
 /// One substitution pass over every draw body. `None` when nothing changed.
