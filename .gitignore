@@ -19,3 +19,11 @@ parser/ast
 # `weresocool ui` remembers its window and loop next to the piece
 *.socool.ui.json
 .gstack/
+# `weresocool print --csv` / `--json` write these next to the piece; the
+# fixtures src/test.rs compares live in src/test_data and stay tracked.
+/*.socool.csv
+/*.socool.data.json
+# a formatter dump of a piece
+/*.parsed
+# per-machine Claude Code permissions
+.claude/settings.local.json
