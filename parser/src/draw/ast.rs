@@ -118,7 +118,13 @@ pub enum DrawOp {
     /// several points — across the copies of its counted bracket, or over
     /// the mark's life outside one.
     OffsetSpan(Vec<Point3>),
-
+    /// `Rz 0..<1`, `(0, 0)..<(1, 0)`, `Tint a..<b`: the range it holds,
+    /// stopping one step short of its last value. Where `a..b` gives copy k
+    /// of n its value at `k / (n - 1)`, this gives it the value at `k / n`:
+    /// n values evenly over [a, b), so a full turn does not land its last
+    /// copy on its first. Always holds a `Span`, an `OffsetSpan` or a
+    /// `TintSpan`.
+    HalfOpen(Box<DrawOp>),
 
     /// `Color [ … ]` written inside a bracket: these marks take their colour
     /// from the draw and not from the voice's palette, so the brush's stamp is
@@ -161,8 +167,8 @@ pub enum DrawOp {
     Seq { items: Vec<Vec<DrawOp>> },
     /// `Overlay n [rule]` / `Seq n [rule]`: n copies of the figure. Copy 0 is
     /// the figure untouched. If the rule holds a span (`a..b`), copy k takes
-    /// every span's value at `k / (n - 1)` and the rule is applied once; if
-    /// not, copy k is the rule applied k times. `seq` lays the copies out one
+    /// every span's value at `k / (n - 1)` (`k / n` for `a..<b`) and the rule
+    /// is applied once; if not, copy k is the rule applied k times. `seq` lays the copies out one
     /// after another in time.
     Count { seq: bool, n: DrawExpr, rule: Vec<DrawOp> },
 }
@@ -189,6 +195,9 @@ pub struct DrawDef {
 
 /// Visit every op list an op contains.
 ///
+/// (`HalfOpen` holds one range and no list: what a pass needs of it, its
+/// values, is reached through [`for_each_expr`].)
+///
 /// EXHAUSTIVE ON PURPOSE — no `_` arm. A new nesting op is a compile error
 /// here rather than a silent gap somewhere else.
 pub fn for_each_child<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a [DrawOp])) {
@@ -204,6 +213,7 @@ pub fn for_each_child<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a [DrawOp])) {
         | DrawOp::Direction(..)
         | DrawOp::Span(..)
         | DrawOp::OffsetSpan(..)
+        | DrawOp::HalfOpen(..)
         | DrawOp::Tint { .. }
         | DrawOp::TintSpan(..)
         | DrawOp::Paint
@@ -230,6 +240,7 @@ pub fn for_each_child_mut<'a>(op: &'a mut DrawOp, f: &mut dyn FnMut(&'a mut Vec<
         | DrawOp::Direction(..)
         | DrawOp::Span(..)
         | DrawOp::OffsetSpan(..)
+        | DrawOp::HalfOpen(..)
         | DrawOp::Tint { .. }
         | DrawOp::TintSpan(..)
         | DrawOp::Paint
@@ -261,7 +272,8 @@ pub fn any_op(ops: &[DrawOp], pred: &mut dyn FnMut(&DrawOp) -> bool) -> bool {
     found
 }
 
-/// Every expression an op carries directly (not those of nested ops).
+/// Every expression an op carries directly (not those of nested ops; the
+/// range a `HalfOpen` holds is its own).
 pub fn for_each_expr<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a DrawExpr)) {
     match op {
         DrawOp::Move(_, e)
@@ -302,6 +314,7 @@ pub fn for_each_expr<'a>(op: &'a DrawOp, f: &mut dyn FnMut(&'a DrawExpr)) {
             }
         }
         DrawOp::Count { n, .. } => f(n),
+        DrawOp::HalfOpen(range) => for_each_expr(range, f),
         DrawOp::Overlay { .. } | DrawOp::Seq { .. } | DrawOp::AsIs => {}
     }
 }
@@ -347,6 +360,7 @@ pub fn for_each_expr_mut(op: &mut DrawOp, f: &mut dyn FnMut(&mut DrawExpr)) {
             }
         }
         DrawOp::Count { n, .. } => f(n),
+        DrawOp::HalfOpen(range) => for_each_expr_mut(range, f),
         DrawOp::Overlay { .. } | DrawOp::Seq { .. } | DrawOp::AsIs => {}
     }
 }
@@ -356,7 +370,7 @@ pub fn for_each_expr_mut(op: &mut DrawOp, f: &mut dyn FnMut(&mut DrawExpr)) {
 pub fn rule_has_span(rule: &[DrawOp]) -> bool {
     fn walk(ops: &[DrawOp]) -> bool {
         ops.iter().any(|op| match op {
-            DrawOp::Span(..) | DrawOp::OffsetSpan(..) | DrawOp::TintSpan(..) => true,
+            DrawOp::Span(..) | DrawOp::OffsetSpan(..) | DrawOp::TintSpan(..) | DrawOp::HalfOpen(..) => true,
             DrawOp::Count { .. } => false,
             DrawOp::Overlay { items } | DrawOp::Seq { items } => items.iter().any(|it| walk(it)),
             _ => false,

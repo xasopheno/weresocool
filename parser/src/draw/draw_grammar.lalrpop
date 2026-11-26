@@ -12,7 +12,7 @@ use crate::draw::grammar_helpers as h;
 grammar;
 
 match {
-    "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "..", ".", "+", "-", "*", "/",
+    "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "..", "..<", ".", "+", "-", "*", "/",
 
     "AsIs",
 
@@ -95,25 +95,19 @@ ColourName: String = {
 // ---------------------------------------------------------------------------
 Op: DrawOp = {
     // A move takes one value, or a span `a..b..c`: across the copies of the
-    // counted bracket it is written in, or over the mark's life outside one.
-    <k:MoveWord> <v:Value> => h::move_op(k, v),
+    // counted bracket it is written in. `a..<b` stops one step short of b.
+    <k:MoveWord> <start:@L> <v:Value> =>? h::stops(v).map(|(v, short)| h::move_op(k, v, short)).map_err(|e| h::refused(start, e)),
     // A tuple is a move by a vector; a run of tuples joined by `..` is a span.
     <p:Tuple> => DrawOp::Offset(p),
-    <first:Tuple> <rest:(".." <Tuple>)+> => {
-        let mut v = vec![first];
-        v.extend(rest);
-        DrawOp::OffsetSpan(v)
-    },
+    <start:@L> <first:Tuple> <rest:(<RangeSep> <Tuple>)+> =>?
+        h::stops((first, rest)).map(|(v, short)| h::offset_span_op(v, short)).map_err(|e| h::refused(start, e)),
 
 
     // Tint — per-mark colour multiply. Optional 4th arg (alpha) defaults to
     // 1. A run of colours joined by `..` is a span, like any other.
-    "Tint" <c:Colour> => h::tint_op(vec![c]),
-    "Tint" <first:Colour> <rest:(".." <Colour>)+> => {
-        let mut v = vec![first];
-        v.extend(rest);
-        h::tint_op(v)
-    },
+    "Tint" <c:Colour> => h::tint_op(vec![c], false),
+    "Tint" <start:@L> <first:Colour> <rest:(<RangeSep> <Colour>)+> =>?
+        h::stops((first, rest)).map(|(v, short)| h::tint_op(v, short)).map_err(|e| h::refused(start, e)),
 
     // Gradient — ramp the voice's palette across this figure, along a
     // direction, along a named light, or along the piece's first light.
@@ -155,13 +149,17 @@ MoveWord: MoveKind = {
     "Vm" => MoveKind::Vm,
 };
 
-// One value, or two or more joined by `..`.
-Value: Vec<DrawExpr> = {
-    <first:Expr> <rest:(".." <Expr>)*> => {
-        let mut v = vec![first];
-        v.extend(rest);
-        v
-    },
+// One value, or two or more joined by `..`. Each later value comes with the
+// separator written before it.
+Value: (DrawExpr, Vec<(bool, DrawExpr)>) = {
+    <first:Expr> <rest:(<RangeSep> <Expr>)*> => (first, rest),
+};
+
+// `..` runs to the value after it; `..<` stops one step short of it. True
+// for the short one.
+RangeSep: bool = {
+    ".." => false,
+    "..<" => true,
 };
 
 Colour: Rgba = {

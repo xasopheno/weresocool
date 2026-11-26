@@ -11,6 +11,8 @@ pub mod parser;
 /// The old name of [`parser`].
 pub use parser as parser_lalrpop;
 pub mod preprocess;
+#[cfg(test)]
+mod prelude_shapes_tests;
 
 // The lalrpop-generated parser for the draw DSL.
 // Grammar source: `src/draw/draw_grammar.lalrpop` (compiled by build.rs).
