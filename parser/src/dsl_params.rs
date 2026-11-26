@@ -421,7 +421,9 @@ fn extract_templates(source: &str) -> Result<(String, HashMap<String, Template>,
             header_tail: source[close + 1..brace].to_string(),
             body: source[brace + 1..body_close].to_string(),
         };
-        if kw.is_empty() && !routes_to_visual(&source[brace + 1..body_close], &visual) {
+        let seen_only_by_text = routes_to_visual(&source[brace + 1..body_close], &visual)
+            || colours_by_parameter(&source[brace + 1..body_close], &tmpl.params);
+        if kw.is_empty() && !seen_only_by_text {
             natives.push((name, tmpl, (i, body_close + 1)));
             i = body_close + 1;
             continue;
@@ -683,6 +685,32 @@ fn routes_to_visual(body: &str, visual: &HashSet<String>) -> bool {
     })
 }
 
+/// Does an audio function body write one of its own parameters inside a
+/// `Color [ … ]`? A colour is a brush, minted where it is written, before any
+/// function runs: `Color [c]` in a function that stays native is the name
+/// `c`, which is no colour. Expanded as text, each call writes its own.
+fn colours_by_parameter(body: &str, params: &[String]) -> bool {
+    let bytes = body.as_bytes();
+    let mut from = 0;
+    while let Some(at) = find_word(body, "Color", from) {
+        from = at + "Color".len();
+        let open = skip_ws(bytes, from);
+        if open >= bytes.len() || bytes[open] != b'[' {
+            continue;
+        }
+        let close = body[open..].find(']').map_or(body.len(), |n| open + n);
+        let written = &body[open + 1..close];
+        let names_a_parameter = written
+            .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| params.iter().any(|p| p == word));
+        if names_a_parameter {
+            return true;
+        }
+        from = close;
+    }
+    false
+}
+
 fn is_line_comment(bytes: &[u8], i: usize) -> bool {
     i + 1 < bytes.len()
         && ((bytes[i] == b'/' && bytes[i + 1] == b'/') || (bytes[i] == b'-' && bytes[i + 1] == b'-'))
@@ -881,6 +909,19 @@ mod tests {
         // and a function that calls no template stays a function
         let plain = "song(m) = {\n    Overlay [m, Fm 2]\n}\nmain = { song(Fm 1) }\n";
         assert_eq!(expand(plain).unwrap(), plain);
+    }
+
+    #[test]
+    fn a_colour_passed_as_an_argument_is_that_calls_colour() {
+        let src = "part(c1, c2) = {\n    Overlay [Fm 1 | Color [c1], Fm 2 | Color [c2, #ffffff]]\n}\n\
+                   main = { Seq [part(#e8502a, red), part(#3a4a8c, blue)] }\n";
+        let out = expand(src).unwrap();
+        assert!(!out.contains("Color [c1]") && !out.contains("c2,"), "no parameter left as a colour: {out}");
+        assert!(out.contains("Fm 1 | Color [#e8502a]") && out.contains("Fm 2 | Color [red, #ffffff]"), "first call: {out}");
+        assert!(out.contains("Fm 1 | Color [#3a4a8c]") && out.contains("Fm 2 | Color [blue, #ffffff]"), "second call: {out}");
+        assert_eq!(out.matches("\npart__").count(), 2, "one def per call, so one brush per call: {out}");
+        let fixed = "part(m) = { m | Color [red] }\nmain = { part(Fm 1) }";
+        assert_eq!(expand(fixed).unwrap(), fixed, "a colour that is no parameter leaves the function native");
     }
 
     #[test]

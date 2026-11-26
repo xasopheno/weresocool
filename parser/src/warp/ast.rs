@@ -26,6 +26,11 @@ pub enum WarpBlendMode {
     Multiply,
     /// Lightens, softer than additive (no clipping pile-up).
     Screen,
+    /// Not laid on the frame at all: this picture is read by name, by the
+    /// pass that joins it with the others that came in. Never written in a
+    /// piece; `compose` gives it to voices that reach one `Overlay` under a
+    /// rule through words of their own.
+    ReadByName,
 }
 
 impl WarpBlendMode {
