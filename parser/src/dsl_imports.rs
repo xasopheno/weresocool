@@ -16,11 +16,92 @@ use std::path::{Path, PathBuf};
 /// Bounds import nesting so a pathological chain reports instead of hanging.
 const MAX_DEPTH: usize = 64;
 
+/// One line of the inlined text, and the line of a file it was read from.
+#[derive(Debug, Clone)]
+pub struct LineOrigin {
+    /// The file the line came from; `None` is the piece itself.
+    pub file: Option<PathBuf>,
+    /// Where the line starts in the inlined text.
+    pub out_start: usize,
+    /// Its length there, without the newline.
+    pub out_len: usize,
+    /// Where the line starts in its file.
+    pub src_start: usize,
+    /// Bytes the inlined line has that its file does not: `(column in the
+    /// inlined line where they begin, column where they end, how many of the
+    /// file's bytes they stand for)`, left to right.
+    pub put_in: Vec<(usize, usize, usize)>,
+}
+
+/// The inlined text, with the way back from any byte of it to a file.
+#[derive(Debug, Clone, Default)]
+pub struct Inlined {
+    pub text: String,
+    /// Empty when nothing was imported: the text is the piece, byte for byte.
+    pub lines: Vec<LineOrigin>,
+    /// Set by a host whose later stages moved the text: no byte is trusted.
+    pub refuse: bool,
+}
+
+impl Inlined {
+    /// The text of a piece that imports nothing.
+    pub fn of_the_piece_alone(text: &str) -> Self {
+        Inlined { text: text.to_string(), lines: Vec::new(), refuse: false }
+    }
+
+    /// The file a span of the inlined text was read from (`None`: the piece)
+    /// and the same bytes there. `None` when the span is not a copy of any
+    /// file's bytes: it crosses a line, or touches a name the import wrote.
+    pub fn to_file(&self, span: (usize, usize)) -> Option<(Option<PathBuf>, (usize, usize))> {
+        if self.refuse || span.0 > span.1 {
+            return None;
+        }
+        if self.lines.is_empty() {
+            return Some((None, span));
+        }
+        let at = self.lines.partition_point(|l| l.out_start <= span.0).checked_sub(1)?;
+        let line = &self.lines[at];
+        let (a, b) = (span.0 - line.out_start, span.1 - line.out_start);
+        if b > line.out_len {
+            return None;
+        }
+        let mut back = 0isize;
+        for &(from, to, stood_for) in &line.put_in {
+            if to <= a {
+                back += (to - from) as isize - stood_for as isize;
+            } else if from < b {
+                return None;
+            }
+        }
+        let a = (line.src_start + a) as isize - back;
+        let b = (line.src_start + b) as isize - back;
+        Some((line.file.clone(), (a as usize, b as usize)))
+    }
+}
+
+/// A line as it is being built.
+struct Built {
+    text: String,
+    file: Option<PathBuf>,
+    src_start: usize,
+    put_in: Vec<(usize, usize, usize)>,
+}
+
 /// Inline every `use "…"` import in `source`, resolving paths relative to
 /// `base_dir`. No-op fast path when there are no imports.
 pub fn resolve(source: &str, base_dir: &Path) -> Result<String, String> {
+    resolve_mapped(source, base_dir).map(|inlined| inlined.text)
+}
+
+/// [`resolve`], keeping where every line came from.
+///
+/// `use "lib" as name` brings the library in under a name: what it defines
+/// as `thing` is written `name.thing` by the importer, and two libraries may
+/// both define `thing`. Past this stage the def is the one word `name_thing`
+/// (two underscores are kept for names the front end makes up itself).
+pub fn resolve_mapped(source: &str, base_dir: &Path) -> Result<Inlined, String> {
     if !source.lines().any(|l| parse_use(l).is_some()) {
-        return Ok(source.to_string());
+        return Ok(Inlined::of_the_piece_alone(source));
     }
     let mut visited = HashSet::new();
     // The origin `{ f: …, l: …, g: …, p: … }` must stay the first thing the
@@ -28,8 +109,211 @@ pub fn resolve(source: &str, base_dir: &Path) -> Result<String, String> {
     // above it and the piece fails to parse. Keep the origin on top and
     // inline the imports right after it.
     let (origin, body) = split_origin(source);
-    let resolved = resolve_inner(body, base_dir, &mut visited, 0)?;
-    Ok(format!("{origin}{resolved}"))
+    let mut names = Vec::new();
+    let (imported, mut rest) = resolve_inner(body, origin.len(), None, base_dir, &mut visited, 0, &mut names)?;
+    let mut built = lines_of(origin, 0, None);
+    for line in &mut rest {
+        say_the_names_as_one_word(line, &names);
+    }
+    built.extend(imported);
+    built.extend(rest);
+    let mut text = String::new();
+    let mut lines = Vec::with_capacity(built.len());
+    for line in built {
+        lines.push(LineOrigin { file: line.file, out_start: text.len(), out_len: line.text.len(), src_start: line.src_start, put_in: line.put_in });
+        text.push_str(&line.text);
+        text.push('\n');
+    }
+    Ok(Inlined { text, lines, refuse: false })
+}
+
+/// The lines of `text`, which starts at byte `at` of `file`.
+fn lines_of(text: &str, at: usize, file: Option<&Path>) -> Vec<Built> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for whole in text.split_inclusive('\n') {
+        let line = whole.strip_suffix('\n').unwrap_or(whole);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        out.push(Built { text: line.to_string(), file: file.map(Path::to_path_buf), src_start: at + start, put_in: Vec::new() });
+        start += whole.len();
+    }
+    out
+}
+
+fn is_word(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_'
+}
+
+/// In a line of the importer, `name.thing` becomes the one word the library's
+/// `thing` was given. Not inside a string, and not inside a `Raw { … }` body
+/// that opens and closes on the line.
+fn say_the_names_as_one_word(line: &mut Built, aliases: &[String]) {
+    if aliases.is_empty() || !line.text.contains('.') {
+        return;
+    }
+    let bytes = line.text.as_bytes();
+    let mut out = String::with_capacity(line.text.len() + 8);
+    let mut put_in = Vec::new();
+    let mut in_string = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i];
+        if c == b'"' {
+            in_string = !in_string;
+        }
+        let starts_word = !in_string && (c.is_ascii_alphabetic() || c == b'_') && (i == 0 || !(is_word(bytes[i - 1]) || bytes[i - 1] == b'.'));
+        if starts_word {
+            let mut j = i;
+            while j < bytes.len() && is_word(bytes[j]) {
+                j += 1;
+            }
+            let word = &line.text[i..j];
+            let named = bytes.get(j) == Some(&b'.') && bytes.get(j + 1).is_some_and(|n| n.is_ascii_alphabetic() || *n == b'_') && aliases.iter().any(|a| a == word);
+            out.push_str(word);
+            if named {
+                put_in.push((out.len(), out.len() + 1, 1));
+                out.push('_');
+                i = j + 1;
+            } else {
+                i = j;
+            }
+            continue;
+        }
+        out.push(c as char);
+        i += 1;
+    }
+    if !put_in.is_empty() && line.text.is_ascii() {
+        line.text = out;
+        line.put_in = put_in;
+    }
+}
+
+/// What a library defines at its top level: `name = …`, `name(a, b) = …`,
+/// `kind name = …`.
+fn names_defined_in(lines: &[Built]) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut depth = 0i32;
+    for line in lines {
+        if depth == 0 {
+            if let Some(name) = defined_on(&line.text) {
+                if !names.contains(&name.0) {
+                    names.push(name.0);
+                }
+            }
+        }
+        for c in line.text.bytes() {
+            match c {
+                b'{' | b'[' | b'(' => depth += 1,
+                b'}' | b']' | b')' => depth -= 1,
+                _ => {}
+            }
+        }
+    }
+    names
+}
+
+/// The name a top-level line defines and the parameters it takes.
+fn defined_on(line: &str) -> Option<(String, Vec<String>)> {
+    let eq = line.find('=')?;
+    if line.as_bytes().get(eq + 1) == Some(&b'=') {
+        return None;
+    }
+    let head = line[..eq].trim();
+    let (head, params) = match head.strip_suffix(')') {
+        Some(open) => {
+            let at = open.rfind('(')?;
+            (open[..at].trim_end(), open[at + 1..].split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect())
+        }
+        None => (head, Vec::new()),
+    };
+    let name = head.rsplit(char::is_whitespace).next()?;
+    let plain = !name.is_empty() && name.bytes().all(is_word) && !name.as_bytes()[0].is_ascii_digit();
+    let kinds_before = head[..head.len() - name.len()].split_whitespace().count();
+    (plain && kinds_before <= 1 && !head.starts_with('{')).then(|| (name.to_string(), params))
+}
+
+/// Give everything a library defines the importer's name for it, where it is
+/// defined and wherever the library itself says it. Left alone: a string, a
+/// `Raw { … }` body (that is shader text, and its words are its own), a word
+/// after a dot, a key before a colon, the unit a `Plugin(…)` names, and a
+/// function's own parameters inside that function.
+fn bring_in_under(alias: &str, lines: &mut [Built]) {
+    let names = names_defined_in(lines);
+    let mut depth = 0i32;
+    let mut raw_until: Option<i32> = None;
+    let mut params: Vec<String> = Vec::new();
+    for line in lines.iter_mut() {
+        if depth == 0 {
+            if let Some((_, own)) = defined_on(&line.text) {
+                params = own;
+            }
+        }
+        if !line.text.is_ascii() {
+            for c in line.text.bytes() {
+                match c {
+                    b'{' | b'[' | b'(' => depth += 1,
+                    b'}' | b']' | b')' => depth -= 1,
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        let bytes = line.text.as_bytes().to_vec();
+        let mut out = String::with_capacity(bytes.len() + 16);
+        let mut put_in = Vec::new();
+        let mut in_string = false;
+        let mut i = 0;
+        while i < bytes.len() {
+            let c = bytes[i];
+            if c == b'"' {
+                in_string = !in_string;
+            }
+            if !in_string {
+                match c {
+                    b'{' | b'[' | b'(' => depth += 1,
+                    b'}' | b']' | b')' => {
+                        depth -= 1;
+                        if raw_until.is_some_and(|d| depth <= d) {
+                            raw_until = None;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let starts_word = !in_string && (c.is_ascii_alphabetic() || c == b'_') && (i == 0 || !is_word(bytes[i - 1]));
+            if !starts_word {
+                out.push(c as char);
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            while j < bytes.len() && is_word(bytes[j]) {
+                j += 1;
+            }
+            let word = std::str::from_utf8(&bytes[i..j]).unwrap_or("");
+            let mut next = j;
+            while next < bytes.len() && bytes[next] == b' ' {
+                next += 1;
+            }
+            if word == "Raw" && bytes.get(next) == Some(&b'{') && raw_until.is_none() {
+                raw_until = Some(depth);
+            }
+            let after_dot = i > 0 && bytes[i - 1] == b'.';
+            let a_key = bytes.get(next) == Some(&b':');
+            let a_unit = out.ends_with("Plugin(");
+            let its_own = raw_until.is_none() && !after_dot && !a_key && !a_unit && names.iter().any(|n| n == word) && !params.iter().any(|p| p == word);
+            if its_own {
+                let added = alias.len() + 1;
+                put_in.push((out.len(), out.len() + added, 0));
+                out.push_str(alias);
+                out.push('_');
+            }
+            out.push_str(word);
+            i = j;
+        }
+        line.text = out;
+        line.put_in = put_in;
+    }
 }
 
 /// Split off a leading origin block: everything up to and including the
@@ -73,68 +357,84 @@ fn split_origin(source: &str) -> (&str, &str) {
     ("", source)
 }
 
+/// The imports of `source` inlined, and the lines of `source` that are not
+/// imports. `at` is where `source` starts in `file` (`None`: the piece).
+#[allow(clippy::type_complexity)]
 fn resolve_inner(
     source: &str,
+    at: usize,
+    file: Option<&Path>,
     base_dir: &Path,
     visited: &mut HashSet<PathBuf>,
     depth: usize,
-) -> Result<String, String> {
+    names: &mut Vec<String>,
+) -> Result<(Vec<Built>, Vec<Built>), String> {
     if depth > MAX_DEPTH {
         return Err("import nesting too deep (cycle?)".into());
     }
-    let mut imported = String::new();
-    let mut rest = String::new();
-    for line in source.lines() {
-        if let Some(path) = parse_use(line) {
-            let abs = resolve_path(base_dir, &path);
-            // First include wins; later imports of the same file (diamond or
-            // cycle) are skipped.
-            if visited.insert(abs.clone()) {
-                let content = std::fs::read_to_string(&abs)
-                    .map_err(|e| format!("import `{}`: {e}", abs.display()))?;
-                // A library's doc comments are for ITS author — strip them so
-                // prose/examples never reach the importing composition's parsers
-                // (weresocool would try to read `-- … Overlay [scene] …` as code).
-                let content = strip_comments(&content);
-                let sub_base = abs.parent().unwrap_or(base_dir).to_path_buf();
-                imported.push_str(&resolve_inner(&content, &sub_base, visited, depth + 1)?);
-                if !imported.ends_with('\n') {
-                    imported.push('\n');
-                }
-            }
-        } else {
-            rest.push_str(line);
-            rest.push('\n');
+    let mut imported = Vec::new();
+    let mut rest = Vec::new();
+    for line in lines_of(source, at, file) {
+        let Some((path, alias)) = parse_use_as(&line.text) else {
+            rest.push(line);
+            continue;
+        };
+        let abs = resolve_path(base_dir, &path);
+        // First include wins; later imports of the same file (diamond or
+        // cycle) are skipped.
+        if !visited.insert(abs.clone()) {
+            continue;
         }
+        let content = std::fs::read_to_string(&abs)
+            .map_err(|e| format!("import `{}`: {e}", abs.display()))?;
+        let sub_base = abs.parent().unwrap_or(base_dir).to_path_buf();
+        let mut inner_names = Vec::new();
+        let (mut theirs, mut own) = resolve_inner(&content, 0, Some(&abs), &sub_base, visited, depth + 1, &mut inner_names)?;
+        // A library's doc comments are for ITS author — strip them so
+        // prose/examples never reach the importing composition's parsers
+        // (weresocool would try to read `-- … Overlay [scene] …` as code).
+        for line in &mut own {
+            line.text = without_comment(&line.text).to_string();
+            say_the_names_as_one_word(line, &inner_names);
+        }
+        theirs.extend(own);
+        if let Some(alias) = alias {
+            bring_in_under(&alias, &mut theirs);
+            if !names.contains(&alias) {
+                names.push(alias);
+            }
+        }
+        imported.extend(theirs);
     }
-    Ok(format!("{imported}{rest}"))
+    Ok((imported, rest))
 }
 
 /// `use "foo/bar"` → `Some("foo/bar")`. Only a line whose first token is `use`
 /// followed by a double-quoted path (so a `--`/`//` comment or any other line
 /// returns `None`).
 fn parse_use(line: &str) -> Option<String> {
+    parse_use_as(line).map(|(path, _)| path)
+}
+
+/// `use "foo/bar" as name` → the path and `Some("name")`.
+fn parse_use_as(line: &str) -> Option<(String, Option<String>)> {
     let rest = line.trim().strip_prefix("use ")?.trim_start();
     let inner = rest.strip_prefix('"')?;
     let end = inner.find('"')?;
-    Some(inner[..end].to_string())
+    let after = without_comment(&inner[end + 1..]).trim();
+    let alias = after.strip_prefix("as ").map(str::trim).filter(|a| !a.is_empty() && a.bytes().all(is_word)).map(str::to_string);
+    Some((inner[..end].to_string(), alias))
 }
 
-/// Strip `--` / `//` line comments (to end of line). In every kintaro DSL
-/// `--`/`//` begin a comment, and `//` never appears in code (division is `/`),
-/// so cutting at the first occurrence per line is safe. `use` lines survive
-/// (they're not comments), so nested imports still resolve.
-fn strip_comments(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for line in s.lines() {
-        let cut = line.find("--").into_iter().chain(line.find("//")).min();
-        match cut {
-            Some(i) => out.push_str(line[..i].trim_end()),
-            None => out.push_str(line),
-        }
-        out.push('\n');
+/// A line up to its `--` or `//` comment. In every kintaro DSL those begin a
+/// comment, and `//` never appears in code (division is `/`), so cutting at
+/// the first occurrence is safe.
+fn without_comment(line: &str) -> &str {
+    let cut = line.find("--").into_iter().chain(line.find("//")).min();
+    match cut {
+        Some(i) => line[..i].trim_end(),
+        None => line,
     }
-    out
 }
 
 /// Resolve `rel` against `base_dir`, inferring the `.socool` extension.
@@ -198,6 +498,39 @@ mod tests {
         assert!(origin < pen, "origin stays first: {out}");
         assert!(out.find("main =").unwrap() > pen, "defs before main: {out}");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_library_brought_in_under_a_name_is_said_with_that_name() {
+        let dir = std::env::temp_dir().join("kintaro_imports_test_as");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lib = "terra = { Plugin(terra) { state: \"kit\" } }\nbar = 7/4\nchords = { Seq [Fm 1, Fm 3/2] | Lm bar }\nlook = { Brush { ring(8, 0.1) } }\npass(c, part) = { part | look | Color [c] }\nmedium = { Warp { Raw { let look = tweak(5.0) * 0.2; color = AsIs(uv) * look; } } }\n";
+        std::fs::write(dir.join("song.socool"), lib).unwrap();
+        let main = "{ f: 220, l: 1, g: 1, p: 0 }\nuse \"song\" as terra\nmine = { Fm 2 }\nmain = { terra.pass(#ff0000, terra.chords) | terra.medium }\n";
+        let inlined = resolve_mapped(main, &dir).unwrap();
+        let out = &inlined.text;
+        assert!(out.contains("terra_chords = { Seq [Fm 1, Fm 3/2] | Lm terra_bar }"), "{out}");
+        assert!(out.contains(r#"terra_terra = { Plugin(terra) { state: "kit" } }"#), "a unit keeps its name: {out}");
+        assert!(out.contains("terra_pass(c, part) = { part | terra_look | Color [c] }"), "a parameter keeps its name: {out}");
+        assert!(out.contains("Raw { let look = tweak(5.0) * 0.2; color = AsIs(uv) * look; }"), "shader text is left alone: {out}");
+        assert!(out.contains("main = { terra_pass(#ff0000, terra_chords) | terra_medium }"), "{out}");
+        let knob = out.find("5.0").unwrap();
+        let (file, span) = inlined.to_file((knob, knob + 3)).unwrap();
+        assert_eq!(file.as_deref(), Some(dir.join("song.socool").as_path()));
+        assert_eq!(&lib[span.0..span.1], "5.0");
+        let colour = out.find("#ff0000").unwrap();
+        let (file, span) = inlined.to_file((colour, colour + 7)).unwrap();
+        assert_eq!(file, None, "the piece's own bytes are the piece's");
+        assert_eq!(&main[span.0..span.1], "#ff0000");
+        let written = out.find("terra_chords)").unwrap();
+        assert_eq!(inlined.to_file((written, written + 12)), None, "a name the import wrote is nobody's bytes");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_piece_that_imports_nothing_maps_onto_itself() {
+        let inlined = resolve_mapped("main = { Fm 1 }", Path::new(".")).unwrap();
+        assert_eq!(inlined.to_file((3, 7)), Some((None, (3, 7))));
     }
 
     #[test]

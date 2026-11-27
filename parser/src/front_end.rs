@@ -359,6 +359,14 @@ pub fn inline_imports(source: &str, base_dir: &Path) -> Result<String, FrontEndE
         .map_err(|message| FrontEndError::in_one_line(Stage::Imports, message))
 }
 
+/// [`inline_imports`], keeping the way back from the inlined text to the
+/// files it was read from: what a host needs to write a number back where it
+/// was written.
+pub fn inline_imports_mapped(source: &str, base_dir: &Path) -> Result<dsl_imports::Inlined, FrontEndError> {
+    dsl_imports::resolve_mapped(source, base_dir)
+        .map_err(|message| FrontEndError::in_one_line(Stage::Imports, message))
+}
+
 /// Run every stage after [`inline_imports`], in order, once.
 pub fn run(source: &str, options: Options) -> Result<FrontEnd, FrontEndError> {
     let mut piece = Piece { text: source.to_string(), options, ..Piece::default() };
