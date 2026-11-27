@@ -390,11 +390,16 @@ fn resolve_inner(
         let sub_base = abs.parent().unwrap_or(base_dir).to_path_buf();
         let mut inner_names = Vec::new();
         let (mut theirs, mut own) = resolve_inner(&content, 0, Some(&abs), &sub_base, visited, depth + 1, &mut inner_names)?;
+        let header = split_origin(&content).0.len();
+        own.retain(|line| line.src_start >= header);
         // A library's doc comments are for ITS author — strip them so
         // prose/examples never reach the importing composition's parsers
         // (weresocool would try to read `-- … Overlay [scene] …` as code).
         for line in &mut own {
             line.text = without_comment(&line.text).to_string();
+        }
+        leave_out_its_own_piece(&mut own);
+        for line in &mut own {
             say_the_names_as_one_word(line, &inner_names);
         }
         theirs.extend(own);
@@ -407,6 +412,27 @@ fn resolve_inner(
         imported.extend(theirs);
     }
     Ok((imported, rest))
+}
+
+/// A library may be a piece too: a header and a `main` of its own, so it can
+/// be played by itself to hear and see what it holds. Imported, neither comes
+/// along: the importer has its own header and its own `main`.
+fn leave_out_its_own_piece(lines: &mut Vec<Built>) {
+    let mut depth = 0i32;
+    let mut inside = false;
+    lines.retain(|line| {
+        if depth == 0 {
+            inside = defined_on(&line.text).is_some_and(|(name, params)| name == "main" && params.is_empty());
+        }
+        for c in line.text.bytes() {
+            match c {
+                b'{' | b'[' | b'(' => depth += 1,
+                b'}' | b']' | b')' => depth -= 1,
+                _ => {}
+            }
+        }
+        !inside
+    });
 }
 
 /// `use "foo/bar"` → `Some("foo/bar")`. Only a line whose first token is `use`
@@ -524,6 +550,25 @@ mod tests {
         assert_eq!(&main[span.0..span.1], "#ff0000");
         let written = out.find("terra_chords)").unwrap();
         assert_eq!(inlined.to_file((written, written + 12)), None, "a name the import wrote is nobody's bytes");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_library_that_is_a_piece_too_leaves_its_header_and_main_behind() {
+        let dir = std::env::temp_dir().join("kintaro_imports_test_playable");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lib = "{ f: 110, l: 1, g: 1, p: 0 }\n\nmedium = { Warp { Raw { let amount = tweak(5.0); color = AsIs(uv) * amount; } } }\n\nmain = {\n    Fm 1\n    | medium\n}\ntail = { Fm 2 }\n";
+        std::fs::write(dir.join("field.socool"), lib).unwrap();
+        let main = "{ f: 220, l: 1, g: 1, p: 0 }\nuse \"field\" as glass\nmain = { Fm 1 | glass.medium }\n";
+        let inlined = resolve_mapped(main, &dir).unwrap();
+        let out = &inlined.text;
+        assert!(!out.contains("f: 110"), "its header stays behind: {out}");
+        assert_eq!(out.matches("main =").count(), 1, "its main stays behind: {out}");
+        assert!(!out.contains("glass_main"), "{out}");
+        assert!(out.contains("glass_tail = { Fm 2 }"), "what follows its main comes along: {out}");
+        let knob = out.find("5.0").unwrap();
+        let (_, span) = inlined.to_file((knob, knob + 3)).unwrap();
+        assert_eq!(&lib[span.0..span.1], "5.0", "and its numbers are still found in the file");
         std::fs::remove_dir_all(&dir).ok();
     }
 
