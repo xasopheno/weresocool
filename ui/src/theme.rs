@@ -101,6 +101,8 @@ fn on_accent() -> Color32 {
 fn plate(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response, on: bool, radius: u8) {
     let (fill, edge) = if !ui.is_enabled() {
         (white(6), white(10))
+    } else if on && response.is_pointer_button_down_on() {
+        (accent().gamma_multiply(0.55), white(140))
     } else if on {
         (if response.hovered() { accent() } else { accent().gamma_multiply(0.88) }, Color32::TRANSPARENT)
     } else if response.is_pointer_button_down_on() {
