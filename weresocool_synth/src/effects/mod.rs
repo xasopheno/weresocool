@@ -23,6 +23,7 @@ pub mod delay;
 pub mod drive;
 pub mod filter;
 pub mod grain;
+pub mod overview;
 pub mod limit;
 pub mod lfo;
 pub mod loop_fx;

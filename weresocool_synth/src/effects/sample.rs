@@ -197,9 +197,11 @@ pub fn seconds(file: &str) -> Result<f64, String> {
     Ok(recording(&path_of(file), rate)?.l.len() as f64 / rate)
 }
 
-/// The language asks the synth how long a recording is.
+/// The language asks the synth how long a recording is, and a host asks
+/// it what one looks like.
 pub fn lengths_from_files() {
     weresocool_ast::effects::set_sample_seconds(seconds);
+    super::overview::overviews_from_files();
 }
 
 fn fade_edges(audio: &mut Audio) {

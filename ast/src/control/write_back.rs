@@ -1,7 +1,7 @@
 //! "Save to source": the knobs' values written into the piece at the bytes
 //! they came from, and nothing else touched.
 
-use super::{rational_text, CtlError};
+use super::CtlError;
 use weresocool_shared::Surface;
 
 /// Where `name =` begins in `source`, at the start of a line (after
@@ -61,7 +61,7 @@ pub fn write_back(source: &str, surface: &Surface, values: &[f64]) -> Result<Str
         if source.get(start..end) != Some(text.as_str()) || in_number(before) || in_number(after) {
             return Err(CtlError::new(start, format!("`{}`: the source changed under this knob (expected `{text}` at byte {start} of `{def}`); reload before saving", c.id)));
         }
-        edits.push((start, end, rational_text(v, c.step)));
+        edits.push((start, end, c.written(v)));
     }
     edits.sort_by(|a, b| b.0.cmp(&a.0));
     let mut out = source.to_string();

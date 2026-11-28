@@ -162,6 +162,23 @@ pub struct Control {
     /// a mover's own knobs go by; this only says which panel it is drawn in.
     #[serde(default)]
     pub place: Option<String>,
+    /// The recording this number is a time in, as the piece names it: the
+    /// `from` or `to` of a `Sample`. A host draws the two on its outline.
+    #[serde(default)]
+    pub recording: Option<String>,
+}
+
+impl Control {
+    /// A value as the source would have it. A time in a recording is a
+    /// decimal, to the millisecond, as it is written by hand; anything else
+    /// is a ratio (see [`rational_text`]).
+    pub fn written(&self, v: f64) -> String {
+        if self.recording.is_none() {
+            return rational_text(v, self.step);
+        }
+        let text = format!("{:.3}", v.max(0.0));
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -358,6 +375,7 @@ mod tests {
             used: true,
             moves: None,
             place: None,
+            recording: None,
         }
     }
 

@@ -22,6 +22,7 @@ pub mod grade;
 pub mod meters;
 pub mod panels;
 pub mod prefs;
+pub mod stretch;
 pub mod theme;
 pub mod timeline;
 pub mod transport;
@@ -109,6 +110,9 @@ pub struct UiState {
     pub widget_rects: Vec<(usize, egui::Rect)>,
     /// Where each group header's `⏻` landed this frame, by group name.
     pub switch_rects: Vec<(String, egui::Rect)>,
+    /// Where each recording's stretch picker landed this frame, by the
+    /// index of the first control it moves.
+    pub strip_rects: Vec<(usize, egui::Rect)>,
 }
 
 impl UiState {

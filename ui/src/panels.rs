@@ -66,6 +66,7 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
 
     state.widget_rects.clear();
     state.switch_rects.clear();
+    state.strip_rects.clear();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let group_names: Vec<String> = state.surface.groups.iter().map(|g| g.name.clone()).collect();
         for gname in group_names {
@@ -140,6 +141,11 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                             // A moving macro's amount is drawn under its centre.
                             if state.surface.controls.get(*slot as usize).is_some_and(is_amount) {
                                 continue;
+                            }
+                            // A recording's `from` and `to` are picked
+                            // on the recording, over the two knobs.
+                            if let Some(pair) = crate::stretch::pair_starting_at(state, *slot as usize) {
+                                crate::stretch::picker(ui, state, &pair, actions);
                             }
                             control_row(ui, state, *slot as usize, actions);
                         }
@@ -496,6 +502,7 @@ mod tests {
             used: true,
             moves: None,
             place: None,
+            recording: None,
         }
     }
 

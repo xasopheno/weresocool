@@ -159,6 +159,7 @@ pub fn alloc_ctl<T>(
         used: true,
         moves: None,
         place: decl.group.clone(),
+        recording: None,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }
@@ -300,6 +301,7 @@ pub fn sample_params<T>(
                 if let (false, Some(whole)) = (control.max.is_finite(), whole) {
                     control.max = whole;
                 }
+                control.recording = Some(params.file.clone());
             }
         }
         let value = v
