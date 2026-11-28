@@ -234,7 +234,48 @@ impl Normalize for Op {
             Op::Ring { params } => put_on_the_bus(input, defs, params, EffectDef::Ring)?,
             Op::Comb { params } => put_on_the_bus(input, defs, params, EffectDef::Comb)?,
             Op::Crush { params } => put_on_the_bus(input, defs, params, EffectDef::Crush)?,
-            Op::Grain { params } => put_on_the_bus(input, defs, params, EffectDef::Grain)?,
+            // The pattern is normalized on a unit point of its own: each
+            // of its voices is a line of grains, each of its notes a grain.
+            Op::Grain { params, pattern } => {
+                let mut params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                // Written grains, of a recording or of what passes through,
+                // are the whole sound: how much of it, and beside what, is
+                // said the way it is for any other sound.
+                if params.file.is_some() || pattern.is_some() {
+                    let what = match &params.file {
+                        Some(file) => format!("Grain(\"{file}\")"),
+                        None => "Grain [ … ]".to_string(),
+                    };
+                    if params.mix.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `mix`: its level is `Gm`, and to hear it beside the sound it is on, write Overlay [AsIs, {what} | Gm 1/2]")));
+                    }
+                    if params.pitch.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `pitch`: a grain is tuned with `Fm`, in the pattern or on the note it is on")));
+                    }
+                    if params.file.is_none() && (params.from.is_some() || params.to.is_some() || params.scan.is_some()) {
+                        return Err(Error::with_msg(format!("{what} has no `from`, `to` or `scan`: they are where in a recording, and this is the grains of what passes through. `Xa` in the pattern reads further back")));
+                    }
+                    if params.file.is_some() && params.freeze.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `freeze`: a recording is held still with `scan: 0`")));
+                    }
+                    params.mix = Some(crate::effects::ModParam::constant(num_rational::Rational64::from_integer(1)));
+                }
+                if params.file.is_none() && pattern.is_none() {
+                    if let Some((key, _)) = [("from", &params.from), ("to", &params.to), ("scan", &params.scan), ("sync", &params.sync), ("root", &params.root), ("tune", &params.tune), ("formant", &params.formant)].iter().find(|(_, v)| v.is_some()) {
+                        return Err(Error::with_msg(format!("Grain {{ … }} has no `{key}`: that is for the grains of a recording, Grain(\"take.wav\") {{ … }}")));
+                    }
+                }
+                if let Some(term) = pattern {
+                    let mut nf = NormalForm::init();
+                    term.apply_to_normal_form(&mut nf, defs)?;
+                    params.lines = nf
+                        .operations
+                        .iter()
+                        .map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.xa }).collect())
+                        .collect();
+                }
+                input.fmap_mut(|op| op.effects.push(EffectDef::Grain(params.clone())))
+            }
             Op::Plugin { params } => put_on_the_bus(input, defs, params, EffectDef::Plugin)?,
 
             Op::Video { file } => {

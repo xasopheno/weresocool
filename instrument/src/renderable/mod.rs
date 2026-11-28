@@ -570,6 +570,9 @@ fn pointop_to_renderop(
             if let FxKind::Sample(def) = &fx.kind {
                 weresocool_synth::sample_prepare(def, render_op.total_samples, render_op.f, sample_rate);
             }
+            if let FxKind::Grain(def) = &fx.kind {
+                weresocool_synth::grain_prepare(def, render_op.f, sample_rate);
+            }
         }
     }
 

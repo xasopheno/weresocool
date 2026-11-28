@@ -188,7 +188,7 @@ impl BusTree {
                 notes: Vec::new(),
                 quiet_samples: 0,
             });
-            if matches!(chain[i].kind, FxKind::Plugin(_) | FxKind::Sample(_)) {
+            if chain[i].kind.plays_notes() {
                 node.notes.extend(notes.iter().filter(|n| offset + n.offset < len).map(|n| (offset + n.offset, *n)));
                 node.fed_this_block |= !notes.is_empty();
             }

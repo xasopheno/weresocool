@@ -94,7 +94,12 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
         Op::Ring { params } => label_numbers(params, counts, f),
         Op::Comb { params } => label_numbers(params, counts, f),
         Op::Crush { params } => label_numbers(params, counts, f),
-        Op::Grain { params } => label_numbers(params, counts, f),
+        Op::Grain { params, pattern } => {
+            label_numbers(params, counts, f);
+            if let Some(t) = pattern {
+                visit_params(t, counts, f);
+            }
+        }
         Op::Limit { params } => label_numbers(params, counts, f),
         Op::Plugin { params } => {
             let index = site("Plugin", counts);
@@ -201,7 +206,12 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
         Op::Ring { params } => value_numbers(params, f),
         Op::Comb { params } => value_numbers(params, f),
         Op::Crush { params } => value_numbers(params, f),
-        Op::Grain { params } => value_numbers(params, f),
+        Op::Grain { params, pattern } => {
+            value_numbers(params, f);
+            if let Some(t) = pattern {
+                visit_values(t, f);
+            }
+        }
         Op::Limit { params } => value_numbers(params, f),
         Op::Plugin { params } => {
             opt_keys!(params, [key, bend, level]);
@@ -307,7 +317,12 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
         Op::Ring { params } => rekey_numbers(params, next),
         Op::Comb { params } => rekey_numbers(params, next),
         Op::Crush { params } => rekey_numbers(params, next),
-        Op::Grain { params } => rekey_numbers(params, next),
+        Op::Grain { params, pattern } => {
+            rekey_numbers(params, next);
+            if let Some(t) = pattern {
+                rekey_draws(t, next);
+            }
+        }
         Op::Limit { params } => rekey_numbers(params, next),
         Op::Plugin { params } => {
             opt_keys!(params, [key, bend, level]);

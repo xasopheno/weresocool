@@ -666,8 +666,12 @@ BaseOperation: Term = {
     <start:@L> "Comb" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Comb { params: effect_block(start, kv)? })) },
     "Crush" => Term::Op(Crush { params: CrushParams::default() }),
     <start:@L> "Crush" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Crush { params: effect_block(start, kv)? })) },
-    "Grain" => Term::Op(Grain { params: GrainParams::default() }),
-    <start:@L> "Grain" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Grain { params: effect_block(start, kv)? })) },
+    "Grain" => Term::Op(Grain { params: GrainParams::default(), pattern: None }),
+    "Grain" <pattern: GrainPattern> => Term::Op(Grain { params: GrainParams::default(), pattern: Some(pattern) }),
+    <start:@L> "Grain" <pattern: GrainPattern> <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Grain { params: effect_block(start, kv)?, pattern: Some(pattern) })) },
+    "Grain" "(" <file: StringLit> ")" <pattern: GrainPattern?> => Term::Op(Grain { params: GrainParams { file: Some(file), ..Default::default() }, pattern }),
+    <start:@L> "Grain" "(" <file: StringLit> ")" <pattern: GrainPattern?> <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; let params: GrainParams = effect_block(start, kv)?; Ok(Term::Op(Grain { params: GrainParams { file: Some(file), ..params }, pattern })) },
+    <start:@L> "Grain" <all: "Ctl"?> "{" <kv: Comma<EffectParam>> "}" =>? { let kv = knob_all(&mut defs.surface, start, all.is_some(), true, kv)?; Ok(Term::Op(Grain { params: effect_block(start, kv)?, pattern: None })) },
     // Legacy: `Mod { on: Fm, … }` is `Fm Lfo { base: 1, … }`. Still parses; nothing prints it.
     <start:@L> "Mod" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(mod_params(start, knob_all(&mut defs.surface, start, false, false, kv)?)?)),
     <start:@L> "At" "{" <kv: Comma<EffectParam>> "}" =>? Ok(Term::Op(At { placement: effect_block(start, knob_all(&mut defs.surface, start, false, false, kv)?)? })),
@@ -832,6 +836,10 @@ Lets<T>: Vec<T> = {
 };
 Overtones = Comma<Overtone>;
 Operations = Comma<Operation>;
+
+GrainPattern: Box<Term> = {
+    "[" <pattern: Operation> "]" => Box::new(pattern),
+};
 
 ColorValue: Term = {
     // Written by the front end at the end of a def that has a `Warp` and no

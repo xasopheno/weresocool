@@ -121,6 +121,7 @@ fn plugin_note(op: &RenderOp, note_at: u64) -> Option<weresocool_synth::NoteEven
     let (key, bend) = op.effects.iter().find_map(|f| match &f.kind {
         weresocool_synth::FxKind::Plugin(p) => Some((p.key, p.bend)),
         weresocool_synth::FxKind::Sample(_) => Some((None, 0.0)),
+        weresocool_synth::FxKind::Grain(g) if g.file.is_some() => Some((None, 0.0)),
         _ => None,
     })?;
     if note_at != 0 || op.f <= 0.0 || op.gain_scalar <= 0.0 {

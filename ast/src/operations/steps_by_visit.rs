@@ -54,7 +54,7 @@ fn op_steps(op: &Op, defs: &Defs, depth: u32) -> bool {
         Op::Ring { params } => params.steps_by_visit(&env),
         Op::Comb { params } => params.steps_by_visit(&env),
         Op::Crush { params } => params.steps_by_visit(&env),
-        Op::Grain { params } => params.steps_by_visit(&env),
+        Op::Grain { params, pattern } => params.steps_by_visit(&env) || pattern.as_ref().is_some_and(|t| any(std::slice::from_ref(t.as_ref()), defs, depth)),
         Op::Limit { params } => params.steps_by_visit(&env),
         Op::Plugin { params } => params.steps_by_visit(&env),
         Op::Resonator { params } => params.steps_by_visit(&env),

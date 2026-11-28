@@ -271,7 +271,7 @@ impl FxKind {
             FxKind::Ring(r) => vec![&r.rate_hz, &r.depth],
             FxKind::Comb(c) => vec![&c.rate_hz, &c.feedback, &c.damp, &c.mix, &c.drive],
             FxKind::Crush(c) => vec![&c.bits, &c.rate_hz, &c.mix],
-            FxKind::Grain(g) => vec![&g.size, &g.density, &g.pitch, &g.spray, &g.freeze, &g.mix],
+            FxKind::Grain(g) => vec![&g.size, &g.density, &g.pitch, &g.spray, &g.freeze, &g.mix, &g.from, &g.scan, &g.spread, &g.jitter, &g.reverse, &g.loose, &g.attack, &g.sync],
             FxKind::Limit(x) => vec![&x.gain, &x.ceiling, &x.release],
             FxKind::Resonator(b) => vec![&b.rate_hz, &b.modes, &b.decay, &b.bright, &b.spread, &b.mix, &b.drive, &b.strike],
             FxKind::Loop(l) => {
@@ -288,6 +288,16 @@ impl FxKind {
 
     pub fn uses_note(&self) -> bool {
         self.signals().iter().any(|s| s.uses_note())
+    }
+
+    /// A stage that is the note's sound: it hears each note start and
+    /// plays it, in place of what the voice made.
+    pub fn plays_notes(&self) -> bool {
+        match self {
+            FxKind::Plugin(_) | FxKind::Sample(_) => true,
+            FxKind::Grain(g) => g.file.is_some(),
+            _ => false,
+        }
     }
 }
 

@@ -229,9 +229,11 @@ pub enum Op {
     Crush {
         params: crate::effects::CrushParams,
     },
-    /// Bus granular buffer — see `crate::effects`.
+    /// Granular stage — see `crate::effects::GrainParams`. `pattern` is
+    /// what is written in the square brackets: the grains, as notes.
     Grain {
         params: crate::effects::GrainParams,
+        pattern: Option<Box<Term>>,
     },
     /// Bus brick-wall limiter — see `crate::effects`.
     Limit {

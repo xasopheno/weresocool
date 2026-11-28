@@ -519,6 +519,29 @@ main = { Overlay [whole, part] }
     assert_eq!(first_op(&struck, "a").l, r(1, 4), "a hit keeps the note's own length");
 }
 
+/// `Grain("take.wav") [ … ]`: the pattern in the brackets is the grains, a
+/// line for each of its voices and a step for each of its notes, and the
+/// note the stage is on is left as it was.
+#[test]
+fn a_grain_pattern_is_its_notes_as_steps() {
+    let defs = parse("a = { Lm 4 | Grain(\"take.wav\") [Overlay [Seq [Fm 1, Fm 3/2 | Lm 2, Fm 0], Fm 2 | Pa 1/2 | Gm 1/3]] { density: 12 } }\nmain = { a }\n").unwrap();
+    let note = first_op(&defs, "a");
+    assert_eq!((note.l, note.fm), (r(4, 1), r(1, 1)));
+    let Some(weresocool_ast::EffectDef::Grain(p)) = note.effects.last() else { panic!("not a grain: {:?}", note.effects) };
+    let steps: Vec<Vec<_>> = p.lines.iter().map(|line| line.iter().map(|s| (s.l, s.fm, s.g, s.pan)).collect()).collect();
+    assert_eq!(steps, vec![
+        vec![(r(1, 1), r(1, 1), r(1, 1), r(0, 1)), (r(2, 1), r(3, 2), r(1, 1), r(0, 1)), (r(1, 1), r(0, 1), r(1, 1), r(0, 1))],
+        vec![(r(1, 1), r(2, 1), r(1, 3), r(1, 2)), (r(3, 1), r(0, 1), r(0, 1), r(0, 1))],
+    ], "the shorter voice rests to the end, as in any Overlay, so the pattern comes round as one");
+    for refused in ["Grain(\"take.wav\") { mix: 1/2 }", "Grain(\"take.wav\") { freeze: 1 }", "Saw | Grain [Fm 2] { mix: 1/2 }", "Grain(\"take.wav\") { pitch: 2 }", "Saw | Grain [Fm 2] { from: 1 }", "Saw | Grain { sync: 1 }"] {
+        assert!(parse(&format!("a = {{ {refused} }}\nmain = {{ a }}\n")).is_err(), "`{refused}` is refused");
+    }
+    let through = parse("a = { Saw | Grain [Seq [Fm 1, Fm 2 | Xa 1/4]] { density: 8 } }\nmain = { a }\n").unwrap();
+    let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&through, "a").effects.last() else { panic!("not a grain") };
+    assert_eq!(p.file, None, "with no recording the grains are of what passes through");
+    assert_eq!(p.lines[0].iter().map(|s| (s.fm, s.at)).collect::<Vec<_>>(), vec![(r(1, 1), r(0, 1)), (r(2, 1), r(1, 4))]);
+}
+
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut
 /// with it, each piece playing its own share, so the pieces are one pass.
 #[test]

@@ -54,9 +54,10 @@ pub(super) enum FxPrint<'p> {
 pub(super) fn format_effect_op<'a>(
     arena: &'a Arena<'a>,
     surface: &weresocool_ast::control::Surface,
-    name: &'static str,
+    name: &str,
     params: Vec<(&'static str, FxPrint<'_>)>,
 ) -> DocBuilder<'a, Arena<'a>> {
+    let name = name.to_string();
     if params.is_empty() {
         return arena.text(name);
     }

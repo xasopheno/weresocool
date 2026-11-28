@@ -584,8 +584,26 @@ pub mod test {
                         later: vec![],
                     }),
                     freeze: constant(1, 1),
-                    mix: None,
+                    ..Default::default()
                 },
+                pattern: None,
+            },
+        );
+        let mut s = mock_init();
+        s.push_str("Grain(\"take.wav\") { from: 1/4, scan: 0, spread: 1, jitter: 1/12, reverse: 1/2 }");
+        test_parsed_operation(
+            s,
+            Grain {
+                params: weresocool_ast::GrainParams {
+                    file: Some("take.wav".to_string()),
+                    from: constant(1, 4),
+                    scan: constant(0, 1),
+                    spread: constant(1, 1),
+                    jitter: constant(1, 12),
+                    reverse: constant(1, 2),
+                    ..Default::default()
+                },
+                pattern: None,
             },
         );
         let mut s = mock_init();

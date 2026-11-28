@@ -49,6 +49,12 @@ pub struct Audio {
     pub r: Vec<f32>,
 }
 
+impl std::fmt::Debug for Audio {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Audio({} samples)", self.l.len())
+    }
+}
+
 /// A cut edge is faded over this many samples so it does not click.
 const EDGE: usize = 96;
 
@@ -400,7 +406,7 @@ fn resampled(part: &Audio, frames: usize) -> Audio {
 }
 
 /// The copy of `def`'s part that is `frames` long at `pitch`, made once.
-fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) -> Option<Arc<Audio>> {
+pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) -> Option<Arc<Audio>> {
     let pitch = (pitch * 4096.0).round() / 4096.0;
     let frames = if def.hit { 0 } else { frames };
     let key: CopyKey = (def.file.clone(), rate.to_bits(), def.from.to_bits() ^ def.part.0.to_bits().rotate_left(17), def.to.map_or(u64::MAX, f64::to_bits) ^ def.part.1.to_bits().rotate_left(29), frames, pitch.to_bits(), written(std::path::Path::new(&def.file)), (def.fine, def.formant, def.hit));
@@ -449,8 +455,10 @@ pub fn prepare(def: &SampleDef, frames: usize, freq: f64, rate: f64) {
 }
 
 struct Playing {
-    /// Where the copy's first sample is, on the piece clock.
+    /// Where the copy's first sample is, on the piece clock, and the start
+    /// of the block its note was heard in.
     start: u64,
+    heard_at: u64,
     gain: f32,
     audio: Arc<Audio>,
 }
@@ -461,6 +469,8 @@ pub struct SampleFx {
     playing: Vec<Playing>,
     /// Where the next block should start; anywhere else is a seek.
     expect: Option<u64>,
+    /// The start of the last block that brought notes.
+    heard_notes_at: Option<u64>,
 }
 
 impl std::fmt::Debug for SampleFx {
@@ -471,7 +481,29 @@ impl std::fmt::Debug for SampleFx {
 
 impl SampleFx {
     pub fn new(def: SampleDef, sample_rate: f64) -> Self {
-        SampleFx { def, sample_rate, playing: Vec::new(), expect: None }
+        SampleFx { def, sample_rate, playing: Vec::new(), expect: None, heard_notes_at: None }
+    }
+
+    /// The piece clock is somewhere other than where the last block left
+    /// it: the piece was started again, reloaded, looped or moved. What is
+    /// playing belongs to notes that are no longer playing.
+    ///
+    /// One kind is kept. A loop comes round in the middle of a block, and
+    /// the first note of the next pass was heard in that block at a time
+    /// past the piece's end: it is that note, now at the piece's start.
+    fn forget_if_the_clock_jumped(&mut self, start_sample: u64) {
+        if let Some(expected) = self.expect.filter(|e| *e != start_sample) {
+            let came_round = expected.saturating_sub(start_sample);
+            let last_block = self.heard_notes_at;
+            self.playing.retain_mut(|p| {
+                let of_the_next_pass = start_sample < expected && Some(p.heard_at) == last_block && p.start >= came_round;
+                if of_the_next_pass {
+                    p.start -= came_round;
+                }
+                of_the_next_pass
+            });
+        }
+        self.expect = Some(start_sample);
     }
 }
 
@@ -485,18 +517,18 @@ impl Effect for SampleFx {
     }
 
     fn notes(&mut self, start_sample: u64, events: &[(usize, NoteEvent)]) {
+        self.forget_if_the_clock_jumped(start_sample);
+        self.heard_notes_at = Some(start_sample);
         for (at, note) in events {
             let pitch = if self.def.root_hz > 0.0 { note.freq / self.def.root_hz } else { 1.0 };
             if let Some(audio) = copy_for(&self.def, note.len, pitch, self.sample_rate) {
-                self.playing.push(Playing { start: start_sample + *at as u64, gain: note.gain as f32, audio });
+                self.playing.push(Playing { start: start_sample + *at as u64, heard_at: start_sample, gain: note.gain as f32, audio });
             }
         }
     }
 
     fn process(&mut self, l: &mut [f64], r: &mut [f64], start_sample: u64, _note_start: u64) {
-        if self.expect.is_some_and(|e| e != start_sample) {
-            self.playing.retain(|p| p.start >= start_sample);
-        }
+        self.forget_if_the_clock_jumped(start_sample);
         self.expect = Some(start_sample + l.len() as u64);
         l.fill(0.0);
         r.fill(0.0);
