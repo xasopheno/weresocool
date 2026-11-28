@@ -15,7 +15,7 @@ effect_block!(RingParams, "Ring", RING_KEYS, [fm, depth]);
 effect_block!(CombParams, "Comb", COMB_KEYS, [fm, feedback, damp, mix, drive, shape]);
 effect_block!(ResonatorParams, "Resonator", RESONATOR_KEYS, [fm, modes, decay, bright, spread, mix, drive, shape, ratios, strike]);
 effect_block!(CrushParams, "Crush", CRUSH_KEYS, [bits, rate, mix]);
-effect_block!(GrainParams, "Grain", GRAIN_KEYS, [size, density, pitch, spray, freeze, mix, from, to, scan, spread, jitter, reverse, loose, attack, sync, root, tune, formant]);
+effect_block!(GrainParams, "Grain", GRAIN_KEYS, [size, density, pitch, spray, freeze, mix, scan, attack, sync]);
 effect_block!(LimitParams, "Limit", LIMIT_KEYS, [gain, ceiling, release, lookahead]);
 effect_block!(LoopParams, "Loop", LOOP_KEYS, [time, fm, gain, damp, drive, shape, mix]);
 effect_block!(Placement, "At", AT_KEYS, [x, y, z]);
@@ -424,37 +424,36 @@ pub struct CrushParams {
 
 /// Grains: short pieces of a sound, each a note.
 ///
-/// `Grain("take.wav") [ pattern ] { … }` is a sound made of a recording.
-/// Each note it is on is a cloud of grains, for as long as the note lasts,
-/// tuned by the note's frequency (`Fm 1` is the recording as it is).
-/// `thing | Grain [ pattern ] { … }` is the same of whatever `thing` is:
-/// the grains are cut from the last four seconds of it.
+/// `thing | Grain [ pattern ] { … }` is the grains of whatever is to its
+/// left. When that is a recording, `Sample("take.wav") { from: 76, to: 79 }
+/// | Grain [ … ]`, each note is a cloud of grains cut from that stretch of
+/// it, for as long as the note lasts: tuned by the note's frequency (`Fm 1`
+/// is the recording as it is) and following the note as it slides, bends,
+/// swells and fades. When it is anything else, the grains are cut from the
+/// last four seconds of it.
 ///
 /// The pattern is the grains, written as notes and played round and round:
-/// see [`GrainStep`]. With none, there is one plain grain.
+/// see [`GrainStep`]. With none, there is one plain grain. Everything about
+/// a grain is said there, and what is left to chance is said there too, as
+/// it is anywhere: `Fm Rr(0.98..1.02)`, `Xa Rr(0..1/10)`, `Pa Rr(-1..1)`,
+/// `Fm Rc(1, -1)`, `Lm Rr(1/2..3/2)`. It is drawn again each time the
+/// pattern comes round.
 ///
-/// When: the pattern's own lengths, `density` times as fast (1 with a
-/// pattern, 8 grains to an `l` without). `sync: 1` instead brings the
-/// pattern round once in each cycle of the note: the pitch is then how
-/// often the grains come, and they are not retuned by the note.
+/// The keys are what is left, which is the cloud's and not a grain's:
 ///
-/// How long: `size` steps (2 unless written), so a grain overlaps the next
-/// by the same share whatever the tempo. `attack` is where in a grain it
-/// is loudest: 1/2 swells and fades evenly, near 0 is struck.
+/// - `density`: how many times as fast the pattern is played (1; with no
+///   pattern, 8 grains to an `l`).
+/// - `sync: 1`: the pattern comes round once in each cycle of the note, in
+///   place of `density`. The pitch is then how often the grains come, and
+///   they are not retuned by the note.
+/// - `size`: how long a grain is, in steps (2), so a grain overlaps the
+///   next by the same share whatever the tempo.
+/// - `attack`: where in a grain it is loudest. 1/2 swells and fades
+///   evenly; near 0 is struck.
+/// - `scan`, of a recording: how fast the cloud moves on through the
+///   stretch (1 its own speed; 0 holds still), coming round at its end.
 ///
-/// Where, in a recording: the stretch `from` … `to`, in seconds (all of it
-/// unless written). A cloud starts at `from` and moves on at `scan` times
-/// the recording's speed (1; 0 holds still), coming round at `to`.
-///
-/// By chance, for each grain: `spray` starts it up to that long (in `l`)
-/// further on in the stretch (further back, in what passes through), `spread` pans it up to that far from its side,
-/// `jitter` detunes it by up to that many octaves, `reverse` is the chance
-/// it plays backwards, and `loose` starts it up to that share of a step
-/// late (evenly spaced grains hum at their spacing; loose ones do not).
-///
-/// Pitch, of a recording: `root: 147` says the recording's own in Hz and
-/// `tune: 1` listens for it in the stretch, and then a note sounds at its
-/// own frequency. `formant: 1` re-pitches the stretch for each note with
+/// The recording's `formant: 1` re-pitches the stretch for each note with
 /// its formants kept, so a cello an octave up is still a cello.
 ///
 /// How loud, and beside what, is said as for any sound: `Gm`, and `Overlay
@@ -473,48 +472,38 @@ pub struct GrainParams {
     pub freeze: Option<ModParam>,
     pub mix: Option<ModParam>,
     #[serde(default)]
-    pub from: Option<ModParam>,
-    #[serde(default)]
-    pub to: Option<ModParam>,
-    #[serde(default)]
     pub scan: Option<ModParam>,
-    #[serde(default)]
-    pub spread: Option<ModParam>,
-    #[serde(default)]
-    pub jitter: Option<ModParam>,
-    #[serde(default)]
-    pub reverse: Option<ModParam>,
-    #[serde(default)]
-    pub loose: Option<ModParam>,
     #[serde(default)]
     pub attack: Option<ModParam>,
     #[serde(default)]
     pub sync: Option<ModParam>,
-    #[serde(default)]
-    pub root: Option<ModParam>,
-    #[serde(default)]
-    pub tune: Option<ModParam>,
-    #[serde(default)]
-    pub formant: Option<ModParam>,
-    /// The recording the grains are cut from, read from beside the piece.
-    /// Not a key: it is written in the brackets.
+    /// The recording the grains are cut from, the stretch of it and
+    /// whether its formants are kept: taken from the `Sample` to the left.
+    /// Not keys.
     #[serde(default)]
     pub file: Option<String>,
-    /// The grains as written in the square brackets, normalized: a line of
-    /// grains for each voice of the pattern. Empty when none was written.
     #[serde(default)]
-    pub lines: Vec<Vec<GrainStep>>,
+    pub from: Option<ModParam>,
+    #[serde(default)]
+    pub to: Option<ModParam>,
+    #[serde(default)]
+    pub formant: Option<ModParam>,
+    /// The grains as written in the square brackets, normalized: a line of
+    /// grains for each voice of the pattern, and all of that once for each
+    /// time the pattern comes round, since what it draws at random it
+    /// draws again each time. Empty when none was written.
+    #[serde(default)]
+    pub rounds: Vec<Vec<Vec<GrainStep>>>,
 }
 
-/// One grain of a written pattern: `Grain("take.wav") [ Seq [Fm 1, Fm 3/2 |
-/// Lm 2] ]`, or `Grain [ … ]` for the grains of what passes through. The
+/// One grain of a written pattern: `Grain [Seq [Fm 1, Fm 3/2 | Lm 2]]`. The
 /// pattern is played round and round, for as long as the note lasts when
 /// there is one, a grain starting at each of its notes. `l` is how long
-/// until the next one, in steps (`density` steps to an `l`, so `Lm 2` waits
-/// twice as long, and the grain is twice as long); `fm` tunes the grain
-/// and below 0 plays it backwards, `g` is its level, `pan` its side, and
-/// `at` (written `Xa`) how much further on it reads, as a share of the
-/// stretch. A silent note in the pattern is a rest.
+/// until the next one (`Lm 2` waits twice as long, and the grain is twice
+/// as long); `fm` tunes the grain and below 0 plays it backwards, `g` is
+/// its level, `pan` its side, and `at` (written `Xa`) how much further on
+/// it reads, as a share of the stretch. A silent note in the pattern is a
+/// rest.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct GrainStep {
     pub l: Rational64,
@@ -850,8 +839,8 @@ impl CrushParams {
 }
 
 impl GrainParams {
-    /// `size 1/8, density 8, pitch 1, spray 0, freeze 0, mix 1/2, pos 0, scan 1,
-    /// spread 0, jitter 0, reverse 0`.
+    /// `size 1/8, density 8, pitch 1, spray 0, freeze 0, mix 1/2, scan 1,
+    /// attack 1/2, sync 0`.
     pub fn resolved(&self) -> ResolvedGrain {
         ResolvedGrain {
             size: or_default(&self.size, 1, 8),
@@ -861,10 +850,6 @@ impl GrainParams {
             freeze: or_default(&self.freeze, 0, 1),
             mix: or_default(&self.mix, 1, 2),
             scan: or_default(&self.scan, 1, 1),
-            spread: or_default(&self.spread, 0, 1),
-            jitter: or_default(&self.jitter, 0, 1),
-            reverse: or_default(&self.reverse, 0, 1),
-            loose: or_default(&self.loose, 0, 1),
             attack: or_default(&self.attack, 1, 2),
             sync: or_default(&self.sync, 0, 1),
         }
@@ -931,10 +916,6 @@ pub struct ResolvedGrain {
     pub freeze: ModParam,
     pub mix: ModParam,
     pub scan: ModParam,
-    pub spread: ModParam,
-    pub jitter: ModParam,
-    pub reverse: ModParam,
-    pub loose: ModParam,
     pub attack: ModParam,
     pub sync: ModParam,
 }

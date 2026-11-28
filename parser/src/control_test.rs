@@ -519,27 +519,37 @@ main = { Overlay [whole, part] }
     assert_eq!(first_op(&struck, "a").l, r(1, 4), "a hit keeps the note's own length");
 }
 
-/// `Grain("take.wav") [ … ]`: the pattern in the brackets is the grains, a
+/// `Sample("take.wav") | Grain [ … ]`: the recording to the left is what
+/// the grains are cut from, the pattern in the brackets is the grains, a
 /// line for each of its voices and a step for each of its notes, and the
-/// note the stage is on is left as it was.
+/// note the stage is on keeps its own length.
 #[test]
 fn a_grain_pattern_is_its_notes_as_steps() {
-    let defs = parse("a = { Lm 4 | Grain(\"take.wav\") [Overlay [Seq [Fm 1, Fm 3/2 | Lm 2, Fm 0], Fm 2 | Pa 1/2 | Gm 1/3]] { density: 12 } }\nmain = { a }\n").unwrap();
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let defs = parse("held = { Sample(\"take.wav\") { from: 1, to: 2.5, formant: 1 } }\na = { Lm 4 | held | Grain [Overlay [Seq [Fm 1, Fm 3/2 | Lm 2, Fm 0], Fm 2 | Pa 1/2 | Gm 1/3]] { density: 12 } }\nmain = { a }\n").unwrap();
     let note = first_op(&defs, "a");
-    assert_eq!((note.l, note.fm), (r(4, 1), r(1, 1)));
+    assert_eq!((note.l, note.fm), (r(4, 1), r(1, 1)), "the note is as long as it was written, not as long as the recording");
+    assert_eq!(note.effects.len(), 1, "the recording does not also play itself");
     let Some(weresocool_ast::EffectDef::Grain(p)) = note.effects.last() else { panic!("not a grain: {:?}", note.effects) };
-    let steps: Vec<Vec<_>> = p.lines.iter().map(|line| line.iter().map(|s| (s.l, s.fm, s.g, s.pan)).collect()).collect();
+    assert_eq!((p.file.as_deref(), p.from.as_ref().map(|f| f.base), p.to.as_ref().map(|t| t.base), p.formant.is_some()), (Some("take.wav"), Some(r(1, 1)), Some(r(5, 2)), true));
+    assert_eq!(p.rounds.len(), 1, "a pattern that draws nothing is written out once");
+    let steps: Vec<Vec<_>> = p.rounds[0].iter().map(|line| line.iter().map(|s| (s.l, s.fm, s.g, s.pan)).collect()).collect();
     assert_eq!(steps, vec![
         vec![(r(1, 1), r(1, 1), r(1, 1), r(0, 1)), (r(2, 1), r(3, 2), r(1, 1), r(0, 1)), (r(1, 1), r(0, 1), r(1, 1), r(0, 1))],
         vec![(r(1, 1), r(2, 1), r(1, 3), r(1, 2)), (r(3, 1), r(0, 1), r(0, 1), r(0, 1))],
     ], "the shorter voice rests to the end, as in any Overlay, so the pattern comes round as one");
-    for refused in ["Grain(\"take.wav\") { mix: 1/2 }", "Grain(\"take.wav\") { freeze: 1 }", "Saw | Grain [Fm 2] { mix: 1/2 }", "Grain(\"take.wav\") { pitch: 2 }", "Saw | Grain [Fm 2] { from: 1 }", "Saw | Grain { sync: 1 }"] {
+    for refused in ["Sample(\"take.wav\") | Grain { mix: 1/2 }", "Sample(\"take.wav\") | Grain { freeze: 1 }", "Saw | Grain [Fm 2] { mix: 1/2 }", "Sample(\"take.wav\") | Grain { pitch: 2 }", "Saw | Grain [Fm 2] { scan: 1 }", "Saw | Grain { sync: 1 }", "Sample(\"take.wav\") | Grain { spray: 1 }", "Sample(\"take.wav\") | Grain { jitter: 1 }", "Grain(\"take.wav\") { size: 2 }", "Overlay [Sample(\"a.wav\"), Sample(\"b.wav\")] | Grain"] {
         assert!(parse(&format!("a = {{ {refused} }}\nmain = {{ a }}\n")).is_err(), "`{refused}` is refused");
     }
     let through = parse("a = { Saw | Grain [Seq [Fm 1, Fm 2 | Xa 1/4]] { density: 8 } }\nmain = { a }\n").unwrap();
     let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&through, "a").effects.last() else { panic!("not a grain") };
     assert_eq!(p.file, None, "with no recording the grains are of what passes through");
-    assert_eq!(p.lines[0].iter().map(|s| (s.fm, s.at)).collect::<Vec<_>>(), vec![(r(1, 1), r(0, 1)), (r(2, 1), r(1, 4))]);
+    assert_eq!(p.rounds[0][0].iter().map(|s| (s.fm, s.at)).collect::<Vec<_>>(), vec![(r(1, 1), r(0, 1)), (r(2, 1), r(1, 4))]);
+    let drawn = parse("a = { Saw | Grain [Fm Rr(1..2) | Pa Rr(-1..1)] }\nmain = { a }\n").unwrap();
+    let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&drawn, "a").effects.last() else { panic!("not a grain") };
+    let tunings: std::collections::BTreeSet<_> = p.rounds.iter().map(|round| round[0][0].fm).collect();
+    assert!(p.rounds.len() > 100 && tunings.len() > 50, "what a pattern draws at random it draws again each time round: {} rounds, {} tunings", p.rounds.len(), tunings.len());
+    assert!(tunings.iter().all(|fm| *fm >= r(1, 1) && *fm <= r(2, 1)));
 }
 
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut

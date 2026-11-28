@@ -44,7 +44,7 @@ pub use filter::{FilterMode, Svf};
 pub use limit::{Limit, LimitDef};
 pub use loop_fx::{LoopDef, LoopFx};
 pub use lfo::{LfoDef, LfoShape};
-pub use plugin::{NoteEvent, PluginDef, PluginFx};
+pub use plugin::{Follow, NoteEvent, PluginDef, PluginFx};
 pub use reverb::ReverbFx;
 pub use ring::Ring;
 pub use sample::{SampleDef, SampleFx};
@@ -271,7 +271,7 @@ impl FxKind {
             FxKind::Ring(r) => vec![&r.rate_hz, &r.depth],
             FxKind::Comb(c) => vec![&c.rate_hz, &c.feedback, &c.damp, &c.mix, &c.drive],
             FxKind::Crush(c) => vec![&c.bits, &c.rate_hz, &c.mix],
-            FxKind::Grain(g) => vec![&g.size, &g.density, &g.pitch, &g.spray, &g.freeze, &g.mix, &g.from, &g.scan, &g.spread, &g.jitter, &g.reverse, &g.loose, &g.attack, &g.sync],
+            FxKind::Grain(g) => vec![&g.size, &g.density, &g.pitch, &g.spray, &g.freeze, &g.mix, &g.from, &g.scan, &g.attack, &g.sync],
             FxKind::Limit(x) => vec![&x.gain, &x.ceiling, &x.release],
             FxKind::Resonator(b) => vec![&b.rate_hz, &b.modes, &b.decay, &b.bright, &b.spread, &b.mix, &b.drive, &b.strike],
             FxKind::Loop(l) => {

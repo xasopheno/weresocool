@@ -25,8 +25,8 @@ mod asr_test;
 // Re-export key types
 pub use self::{
     distortion::{DistortionDef, process_distortions},
-    effects::{ResonatorDef, BusTree, CombDef, CrushDef, DelayDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LimitDef, LoopDef, LfoShape, NoteEvent, PluginDef, ReverbDef, RingDef, Signal},
-    effects::grain::{pitch_at as grain_pitch_at, prepare as grain_prepare, Step as GrainStep},
+    effects::{ResonatorDef, BusTree, CombDef, CrushDef, DelayDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LimitDef, LoopDef, LfoShape, NoteEvent, Follow as NoteFollow, PluginDef, ReverbDef, RingDef, Signal},
+    effects::grain::{prepare as grain_prepare, Step as GrainStep},
     effects::sample::{lengths_from_files as sample_lengths_from_files, path_of as sample_path, prepare as sample_prepare, SampleDef},
     effects::plugin::{rack as plugin_rack, touched as plugin_touched, forget_touch as plugin_forget_touch, forget_touches as plugin_forget_touches, learn as plugin_learn, Touch as PluginTouch, knob_ranges_from_units as plugin_knob_ranges_from_units, show_window as plugin_show_window, tend_windows as plugin_tend_windows, RackEntry as PluginRackEntry, preload as plugin_preload, edit as plugin_edit, list as plugin_list, params as plugin_params, ParamInfo as PluginParamInfo, set_state_dir as set_plugin_state_dir, state_path as plugin_state_path},
     oscillator::{Basis, Oscillator},

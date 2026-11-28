@@ -1,5 +1,6 @@
 use super::sample::{copy_for, recording, Audio, SampleDef};
-use super::{Effect, FxKind, NoteEvent, Signal, Slew};
+use super::{Effect, Follow, FxKind, NoteEvent, Signal, Slew};
+use crate::modulation::ModTarget;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -12,11 +13,11 @@ pub struct GrainDef {
     pub size: Signal,
     /// Steps of the pattern per second: grains, when none is written.
     pub density: Signal,
-    /// Playback rate: 1 as recorded, 2 an octave up, -1 backwards.
+    /// The plain stage's playback rate: 1 as it came, 2 an octave up, -1
+    /// backwards. Written grains are tuned by their steps.
     pub pitch: Signal,
-    /// How far from where it would a grain may start, in samples, each
-    /// picking a random point in that range: further on in a recording's
-    /// stretch, further back in what passes through.
+    /// The plain stage's scatter: how far behind the record head a grain
+    /// may start, in samples, each picking a random point in that range.
     pub spray: Signal,
     /// Above 1/2 the buffer stops recording and the grains keep playing
     /// what is there.
@@ -29,22 +30,9 @@ pub struct GrainDef {
     pub from: Signal,
     #[serde(default)]
     pub to: f64,
-    /// How fast the cloud moves on through the recording: 1 its own speed.
+    /// How fast the cloud moves on through the stretch: 1 its own speed.
     #[serde(default)]
     pub scan: Signal,
-    /// How far from the middle a grain may be panned, 0 to 1.
-    #[serde(default)]
-    pub spread: Signal,
-    /// How far a grain may be detuned either way, in octaves.
-    #[serde(default)]
-    pub jitter: Signal,
-    /// The chance a grain plays backwards, 0 to 1.
-    #[serde(default)]
-    pub reverse: Signal,
-    /// How late a grain may start, as a share of its step, 0 to 1: at 0
-    /// the grains are evenly spaced, and that spacing is heard.
-    #[serde(default)]
-    pub loose: Signal,
     /// Where in a grain it is loudest, 0 to 1: 1/2 swells and fades
     /// evenly, near 0 is struck.
     #[serde(default = "even")]
@@ -60,19 +48,19 @@ pub struct GrainDef {
     #[serde(default)]
     pub file: Option<String>,
     /// The frequency of a note whose grains play at the recording's own
-    /// pitch: the piece's `f`, or the pitch of the recording itself when
-    /// that is known, so a note sounds at its own frequency.
+    /// pitch: the piece's `f`.
     #[serde(default)]
     pub root_hz: f64,
     /// A note's pitch is made ahead of time with the formants kept, and
     /// the grains are cut from that.
     #[serde(default)]
     pub formant: bool,
-    /// The grains as written: a line of steps for each voice of the
-    /// pattern, each played round and round. Empty is one line of one
-    /// plain grain.
+    /// The grains as written. The pattern is a line of steps for each of
+    /// its voices, and it is written out once for each time it comes
+    /// round, since what is drawn at random in it is drawn again each
+    /// time; after the last it starts over. Empty is one plain grain.
     #[serde(default)]
-    pub lines: Vec<Vec<Step>>,
+    pub rounds: Vec<Vec<Vec<Step>>>,
 }
 
 fn even() -> Signal {
@@ -98,51 +86,71 @@ pub struct Step {
 
 impl Step {
     const PLAIN: Step = Step { len: 1.0, ratio: 1.0, gain: 1.0, pan: 0.0, at: 0.0 };
+    const REST: Step = Step { len: 1.0, ratio: 0.0, gain: 0.0, pan: 0.0, at: 0.0 };
 
     fn is_a_rest(&self) -> bool {
         self.ratio == 0.0 || self.gain <= 0.0
+    }
+
+    /// Its level on each side: full on both in the middle.
+    fn sides(&self) -> (f64, f64) {
+        if self.pan == 0.0 {
+            return (1.0, 1.0);
+        }
+        let angle = (self.pan.clamp(-1.0, 1.0) + 1.0) * PI / 4.0;
+        (angle.cos() * std::f64::consts::SQRT_2, angle.sin() * std::f64::consts::SQRT_2)
+    }
+}
+
+static PLAIN_LINE: [Step; 1] = [Step::PLAIN];
+static REST_LINE: [Step; 1] = [Step::REST];
+
+/// Line `which` of the pattern the `round`th time it comes round: one
+/// plain grain when no pattern is written, and a rest when this round has
+/// fewer lines.
+fn line(rounds: &[Vec<Vec<Step>>], round: usize, which: usize) -> &[Step] {
+    if rounds.is_empty() {
+        return &PLAIN_LINE;
+    }
+    match rounds[round % rounds.len()].get(which) {
+        Some(steps) if !steps.is_empty() => steps,
+        _ => &REST_LINE,
     }
 }
 
 /// A step is never shorter than this, so a line always moves on.
 const SHORTEST_STEP: f64 = 1.0 / 64.0;
 
-/// How long a line is, in steps, and how many of its steps sound.
-fn measure(line: &[Step]) -> (f64, f64) {
-    (line.iter().map(|s| s.len.max(SHORTEST_STEP)).sum(), line.iter().filter(|s| !s.is_a_rest()).count() as f64)
+/// How long a line is, in steps.
+fn length(line: &[Step]) -> f64 {
+    line.iter().map(|s| s.len.max(SHORTEST_STEP)).sum()
 }
 
 impl GrainDef {
     /// Grains written out, of a recording or of what passes through: their
     /// `size` counts steps.
     fn written(&self) -> bool {
-        self.file.is_some() || !self.lines.is_empty()
+        self.file.is_some() || !self.rounds.is_empty()
+    }
+
+    /// How many lines the pattern has, at its most.
+    fn lines(&self) -> usize {
+        self.rounds.iter().map(|round| round.len()).max().unwrap_or(0).max(1)
     }
 
     /// How much of the time a grain one step long would be sounding: 1
-    /// with no pattern, more for several lines, less for rests.
+    /// with no pattern, more for several lines, less for rests. Of the
+    /// first round, which stands for the rest.
     fn sounding(&self) -> f64 {
-        if self.lines.is_empty() {
-            return 1.0;
-        }
-        self.lines
+        let Some(first) = self.rounds.first() else { return 1.0 };
+        first
             .iter()
             .map(|line| {
-                let long = measure(line).0;
+                let long = length(line);
                 let sounding: f64 = line.iter().filter(|s| !s.is_a_rest()).map(|s| s.len.max(SHORTEST_STEP)).sum();
                 if long > 0.0 { sounding / long } else { 0.0 }
             })
             .sum()
-    }
-
-    /// How many grains start for each step `density` counts: 1 with no
-    /// pattern, more for a pattern of several lines, fewer for one of
-    /// long steps and rests.
-    fn grains_per_step(&self) -> f64 {
-        if self.lines.is_empty() {
-            return 1.0;
-        }
-        self.lines.iter().map(|line| measure(line)).map(|(long, sounding)| if long > 0.0 { sounding / long } else { 0.0 }).sum()
     }
 }
 
@@ -159,8 +167,8 @@ struct Grain {
     start: f64,
     rate: f64,
     len: usize,
-    /// Samples played; below zero it has not started yet.
-    age: isize,
+    /// Samples played.
+    age: usize,
     /// How much of a sample before its first one it started.
     early: f64,
     /// Its level on each side.
@@ -197,51 +205,104 @@ struct Cloud {
     start: u64,
     end: u64,
     heard_at: u64,
-    /// The note's frequency, and that over the root: how it tunes grains.
+    /// The note's frequency and level as written, and the frequency and
+    /// level it comes from: the last note's when this one follows straight
+    /// on, and its own frequency from nothing after a silence.
     freq: f64,
-    pitch: f64,
+    slides_from: f64,
     gain: f64,
+    rises_from: f64,
+    /// How the note moves while it sounds.
+    follow: Option<Arc<Follow>>,
     /// Where each line of the pattern is.
     lines: Vec<Line>,
-    spawned: u64,
     /// The stretch of the recording at this note's pitch with its
     /// formants kept, and where in the recording it starts.
     shifted: Option<(Arc<Audio>, f64)>,
 }
 
+impl Cloud {
+    /// The note's frequency and level at `s`: as written, and then as it
+    /// slides, bends, swells and fades.
+    #[inline(always)]
+    fn now(&self, s: u64, sample_rate: f64) -> (f64, f64) {
+        let Some(follow) = &self.follow else { return (self.freq, self.gain) };
+        let into = s - self.start;
+        let slid = if follow.glide > 0 && (into as usize) < follow.glide { into as f64 / follow.glide as f64 } else { 1.0 };
+        let mut freq = self.slides_from + (self.freq - self.slides_from) * slid;
+        // The envelope a voice gives a note: up from the last note's level
+        // over the attack, and down to nothing over the decay when a
+        // silence follows; a note too short for both gives half to each.
+        let (into, long) = (into as f64, (self.end - self.start) as f64);
+        let (attack, decay) = if long <= follow.attack + follow.decay { (long / 2.0, long / 2.0) } else { (follow.attack, follow.decay) };
+        let mut gain = if into < attack {
+            self.rises_from + (self.gain - self.rises_from) * into / attack
+        } else if follow.silence_next && decay > 0.0 && into > long - decay {
+            self.gain * (long - into) / decay
+        } else {
+            self.gain
+        };
+        for wave in &follow.moves {
+            match wave.target {
+                ModTarget::Frequency => freq += wave.value(s, into as u64, sample_rate),
+                ModTarget::Gain => gain *= 1.0 + wave.value(s, into as u64, sample_rate),
+                _ => {}
+            }
+        }
+        (freq.max(0.0), gain.max(0.0))
+    }
+}
+
 impl PartialEq for Cloud {
     fn eq(&self, other: &Self) -> bool {
-        (self.start, self.end, self.pitch, self.gain, self.spawned, &self.lines) == (other.start, other.end, other.pitch, other.gain, other.spawned, &other.lines)
+        (self.start, self.end, self.freq, self.gain, &self.lines) == (other.start, other.end, other.freq, other.gain, &other.lines)
     }
 }
 
 /// Where a cloud is in one line of the pattern.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 struct Line {
-    /// The step sounding, and how far through it, in steps.
+    /// How many times the pattern has come round, the step sounding, and
+    /// how far through it, in steps.
+    round: usize,
     step: usize,
     through: f64,
     started: bool,
 }
 
 impl Line {
+    /// The steps of this line as it now comes round.
+    fn steps<'a>(&self, rounds: &'a [Vec<Vec<Step>>], which: usize) -> &'a [Step] {
+        line(rounds, self.round, which)
+    }
+
     /// Move on by `by` steps. The step that starts in this sample, if one
     /// does, and how much of a sample ago it started: grains that come
     /// hundreds of times a second are a pitch, and a pitch is only as
     /// true as its spacing.
     #[inline(always)]
-    fn advance(&mut self, steps: &[Step], by: f64) -> Option<(Step, f64)> {
+    fn advance(&mut self, rounds: &[Vec<Vec<Step>>], which: usize, by: f64) -> Option<(Step, f64)> {
         let mut starts = !self.started;
         self.through += if starts { 0.0 } else { by };
         self.started = true;
         let mut moved = 0;
-        while self.through >= steps[self.step % steps.len()].len.max(SHORTEST_STEP) && moved < 64 {
-            self.through -= steps[self.step % steps.len()].len.max(SHORTEST_STEP);
-            self.step = (self.step + 1) % steps.len();
+        loop {
+            let steps = self.steps(rounds, which);
+            let len = steps[self.step.min(steps.len() - 1)].len.max(SHORTEST_STEP);
+            if self.through < len || moved >= 64 {
+                break;
+            }
+            self.through -= len;
+            self.step += 1;
+            if self.step >= steps.len() {
+                self.step = 0;
+                self.round += 1;
+            }
             starts = true;
             moved += 1;
         }
-        starts.then(|| (steps[self.step % steps.len()], if by > 0.0 { (self.through / by).min(1.0) } else { 0.0 }))
+        let steps = self.steps(rounds, which);
+        starts.then(|| (steps[self.step.min(steps.len() - 1)], if by > 0.0 { (self.through / by).min(1.0) } else { 0.0 }))
     }
 }
 
@@ -249,9 +310,10 @@ impl Line {
 /// it back as a cloud of short windowed grains: stuttered, pitched up or
 /// down, backwards, smeared across the last few seconds, or frozen. Given a
 /// recording it is a sound: every note is a cloud of grains cut from the
-/// recording, tuned by the note. Either way a written pattern says which
-/// grains, in what order and rhythm. Every random choice is a hash of the
-/// grain's index, so a piece renders the same cloud every time.
+/// recording, tuned by the note and following it. Either way a written
+/// pattern says which grains, in what order and rhythm, and nothing of a
+/// written grain is left to chance here: what is random in it was drawn
+/// when the pattern was written out.
 #[derive(Clone)]
 pub struct Granular {
     def: GrainDef,
@@ -271,6 +333,9 @@ pub struct Granular {
     /// The recording, when the stage is a sound, and the notes sounding.
     recording: Option<Arc<Audio>>,
     clouds: Vec<Cloud>,
+    /// What each voice last played, for a note that follows straight on to
+    /// come from: its frequency, its level, and where it ended.
+    last_played: Vec<(usize, f64, f64, u64)>,
     /// Where the next block should start; anywhere else is a seek.
     expect: Option<u64>,
     /// The start of the last block that brought notes.
@@ -296,47 +361,6 @@ fn hash_unit(mut x: u64) -> f64 {
     x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     x ^= x >> 31;
     (x >> 11) as f64 / (1u64 << 53) as f64
-}
-
-/// A second, third and fourth choice for grain `k`, each its own.
-#[inline(always)]
-fn hash_more(k: u64, which: u64) -> f64 {
-    hash_unit(k ^ which.wrapping_mul(0xD6E8_FEB8_6659_FD93))
-}
-
-/// What is chosen at random for one grain, from its index.
-struct Chosen {
-    /// The grain's rate: the pitch, detuned, and backwards or not.
-    rate: f64,
-    left: f64,
-    right: f64,
-}
-
-fn chosen(k: u64, pitch: f64, jitter: f64, reverse: f64, spread: f64, pan: f64) -> Chosen {
-    let mut rate = pitch;
-    if jitter != 0.0 {
-        rate *= (jitter * (2.0 * hash_more(k, 1) - 1.0)).exp2();
-    }
-    if reverse > 0.0 && hash_more(k, 2) < reverse {
-        rate = -rate;
-    }
-    let (left, right) = if spread > 0.0 || pan != 0.0 {
-        let side = (pan + spread.clamp(0.0, 1.0) * (2.0 * hash_more(k, 3) - 1.0)).clamp(-1.0, 1.0);
-        let angle = (side + 1.0) * PI / 4.0;
-        (angle.cos() * std::f64::consts::SQRT_2, angle.sin() * std::f64::consts::SQRT_2)
-    } else {
-        (1.0, 1.0)
-    };
-    Chosen { rate, left, right }
-}
-
-/// How many samples late grain `k` starts: up to `loose` of its step.
-#[inline(always)]
-fn late(k: u64, loose: f64, step_samples: f64) -> isize {
-    if loose <= 0.0 {
-        return 0;
-    }
-    (hash_more(k, 4) * loose.min(1.0) * step_samples) as isize
 }
 
 /// Four samples about `i`, read along a curve, `t` of the way from the
@@ -403,7 +427,7 @@ fn shifted(def: &GrainDef, audio: &Audio, pitch: f64, rate: f64) -> Option<(Arc<
     }
     if to - from > LONGEST_SHIFTED_SECONDS * rate {
         static SAID: std::sync::Once = std::sync::Once::new();
-        SAID.call_once(|| eprintln!("Grain: `formant: 1` re-pitches the stretch from `from` to `to`, at most {LONGEST_SHIFTED_SECONDS} seconds; this one is {:.0}. Its grains are tuned as tape is.", (to - from) / rate));
+        SAID.call_once(|| eprintln!("Grain: a recording's `formant: 1` re-pitches the stretch from `from` to `to`, at most {LONGEST_SHIFTED_SECONDS} seconds; this one is {:.0}. Its grains are tuned as tape is.", (to - from) / rate));
         return None;
     }
     let (from, to) = ((from / rate * 1000.0).floor() / 1000.0, (to / rate * 1000.0).ceil() / 1000.0);
@@ -426,57 +450,13 @@ pub fn prepare(def: &GrainDef, freq: f64, sample_rate: f64) {
     }
 }
 
-/// The pitch of the recording `at` seconds into it, in Hz: the period that
-/// best repeats in the fifth of a second from there. An error
-/// when nothing repeats well enough to call it a note.
-pub fn pitch_at(file: &str, at: f64, sample_rate: f64) -> Result<f64, String> {
-    let audio = recording(file, sample_rate)?;
-    let n = audio.l.len();
-    let span = ((0.2 * sample_rate) as usize).min(n);
-    let (shortest, longest) = ((sample_rate / 1000.0) as usize, (sample_rate / 40.0) as usize);
-    if span < longest * 2 {
-        return Err("it is too short to hear a pitch in".into());
-    }
-    let from = ((at.max(0.0) * sample_rate) as usize).min(n - span);
-    let mono: Vec<f64> = (from..from + span).map(|i| 0.5 * (audio.l[i] + audio.r[i]) as f64).collect();
-    let body = span - longest;
-    let alike = |lag: usize| -> f64 {
-        let (mut both, mut here, mut there) = (0.0, 0.0, 0.0);
-        for i in 0..body {
-            both += mono[i] * mono[i + lag];
-            here += mono[i] * mono[i];
-            there += mono[i + lag] * mono[i + lag];
-        }
-        if here > 0.0 && there > 0.0 { both / (here * there).sqrt() } else { 0.0 }
-    };
-    let scores: Vec<f64> = (shortest..=longest).map(alike).collect();
-    let best = scores.iter().cloned().fold(0.0, f64::max);
-    if best < 0.7 {
-        return Err(format!("no steady note there ({:.0}% alike from one cycle to the next; a note is 70% or more)", best * 100.0));
-    }
-    // The shortest period that repeats nearly as well as the best: a note
-    // repeats at twice its period too, and that is not its pitch.
-    let mut at = scores.iter().position(|s| *s >= 0.92 * best).unwrap_or(0);
-    while at + 1 < scores.len() && scores[at + 1] > scores[at] {
-        at += 1;
-    }
-    let fine = if at > 0 && at + 1 < scores.len() {
-        let (a, b, c) = (scores[at - 1], scores[at], scores[at + 1]);
-        let bend = a - 2.0 * b + c;
-        if bend < 0.0 { 0.5 * (a - c) / bend } else { 0.0 }
-    } else {
-        0.0
-    };
-    Ok(sample_rate / ((shortest + at) as f64 + fine))
-}
-
 impl Granular {
     pub fn new(def: GrainDef, sample_rate: f64) -> Self {
         let recording = load(&def, sample_rate);
         let cap = if def.file.is_some() { 0 } else { (BUFFER_SECONDS * sample_rate) as usize };
         // What passes through waits a step before its first grain, as it
         // always has; a note's cloud starts with one.
-        let own = vec![Line { started: true, ..Line::default() }; def.lines.len().max(1)];
+        let own = vec![Line { started: true, ..Line::default() }; def.lines()];
         Self {
             def,
             sample_rate,
@@ -492,6 +472,7 @@ impl Granular {
             mix: Slew::new(sample_rate),
             recording,
             clouds: Vec::new(),
+            last_played: Vec::new(),
             expect: None,
             heard_notes_at: None,
         }
@@ -544,83 +525,78 @@ impl Granular {
         let sr = self.sample_rate;
         let frames = audio.l.len() as f64;
         let sounding = self.def.sounding();
-        let plain = [Step::PLAIN];
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let n = note_start + i as u64;
             let def = &self.def;
             let steps_long = self.size.next(def.size.at(s, n, sr).clamp(1.0 / 64.0, 256.0));
             let density = self.density.next(def.density.at(s, n, sr).max(0.0));
-            let pitch = self.pitch.next(def.pitch.at(s, n, sr));
-            let spray = self.spray.next(def.spray.at(s, n, sr).max(0.0));
             let scan = def.scan.at(s, n, sr);
+            let sync = def.sync.at(s, n, sr);
             let from = def.from.at(s, n, sr).clamp(0.0, frames - 1.0);
             let stretch = (if def.to > from { def.to.min(frames) } else { frames } - from).max(1.0);
-            let (spread, jitter, reverse) = (def.spread.at(s, n, sr), def.jitter.at(s, n, sr), def.reverse.at(s, n, sr));
-            let (loose, sync) = (def.loose.at(s, n, sr), def.sync.at(s, n, sr));
             let attack = def.attack.at(s, n, sr).clamp(0.005, 0.995);
 
             for cloud in self.clouds.iter_mut() {
                 if s < cloud.start || s >= cloud.end {
                     continue;
                 }
-                let lines = cloud.lines.len();
-                for which in 0..lines {
-                    let steps: &[Step] = def.lines.get(which).map_or(&plain, |l| l.as_slice());
-                    if steps.is_empty() {
-                        continue;
-                    }
+                let (freq, gain) = cloud.now(s, sr);
+                for which in 0..cloud.lines.len() {
                     // With `sync` a line comes round that many times in a
                     // cycle of the note; without, `density` steps a second.
-                    let steps_a_second = if sync > 0.0 { sync * cloud.freq * measure(steps).0 } else { density };
-                    let Some((step, early)) = cloud.lines[which].advance(steps, steps_a_second / sr) else { continue };
-                    let k = cloud.start.wrapping_mul(0x2545_F491_4F6C_DD1D) ^ cloud.spawned;
-                    cloud.spawned += 1;
+                    let steps_a_second = if sync > 0.0 { sync * freq * length(cloud.lines[which].steps(&def.rounds, which)) } else { density };
+                    let Some((step, early)) = cloud.lines[which].advance(&def.rounds, which, steps_a_second / sr) else { continue };
                     if step.is_a_rest() || self.grains.len() >= MAX_GRAINS_OF_A_RECORDING {
                         continue;
                     }
                     // A note's pitch is in how often its grains come when
                     // they are in step with it, and in the copy they are
-                    // cut from when that was re-pitched for it.
+                    // cut from when that was re-pitched for it: there only
+                    // how far it has since bent is left to the grain.
                     let copy = if sync > 0.0 { None } else { cloud.shifted.clone() };
-                    let tuned = if sync > 0.0 || copy.is_some() { 1.0 } else { cloud.pitch };
-                    let c = chosen(k, pitch * tuned * step.ratio, jitter, reverse, spread, step.pan);
+                    let tuned = if sync > 0.0 {
+                        1.0
+                    } else if copy.is_some() && cloud.freq > 0.0 {
+                        freq / cloud.freq
+                    } else {
+                        pitch_of(def, freq)
+                    };
+                    let rate = tuned * step.ratio;
                     // A grain is as long as its step, `size` times over, and
                     // reads the stretch from where the cloud has got to,
                     // coming round to its start at its end.
                     let step_samples = step.len.max(SHORTEST_STEP) / steps_a_second.max(1e-9) * sr;
                     let size = (steps_long * step_samples).clamp(16.0, 4.0 * sr);
-                    let at = from + (step.at * stretch + scan * (s - cloud.start) as f64 + spray * hash_unit(k)).rem_euclid(stretch);
+                    let at = from + (step.at * stretch + scan * (s - cloud.start) as f64).rem_euclid(stretch);
                     // A backward grain reads the same stretch from its far end.
-                    let start = if c.rate >= 0.0 { at } else { at + size * -c.rate };
+                    let start = if rate >= 0.0 { at } else { at + size * -rate };
                     let start = copy.as_ref().map_or(start, |(_, origin)| start - origin);
-                    let gain = cloud.gain * step.gain / (steps_long * sounding).max(1.0).sqrt();
-                    let age = -late(k, loose, step_samples);
-                    self.grains.push(Grain { start, rate: c.rate, len: size as usize, age, early, left: c.left * gain, right: c.right * gain, attack, from: copy });
+                    let level = gain * step.gain / (steps_long * sounding).max(1.0).sqrt();
+                    let (left, right) = step.sides();
+                    self.grains.push(Grain { start, rate, len: size as usize, age: 0, early, left: left * level, right: right * level, attack, from: copy });
                 }
             }
 
             let mut gl = 0.0;
             let mut gr = 0.0;
             for g in self.grains.iter_mut() {
-                if g.age >= 0 {
-                    let played = g.age as f64 + g.early;
-                    let w = window((played / g.len as f64).min(1.0), g.attack);
-                    let at = g.start + played * g.rate;
-                    match &g.from {
-                        Some((copy, _)) => {
-                            gl += w * g.left * read_copy(&copy.l, at);
-                            gr += w * g.right * read_copy(&copy.r, at);
-                        }
-                        None => {
-                            gl += w * g.left * read_recording(&audio.l, at);
-                            gr += w * g.right * read_recording(&audio.r, at);
-                        }
+                let played = g.age as f64 + g.early;
+                let w = window((played / g.len as f64).min(1.0), g.attack);
+                let at = g.start + played * g.rate;
+                match &g.from {
+                    Some((copy, _)) => {
+                        gl += w * g.left * read_copy(&copy.l, at);
+                        gr += w * g.right * read_copy(&copy.r, at);
+                    }
+                    None => {
+                        gl += w * g.left * read_recording(&audio.l, at);
+                        gr += w * g.right * read_recording(&audio.r, at);
                     }
                 }
                 g.age += 1;
             }
-            self.grains.retain(|g| g.age < g.len as isize);
+            self.grains.retain(|g| g.age < g.len);
             l[i] = gl;
             r[i] = gr;
         }
@@ -637,7 +613,7 @@ impl Effect for Granular {
             }
             if *def != self.def {
                 self.def = def.clone();
-                self.own.resize(self.def.lines.len().max(1), Line { started: true, ..Line::default() });
+                self.own.resize(self.def.lines(), Line { started: true, ..Line::default() });
             }
         }
     }
@@ -650,10 +626,25 @@ impl Effect for Granular {
         self.heard_notes_at = Some(start_sample);
         for (at, note) in events {
             let start = start_sample + *at as u64;
-            let pitch = pitch_of(&self.def, note.freq);
-            let lines = vec![Line::default(); self.def.lines.len().max(1)];
-            let shifted = self.recording.as_ref().and_then(|audio| shifted(&self.def, audio, pitch, self.sample_rate));
-            self.clouds.push(Cloud { start, end: start + note.len as u64, heard_at: start_sample, freq: note.freq, pitch, gain: note.gain, lines, spawned: 0, shifted });
+            let lines = vec![Line::default(); self.def.lines()];
+            let shifted = self.recording.as_ref().and_then(|audio| shifted(&self.def, audio, pitch_of(&self.def, note.freq), self.sample_rate));
+            // A note that follows straight on from its voice's last comes
+            // from that note's frequency and level; after a silence it
+            // comes from nothing, at its own frequency.
+            let voice = note.follow.as_ref().map_or(0, |f| f.voice);
+            let end = start + note.len as u64;
+            let now = (voice, note.freq, note.gain, end);
+            let (slides_from, rises_from) = match self.last_played.iter_mut().find(|last| last.0 == voice) {
+                Some(last) => {
+                    let (_, freq, gain, ended) = std::mem::replace(last, now);
+                    if ended == start { (freq, gain) } else { (note.freq, 0.0) }
+                }
+                None => {
+                    self.last_played.push(now);
+                    (note.freq, 0.0)
+                }
+            };
+            self.clouds.push(Cloud { start, end, heard_at: start_sample, freq: note.freq, slides_from, gain: note.gain, rises_from, follow: note.follow.clone(), lines, shifted });
         }
     }
 
@@ -671,9 +662,7 @@ impl Effect for Granular {
         let sr = self.sample_rate;
         let def = &self.def;
         let cap = self.buf[0].len();
-        let per_step = def.grains_per_step();
         let (written, sounding) = (def.written(), def.sounding());
-        let plain = [Step::PLAIN];
         for i in 0..l.len() {
             let s = start_sample + i as u64;
             let n = note_start + i as u64;
@@ -687,8 +676,6 @@ impl Effect for Granular {
             let spray = self.spray.next(def.spray.at(s, n, sr).clamp(0.0, (cap / 2) as f64));
             let mix = self.mix.next(def.mix.at(s, n, sr).clamp(0.0, 1.0));
             let frozen = def.freeze.at(s, n, sr) > 0.5;
-            let (spread, jitter, reverse) = (def.spread.at(s, n, sr), def.jitter.at(s, n, sr), def.reverse.at(s, n, sr));
-            let loose = def.loose.at(s, n, sr);
             let attack = def.attack.at(s, n, sr).clamp(0.005, 0.995);
 
             if !frozen {
@@ -700,11 +687,7 @@ impl Effect for Granular {
 
             // spawn
             for which in 0..self.own.len() {
-                let steps: &[Step] = def.lines.get(which).map_or(&plain, |l| l.as_slice());
-                if steps.is_empty() {
-                    continue;
-                }
-                let Some((step, _)) = self.own[which].advance(steps, density / sr) else { continue };
+                let Some((step, _)) = self.own[which].advance(&def.rounds, which, density / sr) else { continue };
                 let k = self.spawned;
                 self.spawned += 1;
                 if step.is_a_rest() || self.grains.len() >= MAX_GRAINS {
@@ -716,26 +699,23 @@ impl Effect for Granular {
                 let len = size as usize;
                 let head = self.written as f64;
                 let offset = (spray * hash_unit(k) + step.at.abs() * cap as f64).min((cap / 2) as f64);
-                let c = chosen(k, pitch * step.ratio, jitter, reverse, spread, step.pan);
+                let rate = pitch * step.ratio;
                 // A forward grain covers `size × rate` samples of the buffer
                 // and must end no later than the head; a backward one starts
                 // just behind the head and walks into the past.
-                let start = if c.rate >= 0.0 {
-                    head - offset - size * c.rate.max(1.0)
+                let start = if rate >= 0.0 {
+                    head - offset - size * rate.max(1.0)
                 } else {
                     head - offset - 1.0
                 };
-                let age = -late(k, loose, step_samples);
-                self.grains.push(Grain { start, rate: c.rate, len, age, early: 0.0, left: c.left * step.gain, right: c.right * step.gain, attack, from: None });
+                let (left, right) = step.sides();
+                self.grains.push(Grain { start, rate, len, age: 0, early: 0.0, left: left * step.gain, right: right * step.gain, attack, from: None });
             }
 
             // sum grains
             let mut gl = 0.0;
             let mut gr = 0.0;
             for g in self.grains.iter() {
-                if g.age < 0 {
-                    continue;
-                }
                 let w = window(g.age as f64 / g.len as f64, g.attack);
                 let pos = g.start + g.age as f64 * g.rate;
                 gl += w * g.left * self.read(0, pos);
@@ -744,10 +724,10 @@ impl Effect for Granular {
             for g in self.grains.iter_mut() {
                 g.age += 1;
             }
-            self.grains.retain(|g| g.age < g.len as isize);
+            self.grains.retain(|g| g.age < g.len);
 
             // constant-power-ish normalisation for the overlap
-            let overlap = if written { size * sounding } else { density * per_step * size / sr };
+            let overlap = if written { size * sounding } else { density * size / sr };
             let norm = 1.0 / overlap.max(1.0).sqrt();
             l[i] = l[i] * (1.0 - mix) + gl * norm * mix;
             r[i] = r[i] * (1.0 - mix) + gr * norm * mix;
@@ -770,16 +750,12 @@ mod tests {
             from: Signal::constant(0.0),
             to: 0.0,
             scan: Signal::constant(1.0),
-            spread: Signal::constant(0.0),
-            jitter: Signal::constant(0.0),
-            reverse: Signal::constant(0.0),
-            loose: Signal::constant(0.0),
             attack: Signal::constant(0.5),
             sync: Signal::constant(0.0),
             file: None,
             root_hz: 0.0,
             formant: false,
-            lines: Vec::new(),
+            rounds: Vec::new(),
         }
     }
 
@@ -837,7 +813,7 @@ mod tests {
     fn a_written_pattern_is_the_grains_in_its_order_and_its_rhythm() {
         let step = |len: f64, ratio: f64, pan: f64| Step { len, ratio, gain: 1.0, pan, at: 0.0 };
         let lines = vec![vec![step(1.0, 1.0, -1.0), step(2.0, 0.0, 0.0), step(1.0, 2.0, 1.0)]];
-        let mut g = of_a_tone("pattern", 200.0, 2.0, GrainDef { lines, ..def(0.5, 10.0, 1.0) });
+        let mut g = of_a_tone("pattern", 200.0, 2.0, GrainDef { rounds: vec![lines], ..def(0.5, 10.0, 1.0) });
         g.notes(0, &[(0, note(100.0, 48_000))]);
         let (mut l, mut r) = (vec![0.0; 19_200], vec![0.0; 19_200]);
         g.process(&mut l, &mut r, 0, 0);
@@ -867,7 +843,7 @@ mod tests {
     }
 
     fn note(freq: f64, len: usize) -> NoteEvent {
-        NoteEvent { offset: 0, len, freq, gain: 1.0, key: None, bend: 0.0 }
+        NoteEvent { offset: 0, len, freq, gain: 1.0, key: None, bend: 0.0, follow: None }
     }
 
     #[test]
@@ -902,9 +878,11 @@ mod tests {
 
     #[test]
     fn the_same_piece_is_the_same_cloud_whatever_the_block_size() {
-        let chosen = GrainDef { spray: Signal::constant(9600.0), spread: Signal::constant(1.0), jitter: Signal::constant(0.5), reverse: Signal::constant(0.5), ..def(3.0, 60.0, 1.0) };
+        let step = |ratio: f64, pan: f64, at: f64| Step { len: 1.0, ratio, gain: 1.0, pan, at };
+        let rounds = vec![vec![vec![step(1.0, -1.0, 0.0), step(-2.0, 1.0, 0.3)]], vec![vec![step(1.5, 0.5, 0.1), step(1.0, -0.5, 0.7)]]];
+        let written = GrainDef { rounds, ..def(3.0, 60.0, 1.0) };
         let render = |name: &str, block: usize| {
-            let mut g = of_a_tone(name, 200.0, 2.0, chosen.clone());
+            let mut g = of_a_tone(name, 200.0, 2.0, written.clone());
             g.notes(0, &[(0, note(100.0, 24_000))]);
             let (mut l, mut r) = (vec![0.0; 24_000], vec![0.0; 24_000]);
             for at in (0..24_000).step_by(block) {
@@ -914,7 +892,52 @@ mod tests {
         };
         let (whole, blocks) = (render("whole", 24_000), render("blocks", 480));
         assert_eq!(whole, blocks);
-        assert!(whole.0 != whole.1, "spread puts the grains on different sides");
+        assert!(whole.0 != whole.1, "the grains are on different sides");
+    }
+
+    /// What is drawn at random in a pattern is drawn again each time it
+    /// comes round: the rounds are played in turn, and then again.
+    #[test]
+    fn each_time_the_pattern_comes_round_it_is_the_next_one_written() {
+        let side = |pan: f64| vec![vec![Step { len: 1.0, ratio: 1.0, gain: 1.0, pan, at: 0.0 }]];
+        let mut g = of_a_tone("rounds", 200.0, 2.0, GrainDef { rounds: vec![side(-1.0), side(1.0)], ..def(0.5, 10.0, 1.0) });
+        g.notes(0, &[(0, note(100.0, 48_000))]);
+        let (mut l, mut r) = (vec![0.0; 14_400], vec![0.0; 14_400]);
+        g.process(&mut l, &mut r, 0, 0);
+        let loud = |x: &[f64]| x.iter().any(|v| v.abs() > 0.1);
+        assert!(loud(&l[..2400]) && !loud(&r[..2400]), "the first round is on the left");
+        assert!(loud(&r[4800..7200]) && !loud(&l[4800..7200]), "the second on the right");
+        assert!(loud(&l[9600..12_000]) && !loud(&r[9600..12_000]), "and the third is the first again");
+    }
+
+    /// A cloud follows its note while it sounds: it fades in over the
+    /// note's attack and bends with the note's frequency.
+    #[test]
+    fn a_cloud_swells_and_bends_with_its_note() {
+        let sr = 48_000.0;
+        let follow = |attack: f64, bend: f64| {
+            let wave = crate::modulation::Wave { rate_hz: 0.0, phase: 0.25, shape: crate::modulation::WaveShape::Builtin(crate::effects::LfoShape::Sine), clock: crate::modulation::Clock::Piece, ctl: None };
+            let moves = if bend != 0.0 { vec![crate::modulation::ModDef { target: ModTarget::Frequency, depth: bend, waves: vec![wave] }] } else { Vec::new() };
+            Some(Arc::new(Follow { moves, attack, decay: 0.0, silence_next: false, glide: 0, voice: 0 }))
+        };
+        let play = |name: &str, follow: Option<Arc<Follow>>| {
+            // Held still, and at pitches whose cycles fit the grains' spacing, so
+            // the grains line up and their pitch can be counted.
+            let mut g = of_a_tone(name, 200.0, 2.0, GrainDef { scan: Signal::constant(0.0), ..def(4.0, 40.0, 1.0) });
+            g.notes(0, &[(0, NoteEvent { follow, ..note(100.0, 48_000) })]);
+            let (mut l, mut r) = (vec![0.0; 48_000], vec![0.0; 48_000]);
+            g.process(&mut l, &mut r, 0, 0);
+            l
+        };
+        let peak = |x: &[f64]| x.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        let swelling = play("swell", follow(24_000.0, 0.0));
+        assert!(peak(&swelling[2400..4800]) < 0.5 * peak(&swelling[36_000..40_800]), "quiet at its start, full once the attack is over");
+        let (plain, bent) = (play("unbent", follow(0.0, 0.0)), play("bent", follow(0.0, 60.0)));
+        let pitch = |x: &[f64]| zero_crossings(&x[12_000..36_000]) as f64;
+        let wave = follow(0.0, 60.0).unwrap().moves[0].value(24_000, 24_000, sr);
+        let up = (100.0 + wave) / 100.0;
+        assert!(up > 1.2, "the note is bent up: by {wave} Hz");
+        assert!((pitch(&bent) / pitch(&plain) - up).abs() < 0.1, "a note bent from 100 Hz by {wave} Hz is that much higher: {} then {}", pitch(&plain), pitch(&bent));
     }
 
     fn sine(n: usize, hz: f64) -> Vec<f64> {

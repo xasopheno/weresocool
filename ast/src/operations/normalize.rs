@@ -13,6 +13,11 @@ use weresocool_shared::lossy_rational_mul;
 /// A bus stage as it lands on the points it is piped onto: its numbers
 /// resolved at this visit (a cell's element, a draw's roll), then the
 /// stage added to the end of every point's chain.
+/// A grain pattern is written out for this many grains, and then it comes
+/// round to the first again; and never more times than this.
+const GRAINS_WRITTEN_OUT: usize = 2048;
+const MOST_ROUNDS: usize = 512;
+
 fn put_on_the_bus<P: ResolveLater>(
     input: &mut NormalForm,
     defs: &Defs,
@@ -238,41 +243,94 @@ impl Normalize for Op {
             // of its voices is a line of grains, each of its notes a grain.
             Op::Grain { params, pattern } => {
                 let mut params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+                // A recording to its left is what the grains are cut from:
+                // `Sample("take.wav") { from: 76, to: 79 } | Grain { … }`.
+                // The recording no longer plays itself, and the note it made
+                // as long as itself has its own length back.
+                let mut recording: Option<crate::effects::SampleParams> = None;
+                for op in input.operations.iter().flatten() {
+                    if let Some(EffectDef::Sample(sample)) = op.effects.last() {
+                        match &recording {
+                            None => recording = Some(sample.clone()),
+                            Some(one) if (&one.file, one.from, one.to) == (&sample.file, sample.from, sample.to) => {}
+                            Some(one) => return Err(Error::with_msg(format!("Grain cuts its grains from one recording, and has `{}` and `{}` to its left: give each its own Grain", one.file, sample.file))),
+                        }
+                    }
+                }
+                if let Some(sample) = &recording {
+                    input.fmap_mut(|op| {
+                        if matches!(op.effects.last(), Some(EffectDef::Sample(_))) {
+                            op.effects.pop();
+                        }
+                    });
+                    if let Some(seconds) = sample.seconds().map_err(Error::with_msg)? {
+                        let l = *defs.basis_l.numer() as f64 / *defs.basis_l.denom() as f64;
+                        if l > 0.0 {
+                            let thousandths = (seconds / l * 1000.0).round().max(1.0) as i64;
+                            Op::Length { m: num_rational::Rational64::new(1000, thousandths).into() }.apply_to_normal_form(input, defs)?;
+                        }
+                    }
+                    let number = |r: num_rational::Rational64| crate::effects::ModParam::constant(r);
+                    params.file = Some(sample.file.clone());
+                    params.from = sample.from.map(number);
+                    params.to = sample.to.map(number);
+                    params.formant = sample.formant.then(|| number(num_rational::Rational64::from_integer(1)));
+                }
                 // Written grains, of a recording or of what passes through,
                 // are the whole sound: how much of it, and beside what, is
                 // said the way it is for any other sound.
                 if params.file.is_some() || pattern.is_some() {
-                    let what = match &params.file {
-                        Some(file) => format!("Grain(\"{file}\")"),
-                        None => "Grain [ … ]".to_string(),
-                    };
+                    let what = if params.file.is_some() { "Grain of a recording" } else { "Grain [ … ]" };
                     if params.mix.is_some() {
-                        return Err(Error::with_msg(format!("{what} has no `mix`: its level is `Gm`, and to hear it beside the sound it is on, write Overlay [AsIs, {what} | Gm 1/2]")));
+                        return Err(Error::with_msg(format!("{what} has no `mix`: its level is `Gm`, and to hear it beside the sound it is on, write Overlay [AsIs, Grain [ … ] | Gm 1/2]")));
                     }
                     if params.pitch.is_some() {
                         return Err(Error::with_msg(format!("{what} has no `pitch`: a grain is tuned with `Fm`, in the pattern or on the note it is on")));
                     }
-                    if params.file.is_none() && (params.from.is_some() || params.to.is_some() || params.scan.is_some()) {
-                        return Err(Error::with_msg(format!("{what} has no `from`, `to` or `scan`: they are where in a recording, and this is the grains of what passes through. `Xa` in the pattern reads further back")));
+                    if params.spray.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `spray`: where a grain reads is `Xa`, and by chance `Xa Rr(0..1/10)`, in the pattern")));
                     }
                     if params.file.is_some() && params.freeze.is_some() {
                         return Err(Error::with_msg(format!("{what} has no `freeze`: a recording is held still with `scan: 0`")));
                     }
                     params.mix = Some(crate::effects::ModParam::constant(num_rational::Rational64::from_integer(1)));
                 }
-                if params.file.is_none() && pattern.is_none() {
-                    if let Some((key, _)) = [("from", &params.from), ("to", &params.to), ("scan", &params.scan), ("sync", &params.sync), ("root", &params.root), ("tune", &params.tune), ("formant", &params.formant)].iter().find(|(_, v)| v.is_some()) {
-                        return Err(Error::with_msg(format!("Grain {{ … }} has no `{key}`: that is for the grains of a recording, Grain(\"take.wav\") {{ … }}")));
+                if params.file.is_none() {
+                    if let Some((key, _)) = [("scan", &params.scan), ("sync", &params.sync)].iter().find(|(_, v)| v.is_some()) {
+                        return Err(Error::with_msg(format!("Grain has no `{key}` here: that is for the grains of a recording, Sample(\"take.wav\") | Grain {{ … }}")));
                     }
                 }
+                // The pattern is written out on a unit point of its own,
+                // once for each time it comes round: what it draws at
+                // random it draws again each time, as under a `Repeat`. One
+                // that draws nothing is written out once.
                 if let Some(term) = pattern {
-                    let mut nf = NormalForm::init();
-                    term.apply_to_normal_form(&mut nf, defs)?;
-                    params.lines = nf
-                        .operations
-                        .iter()
-                        .map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.xa }).collect())
-                        .collect();
+                    let steps = |defs: &mut Defs| -> Result<Vec<Vec<crate::effects::GrainStep>>, Error> {
+                        let mut nf = NormalForm::init();
+                        term.apply_to_normal_form(&mut nf, defs)?;
+                        Ok(nf.operations.iter().map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.xa }).collect()).collect())
+                    };
+                    let (saved_rand_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
+                    let first = steps(defs)?;
+                    let in_a_round = first.iter().map(|line| line.len()).max().unwrap_or(1).max(1);
+                    let mut rounds = vec![first];
+                    let mut all_alike = true;
+                    for round in 1..(GRAINS_WRITTEN_OUT / in_a_round).clamp(2, MOST_ROUNDS) {
+                        if round == 4 && all_alike {
+                            break;
+                        }
+                        defs.rand_ctx = defs.rand_ctx.bump_epoch();
+                        defs.visit = saved_visit + round as u64;
+                        let next = steps(defs)?;
+                        all_alike &= next == rounds[0];
+                        rounds.push(next);
+                    }
+                    if all_alike {
+                        rounds.truncate(1);
+                    }
+                    defs.rand_ctx = saved_rand_ctx;
+                    defs.visit = saved_visit;
+                    params.rounds = rounds;
                 }
                 input.fmap_mut(|op| op.effects.push(EffectDef::Grain(params.clone())))
             }

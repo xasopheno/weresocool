@@ -127,6 +127,19 @@ fn plugin_note(op: &RenderOp, note_at: u64) -> Option<weresocool_synth::NoteEven
     if note_at != 0 || op.f <= 0.0 || op.gain_scalar <= 0.0 {
         return None;
     }
+    // A cloud of grains follows its note while it sounds: the waves on its
+    // frequency and gain, its fade in and out, and its slide from the last.
+    let follows = op.effects.iter().any(|f| matches!(&f.kind, weresocool_synth::FxKind::Grain(g) if g.file.is_some()));
+    let follow = follows.then(|| {
+        std::sync::Arc::new(weresocool_synth::NoteFollow {
+            moves: op.modulations.iter().filter(|m| matches!(m.target, weresocool_synth::ModTarget::Frequency | weresocool_synth::ModTarget::Gain)).cloned().collect(),
+            attack: op.attack,
+            decay: op.decay,
+            silence_next: op.next_l_silent,
+            glide: op.portamento,
+            voice: op.voice,
+        })
+    });
     Some(weresocool_synth::NoteEvent {
         offset: 0,
         len: op.total_samples,
@@ -134,6 +147,7 @@ fn plugin_note(op: &RenderOp, note_at: u64) -> Option<weresocool_synth::NoteEven
         gain: op.gain_scalar,
         key,
         bend,
+        follow,
     })
 }
 

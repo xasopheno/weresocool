@@ -245,66 +245,41 @@ pub(super) fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl
         }
         EffectDef::Grain(p) => {
             let file = p.file.as_ref().map(|f| weresocool_synth::sample_path(f));
-            let on = |key: &Option<ModParam>| key.as_ref().is_some_and(|k| r_to_f64(k.base) != 0.0);
-            // A note sounds at its own frequency once the recording's pitch
-            // is known: written, or heard where the grains are cut from.
-            let root_hz = match (&p.root, &file) {
-                (Some(root), _) if r_to_f64(root.base) > 0.0 => r_to_f64(root.base),
-                (_, Some(file)) if on(&p.tune) => {
-                    // Listen in the middle of the stretch, when it has an end.
-                    let from = p.from.as_ref().map_or(0.0, |from| r_to_f64(from.base));
-                    let at = p.to.as_ref().map_or(from, |to| 0.5 * (from + r_to_f64(to.base)) - 0.1).max(from);
-                    weresocool_synth::grain_pitch_at(file, at, sample_rate).unwrap_or_else(|why| {
-                        eprintln!("Grain(\"{}\") `tune: 1`, {at:.2} seconds in: {why}. Its notes are tuned from the piece's f.", p.file.as_deref().unwrap_or(""));
-                        f_hz
-                    })
-                }
-                _ => f_hz,
-            };
-            let formant = on(&p.formant);
+            let rounds: Vec<Vec<Vec<weresocool_synth::GrainStep>>> = p
+                .rounds
+                .iter()
+                .map(|round| round.iter().map(|line| line.iter().map(|s| weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm), gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) }).collect()).collect())
+                .collect();
             // Written grains count their length in steps and take their
             // time from the pattern; the plain stage keeps `l` and 8 to it.
-            let written = file.is_some() || !p.lines.is_empty();
+            let written = file.is_some() || !rounds.is_empty();
             let constant = |n: i64| ModParam::constant(num_rational::Rational64::from_integer(n));
+            let resolved = p.resolved();
             let size = match (&p.size, written) {
                 (Some(size), true) => signal(size, 1.0),
                 (None, true) => signal(&constant(2), 1.0),
-                (Some(size), false) => signal(size, l_seconds * sample_rate),
-                (None, false) => signal(&p.resolved().size, l_seconds * sample_rate),
+                (_, false) => signal(&resolved.size, l_seconds * sample_rate),
             };
             let density = match &p.density {
-                None if !p.lines.is_empty() => signal(&constant(1), 1.0 / l_seconds),
-                _ => signal(&p.resolved().density, 1.0 / l_seconds),
+                None if !rounds.is_empty() => signal(&constant(1), 1.0 / l_seconds),
+                _ => signal(&resolved.density, 1.0 / l_seconds),
             };
-            let from = signal(&p.from.clone().unwrap_or_else(|| constant(0)), sample_rate);
-            let to = p.to.as_ref().map_or(0.0, |to| r_to_f64(to.base) * sample_rate);
-            let lines = p
-                .lines
-                .iter()
-                .map(|line| line.iter().map(|s| weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm), gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) }).collect())
-                .collect();
-            let p = p.resolved();
-            let samples_per_l = l_seconds * sample_rate;
             FxKind::Grain(GrainDef {
                 size,
                 density,
-                pitch: signal(&p.pitch, 1.0),
-                spray: signal(&p.spray, samples_per_l),
-                freeze: signal(&p.freeze, 1.0),
-                mix: signal(&p.mix, 1.0),
-                from,
-                to,
-                scan: signal(&p.scan, 1.0),
-                spread: signal(&p.spread, 1.0),
-                jitter: signal(&p.jitter, 1.0),
-                reverse: signal(&p.reverse, 1.0),
-                loose: signal(&p.loose, 1.0),
-                attack: signal(&p.attack, 1.0),
-                sync: signal(&p.sync, 1.0),
+                pitch: signal(&resolved.pitch, 1.0),
+                spray: signal(&resolved.spray, l_seconds * sample_rate),
+                freeze: signal(&resolved.freeze, 1.0),
+                mix: signal(&resolved.mix, 1.0),
+                from: signal(&p.from.clone().unwrap_or_else(|| constant(0)), sample_rate),
+                to: p.to.as_ref().map_or(0.0, |to| r_to_f64(to.base) * sample_rate),
+                scan: signal(&resolved.scan, 1.0),
+                attack: signal(&resolved.attack, 1.0),
+                sync: signal(&resolved.sync, 1.0),
                 file,
-                root_hz,
-                formant,
-                lines,
+                root_hz: f_hz,
+                formant: p.formant.as_ref().is_some_and(|f| r_to_f64(f.base) != 0.0),
+                rounds,
             })
         }
     };

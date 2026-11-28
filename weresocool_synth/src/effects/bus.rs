@@ -189,7 +189,7 @@ impl BusTree {
                 quiet_samples: 0,
             });
             if chain[i].kind.plays_notes() {
-                node.notes.extend(notes.iter().filter(|n| offset + n.offset < len).map(|n| (offset + n.offset, *n)));
+                node.notes.extend(notes.iter().filter(|n| offset + n.offset < len).map(|n| (offset + n.offset, n.clone())));
                 node.fed_this_block |= !notes.is_empty();
             }
             if per_voice {

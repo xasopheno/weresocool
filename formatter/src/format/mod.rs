@@ -648,7 +648,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.modes { v.push(("modes", FxPrint::Mod(p))); }
             if let Some(ref p) = params.decay { v.push(("decay", FxPrint::Mod(p))); }
             if let Some(ref p) = params.bright { v.push(("bright", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.spread { v.push(("spread", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
             if let Some(ref p) = params.drive { v.push(("drive", FxPrint::Mod(p))); }
             if let Some(sh) = params.shape {
@@ -732,7 +731,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             v
         }),
         Op::Grain { params, pattern } => {
-            let mut head = arena.text(params.file.as_ref().map_or("Grain".to_string(), |file| format!("Grain(\"{file}\")")));
+            let mut head = arena.text("Grain");
             if let Some(pattern) = pattern {
                 head = head.append(arena.text(" [")).append(format_term(arena, ctx, pattern)).append(arena.text("]"));
             }
@@ -744,18 +743,9 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
             if let Some(ref p) = params.spray { v.push(("spray", FxPrint::Mod(p))); }
             if let Some(ref p) = params.freeze { v.push(("freeze", FxPrint::Mod(p))); }
             if let Some(ref p) = params.mix { v.push(("mix", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.from { v.push(("from", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.to { v.push(("to", FxPrint::Mod(p))); }
             if let Some(ref p) = params.scan { v.push(("scan", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.spread { v.push(("spread", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.jitter { v.push(("jitter", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.reverse { v.push(("reverse", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.loose { v.push(("loose", FxPrint::Mod(p))); }
             if let Some(ref p) = params.attack { v.push(("attack", FxPrint::Mod(p))); }
             if let Some(ref p) = params.sync { v.push(("sync", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.root { v.push(("root", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.tune { v.push(("tune", FxPrint::Mod(p))); }
-            if let Some(ref p) = params.formant { v.push(("formant", FxPrint::Mod(p))); }
             v
             };
             if keys.is_empty() { head } else { head.append(format_effect_op(arena, &ctx.defs.surface, "", keys)) }

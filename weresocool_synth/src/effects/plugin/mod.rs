@@ -70,9 +70,26 @@ pub struct ParamInfo {
     pub writable: bool,
 }
 
+/// How a note moves while it sounds: what a stage that is the note's sound
+/// follows, so that the note bends, swells, slides and fades as any other.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Follow {
+    /// The waves on the note's frequency (in Hz, added) and on its gain (a
+    /// factor, 1 + the wave).
+    pub moves: Vec<crate::modulation::ModDef>,
+    /// The samples it comes up over, from the level of the note before,
+    /// and the samples it dies away over when a silence follows.
+    pub attack: f64,
+    pub decay: f64,
+    pub silence_next: bool,
+    /// The samples it slides in over from the note its voice played last.
+    pub glide: usize,
+    pub voice: usize,
+}
+
 /// One note for a plugin, positioned in samples from the start of the audio
 /// it rides with.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct NoteEvent {
     pub offset: usize,
     /// How long the note is held, in samples.
@@ -84,6 +101,8 @@ pub struct NoteEvent {
     pub key: Option<u8>,
     /// The unit's bend range in semitones; 0 sends no bend.
     pub bend: f64,
+    /// How the note moves while it sounds, for a stage that follows it.
+    pub follow: Option<std::sync::Arc<Follow>>,
 }
 
 impl NoteEvent {
@@ -344,7 +363,7 @@ mod tests {
     use super::*;
 
     fn note(freq: f64, key: Option<u8>, bend: f64) -> NoteEvent {
-        NoteEvent { offset: 0, len: 100, freq, gain: 1.0, key, bend }
+        NoteEvent { offset: 0, len: 100, freq, gain: 1.0, key, bend, follow: None }
     }
 
     #[test]
