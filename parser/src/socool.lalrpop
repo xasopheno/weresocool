@@ -258,6 +258,11 @@ CellItem: (Value, Vec<Term>) = {
 // anywhere, smoothly. `{ step, style, scale, name, group }` may follow.
 ValueLit: (Value, Option<Span>) = {
     UnrangedLit,
+    // A draw without brackets, its ends plain numbers: `Rr -1..1`, and
+    // `Rr 2` for `Rr 0..2`. An end that is worked out keeps the brackets,
+    // and so does a draw that is itself the end of one.
+    <start:@L> "Rr" <lo: Number> ".." <hi: Number> => (Value::later(start, LaterKind::Range(Value::constant(lo), Value::constant(hi))), None),
+    <start:@L> "Rr" <hi: Number> => (Value::later(start, LaterKind::Range(Value::constant(Rational64::new(0, 1)), Value::constant(hi))), None),
     <start:@L> "^" <lo: Written> ".." <mid: Written> <hi: (".." <Written>)?> <opts: CtlOptsBlock?> =>?
         chosen_in_range(start, lo, mid, hi, opts.unwrap_or_default(), &mut defs.surface),
 };

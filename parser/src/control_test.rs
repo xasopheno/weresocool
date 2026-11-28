@@ -545,11 +545,13 @@ fn a_grain_pattern_is_its_notes_as_steps() {
     let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&through, "a").effects.last() else { panic!("not a grain") };
     assert_eq!(p.file, None, "with no recording the grains are of what passes through");
     assert_eq!(p.rounds[0][0].iter().map(|s| (s.fm, s.at)).collect::<Vec<_>>(), vec![(r(1, 1), r(0, 1)), (r(2, 1), r(1, 4))]);
-    let drawn = parse("a = { Saw | Grain [Fm Rr(1..2) | Pa Rr(-1..1)] }\nmain = { a }\n").unwrap();
+    let drawn = parse("a = { Saw | Grain [Fm Rr 1..2 | Pa Rr -1..1 | Xa Rr 1/5 | Lm Rr(1/2..3/2)] }\nmain = { a }\n").unwrap();
     let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&drawn, "a").effects.last() else { panic!("not a grain") };
     let tunings: std::collections::BTreeSet<_> = p.rounds.iter().map(|round| round[0][0].fm).collect();
     assert!(p.rounds.len() > 100 && tunings.len() > 50, "what a pattern draws at random it draws again each time round: {} rounds, {} tunings", p.rounds.len(), tunings.len());
     assert!(tunings.iter().all(|fm| *fm >= r(1, 1) && *fm <= r(2, 1)));
+    assert!(p.rounds.iter().all(|round| round[0][0].at >= r(0, 1) && round[0][0].at <= r(1, 5)), "`Rr 1/5` is from nothing to a fifth");
+    assert!(p.rounds.iter().any(|round| round[0][0].pan < r(0, 1)) && p.rounds.iter().any(|round| round[0][0].pan > r(0, 1)), "`Rr -1..1` is either side");
 }
 
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut

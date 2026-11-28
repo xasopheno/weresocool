@@ -92,6 +92,12 @@ pub(super) fn format_full_value<'a>(
                 let docs: Vec<_> = items.iter().map(|i| format_full_value(arena, surface, i)).collect();
                 arena.text("[").append(arena.intersperse(docs, arena.text(", "))).append(arena.text("]"))
             }
+            // Plain numbers need no brackets, and a range from nothing is
+            // written by its other end alone.
+            LaterKind::Range(lo, hi) if lo.knobs.is_empty() && lo.later.is_empty() && hi.knobs.is_empty() && hi.later.is_empty() => {
+                let ends = if *lo.constant.numer() == 0 { format_rational(arena, &hi.constant) } else { format_rational(arena, &lo.constant).append(arena.text("..")).append(format_rational(arena, &hi.constant)) };
+                arena.text("Rr ").append(ends)
+            }
             LaterKind::Range(lo, hi) => arena.text("Rr(").append(format_full_value(arena, surface, lo)).append(arena.text("..")).append(format_full_value(arena, surface, hi)).append(arena.text(")")),
             LaterKind::Choice(cs) => {
                 let docs: Vec<_> = cs.iter().map(|c| format_rational(arena, c)).collect();
