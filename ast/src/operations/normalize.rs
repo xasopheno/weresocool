@@ -288,7 +288,7 @@ impl Normalize for Op {
                         return Err(Error::with_msg(format!("{what} has no `pitch`: a grain is tuned with `Fm`, in the pattern or on the note it is on")));
                     }
                     if params.spray.is_some() {
-                        return Err(Error::with_msg(format!("{what} has no `spray`: where a grain reads is `Xa`, and by chance `Xa Rr(0..1/10)`, in the pattern")));
+                        return Err(Error::with_msg(format!("{what} has no `spray`: where a grain reads is `From`, in seconds, and by chance `From Rr 0..1/4`, in the pattern")));
                     }
                     if params.file.is_some() && params.freeze.is_some() {
                         return Err(Error::with_msg(format!("{what} has no `freeze`: a recording is held still with `scan: 0`")));
@@ -308,7 +308,19 @@ impl Normalize for Op {
                     let steps = |defs: &mut Defs| -> Result<Vec<Vec<crate::effects::GrainStep>>, Error> {
                         let mut nf = NormalForm::init();
                         term.apply_to_normal_form(&mut nf, defs)?;
-                        Ok(nf.operations.iter().map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.xa }).collect()).collect())
+                        for point in nf.operations.iter().flatten() {
+                            if let Some(what) = more_than_a_grain_carries(point) {
+                                return Err(Error::with_msg(format!("a grain is its pitch, level, side, length and place: `Fm`, `Gm`, `Pa`, `Lm` and `From`. {what} in a grain's pattern would not be heard; put it after the Grain, where it is on the whole cloud")));
+                            }
+                            // The pattern is written out here and not read
+                            // again, so a knob in it rewrites the source.
+                            for slot in point.control_slots() {
+                                if let Some(control) = defs.surface.controls.get_mut(slot as usize) {
+                                    control.structural = true;
+                                }
+                            }
+                        }
+                        Ok(nf.operations.iter().map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.from }).collect()).collect())
                     };
                     let (saved_rand_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
                     let first = steps(defs)?;
@@ -660,6 +672,10 @@ impl Normalize for Op {
             Op::Lag { m } => {
                 let m = resolve_const(m, "Lag", defs)?;
                 input.fmap_mut(|op| op.lag += m);
+            }
+            Op::From { m } => {
+                let m = resolve_const(m, "From", defs)?;
+                input.fmap_mut(|op| op.from += m);
             }
             Op::Length { m, .. } => {
                 let m = resolve_const(m, "Lm", defs)?;
@@ -1172,6 +1188,24 @@ pub fn accum_steps(operations: &[Term], count: Option<usize>) -> Result<Vec<Term
 /// A constant position's number at this visit. A knob folded on the way
 /// (a named value's knob used as a length) is structural: it cannot reach
 /// the sound from the table, so the surface is told.
+/// What is written on a grain's note that a grain cannot carry, if anything.
+fn more_than_a_grain_carries(point: &crate::PointOp) -> Option<&'static str> {
+    let moves_in_time = point.modulations.iter().flat_map(|term| &term.waves).any(|wave| !matches!(wave.shape, crate::effects::LfoShape::Ctl { .. }));
+    if moves_in_time {
+        Some("An `Lfo`")
+    } else if !point.filters.is_empty() {
+        Some("A filter")
+    } else if !point.bodies.is_empty() {
+        Some("A `Body`")
+    } else if !point.distortions.is_empty() {
+        Some("A distortion")
+    } else if !point.effects.is_empty() {
+        Some("A bus stage")
+    } else {
+        None
+    }
+}
+
 pub fn resolve_const(m: &crate::effects::Const, op: &str, defs: &mut Defs) -> Result<Rational64, Error> {
     let (r, slots) = m.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
     if !slots.is_empty() {

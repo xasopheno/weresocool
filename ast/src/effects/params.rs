@@ -435,8 +435,8 @@ pub struct CrushParams {
 /// The pattern is the grains, written as notes and played round and round:
 /// see [`GrainStep`]. With none, there is one plain grain. Everything about
 /// a grain is said there, and what is left to chance is said there too, as
-/// it is anywhere: `Fm Rr(0.98..1.02)`, `Xa Rr(0..1/10)`, `Pa Rr(-1..1)`,
-/// `Fm Rc(1, -1)`, `Lm Rr(1/2..3/2)`. It is drawn again each time the
+/// it is anywhere: `Fm Rr 0.98..1.02`, `From Rr 0..1/4`, `Pa Rr -1..1`,
+/// `Fm Rc(1, -1)`, `Lm Rr 1/2..3/2`. It is drawn again each time the
 /// pattern comes round.
 ///
 /// The keys are what is left, which is the cloud's and not a grain's:
@@ -501,8 +501,8 @@ pub struct GrainParams {
 /// there is one, a grain starting at each of its notes. `l` is how long
 /// until the next one (`Lm 2` waits twice as long, and the grain is twice
 /// as long); `fm` tunes the grain and below 0 plays it backwards, `g` is
-/// its level, `pan` its side, and `at` (written `Xa`) how much further on
-/// it reads, as a share of the stretch. A silent note in the pattern is a
+/// its level, `pan` its side, and `at` (written `From`) how many seconds
+/// further on it reads. A silent note in the pattern is a
 /// rest.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct GrainStep {
@@ -690,6 +690,13 @@ impl SampleParams {
         }
         Ok(Some(to - from))
     }
+}
+
+/// How long the recording a piece names is, in seconds: what a knob on
+/// `from` or `to` can reach. `None` when nothing here can read it.
+pub fn recording_seconds(file: &str) -> Option<f64> {
+    let read = SECONDS_OF.read().ok().and_then(|slot| *slot)?;
+    read(file).ok()
 }
 
 static FILM_SECONDS_OF: std::sync::RwLock<Option<SecondsOf>> = std::sync::RwLock::new(None);

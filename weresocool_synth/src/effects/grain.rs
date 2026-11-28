@@ -78,8 +78,8 @@ pub struct Step {
     pub gain: f64,
     /// Its side, -1 to 1.
     pub pan: f64,
-    /// How much further on it reads: a share of the stretch, or of the
-    /// buffer.
+    /// How much further on it reads, in seconds: into the stretch, or
+    /// back into the buffer.
     #[serde(default)]
     pub at: f64,
 }
@@ -568,7 +568,7 @@ impl Granular {
                     // coming round to its start at its end.
                     let step_samples = step.len.max(SHORTEST_STEP) / steps_a_second.max(1e-9) * sr;
                     let size = (steps_long * step_samples).clamp(16.0, 4.0 * sr);
-                    let at = from + (step.at * stretch + scan * (s - cloud.start) as f64).rem_euclid(stretch);
+                    let at = from + (step.at * sr + scan * (s - cloud.start) as f64).rem_euclid(stretch);
                     // A backward grain reads the same stretch from its far end.
                     let start = if rate >= 0.0 { at } else { at + size * -rate };
                     let start = copy.as_ref().map_or(start, |(_, origin)| start - origin);
@@ -698,7 +698,7 @@ impl Effect for Granular {
                 let size = if written { (size * step_samples).clamp(64.0, (cap / 2) as f64) } else { size };
                 let len = size as usize;
                 let head = self.written as f64;
-                let offset = (spray * hash_unit(k) + step.at.abs() * cap as f64).min((cap / 2) as f64);
+                let offset = (spray * hash_unit(k) + step.at.abs() * sr).min((cap / 2) as f64);
                 let rate = pitch * step.ratio;
                 // A forward grain covers `size × rate` samples of the buffer
                 // and must end no later than the head; a backward one starts

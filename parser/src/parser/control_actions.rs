@@ -264,6 +264,60 @@ pub fn drum_number<T>(
     Ok((name, r, if live { slots.first().copied() } else { None }, None))
 }
 
+/// `Sample("take.wav") { from: 76, to: 79, formant: 1 }`. Every key is read
+/// at parse, so a knob on one is structural: turning it writes the number
+/// back and the piece reloads. `from` and `to` reach from the start of the
+/// recording to its end, and the three that are on or off are switches.
+/// `Sample("take.wav") Ctl { … }` (`all`) puts a knob on every number.
+pub fn sample_params<T>(
+    defs: &mut Defs,
+    location: usize,
+    file: String,
+    all: bool,
+    keys: Vec<(String, Value, Option<Span>)>,
+) -> Result<weresocool_ast::Term, lalrpop_util::ParseError<usize, T, String>> {
+    let mut params = weresocool_ast::effects::SampleParams { file, ..Default::default() };
+    let whole = weresocool_ast::effects::recording_seconds(&params.file);
+    for (key, mut v, span) in keys {
+        let is_a_switch = matches!(key.as_str(), "fine" | "formant" | "hit");
+        if !is_a_switch && !matches!(key.as_str(), "from" | "to") {
+            return param_error(location, format!("Sample has no key `{key}`: it takes `from` and `to`, in seconds, and `fine: 1`, `formant: 1` and `hit: 1`"));
+        }
+        let mut slots = v.fold_knobs();
+        if let (true, true, Some(span)) = (slots.is_empty(), all, span) {
+            slots.push(alloc_ctl(&mut defs.surface, location, &CtlOpts { value: v.constant, value_span: Some(span), ..Default::default() })?);
+        }
+        defs.surface.mark_structural(&slots, "Sample", Some(&key), None);
+        for &slot in &slots {
+            let Some(control) = defs.surface.controls.get_mut(slot as usize) else { continue };
+            if is_a_switch {
+                control.style = weresocool_ast::control::CtlStyle::Toggle;
+                (control.min, control.max, control.step) = (0.0, 1.0, Some(1.0));
+            } else {
+                if !control.min.is_finite() {
+                    control.min = 0.0;
+                }
+                if let (false, Some(whole)) = (control.max.is_finite(), whole) {
+                    control.max = whole;
+                }
+            }
+        }
+        let value = v
+            .resolve(&defs.value_env(), &defs.rand_ctx, 0)
+            .map(|r| r.constant)
+            .map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m} (this number is read at parse: define it above)") })?;
+        let on = value != Rational64::from_integer(0);
+        match key.as_str() {
+            "from" => params.from = Some(value),
+            "to" => params.to = Some(value),
+            "fine" => params.fine = on,
+            "formant" => params.formant = on,
+            _ => params.hit = on,
+        }
+    }
+    Ok(weresocool_ast::Term::Op(weresocool_ast::Op::Sample { params }))
+}
+
 /// A block's arguments, with a knob on every number in them when `all`
 /// (`Delay Ctl { … }`); otherwise just the arguments, spans dropped. On a
 /// bus stage (`bus`) an Lfo's rate, depth and phase take no knob yet, so

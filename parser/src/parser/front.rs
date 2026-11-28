@@ -140,6 +140,11 @@ fn process_op_table(mut defs: &mut Defs) -> Result<Defs, Error> {
             Term::Op(op) => {
                 let mut nf = NormalForm::init();
                 op.apply_to_normal_form(&mut nf, &mut defs)?;
+                // `From` is a grain's word. A def may hold it, to be used in
+                // a pattern; a note the piece plays may not.
+                if name == "main" && nf.operations.iter().flatten().any(|point| *point.from.numer() != 0) {
+                    return Err(Error::with_msg("`From` is where a grain reads its recording, and is written in a grain's pattern: Sample(\"take.wav\") | Grain [From Rr 0..1/2]. Where a note reads its recording is Sample's own `from`"));
+                }
                 // Slowest-op tracking uses `elapsed` directly (not via timing_print!),
                 // so it must be cfg-gated — std::time isn't available on wasm32.
                 #[cfg(not(target_arch = "wasm32"))]

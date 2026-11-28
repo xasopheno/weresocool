@@ -266,6 +266,9 @@ pub struct PointOp {
     pub groups: Groups,
     /// How far behind the world this point hears, in `l`. See `Op::Lag`.
     pub lag: Rational64,
+    /// How far into its recording a grain starts reading, in seconds past
+    /// the stretch's start. See `Op::From`. Only a grain pattern sets it.
+    pub from: Rational64,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
     /// Bus effects (delay, reverb) in signal order. Unlike everything else on
@@ -382,6 +385,7 @@ impl Default for PointOp {
             bodies: vec![],
             groups: Groups::default(),
             lag: Rational64::new(0, 1),
+            from: Rational64::new(0, 1),
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -594,6 +598,7 @@ impl Mul<PointOp> for PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
+            from: self.from + other.from,
             distortions: self
                 .distortions
                 .iter()
@@ -667,6 +672,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
+            from: self.from + other.from,
             distortions: self
                 .distortions
                 .iter()
@@ -738,6 +744,7 @@ impl MulAssign for PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
+            from: self.from + other.from,
             distortions: self
                 .distortions
                 .iter()
@@ -832,6 +839,7 @@ impl PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
+            from: self.from + other.from,
             distortions: self
                 .distortions
                 .iter()

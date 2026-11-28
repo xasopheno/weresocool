@@ -39,7 +39,7 @@ fn op_steps(op: &Op, defs: &Defs, depth: u32) -> bool {
     let env = defs.value_env();
     match op {
         // A value slot.
-        Op::Length { m } | Op::Silence { m } | Op::Lag { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => m.steps_by_visit(&env),
+        Op::Length { m } | Op::Silence { m } | Op::Lag { m } | Op::From { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => m.steps_by_visit(&env),
         Op::TransposeM { m } | Op::Gain { m } => m.steps_by_visit(&env),
         Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } => a.steps_by_visit(&env),
         Op::FmOsc2 { index, .. } => index.steps_by_visit(&env),
