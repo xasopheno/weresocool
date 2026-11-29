@@ -108,6 +108,7 @@ mod tests {
                 portamento: 1024,
                 osc_type: OscType::None,
                 next_l_silent: false,
+                beside: (0, 44100),
                 next_r_silent: false,
                 names: vec![],
                 filters: vec![],
@@ -147,6 +148,7 @@ mod tests {
                 osc_type: OscType::None,
                 // the following op is the zero-gain terminator
                 next_l_silent: true,
+                beside: (44100, 0),
                 next_r_silent: true,
                 names: vec![],
                 filters: vec![],
@@ -187,6 +189,7 @@ mod tests {
                 portamento: 1024,
                 osc_type: OscType::None,
                 next_l_silent: true,
+                beside: (0, 0),
                 next_r_silent: true,
                 names: vec![],
                 filters: vec![],

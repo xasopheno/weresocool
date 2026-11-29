@@ -46,6 +46,9 @@ pub struct RenderOp {
     pub reverb: Option<f64>,
     pub osc_type: OscType,
     pub next_l_silent: bool,
+    /// How long the notes before and after this one are, in samples; 0
+    /// for a silence, or for none.
+    pub beside: (usize, usize),
     pub next_r_silent: bool,
     pub names: Vec<String>,
     pub filters: Vec<VoiceFilterDef>,
@@ -262,6 +265,7 @@ impl RenderOp {
             portamento: 512,
             osc_type: OscType::None,
             next_l_silent: false,
+            beside: (0, 0),
             next_r_silent: false,
             next_out: false,
             names: Vec::new(),
@@ -303,6 +307,7 @@ impl RenderOp {
             portamento: 1024,
             osc_type: OscType::None,
             next_l_silent: false,
+            beside: (0, 0),
             next_r_silent: false,
             next_out: false,
             names: Vec::new(),
@@ -343,6 +348,7 @@ impl RenderOp {
             portamento: 1024,
             osc_type: OscType::None,
             next_l_silent: true,
+            beside: (0, 0),
             next_r_silent: true,
             next_out: false,
             names: Vec::new(),
@@ -390,6 +396,7 @@ impl RenderOp {
             portamento: 1024,
             osc_type,
             next_l_silent: true,
+            beside: (0, 0),
             next_r_silent: true,
             next_out: false,
             names: vec![],
@@ -539,6 +546,7 @@ fn pointop_to_renderop(
         voice,
         event,
         next_l_silent,
+        beside: (0, 0),
         next_r_silent,
         names: point_op.names.to_vec(),
         filters: point_op.filters.iter().map(|f| voice_filter_to_def(f, basis)).collect(),
@@ -902,6 +910,10 @@ fn create_render_ops(
                 carry_release(&mut op, prev);
             }
         }
+        let sounds = |o: &RenderOp| o.f > 0.0 && (o.g.0 > 0.0 || o.g.1 > 0.0);
+        let before = result.last().filter(|prev| sounds(prev)).map_or(0, |prev| prev.total_samples);
+        let after = next_op.filter(|next| !next.is_rest()).map_or(0, |next| (calculate_fgpl(basis, next).3 * sample_rate).round() as usize);
+        op.beside = (before, after);
         result.push(op);
     }
 

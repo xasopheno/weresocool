@@ -63,10 +63,6 @@ impl std::fmt::Debug for Audio {
     }
 }
 
-/// Two notes of a voice this near in samples, one's end and the other's
-/// start, are one after the other: a note's length is rounded to samples.
-const NEXT_TO: u64 = 8;
-
 /// A cut edge is faded over this many samples so it does not click.
 const EDGE: usize = 96;
 
@@ -507,7 +503,6 @@ struct Playing {
     /// on each side of it.
     len: usize,
     around: usize,
-    voice: usize,
     /// The samples it comes in over.
     comes_in: f64,
     /// The samples at its end it dies away over, when a silence follows.
@@ -611,24 +606,24 @@ impl Effect for SampleFx {
                 let backwards = note.follow.as_ref().is_some_and(|f| f.backwards);
                 let start = start_sample + *at as u64;
                 let len = audio.l.len() - 2 * around;
-                let voice = note.follow.as_ref().map_or(0, |f| f.voice);
-                let mut playing = Playing { start, heard_at: start_sample, left: (note.gain * left) as f32, right: (note.gain * right) as f32, backwards, audio, len, around, voice, comes_in: 0.0, dies_away: 0.0, goes_out: (start + len as u64, 0.0) };
+                let mut playing = Playing { start, heard_at: start_sample, left: (note.gain * left) as f32, right: (note.gain * right) as f32, backwards, audio, len, around, comes_in: 0.0, dies_away: 0.0, goes_out: (start + len as u64, 0.0) };
                 if self.def.tape {
-                    // A note comes in and dies away as any note does: over
-                    // its attack and its decay, or half of itself if it is
-                    // shorter than both. The note its voice was playing
-                    // goes out under it for as long as it takes to come in.
+                    // Where two notes meet, one goes out under the other
+                    // coming in, for as long as a note takes to come in:
+                    // its attack, or half the shorter of the two. Before
+                    // a silence it dies away inside itself, as any note.
                     let follow = note.follow.as_deref();
-                    let (attack, decay) = follow.map_or((0.0, 0.0), |f| (f.attack, f.decay));
-                    let (attack, decay) = if (len as f64) <= attack + decay { (len as f64 / 2.0, len as f64 / 2.0) } else { (attack, decay) };
-                    playing.comes_in = attack.clamp(EDGE as f64, around as f64);
-                    playing.dies_away = if follow.is_some_and(|f| f.silence_next) { decay } else { 0.0 };
-                    // It goes out past its end for as long as it took to come
-                    // in: the next note, as long, comes in over just that.
-                    playing.goes_out.1 = if playing.dies_away > 0.0 { EDGE as f64 } else { playing.comes_in };
-                    for before in self.playing.iter_mut().filter(|p| p.around > 0 && p.voice == voice && p.goes_out.0.abs_diff(start) <= NEXT_TO && p.start < start) {
-                        before.goes_out.0 = start;
-                        before.goes_out.1 = playing.comes_in.min(before.around as f64);
+                    let (attack, decay, (before, after)) = follow.map_or((0.0, 0.0, (0, 0)), |f| (f.attack, f.decay, f.beside));
+                    let meets = |other: usize| {
+                        let shorter = if other > 0 { len.min(other) } else { len };
+                        attack.min(shorter as f64 / 2.0).clamp(EDGE as f64, around as f64)
+                    };
+                    playing.comes_in = meets(before);
+                    if follow.is_some_and(|f| f.silence_next) || after == 0 {
+                        playing.dies_away = decay.min(len as f64 - playing.comes_in).max(EDGE as f64);
+                        playing.goes_out.1 = EDGE as f64;
+                    } else {
+                        playing.goes_out.1 = meets(after);
                     }
                 }
                 self.playing.push(playing);
@@ -739,7 +734,7 @@ mod tests {
         out.finalize().unwrap();
         let def = SampleDef { file: path.to_string_lossy().into_owned(), from: 0.25, to: Some(0.5), part: (0.0, 1.0), fine: false, formant: false, hit: false, tape: true, gone: 0.0, root_hz: 100.0 };
         let mut fx = SampleFx::new(def, 48_000.0);
-        let follow = |silence_next: bool| Some(Arc::new(crate::effects::plugin::Follow { moves: vec![], attack: 2400.0, decay: 2400.0, silence_next, glide: 0, voice: 0, pan: 0.0, backwards: false }));
+        let follow = |silence_next: bool| Some(Arc::new(crate::effects::plugin::Follow { moves: vec![], attack: 2400.0, decay: 2400.0, silence_next, beside: if silence_next { (9600, 0) } else { (0, 9600) }, glide: 0, voice: 0, pan: 0.0, backwards: false }));
         let note = |silence_next: bool| NoteEvent { offset: 0, len: 9600, freq: 100.0, gain: 1.0, key: None, bend: 0.0, follow: follow(silence_next) };
         fx.notes(0, &[(0, note(false)), (9600, note(true))]);
         let (mut l, mut r) = (vec![0.0; 24_000], vec![0.0; 24_000]);

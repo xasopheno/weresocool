@@ -1005,7 +1005,7 @@ mod tests {
         let follow = |attack: f64, bend: f64| {
             let wave = crate::modulation::Wave { rate_hz: 0.0, phase: 0.25, shape: crate::modulation::WaveShape::Builtin(crate::effects::LfoShape::Sine), clock: crate::modulation::Clock::Piece, ctl: None };
             let moves = if bend != 0.0 { vec![crate::modulation::ModDef { target: ModTarget::Frequency, depth: bend, waves: vec![wave] }] } else { Vec::new() };
-            Some(Arc::new(Follow { moves, attack, decay: 0.0, silence_next: false, glide: 0, voice: 0, pan: 0.0, backwards: false }))
+            Some(Arc::new(Follow { moves, attack, decay: 0.0, silence_next: false, beside: (0, 0), glide: 0, voice: 0, pan: 0.0, backwards: false }))
         };
         let play = |name: &str, follow: Option<Arc<Follow>>| {
             // Held still, and at pitches whose cycles fit the grains' spacing, so

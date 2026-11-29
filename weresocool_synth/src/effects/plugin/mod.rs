@@ -82,6 +82,9 @@ pub struct Follow {
     pub attack: f64,
     pub decay: f64,
     pub silence_next: bool,
+    /// How long the notes before and after it are, in samples; 0 for a
+    /// silence.
+    pub beside: (usize, usize),
     /// The samples it slides in over from the note its voice played last.
     pub glide: usize,
     pub voice: usize,

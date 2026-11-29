@@ -140,6 +140,7 @@ fn plugin_note(op: &RenderOp, note_at: u64) -> Option<weresocool_synth::NoteEven
             attack: op.attack,
             decay: op.decay,
             silence_next: op.next_l_silent,
+            beside: op.beside,
             glide: op.portamento,
             voice: op.voice,
             pan: op.p,
