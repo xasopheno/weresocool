@@ -769,11 +769,13 @@ BaseOperation: Term = {
     },
     "#"<name: Name> => Term::Op(Tag(name)),
     "$"<name: Name> => Term::Op(Keeper(name)),
-    // `Slice [Fm 1, Skip, Fm 2]`: each step cuts its part of what is to the
-    // left; a `Skip` cuts its part out. `Skip 3` is `Skip | Lm 3`.
-    "Slice" "[" <operations: Operations> "]" => Term::Op(Slice { operations }),
-    "Skip" => Term::Op(Skip),
-    "Skip" <m: Const> => Term::Op(Compose { operations: vec![Term::Op(Skip), const_cell(defs, "Lm", m, &|m| Length {m})] }),
+    // The first so much of what is to the left, and what is left without
+    // it, in lengths. `Slice 2..3` is `Skip 2 | Take 1`; `Slice [ … ]` is
+    // what is to the left once through each slice, one after another.
+    "Take" <m:Const> => const_cell(defs, "Take", m, &|m| Take {m}),
+    "Skip" <m:Const> => const_cell(defs, "Skip", m, &|m| Skip {m}),
+    "Slice" <range: SliceRange> => range,
+    "Slice" "[" <operations: Comma<SliceOf>> "]" => Term::Op(Slice { operations }),
 
     <name: Name> "(" <args: Comma<FunArg>>  ")" => {
         Term::Op(
@@ -835,6 +837,19 @@ Lets<T>: Vec<T> = {
 };
 Overtones = Comma<Overtone>;
 Operations = Comma<Operation>;
+
+// `3` (the first three), `2..3`, `2..` (from two on).
+SliceRange: Term = {
+    <to: Number> => Term::Op(Take { m: to.into() }),
+    <from: Number> ".." <to: Number> => Term::Op(Compose { operations: vec![Term::Op(Skip { m: from.into() }), Term::Op(Take { m: (to - from).into() })] }),
+    <from: Number> ".." => Term::Op(Skip { m: from.into() }),
+};
+
+// One slice in a `Slice [ … ]`, and what is done to it.
+SliceOf: Term = {
+    SliceRange,
+    <range: SliceRange> "|" <then: Operation> => Term::Op(Compose { operations: vec![range, then] }),
+};
 
 GrainPattern: Box<Term> = {
     "[" <pattern: Operation> "]" => Box::new(pattern),

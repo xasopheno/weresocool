@@ -66,6 +66,27 @@ pub fn modulate(input: &[PointOp], modulator: &[PointOp]) -> Vec<PointOp> {
     result
 }
 
+/// The part of a voice between two points in time, in lengths; with no
+/// end, to the end of it. A note cut at either point keeps its share of a
+/// recording on it.
+pub fn between(voice: &[PointOp], from: Rational64, to: Option<Rational64>) -> Vec<PointOp> {
+    let mut kept = Vec::new();
+    let mut starts = Rational64::from_integer(0);
+    for point in voice {
+        let ends = starts + point.l;
+        let (a, b) = (from.max(starts), to.map_or(ends, |to| to.min(ends)));
+        if b > a {
+            let mut piece = point.clone();
+            let mut cut = CutNote { whole: Some(point.l), gone: a - starts };
+            cut.keeps(&mut piece, b - a);
+            piece.l = b - a;
+            kept.push(piece);
+        }
+        starts = ends;
+    }
+    kept
+}
+
 /// One note being cut into pieces by a modulator: how long it was, and how
 /// much of it has gone into pieces. A `Sample` on a piece plays that
 /// piece's share of the recording, so the pieces together are one pass.

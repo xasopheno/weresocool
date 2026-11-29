@@ -520,7 +520,8 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Id(name) => arena.text(name.clone()),
         Op::Tag(name) => arena.text(format!("#{}", name)),
         Op::Keeper(name) => arena.text(format!("${}", name)),
-        Op::Skip => arena.text("Skip"),
+        Op::Take { m } => format_const_op(arena, ctx, "Take", m),
+        Op::Skip { m } => format_const_op(arena, ctx, "Skip", m),
 
         // Sine, Triangle, Square with optional parameters
         Op::Sine { pow } => format_osc_op(arena, "Sine", pow),

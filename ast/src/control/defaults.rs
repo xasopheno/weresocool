@@ -104,7 +104,7 @@ fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
         ("value", _) => (0.0, 1.0, ""),
         // Structural: the number is rewritten into the source on a turn.
         ("rand_seed", _) => (0.0, 999.0, ""),
-        ("Lm" | "Silence" | "Lag", _) => (0.0, 4.0, "l"),
+        ("Lm" | "Silence" | "Lag" | "Take" | "Skip", _) => (0.0, 4.0, "l"),
         ("Pm" | "Xm" | "Ym" | "Zm" | "Portamento", _) => (0.0, 4.0, "×"),
         ("const", _) => (0.0, 1.0, ""),
         // A drum's macros are 0..1; its tune a ratio; the rest in their units.

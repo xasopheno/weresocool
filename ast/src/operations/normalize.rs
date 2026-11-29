@@ -220,25 +220,24 @@ impl Normalize for Op {
                 // Keeper acts like AsIs - it's just a marker for Slice
             }
 
-            // A step that is cut out does nothing to what it is laid over;
-            // `Slice` leaves that part out.
-            Op::Skip => {}
+            Op::Take { m } => {
+                let m = resolve_const(m, "Take", defs)?;
+                take_and_skip(input, Rational64::from_integer(0), Some(m), "Take")?;
+            }
+            Op::Skip { m } => {
+                let m = resolve_const(m, "Skip", defs)?;
+                take_and_skip(input, m, None, "Skip")?;
+            }
 
-            // `ModBy` keeping every step that is not a `Skip`.
+            // What came in, once through each of these, one after another.
             Op::Slice { operations } => {
-                let is_a_skip = |term: &Term| match term {
-                    Term::Op(Op::Skip) => true,
-                    Term::Op(Op::Compose { operations, .. }) => matches!(operations.first(), Some(Term::Op(Op::Skip))),
-                    _ => false,
-                };
-                if operations.iter().all(is_a_skip) {
-                    return Err(Error::with_msg("Slice with nothing but `Skip` in it keeps nothing: Slice [Skip, Fm 1, Skip] keeps the middle third"));
+                let mut result = NormalForm::init_empty();
+                for slice in operations {
+                    let mut piece = input.clone();
+                    slice.apply_to_normal_form(&mut piece, defs)?;
+                    result = join_sequence(result, piece);
                 }
-                let steps = operations
-                    .iter()
-                    .map(|step| if is_a_skip(step) { step.clone() } else { Term::Op(Op::Compose { operations: vec![Term::Op(Op::Keeper("kept".to_string())), step.clone()] }) })
-                    .collect();
-                Op::ModulateBy { operations: steps, output: None }.apply_to_normal_form(input, defs)?;
+                *input = result
             }
 
             Op::FInvert => input.fmap_mut(|op| {
@@ -1240,6 +1239,25 @@ fn more_than_a_grain_carries(point: &crate::PointOp) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// What is left of `input` from `skipped` on, and of that the first
+/// `taken`, in lengths. Each voice is cut on its own.
+fn take_and_skip(input: &mut NormalForm, skipped: Rational64, taken: Option<Rational64>, word: &str) -> Result<(), Error> {
+    let nothing = Rational64::from_integer(0);
+    if skipped < nothing || taken.is_some_and(|taken| taken <= nothing) {
+        return Err(Error::with_msg(format!("`{word}` counts forwards from the start: `Take 1` is the first 1, `Skip 2` what follows the first 2")));
+    }
+    let end = taken.map(|taken| skipped + taken);
+    let long = input.length_ratio;
+    for voice in input.operations.iter_mut() {
+        *voice = crate::operations::helpers::between(voice, skipped, end);
+    }
+    input.length_ratio = end.map_or(long, |end| end.min(long)) - skipped;
+    if input.length_ratio <= nothing || input.operations.iter().all(|voice| voice.is_empty()) {
+        return Err(Error::with_msg(format!("`{word}` leaves nothing: what it is on is {long} long")));
+    }
+    Ok(())
 }
 
 pub fn resolve_const(m: &crate::effects::Const, op: &str, defs: &mut Defs) -> Result<Rational64, Error> {
