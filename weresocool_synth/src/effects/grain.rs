@@ -64,6 +64,14 @@ pub struct GrainDef {
     /// What the steps still have moving: see [`Step::moves`].
     #[serde(default)]
     pub moves: Vec<StepMoves>,
+    /// The share of its note each cloud here is, when the note was cut
+    /// into pieces: a piece goes on from where the note had got to.
+    #[serde(default = "the_whole")]
+    pub part: (f64, f64),
+}
+
+fn the_whole() -> (f64, f64) {
+    (0.0, 1.0)
 }
 
 fn even() -> Signal {
@@ -594,8 +602,17 @@ impl Granular {
                     // as written. A slide and a rise start from the note
                     // before, or from nothing, and the one grain would be
                     // the last note's pitch, or silent.
-                    let the_only_grain = s == cloud.start && step_samples >= 0.999 * (cloud.end - cloud.start) as f64;
+                    // A piece of a cut note is that share of it: `gone`
+                    // samples of the note came before this piece.
+                    let (a, b) = def.part;
+                    let share = (b - a).clamp(1e-6, 1.0);
+                    let whole = (cloud.end - cloud.start) as f64 / share;
+                    let gone = a * whole;
+                    let the_only_grain = s == cloud.start && step_samples >= 0.999 * whole;
                     let (freq, gain) = if the_only_grain { (cloud.freq, cloud.gain) } else { (freq, gain) };
+                    // The one grain of a cut note is cut with it: each
+                    // piece is as long as its share.
+                    let step_samples = if the_only_grain { step_samples * share } else { step_samples };
                     // A note's pitch is in how often its grains come when
                     // they are in step with it, and in the copy they are
                     // cut from when that was re-pitched for it: there only
@@ -613,7 +630,8 @@ impl Granular {
                     // reads the stretch from where the cloud has got to,
                     // coming round to its start at its end.
                     let size = (steps_long * step_samples).clamp(16.0, LONGEST_GRAIN * sr);
-                    let at = from + (step.at * sr + scan * (s - cloud.start) as f64).rem_euclid(stretch);
+                    let read_already = scan * gone + if the_only_grain { gone * rate.abs() } else { 0.0 };
+                    let at = from + (step.at * sr + read_already + scan * (s - cloud.start) as f64).rem_euclid(stretch);
                     // A backward grain reads the same stretch from its far end.
                     let start = if rate >= 0.0 { at } else { at + size * -rate };
                     let start = copy.as_ref().map_or(start, |(_, origin)| start - origin);
@@ -803,6 +821,7 @@ mod tests {
             formant: false,
             rounds: Vec::new(),
             moves: Vec::new(),
+            part: (0.0, 1.0),
         }
     }
 

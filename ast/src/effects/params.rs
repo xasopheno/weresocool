@@ -500,6 +500,12 @@ pub struct GrainParams {
     /// draws again each time. Empty when none was written.
     #[serde(default)]
     pub rounds: Vec<Vec<Vec<GrainStep>>>,
+    /// The share of its note this cloud is, when the note was cut into
+    /// pieces (`ModBy` cuts a note at each of its steps): from 0 to 1. A
+    /// piece goes on from where the note had got to, so the pieces are one
+    /// pass. Not written in a piece.
+    #[serde(default)]
+    pub part: Option<(Rational64, Rational64)>,
 }
 
 /// One grain of a written pattern: `Grain [Seq [Fm 1, Fm 3/2 | Lm 2]]`. The

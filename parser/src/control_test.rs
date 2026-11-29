@@ -621,6 +621,22 @@ fn a_knob_on_where_a_grain_is_cut_is_live() {
     assert_eq!((step.at, step.at_moves.len(), step.at_moves[0].depth, step.moves.len()), (r(1, 1), 1, r(1, 1), 1));
 }
 
+/// A note whose sound is a cloud of a recording, cut by a modulator, is
+/// one pass in pieces too: each piece knows which share of the note it is.
+#[test]
+fn a_cloud_cut_by_a_modulator_is_one_pass_in_pieces() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let defs = parse("held = { Sample(\"take.wav\") }\na = { Lm 3 | Grain [held | Slice 3] | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
+    let parts: Vec<_> = nf(&defs, "a").operations[0]
+        .iter()
+        .map(|op| match op.effects.last() {
+            Some(weresocool_ast::EffectDef::Grain(p)) => p.part,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(parts, vec![Some((r(0, 1), r(1, 3))), Some((r(1, 3), r(2, 3))), Some((r(2, 3), r(1, 1)))]);
+}
+
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut
 /// with it, each piece playing its own share, so the pieces are one pass.
 #[test]

@@ -89,7 +89,8 @@ pub fn between(voice: &[PointOp], from: Rational64, to: Option<Rational64>) -> V
 
 /// One note being cut into pieces by a modulator: how long it was, and how
 /// much of it has gone into pieces. A `Sample` on a piece plays that
-/// piece's share of the recording, so the pieces together are one pass.
+/// piece's share of the recording, and a `Grain` of a recording goes on
+/// from where the note had got to, so the pieces together are one pass.
 #[derive(Default)]
 struct CutNote {
     whole: Option<Rational64>,
@@ -106,8 +107,13 @@ impl CutNote {
             return;
         }
         for effect in piece.effects.iter_mut() {
-            if let crate::effects::EffectDef::Sample(sample) = effect {
-                sample.keep(from / whole, self.gone / whole);
+            match effect {
+                crate::effects::EffectDef::Sample(sample) => sample.keep(from / whole, self.gone / whole),
+                crate::effects::EffectDef::Grain(grain) if grain.file.is_some() => {
+                    let (a, b) = grain.part.unwrap_or((Rational64::from_integer(0), Rational64::from_integer(1)));
+                    grain.part = Some((a + (b - a) * from / whole, a + (b - a) * self.gone / whole));
+                }
+                _ => {}
             }
         }
     }

@@ -300,6 +300,7 @@ pub(super) fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl
                 formant: p.formant.as_ref().is_some_and(|f| r_to_f64(f.base) != 0.0),
                 rounds,
                 moves,
+                part: p.part.map_or((0.0, 1.0), |(a, b)| (r_to_f64(a), r_to_f64(b))),
             })
         }
     };
