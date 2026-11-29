@@ -25,6 +25,8 @@ const MAP: f32 = 12.0;
 const GRAB: f32 = 7.0;
 /// The band along the bottom where the held notes are marked.
 const MARKS: f32 = 10.0;
+/// A drag held this near an end of the outline moves the view along.
+const NEAR_AN_EDGE: f32 = 14.0;
 /// `from` and `to` come no closer than this, in seconds.
 const CLOSEST: f64 = 0.01;
 /// The view comes no closer than this many seconds across.
@@ -191,27 +193,37 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
             .filter(|(away, _)| *away <= GRAB)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map_or(if both { Held::Both } else { Held::From }, |(_, held)| held);
+        // An end of a stretch is drawn out from the other end, so one
+        // dragged past the other goes on as the other.
+        let (held, pressed) = match held {
+            Held::From if both => (Held::Both, to),
+            Held::To if both => (Held::Both, from),
+            _ => (held, view.t_of(x, rect)),
+        };
         ui.data_mut(|d| {
             d.insert_temp(id.with("held"), held);
-            d.insert_temp(id.with("pressed"), view.t_of(x, rect));
+            d.insert_temp(id.with("pressed"), pressed);
         });
     }
     let held: Option<Held> = ui.data(|d| d.get_temp(id.with("held")));
     if let (true, Some(held), Some(pointer)) = (response.dragged(), held, response.interact_pointer_pos()) {
-        let t = view.t_of(pointer.x, rect);
+        // Held at an edge or past it, the view moves along under the
+        // pointer, faster the further out it is.
+        let past = (pointer.x - (rect.right() - NEAR_AN_EDGE)).max(0.0) + (pointer.x - (rect.left() + NEAR_AN_EDGE)).min(0.0);
+        if past != 0.0 {
+            let by = (past / rect.width()) as f64 * (view.to - view.from) * ui.input(|i| i.stable_dt.min(0.1)) as f64 * 8.0;
+            view = View { from: view.from + by, to: view.to + by }.within(whole);
+            ui.ctx().request_repaint();
+        }
+        let t = view.t_of(pointer.x.clamp(rect.left(), rect.right()), rect);
         match held {
             Held::From => set(state, actions, pair.from.unwrap_or(0), if pair.to.is_some() { t.min(to - CLOSEST) } else { t }),
             Held::To => set(state, actions, pair.to.unwrap_or(0), t.max(from + CLOSEST)),
             Held::Both => {
                 let pressed: f64 = ui.data(|d| d.get_temp(id.with("pressed"))).unwrap_or(t);
                 let (a, b) = (pressed.min(t).clamp(0.0, whole - CLOSEST), pressed.max(t));
-                if a < from {
-                    set(state, actions, pair.from.unwrap_or(0), a);
-                    set(state, actions, pair.to.unwrap_or(0), b.max(a + CLOSEST));
-                } else {
-                    set(state, actions, pair.to.unwrap_or(0), b.max(a + CLOSEST));
-                    set(state, actions, pair.from.unwrap_or(0), a);
-                }
+                set(state, actions, pair.from.unwrap_or(0), a);
+                set(state, actions, pair.to.unwrap_or(0), b.max(a + CLOSEST));
             }
         }
     }
@@ -413,14 +425,14 @@ mod tests {
     }
 
     #[test]
-    fn a_handle_does_not_pass_the_other() {
+    fn a_handle_dragged_past_the_other_goes_on_as_the_other() {
         let mut state = a_stretch_from_2_to_4();
         let view = View::around(2.0, 4.0, 10.0);
         with_pointer(&mut state, |rect| {
             let (grab, drop) = (pos2(view.x_of(2.0, rect), rect.center().y), pos2(view.x_of(6.0, rect), rect.center().y));
             vec![vec![egui::Event::PointerMoved(grab), button(grab, true)], vec![egui::Event::PointerMoved(pos2(grab.x + 6.0, grab.y))], vec![egui::Event::PointerMoved(drop)], vec![button(drop, false)]]
         });
-        assert_eq!((state.values[0], state.values[1]), (3.99, 4.0));
+        assert!(state.values[0] == 4.0 && (state.values[1] - 6.0).abs() < 0.03, "{:?}", state.values);
     }
 
     #[test]

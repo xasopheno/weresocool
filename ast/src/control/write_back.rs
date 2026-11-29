@@ -33,6 +33,16 @@ pub fn find_def(source: &str, name: &str) -> Option<usize> {
 /// was built — otherwise the file moved under the knob, and this refuses
 /// rather than write a number somewhere else.
 pub fn write_back(source: &str, surface: &Surface, values: &[f64]) -> Result<String, CtlError> {
+    let mut out = source.to_string();
+    for (start, end, text) in what_to_write(source, surface, values)? {
+        out.replace_range(start..end, &text);
+    }
+    Ok(out)
+}
+
+/// What [`write_back`] writes, number by number: where each is in
+/// `source` and what goes there, last first.
+pub fn what_to_write(source: &str, surface: &Surface, values: &[f64]) -> Result<Vec<(usize, usize, String)>, CtlError> {
     let mut edits: Vec<(usize, usize, String)> = Vec::new();
     for c in &surface.controls {
         if c.file.is_some() {
@@ -64,11 +74,7 @@ pub fn write_back(source: &str, surface: &Surface, values: &[f64]) -> Result<Str
         edits.push((start, end, c.written(v)));
     }
     edits.sort_by(|a, b| b.0.cmp(&a.0));
-    let mut out = source.to_string();
-    for (start, end, text) in edits {
-        out.replace_range(start..end, &text);
-    }
-    Ok(out)
+    Ok(edits)
 }
 
 #[cfg(test)]

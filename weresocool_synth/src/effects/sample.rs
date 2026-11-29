@@ -448,12 +448,21 @@ pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64, ar
     let how = How { fine: def.fine, formant: def.formant };
     let mut copy = if def.tape {
         // As much of the recording as the note has time for at this
-        // speed, from where the part starts and on past where it ends.
+        // speed, from where the part starts and on past where it ends,
+        // but never outside the `from` and `to` written on the Sample:
+        // those are where the recording starts and ends for this piece,
+        // and it is faded there as any cut edge is.
         let speed = if pitch > 0.0 { pitch } else { 1.0 };
         let from = (from + (def.gone * rate * speed).round() as usize).min(total.saturating_sub(1)) as isize;
         let before = (around as f64 * speed).round() as isize;
         let (first, last) = (from - before, from + ((frames + around) as f64 * speed).ceil() as isize + 2);
-        let there = |channel: &[f32]| (first..last).map(|i| if i < 0 || i >= total as isize { 0.0 } else { channel[i as usize] }).collect::<Vec<f32>>();
+        let (lowest, highest) = (part_from as isize, part_to as isize);
+        let near = |edge: isize, cut: bool| if cut { (edge as f32 / EDGE as f32).min(1.0) } else { 1.0 };
+        let there = |channel: &[f32]| {
+            (first..last)
+                .map(|i| if i < lowest || i >= highest { 0.0 } else { channel[i as usize] * near(i - lowest, part_from > 0) * near(highest - 1 - i, part_to < total) })
+                .collect::<Vec<f32>>()
+        };
         let part = Audio { l: there(&whole.l), r: there(&whole.r) };
         let mut played = if (speed - 1.0).abs() < 1e-9 { part } else { at_tape_speed(&part, speed) };
         played.l.resize(frames + 2 * around, 0.0);
@@ -618,8 +627,15 @@ impl Effect for SampleFx {
                         let shorter = if other > 0 { len.min(other) } else { len };
                         attack.min(shorter as f64 / 2.0).clamp(EDGE as f64, around as f64)
                     };
+                    // A note that is all of what `from` and `to` chose has
+                    // nothing before or after it to cross with: it is
+                    // played as it was cut.
+                    let all_that_was_chosen = self.def.part == (0.0, 1.0) && (self.def.from > 0.0 || self.def.to.is_some());
                     playing.comes_in = meets(before);
-                    if follow.is_some_and(|f| f.silence_next) || after == 0 {
+                    if all_that_was_chosen {
+                        playing.comes_in = EDGE as f64;
+                        playing.goes_out.1 = EDGE as f64;
+                    } else if follow.is_some_and(|f| f.silence_next) || after == 0 {
                         playing.dies_away = decay.min(len as f64 - playing.comes_in).max(EDGE as f64);
                         playing.goes_out.1 = EDGE as f64;
                     } else {
@@ -732,7 +748,7 @@ mod tests {
             out.write_sample(16_384_i16).unwrap();
         }
         out.finalize().unwrap();
-        let def = SampleDef { file: path.to_string_lossy().into_owned(), from: 0.25, to: Some(0.5), part: (0.0, 1.0), fine: false, formant: false, hit: false, tape: true, gone: 0.0, root_hz: 100.0 };
+        let def = SampleDef { file: path.to_string_lossy().into_owned(), from: 0.0, to: None, part: (0.25, 0.5), fine: false, formant: false, hit: false, tape: true, gone: 0.0, root_hz: 100.0 };
         let mut fx = SampleFx::new(def, 48_000.0);
         let follow = |silence_next: bool| Some(Arc::new(crate::effects::plugin::Follow { moves: vec![], attack: 2400.0, decay: 2400.0, silence_next, beside: if silence_next { (9600, 0) } else { (0, 9600) }, glide: 0, voice: 0, pan: 0.0, backwards: false }));
         let note = |silence_next: bool| NoteEvent { offset: 0, len: 9600, freq: 100.0, gain: 1.0, key: None, bend: 0.0, follow: follow(silence_next) };
@@ -743,6 +759,31 @@ mod tests {
         assert!(l[0].abs() < 1e-6 && (l[1200] - 0.25).abs() < 0.01, "it comes in over its attack: {} {}", l[0], l[1200]);
         assert!(l[2400..19_200 - 2400].iter().all(|x| (x - 0.5).abs() < 0.01), "one going out under the next coming in is as loud as either");
         assert!((l[19_200 - 1200] - 0.25).abs() < 0.01 && l[19_200..].iter().all(|x| x.abs() < 1e-6), "it dies away inside itself when a silence follows");
+    }
+
+    /// `from` and `to` are where the recording starts and ends for the
+    /// piece: tape played faster runs out there, and nothing past it is
+    /// heard under the next note.
+    #[test]
+    fn tape_is_never_read_outside_the_from_and_to_written() {
+        let path = std::env::temp_dir().join("weresocool_sample_tape_bounds.wav");
+        let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut out = hound::WavWriter::create(&path, spec).unwrap();
+        for _ in 0..48_000 {
+            out.write_sample(16_384_i16).unwrap();
+        }
+        out.finalize().unwrap();
+        let def = SampleDef { file: path.to_string_lossy().into_owned(), from: 0.25, to: Some(0.5), part: (0.0, 1.0), fine: false, formant: false, hit: false, tape: true, gone: 0.0, root_hz: 100.0 };
+        let mut fx = SampleFx::new(def, 48_000.0);
+        let follow = Some(Arc::new(crate::effects::plugin::Follow { moves: vec![], attack: 2400.0, decay: 2400.0, silence_next: false, beside: (12_000, 12_000), glide: 0, voice: 0, pan: 0.0, backwards: false }));
+        let note = |freq: f64| NoteEvent { offset: 0, len: 12_000, freq, gain: 1.0, key: None, bend: 0.0, follow: follow.clone() };
+        fx.notes(0, &[(0, note(100.0)), (12_000, note(200.0))]);
+        let (mut l, mut r) = (vec![0.0; 36_000], vec![0.0; 36_000]);
+        fx.process(&mut l, &mut r, 0, 0);
+        let _ = std::fs::remove_file(&path);
+        assert!(l[200..11_800].iter().all(|x| (x - 0.5).abs() < 0.01), "all of what was chosen, at once and to its end");
+        assert!(l[12_200..17_800].iter().all(|x| (x - 0.5).abs() < 0.01), "twice as fast, the first half of the note is all of it");
+        assert!(l[18_200..].iter().all(|x| x.abs() < 1e-6), "and then there is no more: {:?}", &l[18_200..18_210]);
     }
 
     #[test]
