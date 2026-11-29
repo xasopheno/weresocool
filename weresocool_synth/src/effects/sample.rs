@@ -63,6 +63,10 @@ impl std::fmt::Debug for Audio {
     }
 }
 
+/// Two notes of a voice this near in samples, one's end and the other's
+/// start, are one after the other: a note's length is rounded to samples.
+const NEXT_TO: u64 = 8;
+
 /// A cut edge is faded over this many samples so it does not click.
 const EDGE: usize = 96;
 
@@ -416,10 +420,15 @@ fn resampled(part: &Audio, frames: usize) -> Audio {
 }
 
 /// The copy of `def`'s part that is `frames` long at `pitch`, made once.
-pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) -> Option<Arc<Audio>> {
+///
+/// A `tape` copy has `around` more samples at each end: what the recording
+/// holds before the note and after it, for the note to come in from and
+/// go out into.
+pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64, around: usize) -> Option<Arc<Audio>> {
     let pitch = (pitch * 4096.0).round() / 4096.0;
     let frames = if def.hit { 0 } else { frames };
-    let key: CopyKey = (def.file.clone(), rate.to_bits(), def.from.to_bits() ^ def.part.0.to_bits().rotate_left(17), def.to.map_or(u64::MAX, f64::to_bits) ^ def.part.1.to_bits().rotate_left(29), frames, pitch.to_bits(), written(std::path::Path::new(&def.file)), (def.fine, def.formant, def.hit), if def.tape { def.gone.to_bits() | 1 } else { 0 });
+    let around = if def.tape { around } else { 0 };
+    let key: CopyKey = (def.file.clone(), rate.to_bits(), def.from.to_bits() ^ def.part.0.to_bits().rotate_left(17), def.to.map_or(u64::MAX, f64::to_bits) ^ def.part.1.to_bits().rotate_left(29), frames, pitch.to_bits(), written(std::path::Path::new(&def.file)), (def.fine, def.formant, def.hit), if def.tape { (def.gone.to_bits() | 1) ^ (around as u64).rotate_left(41) } else { 0 });
     if let Some(have) = copies().lock().unwrap().get(&key) {
         return Some(have);
     }
@@ -445,12 +454,14 @@ pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) ->
         // As much of the recording as the note has time for at this
         // speed, from where the part starts and on past where it ends.
         let speed = if pitch > 0.0 { pitch } else { 1.0 };
-        let from = (from + (def.gone * rate * speed).round() as usize).min(total.saturating_sub(1));
-        let to = (from + (frames as f64 * speed).ceil() as usize + 2).min(total);
-        let part = Audio { l: whole.l[from..to].to_vec(), r: whole.r[from..to].to_vec() };
+        let from = (from + (def.gone * rate * speed).round() as usize).min(total.saturating_sub(1)) as isize;
+        let before = (around as f64 * speed).round() as isize;
+        let (first, last) = (from - before, from + ((frames + around) as f64 * speed).ceil() as isize + 2);
+        let there = |channel: &[f32]| (first..last).map(|i| if i < 0 || i >= total as isize { 0.0 } else { channel[i as usize] }).collect::<Vec<f32>>();
+        let part = Audio { l: there(&whole.l), r: there(&whole.r) };
         let mut played = if (speed - 1.0).abs() < 1e-9 { part } else { at_tape_speed(&part, speed) };
-        played.l.truncate(frames);
-        played.r.truncate(frames);
+        played.l.resize(frames + 2 * around, 0.0);
+        played.r.resize(frames + 2 * around, 0.0);
         played
     } else if def.hit {
         let part = Audio { l: whole.l[from..to].to_vec(), r: whole.r[from..to].to_vec() };
@@ -460,7 +471,7 @@ pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) ->
     } else {
         stretch(&whole, frames, pitch, rate, how)
     };
-    if cut {
+    if cut && around == 0 {
         fade_edges(&mut copy);
     }
     let copy = Arc::new(copy);
@@ -470,9 +481,15 @@ pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) ->
 
 /// Make, ahead of time, the copy a note of `frames` at `freq` will ask
 /// for, so the note does not wait for it when it sounds.
-pub fn prepare(def: &SampleDef, frames: usize, freq: f64, rate: f64) {
+pub fn prepare(def: &SampleDef, frames: usize, freq: f64, rate: f64, attack: f64) {
     let pitch = if def.root_hz > 0.0 { freq / def.root_hz } else { 1.0 };
-    let _ = copy_for(def, frames, pitch, rate);
+    let _ = copy_for(def, frames, pitch, rate, around(attack, rate));
+}
+
+/// How much of the recording a `tape` note keeps on each side of itself:
+/// as long as a note can take to come in, and no more than two seconds.
+fn around(attack: f64, rate: f64) -> usize {
+    attack.clamp(EDGE as f64, 2.0 * rate).round() as usize
 }
 
 struct Playing {
@@ -486,6 +503,39 @@ struct Playing {
     /// Played from its end to its start (`Reverse`).
     backwards: bool,
     audio: Arc<Audio>,
+    /// How long the note is, and how much of the recording the copy holds
+    /// on each side of it.
+    len: usize,
+    around: usize,
+    voice: usize,
+    /// The samples it comes in over.
+    comes_in: f64,
+    /// The samples at its end it dies away over, when a silence follows.
+    dies_away: f64,
+    /// When it starts to go out and the samples it goes out over, reading
+    /// on past its end: under the note its voice plays next for as long
+    /// as that one takes to come in, or at once.
+    goes_out: (u64, f64),
+}
+
+impl Playing {
+    fn over_at(&self) -> u64 {
+        self.goes_out.0 + self.goes_out.1.ceil() as u64
+    }
+
+    /// Its level at `at`, of the level it was written at.
+    fn level(&self, at: u64) -> f32 {
+        let played = (at - self.start) as f64;
+        let eased = |x: f64| 0.5 - 0.5 * (std::f64::consts::PI * x.clamp(0.0, 1.0)).cos();
+        let mut level = if played < self.comes_in { eased(played / self.comes_in) } else { 1.0 };
+        if self.dies_away > 0.0 && played > self.len as f64 - self.dies_away {
+            level *= eased((self.len as f64 - played) / self.dies_away);
+        }
+        if at >= self.goes_out.0 {
+            level *= eased(1.0 - (at - self.goes_out.0) as f64 / self.goes_out.1);
+        }
+        level as f32
+    }
 }
 
 pub struct SampleFx {
@@ -546,7 +596,9 @@ impl Effect for SampleFx {
         self.heard_notes_at = Some(start_sample);
         for (at, note) in events {
             let pitch = if self.def.root_hz > 0.0 { note.freq / self.def.root_hz } else { 1.0 };
-            if let Some(audio) = copy_for(&self.def, note.len, pitch, self.sample_rate) {
+            let attack = note.follow.as_ref().map_or(0.0, |f| f.attack);
+            let around = if self.def.tape { around(attack, self.sample_rate) } else { 0 };
+            if let Some(audio) = copy_for(&self.def, note.len, pitch, self.sample_rate, around) {
                 // The note's side, by the law a voice is panned by, and
                 // whether it is played backwards.
                 let pan = note.follow.as_ref().map_or(0.0, |f| f.pan).clamp(-1.0, 1.0);
@@ -557,7 +609,29 @@ impl Effect for SampleFx {
                     (angle.cos() * std::f64::consts::SQRT_2, angle.sin() * std::f64::consts::SQRT_2)
                 };
                 let backwards = note.follow.as_ref().is_some_and(|f| f.backwards);
-                self.playing.push(Playing { start: start_sample + *at as u64, heard_at: start_sample, left: (note.gain * left) as f32, right: (note.gain * right) as f32, backwards, audio });
+                let start = start_sample + *at as u64;
+                let len = audio.l.len() - 2 * around;
+                let voice = note.follow.as_ref().map_or(0, |f| f.voice);
+                let mut playing = Playing { start, heard_at: start_sample, left: (note.gain * left) as f32, right: (note.gain * right) as f32, backwards, audio, len, around, voice, comes_in: 0.0, dies_away: 0.0, goes_out: (start + len as u64, 0.0) };
+                if self.def.tape {
+                    // A note comes in and dies away as any note does: over
+                    // its attack and its decay, or half of itself if it is
+                    // shorter than both. The note its voice was playing
+                    // goes out under it for as long as it takes to come in.
+                    let follow = note.follow.as_deref();
+                    let (attack, decay) = follow.map_or((0.0, 0.0), |f| (f.attack, f.decay));
+                    let (attack, decay) = if (len as f64) <= attack + decay { (len as f64 / 2.0, len as f64 / 2.0) } else { (attack, decay) };
+                    playing.comes_in = attack.clamp(EDGE as f64, around as f64);
+                    playing.dies_away = if follow.is_some_and(|f| f.silence_next) { decay } else { 0.0 };
+                    // It goes out past its end for as long as it took to come
+                    // in: the next note, as long, comes in over just that.
+                    playing.goes_out.1 = if playing.dies_away > 0.0 { EDGE as f64 } else { playing.comes_in };
+                    for before in self.playing.iter_mut().filter(|p| p.around > 0 && p.voice == voice && p.goes_out.0.abs_diff(start) <= NEXT_TO && p.start < start) {
+                        before.goes_out.0 = start;
+                        before.goes_out.1 = playing.comes_in.min(before.around as f64);
+                    }
+                }
+                self.playing.push(playing);
             }
         }
     }
@@ -570,16 +644,17 @@ impl Effect for SampleFx {
         let end = start_sample + l.len() as u64;
         for p in &self.playing {
             let first = p.start.max(start_sample);
-            let last = (p.start + p.audio.l.len() as u64).min(end);
+            let last = p.over_at().min(end);
             for at in first..last {
                 let out = (at - start_sample) as usize;
                 let played = (at - p.start) as usize;
-                let src = if p.backwards { p.audio.l.len() - 1 - played } else { played };
-                l[out] += (p.audio.l[src] * p.left) as f64;
-                r[out] += (p.audio.r[src] * p.right) as f64;
+                let src = if p.backwards { p.around + p.len - 1 - played.min(p.around + p.len - 1) } else { (p.around + played).min(p.audio.l.len() - 1) };
+                let level = if p.around > 0 { p.level(at) } else { 1.0 };
+                l[out] += (p.audio.l[src] * p.left * level) as f64;
+                r[out] += (p.audio.r[src] * p.right * level) as f64;
             }
         }
-        self.playing.retain(|p| p.start + p.audio.l.len() as u64 > end);
+        self.playing.retain(|p| p.over_at() > end);
     }
 }
 
@@ -620,7 +695,7 @@ mod tests {
 
     #[test]
     fn the_copies_longest_unused_go_first_when_there_are_too_many() {
-        let key = |n: usize| -> CopyKey { ("a.wav".into(), 0, 0, 0, n, 0, 0, (false, false, false)) };
+        let key = |n: usize| -> CopyKey { ("a.wav".into(), 0, 0, 0, n, 0, 0, (false, false, false), 0) };
         let copy = || Arc::new(Audio { l: vec![0.0; 100], r: vec![0.0; 100] });
         let mut copies = Copies::default();
         copies.keep(key(1), copy(), 500);
@@ -651,6 +726,28 @@ mod tests {
         assert_eq!(again.l.len(), 960);
         assert!(again.l[0] > 0.05);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_tape_note_comes_in_over_its_attack_and_goes_out_under_the_next() {
+        let path = std::env::temp_dir().join("weresocool_sample_tape_joins.wav");
+        let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut out = hound::WavWriter::create(&path, spec).unwrap();
+        for _ in 0..48_000 {
+            out.write_sample(16_384_i16).unwrap();
+        }
+        out.finalize().unwrap();
+        let def = SampleDef { file: path.to_string_lossy().into_owned(), from: 0.25, to: Some(0.5), part: (0.0, 1.0), fine: false, formant: false, hit: false, tape: true, gone: 0.0, root_hz: 100.0 };
+        let mut fx = SampleFx::new(def, 48_000.0);
+        let follow = |silence_next: bool| Some(Arc::new(crate::effects::plugin::Follow { moves: vec![], attack: 2400.0, decay: 2400.0, silence_next, glide: 0, voice: 0, pan: 0.0, backwards: false }));
+        let note = |silence_next: bool| NoteEvent { offset: 0, len: 9600, freq: 100.0, gain: 1.0, key: None, bend: 0.0, follow: follow(silence_next) };
+        fx.notes(0, &[(0, note(false)), (9600, note(true))]);
+        let (mut l, mut r) = (vec![0.0; 24_000], vec![0.0; 24_000]);
+        fx.process(&mut l, &mut r, 0, 0);
+        let _ = std::fs::remove_file(&path);
+        assert!(l[0].abs() < 1e-6 && (l[1200] - 0.25).abs() < 0.01, "it comes in over its attack: {} {}", l[0], l[1200]);
+        assert!(l[2400..19_200 - 2400].iter().all(|x| (x - 0.5).abs() < 0.01), "one going out under the next coming in is as loud as either");
+        assert!((l[19_200 - 1200] - 0.25).abs() < 0.01 && l[19_200..].iter().all(|x| x.abs() < 1e-6), "it dies away inside itself when a silence follows");
     }
 
     #[test]

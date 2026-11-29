@@ -577,7 +577,7 @@ fn pointop_to_renderop(
     if render_op.f > 0.0 && render_op.gain_scalar > 0.0 {
         for fx in &render_op.effects {
             if let FxKind::Sample(def) = &fx.kind {
-                weresocool_synth::sample_prepare(def, render_op.total_samples, render_op.f, sample_rate);
+                weresocool_synth::sample_prepare(def, render_op.total_samples, render_op.f, sample_rate, render_op.attack);
             }
             if let FxKind::Grain(def) = &fx.kind {
                 weresocool_synth::grain_prepare(def, render_op.f, sample_rate);

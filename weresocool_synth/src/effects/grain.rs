@@ -485,7 +485,7 @@ fn shifted(def: &GrainDef, audio: &Audio, pitch: f64, rate: f64) -> Option<(Arc<
     }
     let (from, to) = ((from / rate * 1000.0).floor() / 1000.0, (to / rate * 1000.0).ceil() / 1000.0);
     let part = SampleDef { file: file.clone(), from, to: Some(to), part: (0.0, 1.0), fine: false, formant: true, hit: false, tape: false, gone: 0.0, root_hz: 0.0 };
-    let copy = copy_for(&part, ((to - from) * rate).round() as usize, pitch, rate)?;
+    let copy = copy_for(&part, ((to - from) * rate).round() as usize, pitch, rate, 0)?;
     Some((copy, from * rate))
 }
 
