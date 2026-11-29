@@ -213,13 +213,6 @@ pub enum Op {
     Lag {
         m: crate::effects::Const,
     },
-    /// `From 1/2`, in a grain pattern: the grain starts reading half a
-    /// second further into its recording than the stretch's own `from`,
-    /// coming round at the stretch's end. On grains cut from what passes
-    /// through, it reads from that long ago. Additive.
-    From {
-        m: crate::effects::Const,
-    },
     /// Bus reverb — see `crate::effects`. `Reverb 1` is sugar for
     /// `Reverb { mix: 1 }`.
     Reverb {

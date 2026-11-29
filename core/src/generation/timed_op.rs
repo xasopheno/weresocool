@@ -93,7 +93,6 @@ impl TimedOp {
             bodies: Vec::new(),
             groups: Default::default(),
             lag: Default::default(),
-            from: Default::default(),
             backwards: false,
             distortions: Vec::new(),
             effects: Vec::new(),

@@ -248,7 +248,7 @@ pub(super) fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl
             let rounds: Vec<Vec<Vec<weresocool_synth::GrainStep>>> = p
                 .rounds
                 .iter()
-                .map(|round| round.iter().map(|line| line.iter().map(|s| weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm) * if s.back { -1.0 } else { 1.0 }, gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) }).collect()).collect())
+                .map(|round| round.iter().map(|line| line.iter().map(|s| weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm) * if s.back { -1.0 } else { 1.0 }, gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) + r_to_f64(s.ago) * l_seconds }).collect()).collect())
                 .collect();
             // Written grains count their length in steps and take their
             // time from the pattern; the plain stage keeps `l` and 8 to it.

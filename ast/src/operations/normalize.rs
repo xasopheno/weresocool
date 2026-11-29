@@ -284,98 +284,60 @@ impl Normalize for Op {
             Op::Ring { params } => put_on_the_bus(input, defs, params, EffectDef::Ring)?,
             Op::Comb { params } => put_on_the_bus(input, defs, params, EffectDef::Comb)?,
             Op::Crush { params } => put_on_the_bus(input, defs, params, EffectDef::Crush)?,
-            // The pattern is normalized on a unit point of its own: each
-            // of its voices is a line of grains, each of its notes a grain.
+            // The pattern is a passage of its own, normalized on a unit
+            // point: each of its voices is a line of grains and each of its
+            // notes a grain. A note that is a slice of a recording is a
+            // grain cut from the recording there; any other is cut from
+            // what is passing through, `Lag` that far back.
             Op::Grain { params, pattern } => {
                 let mut params = params.resolve_later(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
-                // A recording to its left is what the grains are cut from:
-                // `Sample("take.wav") { from: 76, to: 79 } | Grain { … }`.
-                // The recording no longer plays itself, and the note it made
-                // as long as itself has its own length back.
+                // What it draws at random it draws again each time it comes
+                // round, as under a `Repeat`. One that draws nothing is
+                // written out once.
                 let mut recording: Option<crate::effects::SampleParams> = None;
-                for op in input.operations.iter().flatten() {
-                    if let Some(EffectDef::Sample(sample)) = op.effects.last() {
-                        match &recording {
-                            None => recording = Some(sample.clone()),
-                            Some(one) if (&one.file, one.from, one.to) == (&sample.file, sample.from, sample.to) => {}
-                            Some(one) => return Err(Error::with_msg(format!("Grain cuts its grains from one recording, and has `{}` and `{}` to its left: give each its own Grain", one.file, sample.file))),
-                        }
-                    }
-                }
-                if let Some(sample) = &recording {
-                    input.fmap_mut(|op| {
-                        if matches!(op.effects.last(), Some(EffectDef::Sample(_))) {
-                            op.effects.pop();
-                        }
-                    });
-                    if let Some(seconds) = sample.seconds().map_err(Error::with_msg)? {
-                        let l = *defs.basis_l.numer() as f64 / *defs.basis_l.denom() as f64;
-                        if l > 0.0 {
-                            let thousandths = (seconds / l * 1000.0).round().max(1.0) as i64;
-                            Op::Length { m: num_rational::Rational64::new(1000, thousandths).into() }.apply_to_normal_form(input, defs)?;
-                        }
-                    }
-                    let number = |r: num_rational::Rational64| crate::effects::ModParam::constant(r);
-                    params.file = Some(sample.file.clone());
-                    params.from = sample.from.map(number);
-                    params.to = sample.to.map(number);
-                    params.formant = sample.formant.then(|| number(num_rational::Rational64::from_integer(1)));
-                }
-                // Written grains, of a recording or of what passes through,
-                // are the whole sound: how much of it, and beside what, is
-                // said the way it is for any other sound.
-                if params.file.is_some() || pattern.is_some() {
-                    let what = if params.file.is_some() { "Grain of a recording" } else { "Grain [ … ]" };
-                    if params.mix.is_some() {
-                        return Err(Error::with_msg(format!("{what} has no `mix`: its level is `Gm`, and to hear it beside the sound it is on, write Overlay [AsIs, Grain [ … ] | Gm 1/2]")));
-                    }
-                    if params.pitch.is_some() {
-                        return Err(Error::with_msg(format!("{what} has no `pitch`: a grain is tuned with `Fm`, in the pattern or on the note it is on")));
-                    }
-                    if params.spray.is_some() {
-                        return Err(Error::with_msg(format!("{what} has no `spray`: where a grain reads is `From`, in seconds, and by chance `From Rr 0..1/4`, in the pattern")));
-                    }
-                    if params.file.is_some() && params.freeze.is_some() {
-                        return Err(Error::with_msg(format!("{what} has no `freeze`: a recording is held still with `scan: 0`")));
-                    }
-                    params.mix = Some(crate::effects::ModParam::constant(num_rational::Rational64::from_integer(1)));
-                }
-                if params.file.is_none() {
-                    if let Some((key, _)) = [("scan", &params.scan), ("sync", &params.sync)].iter().find(|(_, v)| v.is_some()) {
-                        return Err(Error::with_msg(format!("Grain has no `{key}` here: that is for the grains of a recording, Sample(\"take.wav\") | Grain {{ … }}")));
-                    }
-                }
-                // With no pattern each note is itself a grain, and there
-                // is no pattern to say how fast or how far along to play.
-                if params.file.is_some() && pattern.is_none() {
-                    if let Some((key, _)) = [("density", &params.density), ("scan", &params.scan), ("sync", &params.sync)].iter().find(|(_, v)| v.is_some()) {
-                        return Err(Error::with_msg(format!("Grain has no `{key}` with no pattern: each note is one grain then, and how often they come is the notes' own `Lm`. A cloud inside each note is a pattern, and the plainest is Grain [Fm 1] {{ {key}: … }}")));
-                    }
-                }
-                // The pattern is written out on a unit point of its own,
-                // once for each time it comes round: what it draws at
-                // random it draws again each time, as under a `Repeat`. One
-                // that draws nothing is written out once.
                 if let Some(term) = pattern {
-                    let steps = |defs: &mut Defs| -> Result<Vec<Vec<crate::effects::GrainStep>>, Error> {
+                    let mut steps = |defs: &mut Defs| -> Result<Vec<Vec<crate::effects::GrainStep>>, Error> {
                         let mut nf = NormalForm::init();
                         term.apply_to_normal_form(&mut nf, defs)?;
-                        for point in nf.operations.iter().flatten() {
-                            if *point.fm.numer() < 0 {
-                                return Err(Error::with_msg("a grain's `Fm` is its pitch, and no pitch is below nothing. A grain played backwards is `Reverse`: Grain [Fm 2 | Reverse], and by chance Grain [Choose [AsIs, Reverse]]"));
-                            }
-                            if let Some(what) = more_than_a_grain_carries(point) {
-                                return Err(Error::with_msg(format!("a grain is its pitch, level, side, length, place and direction: `Fm`, `Gm`, `Pa`, `Lm`, `From` and `Reverse`. {what} in a grain's pattern would not be heard; put it after the Grain, where it is on the whole cloud")));
-                            }
-                            // The pattern is written out here and not read
-                            // again, so a knob in it rewrites the source.
-                            for slot in point.control_slots() {
-                                if let Some(control) = defs.surface.controls.get_mut(slot as usize) {
-                                    control.structural = true;
+                        let mut lines = Vec::with_capacity(nf.operations.len());
+                        for voice in &nf.operations {
+                            let mut line = Vec::with_capacity(voice.len());
+                            for point in voice {
+                                if *point.fm.numer() < 0 {
+                                    return Err(Error::with_msg("a grain's `Fm` is its pitch, and no pitch is below nothing. A grain played backwards is `Reverse`: Grain [Fm 2 | Reverse], and by chance Grain [Choose [AsIs, Reverse]]"));
                                 }
+                                if let Some(what) = more_than_a_grain_carries(point) {
+                                    return Err(Error::with_msg(format!("a grain is its pitch, level, side, length and direction, and the part of a recording it is: `Fm`, `Gm`, `Pa`, `Lm`, `Reverse` and `Slice`. {what} in a grain's pattern would not be heard; put it after the Grain, where it is on the whole cloud")));
+                                }
+                                // The pattern is written out here and not read
+                                // again, so a knob in it rewrites the source.
+                                for slot in point.control_slots() {
+                                    if let Some(control) = defs.surface.controls.get_mut(slot as usize) {
+                                        control.structural = true;
+                                    }
+                                }
+                                let nothing = Rational64::from_integer(0);
+                                let at = match point.effects.last() {
+                                    Some(EffectDef::Sample(sample)) => {
+                                        match &recording {
+                                            None => recording = Some(crate::effects::SampleParams { part: None, ..sample.clone() }),
+                                            Some(one) if (&one.file, one.from, one.to) == (&sample.file, sample.from, sample.to) => {}
+                                            Some(one) => return Err(Error::with_msg(format!("a Grain cuts its grains from one recording, and this pattern has `{}` and `{}` in it: give each its own Grain", one.file, sample.file))),
+                                        }
+                                        // How far into the stretch this slice starts, in seconds.
+                                        let seconds = sample.seconds().map_err(Error::with_msg)?.unwrap_or(0.0);
+                                        sample.part.map_or(nothing, |(from, _)| from * Rational64::new((seconds * 1_000_000.0).round() as i64, 1_000_000))
+                                    }
+                                    _ if recording.is_some() && !point.is_rest() => {
+                                        return Err(Error::with_msg("a pattern is grains of a recording or grains of what passes through, and this one has both: every note in it is a slice of the recording, or none is"));
+                                    }
+                                    _ => nothing,
+                                };
+                                line.push(crate::effects::GrainStep { l: point.l, fm: point.fm, g: point.g, pan: point.pa * point.pm, at, ago: point.lag, back: point.backwards });
                             }
+                            lines.push(line);
                         }
-                        Ok(nf.operations.iter().map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.from, back: p.backwards }).collect()).collect())
+                        Ok(lines)
                     };
                     let (saved_rand_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
                     let first = steps(defs)?;
@@ -398,6 +360,36 @@ impl Normalize for Op {
                     defs.rand_ctx = saved_rand_ctx;
                     defs.visit = saved_visit;
                     params.rounds = rounds;
+                }
+                if let Some(sample) = &recording {
+                    let number = |r: num_rational::Rational64| crate::effects::ModParam::constant(r);
+                    params.file = Some(sample.file.clone());
+                    params.from = sample.from.map(number);
+                    params.to = sample.to.map(number);
+                    params.formant = sample.formant.then(|| number(num_rational::Rational64::from_integer(1)));
+                }
+                // Written grains are the whole sound: how much of it, and
+                // beside what, is said the way it is for any other sound.
+                if pattern.is_some() {
+                    let what = if params.file.is_some() { "Grain of a recording" } else { "Grain [ … ]" };
+                    if params.mix.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `mix`: its level is `Gm`, and to hear it beside the sound it is on, write Overlay [AsIs, Grain [ … ] | Gm 1/2]")));
+                    }
+                    if params.pitch.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `pitch`: a grain is tuned with `Fm`, in the pattern or on the note it is on")));
+                    }
+                    if params.spray.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `spray`: where a grain is cut is in the pattern, a `Slice` of the recording, or `Lag` for how far back in what passes through")));
+                    }
+                    if params.file.is_some() && params.freeze.is_some() {
+                        return Err(Error::with_msg(format!("{what} has no `freeze`: a recording is held still with `scan: 0`")));
+                    }
+                    params.mix = Some(crate::effects::ModParam::constant(num_rational::Rational64::from_integer(1)));
+                }
+                if params.file.is_none() {
+                    if let Some((key, _)) = [("scan", &params.scan), ("sync", &params.sync)].iter().find(|(_, v)| v.is_some()) {
+                        return Err(Error::with_msg(format!("Grain has no `{key}` here: that is for grains of a recording, whose pattern is slices of it, Grain [Sample(\"take.wav\") | Slice 0..1/10] {{ … }}")));
+                    }
                 }
                 input.fmap_mut(|op| op.effects.push(EffectDef::Grain(params.clone())))
             }
@@ -727,10 +719,6 @@ impl Normalize for Op {
             Op::Lag { m } => {
                 let m = resolve_const(m, "Lag", defs)?;
                 input.fmap_mut(|op| op.lag += m);
-            }
-            Op::From { m } => {
-                let m = resolve_const(m, "From", defs)?;
-                input.fmap_mut(|op| op.from += m);
             }
             Op::Length { m, .. } => {
                 let m = resolve_const(m, "Lm", defs)?;
@@ -1254,7 +1242,7 @@ fn more_than_a_grain_carries(point: &crate::PointOp) -> Option<&'static str> {
         Some("A `Body`")
     } else if !point.distortions.is_empty() {
         Some("A distortion")
-    } else if !point.effects.is_empty() {
+    } else if !matches!(point.effects.as_slice(), [] | [EffectDef::Sample(_)]) {
         Some("A bus stage")
     } else {
         None

@@ -497,13 +497,12 @@ pub struct GrainParams {
 }
 
 /// One grain of a written pattern: `Grain [Seq [Fm 1, Fm 3/2 | Lm 2]]`. The
-/// pattern is played round and round, for as long as the note lasts when
-/// there is one, a grain starting at each of its notes. `l` is how long
-/// until the next one (`Lm 2` waits twice as long, and the grain is twice
-/// as long); `fm` tunes the grain, `g` is
-/// its level, `pan` its side, and `at` (written `From`) how many seconds
-/// further on it reads. A silent note in the pattern is a
-/// rest.
+/// pattern is played round and round for as long as the note lasts, a
+/// grain starting at each of its notes. `l` is how long until the next one
+/// (`Lm 2` waits twice as long, and the grain is twice as long); `fm` tunes
+/// the grain, `g` is its level, `pan` its side. `at` is how many seconds
+/// into its recording's stretch the grain is cut, when the note is a slice
+/// of a recording. A silent note in the pattern is a rest.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
 pub struct GrainStep {
     pub l: Rational64,
@@ -512,6 +511,10 @@ pub struct GrainStep {
     pub pan: Rational64,
     #[serde(default)]
     pub at: Rational64,
+    /// For a grain of what passes through: how far back it is cut, in
+    /// lengths (`Lag`).
+    #[serde(default)]
+    pub ago: Rational64,
     /// Played backwards (`Reverse`).
     #[serde(default)]
     pub back: bool,

@@ -141,7 +141,6 @@ fn base_range(op: &str, key: &str) -> (f64, f64, &'static str) {
         ("Crush", "bits") => (1.0, 16.0, "bits"),
         ("Crush", "rate") => (0.0, 64.0, "× f"),
         ("Sample", "from" | "to") => (0.0, 60.0, "s"),
-        ("From", _) => (0.0, 4.0, "s"),
         ("Grain", "density") => (0.0, 64.0, "per l"),
         ("Grain", "pitch") => (0.25, 4.0, "×"),
         ("Grain", "size" | "spray") => (0.0, 1.0, "l"),

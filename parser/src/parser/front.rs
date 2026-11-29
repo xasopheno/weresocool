@@ -143,12 +143,6 @@ fn process_op_table(mut defs: &mut Defs) -> Result<Defs, Error> {
                 let worked_out = op.apply_to_normal_form(&mut nf, &mut defs);
                 defs.playing = false;
                 worked_out?;
-                // `From` is a grain's word. A def may hold it, to be used in
-                // a pattern; a note the piece plays may not.
-                let is_a_grain = |point: &weresocool_ast::PointOp| point.effects.iter().any(|e| matches!(e, weresocool_ast::EffectDef::Grain(g) if g.file.is_some() && g.rounds.is_empty()));
-                if name == "main" && nf.operations.iter().flatten().any(|point| *point.from.numer() != 0 && !is_a_grain(point)) {
-                    return Err(Error::with_msg("`From` is where a grain reads its recording: on a note that is a grain, Fm 1 | From 1/2 | Sample(\"take.wav\") | Grain, or in a grain's pattern, Grain [From Rr 0..1/2]. Where any other note reads its recording is Sample's own `from`"));
-                }
                 // Slowest-op tracking uses `elapsed` directly (not via timing_print!),
                 // so it must be cfg-gated — std::time isn't available on wasm32.
                 #[cfg(not(target_arch = "wasm32"))]

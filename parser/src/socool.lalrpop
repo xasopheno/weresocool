@@ -418,9 +418,6 @@ BaseOperation: Term = {
     <lm: Lm> <m:Const> => const_cell(defs, "Lm", m, &|m| Length {m}),
     // The point hears the world this much later, in `l`.
     "Lag" <m:Const> => const_cell(defs, "Lag", m, &|m| Lag {m}),
-    // Where a grain reads its recording, in seconds past the stretch's
-    // start. Only a grain's pattern takes it.
-    "From" <m:Const> => const_cell(defs, "From", m, &|m| From {m}),
     <gain: Gm> <m:ModValue> => slot_cell(defs, m.0, &|m| Gain {m}),
     // Where the note is DRAWN, and nothing of how it sounds: pan and pitch
     // place it, `Xm` multiplies that about the canvas centre, `Xa` adds and

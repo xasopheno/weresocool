@@ -540,7 +540,6 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Gain { m } => format_mod_op(arena, &ctx.defs.surface, "Gm", m),
         Op::Length { m } => format_const_op(arena, ctx, "Lm", m),
         Op::Lag { m } => format_const_op(arena, ctx, "Lag", m),
-        Op::From { m } => format_const_op(arena, ctx, "From", m),
         Op::Silence { m } => format_const_op(arena, ctx, "Silence", m),
         Op::Portamento { m } => format_single_rational_op(arena, "Portamento", m),
         Op::Key { key } => format_single_rational_op(arena, "Key", key),

@@ -186,7 +186,7 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
     match op {
         Op::TransposeM { m } | Op::Gain { m } => f(ValueSite::Param(m)),
         Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } => f(ValueSite::Param(a)),
-        Op::Length { m } | Op::Lag { m } | Op::From { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, f),
+        Op::Length { m } | Op::Lag { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, f),
         Op::Part { from, to } => {
             for end in [from, to].into_iter().flatten() {
                 konst(end, f);
@@ -303,7 +303,7 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
     match op {
         Op::TransposeM { m } | Op::Gain { m } => m.rekey_draws(next),
         Op::TransposeA { a } | Op::PanA { a } | Op::Xa { a } | Op::Ya { a } | Op::Za { a } | Op::Ry { a } => a.rekey_draws(next),
-        Op::Length { m } | Op::Lag { m } | Op::From { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, next),
+        Op::Length { m } | Op::Lag { m } | Op::Silence { m } | Op::PanM { m } | Op::Xm { m } | Op::Ym { m } | Op::Zm { m } => konst(m, next),
         Op::Part { from, to } => {
             for end in [from, to].into_iter().flatten() {
                 konst(end, next);

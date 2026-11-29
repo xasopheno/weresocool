@@ -271,9 +271,6 @@ pub struct PointOp {
     pub groups: Groups,
     /// How far behind the world this point hears, in `l`. See `Op::Lag`.
     pub lag: Rational64,
-    /// How far into its recording a grain starts reading, in seconds past
-    /// the stretch's start. See `Op::From`.
-    pub from: Rational64,
     /// The note is played backwards: `Reverse`, which turns a passage
     /// round, turns each note of it round too. Only a note that is a grain
     /// of a recording has an inside to turn. Two turns are none.
@@ -394,7 +391,6 @@ impl Default for PointOp {
             bodies: vec![],
             groups: Groups::default(),
             lag: Rational64::new(0, 1),
-            from: Rational64::new(0, 1),
             backwards: false,
             distortions: vec![],
             effects: vec![],
@@ -608,7 +604,6 @@ impl Mul<PointOp> for PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
-            from: self.from + other.from,
             backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
@@ -683,7 +678,6 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
-            from: self.from + other.from,
             backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
@@ -756,7 +750,6 @@ impl MulAssign for PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
-            from: self.from + other.from,
             backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
@@ -852,7 +845,6 @@ impl PointOp {
                 .collect(),
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
-            from: self.from + other.from,
             backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
