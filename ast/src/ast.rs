@@ -42,16 +42,13 @@ pub enum Op {
     Tag(String),
     /// Marker for Slice keepers - $name syntax
     Keeper(String),
-    /// `Take 3`: the first three of what is to the left, in lengths. A
-    /// note that crosses the end is cut there, and a recording on it plays
-    /// the part that is left.
-    Take {
-        m: crate::effects::Const,
-    },
-    /// `Skip 2`: what is to the left without its first two. `Skip 2 | Take
-    /// 1` is from two to three; written `Slice 2..3`.
-    Skip {
-        m: crate::effects::Const,
+    /// `Slice 2..3`: the part of what is to the left between two points in
+    /// time, in lengths. With no `from` it starts at the start (`Slice 3`),
+    /// with no `to` it runs to the end (`Slice 2..`). A note that crosses
+    /// either point is cut there, and a recording on it plays its part.
+    Part {
+        from: Option<crate::effects::Const>,
+        to: Option<crate::effects::Const>,
     },
     /// `Slice [0..1, 2..3 | Fm 3]`: what is to the left, once through each
     /// of these, one after another. Each is a slice and what is done to it.

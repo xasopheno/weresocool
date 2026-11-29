@@ -642,31 +642,32 @@ fn a_kept_piece_of_a_sample_is_that_part_of_the_recording() {
     assert_eq!(kept, vec![Some((r(1, 4), r(1, 2)))], "one piece: the second quarter of the recording");
 }
 
-/// `Take` is the first so much of what is to its left and `Skip` what is
-/// left without it, in lengths; a note cut by either is shorter, and a
-/// recording on it plays the part that is left. `Slice 2..3` is the two
-/// together, and `Slice [ … ]` is what is to the left once through each
-/// slice, in the order written.
+/// `Slice 2..3` is the part of what is to its left between two points in
+/// time, in lengths: a note that crosses either is cut there, and a
+/// recording on it plays its part. `Slice [ … ]` is what is to the left
+/// once through each slice, in the order written, each with what is done
+/// to it. An end may be a value, in round brackets.
 #[test]
-fn take_and_skip_cut_a_passage_and_slice_is_the_two_together() {
+fn slice_is_a_part_of_a_passage() {
     let tune = "Seq [Fm 1, Fm 3/2, Fm 5/4, Fm 2]";
     let notes = |piece: &str| -> Vec<(Rational64, Rational64)> {
-        let defs = parse(&format!("a = {{ {piece} }}\nmain = {{ a }}\n")).unwrap_or_else(|e| panic!("{piece}: {e:?}"));
+        let defs = parse(&format!("x = Rr(0..3)\na = {{ {piece} }}\nmain = {{ a }}\n")).unwrap_or_else(|e| panic!("{piece}: {e:?}"));
         nf(&defs, "a").operations[0].iter().map(|p| (p.fm, p.l)).collect()
     };
-    assert_eq!(notes(&format!("{tune} | Take 3/2")), vec![(r(1, 1), r(1, 1)), (r(3, 2), r(1, 2))], "the note at the end is cut");
-    assert_eq!(notes(&format!("{tune} | Skip 5/2")), vec![(r(5, 4), r(1, 2)), (r(2, 1), r(1, 1))]);
-    assert_eq!(notes(&format!("{tune} | Slice 1..3")), notes(&format!("{tune} | Skip 1 | Take 2")));
-    assert_eq!(notes(&format!("{tune} | Slice 2")), notes(&format!("{tune} | Take 2")));
-    assert_eq!(notes(&format!("{tune} | Slice 3..")), vec![(r(2, 1), r(1, 1))]);
+    assert_eq!(notes(&format!("{tune} | Slice 3/2")), vec![(r(1, 1), r(1, 1)), (r(3, 2), r(1, 2))], "the first one and a half: the note at the end is cut");
+    assert_eq!(notes(&format!("{tune} | Slice 5/2..")), vec![(r(5, 4), r(1, 2)), (r(2, 1), r(1, 1))]);
+    assert_eq!(notes(&format!("{tune} | Slice 1..3")), vec![(r(3, 2), r(1, 1)), (r(5, 4), r(1, 1))]);
+    assert_eq!(notes(&format!("{tune} | Slice 2.. | Slice 1")), notes(&format!("{tune} | Slice 2..3")), "from two on, and of that the first one");
     assert_eq!(
         notes(&format!("{tune} | Slice [3..4, 0..1 | Fm 2 | Lm 3, 3..4]")),
         vec![(r(2, 1), r(1, 1)), (r(2, 1), r(3, 1)), (r(2, 1), r(1, 1))],
         "in the order written, each with what is done to it, and as often as it is written"
     );
-    assert_eq!(notes(&format!("{tune} | Skip Rr(0..3) | Take 1")).iter().map(|n| n.1).sum::<Rational64>(), r(1, 1), "a piece 1 long from anywhere");
-    for nothing in ["Skip 4", "Skip 9", "Slice 3..2", "Take 0"] {
-        assert!(parse(&format!("a = {{ {tune} | {nothing} }}\nmain = {{ a }}\n")).is_err(), "`{nothing}` leaves nothing and is refused");
+    let anywhere: Vec<_> = (0..8).map(|_| notes(&format!("{tune} | Slice (x)..(x + 1) | Repeat 6"))).collect();
+    assert!(anywhere.iter().all(|notes| notes.iter().map(|n| n.1).sum::<Rational64>() == r(6, 1)), "a value read at both ends is one number: each slice is exactly 1 long");
+    assert!(anywhere.iter().any(|notes| notes.iter().map(|n| n.0).collect::<std::collections::BTreeSet<_>>().len() > 2), "and it is drawn again each time round: {anywhere:?}");
+    for nothing in ["Slice 4..", "Slice 9..", "Slice 3..2", "Slice 0"] {
+        assert!(parse(&format!("a = {{ {tune} | {nothing} }}\nmain = {{ a }}\n")).is_err(), "`{nothing}` is no part of it and is refused");
     }
     weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
     let defs = parse_src("{ f: 220, l: 1, g: 1, p: 0 }\na = { Sample(\"take.wav\") | Slice [1..2, 3..4 | Fm 2] }\nmain = { a }\n").unwrap();

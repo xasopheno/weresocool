@@ -769,11 +769,10 @@ BaseOperation: Term = {
     },
     "#"<name: Name> => Term::Op(Tag(name)),
     "$"<name: Name> => Term::Op(Keeper(name)),
-    // The first so much of what is to the left, and what is left without
-    // it, in lengths. `Slice 2..3` is `Skip 2 | Take 1`; `Slice [ … ]` is
-    // what is to the left once through each slice, one after another.
-    "Take" <m:Const> => const_cell(defs, "Take", m, &|m| Take {m}),
-    "Skip" <m:Const> => const_cell(defs, "Skip", m, &|m| Skip {m}),
+    // A part of what is to the left, between two points in time, in
+    // lengths: `Slice 2..3`, `Slice 3` (the first three), `Slice 2..`.
+    // `Slice [ … ]` is what is to the left once through each slice, one
+    // after another, each with what is done to it.
     "Slice" <range: SliceRange> => range,
     "Slice" "[" <operations: Comma<SliceOf>> "]" => Term::Op(Slice { operations }),
 
@@ -838,11 +837,17 @@ Lets<T>: Vec<T> = {
 Overtones = Comma<Overtone>;
 Operations = Comma<Operation>;
 
-// `3` (the first three), `2..3`, `2..` (from two on).
+// `3` (the first three), `2..3`, `2..` (from two on). An end is a number,
+// or any value in round brackets: `(x)..(x + 1)`.
 SliceRange: Term = {
-    <to: Number> => Term::Op(Take { m: to.into() }),
-    <from: Number> ".." <to: Number> => Term::Op(Compose { operations: vec![Term::Op(Skip { m: from.into() }), Term::Op(Take { m: (to - from).into() })] }),
-    <from: Number> ".." => Term::Op(Skip { m: from.into() }),
+    <to: SliceEnd> => Term::Op(Part { from: None, to: Some(to) }),
+    <from: SliceEnd> ".." <to: SliceEnd> => Term::Op(Part { from: Some(from), to: Some(to) }),
+    <from: SliceEnd> ".." => Term::Op(Part { from: Some(from), to: None }),
+};
+
+SliceEnd: weresocool_ast::effects::Const = {
+    <n: Number> => n.into(),
+    "(" <v: ValueExpr> ")" => weresocool_ast::effects::Const::from_value(structural(defs, "Slice", None, v.0)),
 };
 
 // One slice in a `Slice [ … ]`, and what is done to it.

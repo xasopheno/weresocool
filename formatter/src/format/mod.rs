@@ -520,8 +520,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Id(name) => arena.text(name.clone()),
         Op::Tag(name) => arena.text(format!("#{}", name)),
         Op::Keeper(name) => arena.text(format!("${}", name)),
-        Op::Take { m } => format_const_op(arena, ctx, "Take", m),
-        Op::Skip { m } => format_const_op(arena, ctx, "Skip", m),
+        Op::Part { from, to } => format_span(arena, ctx, from.as_ref(), to.as_ref()),
 
         // Sine, Triangle, Square with optional parameters
         Op::Sine { pow } => format_osc_op(arena, "Sine", pow),
@@ -787,7 +786,17 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         }
         Op::Overlay { operations } => format_collection(arena, ctx, "Overlay", operations),
         Op::Choose { operations } => format_collection(arena, ctx, "Choose", operations),
-        Op::Slice { operations } => format_collection(arena, ctx, "Slice", operations),
+        Op::Slice { operations } => {
+            let slices = operations.iter().map(|slice| match slice {
+                Term::Op(Op::Part { from, to }) => format_range(arena, ctx, from.as_ref(), to.as_ref()),
+                Term::Op(Op::Compose { operations }) => match operations.split_first() {
+                    Some((Term::Op(Op::Part { from, to }), then)) => then.iter().fold(format_range(arena, ctx, from.as_ref(), to.as_ref()), |doc, op| doc.append(arena.text(" | ")).append(format_term(arena, ctx, op))),
+                    _ => format_term(arena, ctx, slice),
+                },
+                other => format_term(arena, ctx, other),
+            });
+            arena.text("Slice [").append(arena.intersperse(slices, arena.text(", "))).append(arena.text("]"))
+        }
 
         // Compose (pipe chains)
         // NOTE: Syntax preservation will be implemented in Phase 4 using FormatTree
@@ -1137,4 +1146,22 @@ fn is_bare_shape(p: &weresocool_ast::ModParam, lfo: &weresocool_ast::Lfo) -> boo
         && p.base == zero
         && p.knobs.is_empty()
         && p.later.is_empty()
+}
+
+/// `2..3`, `3` (from the start), `2..` (to the end).
+fn format_range<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, from: Option<&weresocool_ast::Const>, to: Option<&weresocool_ast::Const>) -> DocBuilder<'a, Arena<'a>> {
+    let end = |end: &weresocool_ast::Const| match end {
+        weresocool_ast::Const::Fixed(r) => format_rational(arena, r),
+        weresocool_ast::Const::Later(v) => format_full_value(arena, &ctx.defs.surface, v),
+    };
+    match (from, to) {
+        (None, Some(to)) => end(to),
+        (Some(from), Some(to)) => end(from).append(arena.text("..")).append(end(to)),
+        (Some(from), None) => end(from).append(arena.text("..")),
+        (None, None) => arena.text("0.."),
+    }
+}
+
+fn format_span<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, from: Option<&weresocool_ast::Const>, to: Option<&weresocool_ast::Const>) -> DocBuilder<'a, Arena<'a>> {
+    arena.text("Slice ").append(format_range(arena, ctx, from, to))
 }

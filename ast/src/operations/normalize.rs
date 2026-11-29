@@ -220,13 +220,25 @@ impl Normalize for Op {
                 // Keeper acts like AsIs - it's just a marker for Slice
             }
 
-            Op::Take { m } => {
-                let m = resolve_const(m, "Take", defs)?;
-                take_and_skip(input, Rational64::from_integer(0), Some(m), "Take")?;
-            }
-            Op::Skip { m } => {
-                let m = resolve_const(m, "Skip", defs)?;
-                take_and_skip(input, m, None, "Skip")?;
+            Op::Part { from, to } => {
+                let nothing = Rational64::from_integer(0);
+                let from = match from {
+                    Some(from) => resolve_const(from, "Slice", defs)?,
+                    None => nothing,
+                };
+                let to = match to {
+                    Some(to) => Some(resolve_const(to, "Slice", defs)?),
+                    None => None,
+                };
+                let long = input.length_ratio;
+                if from < nothing || to.is_some_and(|to| to <= from) || from >= long {
+                    let asked = to.map_or(format!("{from}.."), |to| format!("{from}..{to}"));
+                    return Err(Error::with_msg(format!("Slice {asked} is no part of what it is on, which is {long} long: a slice runs forwards, from somewhere inside it")));
+                }
+                for voice in input.operations.iter_mut() {
+                    *voice = crate::operations::helpers::between(voice, from, to);
+                }
+                input.length_ratio = to.map_or(long, |to| to.min(long)) - from;
             }
 
             // What came in, once through each of these, one after another.
@@ -1239,25 +1251,6 @@ fn more_than_a_grain_carries(point: &crate::PointOp) -> Option<&'static str> {
     } else {
         None
     }
-}
-
-/// What is left of `input` from `skipped` on, and of that the first
-/// `taken`, in lengths. Each voice is cut on its own.
-fn take_and_skip(input: &mut NormalForm, skipped: Rational64, taken: Option<Rational64>, word: &str) -> Result<(), Error> {
-    let nothing = Rational64::from_integer(0);
-    if skipped < nothing || taken.is_some_and(|taken| taken <= nothing) {
-        return Err(Error::with_msg(format!("`{word}` counts forwards from the start: `Take 1` is the first 1, `Skip 2` what follows the first 2")));
-    }
-    let end = taken.map(|taken| skipped + taken);
-    let long = input.length_ratio;
-    for voice in input.operations.iter_mut() {
-        *voice = crate::operations::helpers::between(voice, skipped, end);
-    }
-    input.length_ratio = end.map_or(long, |end| end.min(long)) - skipped;
-    if input.length_ratio <= nothing || input.operations.iter().all(|voice| voice.is_empty()) {
-        return Err(Error::with_msg(format!("`{word}` leaves nothing: what it is on is {long} long")));
-    }
-    Ok(())
 }
 
 pub fn resolve_const(m: &crate::effects::Const, op: &str, defs: &mut Defs) -> Result<Rational64, Error> {
