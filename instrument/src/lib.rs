@@ -16,4 +16,4 @@ pub use self::{
 };
 /// The bus-effects router; re-exported so `core` needs no direct synth dependency.
 pub use weresocool_synth::BusTree;
-pub use weresocool_synth::{sample_lengths_from_files, plugin_knob_ranges_from_units, set_plugin_state_dir};
+pub use weresocool_synth::{sample_lengths_from_files, plugin_knob_ranges_from_units, set_plugin_state_dir, set_plugin_state_piece};

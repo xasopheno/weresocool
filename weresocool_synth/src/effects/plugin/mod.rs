@@ -16,6 +16,13 @@
 //! [`edit`] opens the unit's own window, plays it through the speakers, and
 //! writes the file when the window closes.
 //!
+//! A piece's setting is its own. `state: "kit"` is where the piece starts
+//! from: `kit.aupreset` beside it, which any number of pieces may name.
+//! What a piece changes is kept for that piece alone, in `.kintaro/`
+//! beside it, and is what it plays from then on; the file it started
+//! from is not written. A name written with its ending
+//! (`"kit.aupreset"`) is that one file and no other, read and written.
+//!
 //! One unit per `(name, state)`: instances live in a registry for the life
 //! of the process, so a re-parse or a quiet stretch does not reload a model.
 
@@ -136,10 +143,35 @@ impl NoteEvent {
 /// Where a relative `state` path is looked for: the piece's own directory.
 static STATE_DIR: std::sync::RwLock<Option<std::path::PathBuf>> = std::sync::RwLock::new(None);
 
+/// The file name of the piece being read, when there is one: what its own
+/// settings are kept under.
+static STATE_PIECE: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// The file each piece's own setting started from, by where its own is kept.
+static STARTED_FROM: std::sync::Mutex<Vec<(std::path::PathBuf, std::path::PathBuf)>> = std::sync::Mutex::new(Vec::new());
+
 pub fn set_state_dir(dir: &std::path::Path) {
     if let Ok(mut d) = STATE_DIR.write() {
         *d = Some(dir.to_path_buf());
     }
+    if let Ok(mut piece) = STATE_PIECE.write() {
+        *piece = None;
+    }
+}
+
+/// States are looked for beside `piece`, and what it changes is its own.
+pub fn set_state_piece(piece: &std::path::Path) {
+    let dir = piece.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new("."));
+    set_state_dir(&dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf()));
+    if let Ok(mut name) = STATE_PIECE.write() {
+        *name = piece.file_name().map(|n| n.to_string_lossy().into_owned());
+    }
+}
+
+/// The file the setting kept at `own` started from, when it is a piece's
+/// own: read until the piece has changed something.
+pub fn started_from(own: &std::path::Path) -> Option<std::path::PathBuf> {
+    STARTED_FROM.lock().ok()?.iter().find(|(kept, _)| kept == own).map(|(_, from)| from.clone())
 }
 
 /// The piece's own directory, once a piece has been read.
@@ -147,18 +179,29 @@ pub fn state_dir() -> Option<std::path::PathBuf> {
     STATE_DIR.read().ok().and_then(|d| d.clone())
 }
 
-/// `"kit"` → `<piece dir>/kit.aupreset`.
+/// Where the setting a piece names is kept. In `piece.socool`, `"kit"` is
+/// `<piece dir>/.kintaro/piece.socool.kit.aupreset`, the piece's own,
+/// started from `<piece dir>/kit.aupreset` (see [`started_from`]). With no
+/// piece being read, or a name written with its ending, it is the file
+/// named and nothing else.
 pub fn state_path(name: &str) -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(name);
-    if p.extension().is_none() {
+    let named_whole = p.extension().is_some();
+    if !named_whole {
         p.set_extension("aupreset");
     }
-    if p.is_relative() {
-        if let Some(dir) = STATE_DIR.read().ok().and_then(|d| d.clone()) {
-            p = dir.join(p);
-        }
+    let dir = STATE_DIR.read().ok().and_then(|d| d.clone());
+    if let (true, Some(dir)) = (p.is_relative(), &dir) {
+        p = dir.join(p);
     }
-    p
+    let piece = STATE_PIECE.read().ok().and_then(|piece| piece.clone());
+    let (false, Some(dir), Some(piece), Some(state)) = (named_whole, dir, piece, p.file_name()) else { return p };
+    let own = dir.join(".kintaro").join(format!("{piece}.{}", state.to_string_lossy()));
+    if let Ok(mut all) = STARTED_FROM.lock() {
+        all.retain(|(kept, _)| *kept != own);
+        all.push((own.clone(), p));
+    }
+    own
 }
 
 /// Load the unit for `(name, state)` now, off the audio thread, so the first
@@ -398,5 +441,28 @@ mod tests {
     #[test]
     fn a_pinned_key_ignores_the_pitch() {
         assert_eq!(note(1234.5, Some(36), 2.0).midi(), (36, 8192));
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    #[test]
+    fn a_piece_s_setting_is_its_own_and_starts_from_the_one_it_names() {
+        let folder = std::env::temp_dir().join("weresocool_plugin_state_test");
+        let _ = std::fs::create_dir_all(&folder);
+        let folder = folder.canonicalize().unwrap();
+        set_state_piece(&folder.join("song.socool"));
+        let own = state_path("kit");
+        assert_eq!(own, folder.join(".kintaro").join("song.socool.kit.aupreset"));
+        assert_eq!(started_from(&own), Some(folder.join("kit.aupreset")));
+        assert_eq!(state_path("../drums/kit"), folder.join(".kintaro").join("song.socool.kit.aupreset"), "wherever it starts from, it is kept with the piece");
+        assert_eq!(started_from(&own), Some(folder.join("../drums/kit.aupreset")));
+        assert_eq!(state_path("kit.aupreset"), folder.join("kit.aupreset"), "a file named whole is that file");
+        set_state_piece(&folder.join("other.socool"));
+        assert_ne!(state_path("kit"), own, "another piece has its own");
+        set_state_dir(&folder);
+        assert_eq!(state_path("kit"), folder.join("kit.aupreset"), "with no piece, the file named");
     }
 }

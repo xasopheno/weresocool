@@ -328,8 +328,14 @@ impl Unit {
 
 fn save_state_of(au: Au, path: &std::path::Path) -> Result<(), String> {
     let bytes = state_of(au)?;
-    if std::fs::read(path).is_ok_and(|on_disk| on_disk == bytes) {
+    // Nothing is written that is already there: in the file itself, or,
+    // for a piece that has changed nothing yet, in the one it started from.
+    let as_it_is = if path.exists() { Some(path.to_path_buf()) } else { super::started_from(path) };
+    if as_it_is.is_some_and(|there| std::fs::read(there).is_ok_and(|on_disk| on_disk == bytes)) {
         return Ok(());
+    }
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::create_dir_all(folder);
     }
     std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -412,8 +418,10 @@ pub fn open(name: &str, state: Option<&str>, rate: f64) -> Option<Arc<Mutex<Unit
         return Some(slot.unit.clone());
     }
     let made = Unit::new(name, rate).and_then(|mut u| {
+        let started_from = state.and_then(|own| super::started_from(std::path::Path::new(own))).filter(|from| from.exists());
         match state.map(std::path::Path::new) {
             Some(path) if path.exists() => u.load_state(path)?,
+            Some(_) if started_from.is_some() => u.load_state(&started_from.unwrap_or_default())?,
             Some(path) => eprintln!("Plugin: {} is not there yet; `{name}` is as it comes up, and its window will write the file", path.display()),
             None => {}
         }

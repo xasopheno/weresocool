@@ -64,8 +64,8 @@ impl Interpretable for InputType<'_> {
         timing_print!("[Interpretable] Read file: {:?}", read_start.elapsed());
         weresocool_instrument::plugin_knob_ranges_from_units();
         weresocool_instrument::sample_lengths_from_files();
-        if socool_path.is_some() {
-            weresocool_instrument::set_plugin_state_dir(&base_dir.canonicalize().unwrap_or_else(|_| base_dir.clone()));
+        if let Some(piece) = &socool_path {
+            weresocool_instrument::set_plugin_state_piece(std::path::Path::new(piece));
         }
 
         let audio = preprocess_for_audio(&raw, &base_dir, socool_path.as_deref())?;

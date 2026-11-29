@@ -28,7 +28,7 @@ pub use self::{
     effects::{ResonatorDef, BusTree, CombDef, CrushDef, DelayDef, DriveDef, DriveShape, FilterDef, FilterMode, FxDef, FxKind, GrainDef, LfoDef, LimitDef, LoopDef, LfoShape, NoteEvent, Follow as NoteFollow, PluginDef, ReverbDef, RingDef, Signal},
     effects::grain::{prepare as grain_prepare, Step as GrainStep, StepMoves as GrainStepMoves},
     effects::sample::{lengths_from_files as sample_lengths_from_files, path_of as sample_path, prepare as sample_prepare, SampleDef},
-    effects::plugin::{rack as plugin_rack, touched as plugin_touched, forget_touch as plugin_forget_touch, forget_touches as plugin_forget_touches, learn as plugin_learn, Touch as PluginTouch, knob_ranges_from_units as plugin_knob_ranges_from_units, show_window as plugin_show_window, tend_windows as plugin_tend_windows, RackEntry as PluginRackEntry, preload as plugin_preload, edit as plugin_edit, list as plugin_list, params as plugin_params, ParamInfo as PluginParamInfo, set_state_dir as set_plugin_state_dir, state_path as plugin_state_path},
+    effects::plugin::{rack as plugin_rack, touched as plugin_touched, forget_touch as plugin_forget_touch, forget_touches as plugin_forget_touches, learn as plugin_learn, Touch as PluginTouch, knob_ranges_from_units as plugin_knob_ranges_from_units, show_window as plugin_show_window, tend_windows as plugin_tend_windows, RackEntry as PluginRackEntry, preload as plugin_preload, edit as plugin_edit, list as plugin_list, params as plugin_params, ParamInfo as PluginParamInfo, set_state_dir as set_plugin_state_dir, set_state_piece as set_plugin_state_piece, state_path as plugin_state_path},
     oscillator::{Basis, Oscillator},
     stereo_waveform::{Normalize, StereoWaveform},
     voice::Voice,
