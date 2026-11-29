@@ -650,6 +650,24 @@ fn a_slice_with_no_end_is_a_grain_as_long_as_its_note() {
     assert_eq!((step("a"), step("b")), ((r(2, 1), true), (r(2, 1), false)));
 }
 
+/// A `tape` recording is a sound: a slice says where, and the note how
+/// long and how fast. A piece cut from its note by a modulator goes on
+/// from where the note had got to.
+#[test]
+fn a_tape_recording_is_cut_in_time_by_a_modulator_and_in_place_by_a_slice() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(10.0));
+    let defs = parse("held = { Sample(\"take.wav\") { tape: 1 } }\na = { held | Slice 2..3 | Lm 6 | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
+    let pieces: Vec<_> = nf(&defs, "a").operations[0]
+        .iter()
+        .map(|op| match op.effects.last() {
+            Some(weresocool_ast::EffectDef::Sample(p)) => (op.l, p.tape, p.part, p.gone),
+            _ => panic!("not a sample"),
+        })
+        .collect();
+    let place = Some((r(1, 5), r(3, 10)));
+    assert_eq!(pieces, vec![(r(2, 1), true, place, r(0, 1)), (r(2, 1), true, place, r(2, 1)), (r(2, 1), true, place, r(4, 1))]);
+}
+
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut
 /// with it, each piece playing its own share, so the pieces are one pass.
 #[test]

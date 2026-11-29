@@ -77,7 +77,7 @@ pub fn between(voice: &[PointOp], from: Rational64, to: Option<Rational64>) -> V
         let (a, b) = (from.max(starts), to.map_or(ends, |to| to.min(ends)));
         if b > a {
             let mut piece = point.clone();
-            let mut cut = CutNote { whole: Some(point.l), gone: a - starts };
+            let mut cut = CutNote { whole: Some(point.l), gone: a - starts, place: true };
             cut.keeps(&mut piece, b - a);
             piece.l = b - a;
             kept.push(piece);
@@ -95,6 +95,9 @@ pub fn between(voice: &[PointOp], from: Rational64, to: Option<Rational64>) -> V
 struct CutNote {
     whole: Option<Rational64>,
     gone: Rational64,
+    /// The cut is a `Slice`, which says where in a recording; a modulator
+    /// cuts a note in time.
+    place: bool,
 }
 
 impl CutNote {
@@ -108,6 +111,9 @@ impl CutNote {
         }
         for effect in piece.effects.iter_mut() {
             match effect {
+                // A piece of a tape note goes on from where the note had
+                // got to, at the note's own speed.
+                crate::effects::EffectDef::Sample(sample) if sample.tape && !self.place => sample.gone += from,
                 crate::effects::EffectDef::Sample(sample) => sample.keep(from / whole, self.gone / whole),
                 crate::effects::EffectDef::Grain(grain) if grain.file.is_some() => {
                     let (a, b) = grain.part.unwrap_or((Rational64::from_integer(0), Rational64::from_integer(1)));

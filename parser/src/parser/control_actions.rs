@@ -280,9 +280,9 @@ pub fn sample_params<T>(
     let mut params = weresocool_ast::effects::SampleParams { file, ..Default::default() };
     let whole = weresocool_ast::effects::recording_seconds(&params.file);
     for (key, mut v, span) in keys {
-        let is_a_switch = matches!(key.as_str(), "fine" | "formant" | "hit");
+        let is_a_switch = matches!(key.as_str(), "fine" | "formant" | "hit" | "tape");
         if !is_a_switch && !matches!(key.as_str(), "from" | "to") {
-            return param_error(location, format!("Sample has no key `{key}`: it takes `from` and `to`, in seconds, and `fine: 1`, `formant: 1` and `hit: 1`"));
+            return param_error(location, format!("Sample has no key `{key}`: it takes `from` and `to`, in seconds, and `fine: 1`, `formant: 1`, `hit: 1` and `tape: 1`"));
         }
         let mut slots = v.fold_knobs();
         if let (true, true, Some(span)) = (slots.is_empty(), all, span) {
@@ -314,6 +314,7 @@ pub fn sample_params<T>(
             "to" => params.to = Some(value),
             "fine" => params.fine = on,
             "formant" => params.formant = on,
+            "tape" => params.tape = on,
             _ => params.hit = on,
         }
     }

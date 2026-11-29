@@ -682,6 +682,16 @@ pub struct SampleParams {
     /// How far a slice of this is still moved by a knob or a wave, as a
     /// share of the stretch: a grain's pattern reads it as each grain
     /// starts. Not written in a piece.
+    /// `tape: 1`: the recording is a sound, as `Saw` is. A note plays it
+    /// from where its slice starts for as long as the note lasts, and
+    /// nothing is stretched: `Fm` is the speed of the tape, higher being
+    /// faster, and `Lm` is how long it plays.
+    #[serde(default)]
+    pub tape: bool,
+    /// How much of a `tape` note, in lengths, was played by the pieces cut
+    /// from it before this one. Not written in a piece.
+    #[serde(default)]
+    pub gone: Rational64,
     #[serde(default)]
     pub moved: Vec<Term>,
     /// A slice with no end, in a grain's pattern (`Slice 76..`): the grain

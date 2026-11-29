@@ -1043,8 +1043,8 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Sample { params } => {
             let mut doc = arena.text(format!("Sample(\"{}\")", params.file));
             let one = Some(Rational64::from_integer(1));
-            let (fine, formant, hit) = (if params.fine { &one } else { &None }, if params.formant { &one } else { &None }, if params.hit { &one } else { &None });
-            let keys: Vec<_> = [("from", &params.from), ("to", &params.to), ("fine", fine), ("formant", formant), ("hit", hit)].into_iter().filter_map(|(k, v)| v.as_ref().map(|v| (k, v))).collect();
+            let (fine, formant, hit, tape) = (if params.fine { &one } else { &None }, if params.formant { &one } else { &None }, if params.hit { &one } else { &None }, if params.tape { &one } else { &None });
+            let keys: Vec<_> = [("from", &params.from), ("to", &params.to), ("fine", fine), ("formant", formant), ("hit", hit), ("tape", tape)].into_iter().filter_map(|(k, v)| v.as_ref().map(|v| (k, v))).collect();
             if !keys.is_empty() {
                 doc = doc.append(arena.text(" { "));
                 for (i, (key, value)) in keys.into_iter().enumerate() {

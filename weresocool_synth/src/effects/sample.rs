@@ -38,6 +38,14 @@ pub struct SampleDef {
     /// is, and left to ring whatever the note's length.
     #[serde(default)]
     pub hit: bool,
+    /// The recording as a sound: played from where the part starts for as
+    /// long as the note lasts, at the speed the note's pitch asks for.
+    #[serde(default)]
+    pub tape: bool,
+    /// Seconds of the note already played by pieces cut from it before
+    /// this one: a `tape` piece reads on from there.
+    #[serde(default)]
+    pub gone: f64,
     /// The frequency a note has when the recording plays at its own pitch:
     /// the piece's `f`.
     pub root_hz: f64,
@@ -77,7 +85,7 @@ fn written(path: &std::path::Path) -> u64 {
     when ^ meta.len().rotate_left(40)
 }
 
-type CopyKey = (String, u64, u64, u64, usize, u64, u64, (bool, bool, bool));
+type CopyKey = (String, u64, u64, u64, usize, u64, u64, (bool, bool, bool), u64);
 
 /// Stretched copies are kept up to this many samples in all (two channels
 /// of `f32`: about half a gigabyte); past it the ones longest unused go. A
@@ -411,7 +419,7 @@ fn resampled(part: &Audio, frames: usize) -> Audio {
 pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) -> Option<Arc<Audio>> {
     let pitch = (pitch * 4096.0).round() / 4096.0;
     let frames = if def.hit { 0 } else { frames };
-    let key: CopyKey = (def.file.clone(), rate.to_bits(), def.from.to_bits() ^ def.part.0.to_bits().rotate_left(17), def.to.map_or(u64::MAX, f64::to_bits) ^ def.part.1.to_bits().rotate_left(29), frames, pitch.to_bits(), written(std::path::Path::new(&def.file)), (def.fine, def.formant, def.hit));
+    let key: CopyKey = (def.file.clone(), rate.to_bits(), def.from.to_bits() ^ def.part.0.to_bits().rotate_left(17), def.to.map_or(u64::MAX, f64::to_bits) ^ def.part.1.to_bits().rotate_left(29), frames, pitch.to_bits(), written(std::path::Path::new(&def.file)), (def.fine, def.formant, def.hit), if def.tape { def.gone.to_bits() | 1 } else { 0 });
     if let Some(have) = copies().lock().unwrap().get(&key) {
         return Some(have);
     }
@@ -431,9 +439,20 @@ pub(super) fn copy_for(def: &SampleDef, frames: usize, pitch: f64, rate: f64) ->
     if to <= from || (frames == 0 && !def.hit) {
         return None;
     }
-    let cut = from > 0 || to < total;
+    let cut = from > 0 || to < total || def.tape;
     let how = How { fine: def.fine, formant: def.formant };
-    let mut copy = if def.hit {
+    let mut copy = if def.tape {
+        // As much of the recording as the note has time for at this
+        // speed, from where the part starts and on past where it ends.
+        let speed = if pitch > 0.0 { pitch } else { 1.0 };
+        let from = (from + (def.gone * rate * speed).round() as usize).min(total.saturating_sub(1));
+        let to = (from + (frames as f64 * speed).ceil() as usize + 2).min(total);
+        let part = Audio { l: whole.l[from..to].to_vec(), r: whole.r[from..to].to_vec() };
+        let mut played = if (speed - 1.0).abs() < 1e-9 { part } else { at_tape_speed(&part, speed) };
+        played.l.truncate(frames);
+        played.r.truncate(frames);
+        played
+    } else if def.hit {
         let part = Audio { l: whole.l[from..to].to_vec(), r: whole.r[from..to].to_vec() };
         if (pitch - 1.0).abs() < 1e-9 || pitch <= 0.0 { part } else { at_tape_speed(&part, pitch) }
     } else if cut {
