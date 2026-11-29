@@ -163,9 +163,15 @@ pub struct Control {
     #[serde(default)]
     pub place: Option<String>,
     /// The recording this number is a time in, as the piece names it: the
-    /// `from` or `to` of a `Sample`. A host draws the two on its outline.
+    /// `from` or `to` of a `Sample`, or where a `Slice` of one starts. A
+    /// host draws it on the recording's outline.
     #[serde(default)]
     pub recording: Option<String>,
+    /// For the start of a `Slice` of a recording whose end moves with it:
+    /// how many seconds the slice lasts. A host draws the stretch from the
+    /// knob to there.
+    #[serde(default)]
+    pub lasts: Option<f64>,
 }
 
 impl Control {
@@ -376,6 +382,7 @@ mod tests {
             moves: None,
             place: None,
             recording: None,
+            lasts: None,
         }
     }
 

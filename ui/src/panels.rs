@@ -503,6 +503,7 @@ mod tests {
             moves: None,
             place: None,
             recording: None,
+            lasts: None,
         }
     }
 

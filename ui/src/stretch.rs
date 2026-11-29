@@ -6,6 +6,10 @@
 //! Drag a handle to move it. Drag anywhere else to move along the
 //! recording, scroll to come closer or stand back, double-click to see all
 //! of it or only what is chosen. Click a mark to take that note.
+//!
+//! Where a `Slice` of a recording starts is picked the same way: one
+//! handle, with the slice's own length after it. Drag the slice to move
+//! it, and click a mark to start it at that note.
 
 use crate::{theme, UiAction, UiState};
 use egui::{pos2, vec2, Rect, Sense, Stroke};
@@ -28,6 +32,9 @@ pub struct Pair {
     pub from: Option<usize>,
     pub to: Option<usize>,
     pub file: String,
+    /// With a `from` and no `to`: how many seconds on the end is, moving
+    /// with the start. The start of a `Slice`.
+    pub lasts: Option<f64>,
 }
 
 impl Pair {
@@ -41,6 +48,8 @@ impl Pair {
 enum Held {
     From,
     To,
+    /// The whole of a slice, taken by its middle.
+    Slice,
     View,
 }
 
@@ -86,6 +95,9 @@ pub fn pair_starting_at(state: &UiState, i: usize) -> Option<Pair> {
     let key = |j: usize| controls[j].path.key.as_deref();
     let c = controls.get(i)?;
     let file = c.recording.clone()?;
+    if !matches!(key(i), Some("from" | "to")) {
+        return Some(Pair { from: Some(i), to: None, file, lasts: c.lasts });
+    }
     let nearest = |j: usize, wanted: &str| {
         let at = controls[j].span.map(|s| s.0 as i64).unwrap_or(0);
         (0..controls.len())
@@ -98,8 +110,8 @@ pub fn pair_starting_at(state: &UiState, i: usize) -> Option<Pair> {
         _ => return None,
     };
     let pair = match key(i)? {
-        "from" => Pair { from: Some(i), to: other, file },
-        _ => Pair { from: other, to: Some(i), file },
+        "from" => Pair { from: Some(i), to: other, file, lasts: None },
+        _ => Pair { from: other, to: Some(i), file, lasts: None },
     };
     (pair.first() == i).then_some(pair)
 }
@@ -128,7 +140,15 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
     if !(whole > 0.0) {
         return;
     }
-    let chosen = |state: &UiState| (pair.from.map_or(0.0, |i| state.values[i]), pair.to.map_or(whole, |i| state.values[i]));
+    let chosen = |state: &UiState| {
+        let from = pair.from.map_or(0.0, |i| state.values[i]);
+        let to = match (pair.to, pair.lasts) {
+            (Some(i), _) => state.values[i],
+            (None, Some(lasts)) => (from + lasts).min(whole),
+            (None, None) => whole,
+        };
+        (from, to)
+    };
     let (from, to) = chosen(state);
     let id = ui.id().with(("stretch", pair.first()));
     let mut view: View = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| View::around(from, to, whole));
@@ -146,14 +166,20 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
             .filter(|(away, _)| *away <= GRAB)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map_or(Held::View, |(_, held)| held);
+        let inside = (from..=to).contains(&view.t_of(x, rect));
+        let held = if held == Held::View && pair.to.is_none() && pair.lasts.is_some() && inside { Held::Slice } else { held };
         ui.data_mut(|d| d.insert_temp(id.with("held"), held));
     }
     let held: Option<Held> = ui.data(|d| d.get_temp(id.with("held")));
     if let (true, Some(held), Some(pointer)) = (response.dragged(), held, response.interact_pointer_pos()) {
         let t = view.t_of(pointer.x, rect);
         match held {
-            Held::From => set(state, actions, pair.from.unwrap_or(0), t.min(to - CLOSEST)),
+            Held::From => set(state, actions, pair.from.unwrap_or(0), if pair.to.is_some() { t.min(to - CLOSEST) } else { t }),
             Held::To => set(state, actions, pair.to.unwrap_or(0), t.max(from + CLOSEST)),
+            Held::Slice => {
+                let by = (response.drag_delta().x / rect.width()) as f64 * (view.to - view.from);
+                set(state, actions, pair.from.unwrap_or(0), from + by);
+            }
             Held::View => {
                 let by = -(response.drag_delta().x / rect.width()) as f64 * (view.to - view.from);
                 view = View { from: view.from + by, to: view.to + by }.within(whole);
@@ -162,7 +188,7 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
     }
     if response.drag_stopped() {
         match held {
-            Some(Held::From) => let_go(state, actions, pair.from),
+            Some(Held::From | Held::Slice) => let_go(state, actions, pair.from),
             Some(Held::To) => let_go(state, actions, pair.to),
             _ => {}
         }
@@ -203,7 +229,7 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
     draw_outline(&painter, &recording, view, Rect::from_min_max(rect.min, pos2(rect.right(), marks.top())), (from, to));
     for note in recording.steady.iter().filter(|n| n.to >= view.from && n.from <= view.to) {
         let (a, b) = (view.x_of(note.from, rect).max(rect.left()), view.x_of(note.to, rect).min(rect.right()));
-        let taken = (note.from - from).abs() < 0.002 && (note.to - to).abs() < 0.002;
+        let taken = (note.from - from).abs() < 0.002 && (pair.to.is_none() || (note.to - to).abs() < 0.002);
         let colour = if taken { theme::accent() } else { theme::dim() };
         painter.rect_filled(Rect::from_min_max(pos2(a, marks.top() + 2.0), pos2(b.max(a + 1.0), marks.bottom() - 1.0)), 1.0, colour);
     }
@@ -279,6 +305,7 @@ mod tests {
             moves: None,
             place: None,
             recording: Some("take.wav".into()),
+            lasts: None,
         }
     }
 
@@ -321,7 +348,7 @@ mod tests {
     #[test]
     fn one_picker_is_drawn_for_a_from_and_its_to() {
         let mut state = a_stretch_from_2_to_4();
-        assert_eq!(pair_starting_at(&state, 0), Some(Pair { from: Some(0), to: Some(1), file: "take.wav".into() }));
+        assert_eq!(pair_starting_at(&state, 0), Some(Pair { from: Some(0), to: Some(1), file: "take.wav".into(), lasts: None }));
         assert_eq!(pair_starting_at(&state, 1), None, "the `to` is on the picker its `from` drew");
         with_pointer(&mut state, |_| vec![]);
         assert_eq!(state.strip_rects.len(), 1);
@@ -373,6 +400,45 @@ mod tests {
         });
         assert_eq!((state.values[0], state.values[1]), (6.0, 7.0));
         assert!(actions.contains(&UiAction::Released { index: 0 }) && actions.contains(&UiAction::Released { index: 1 }));
+    }
+
+    fn a_slice_starting_at_2_for_a_second() -> UiState {
+        weresocool_shared::set_recording_of(take);
+        let mut place = time("from", 2.0, 30);
+        place.path = CtlPath { def: "a".into(), op: "Slice".into(), index: 0, key: None, lfo_key: None };
+        place.lasts = Some(1.0);
+        let mut surface = Surface::default();
+        surface.alloc(place).unwrap();
+        surface.regroup();
+        let mut state = UiState::default();
+        state.set_surface(surface, &[2.0]);
+        state
+    }
+
+    #[test]
+    fn a_slice_is_moved_by_dragging_it() {
+        let mut state = a_slice_starting_at_2_for_a_second();
+        assert_eq!(pair_starting_at(&state, 0), Some(Pair { from: Some(0), to: None, file: "take.wav".into(), lasts: Some(1.0) }));
+        let view = View::around(2.0, 3.0, 10.0);
+        let actions = with_pointer(&mut state, |rect| {
+            let (grab, drop) = (pos2(view.x_of(2.5, rect), rect.center().y), pos2(view.x_of(3.5, rect), rect.center().y));
+            vec![vec![egui::Event::PointerMoved(grab), button(grab, true)], vec![egui::Event::PointerMoved(pos2(grab.x + 6.0, grab.y))], vec![egui::Event::PointerMoved(drop)], vec![button(drop, false)]]
+        });
+        assert!((state.values[0] - 3.0).abs() < 0.05, "a second along: {}", state.values[0]);
+        assert!(actions.contains(&UiAction::Released { index: 0 }));
+    }
+
+    #[test]
+    fn a_click_on_a_held_note_s_mark_starts_the_slice_at_the_note() {
+        let mut state = a_slice_starting_at_2_for_a_second();
+        let view = View::around(2.0, 3.0, 10.0);
+        assert!(view.to < 6.0, "the note is out of view until it is all shown");
+        with_pointer(&mut state, |rect| {
+            let far = pos2(rect.right() - 4.0, rect.center().y);
+            let mark = pos2(View { from: 0.0, to: 10.0 }.x_of(6.5, rect), rect.bottom() - 3.0);
+            vec![vec![egui::Event::PointerMoved(far), button(far, true)], vec![button(far, false)], vec![button(far, true)], vec![button(far, false)], vec![egui::Event::PointerMoved(mark), button(mark, true)], vec![button(mark, false)]]
+        });
+        assert_eq!(state.values[0], 6.0);
     }
 
     #[test]

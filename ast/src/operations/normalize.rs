@@ -241,6 +241,9 @@ impl Normalize for Op {
                 // rewrites the piece.
                 let a_note_of_a_recording = |voice: &Vec<crate::PointOp>| voice.len() == 1 && matches!(voice[0].effects.last(), Some(EffectDef::Sample(_)));
                 let read_by_each_grain = defs.in_a_pattern && !from_moves.is_empty() && to.is_some() && from_moves == to_moves && input.operations.iter().all(a_note_of_a_recording);
+                if to.is_none() || to_moves == from_moves {
+                    place_in_a_recording(input, defs, from, &from_moves, to.map(|to| to - from));
+                }
                 if !read_by_each_grain && !slots.is_empty() {
                     defs.surface.mark_structural(&slots, "Slice", None, None);
                 }
@@ -1314,6 +1317,45 @@ fn more_than_a_grain_carries(point: &crate::PointOp) -> Option<&'static str> {
 
 /// One end of a slice: the number, what of it a knob or a wave still
 /// moves, and the knobs in it.
+/// Where a slice starts, when that is one knob and what is cut is a whole
+/// recording with a second to each length: the knob is then a time in the
+/// recording, from its start to its end unless a range was written, and a
+/// host draws it on the recording's outline. `long` is how far on the end
+/// is, when the slice has one.
+fn place_in_a_recording(input: &NormalForm, defs: &mut Defs, from: Rational64, moves: &[crate::effects::KnobTerm], long: Option<Rational64>) {
+    let seconds = |r: Rational64| *r.numer() as f64 / *r.denom() as f64;
+    let [knob] = moves else { return };
+    let [(slot, written)] = knob.slots.as_slice() else { return };
+    if !knob.waves.is_empty() || knob.coef != Rational64::from_integer(1) || *written != from || defs.basis_l != Rational64::from_integer(1) {
+        return;
+    }
+    let mut recording: Option<(String, f64)> = None;
+    for voice in &input.operations {
+        let [point] = voice.as_slice() else { return };
+        let Some(EffectDef::Sample(sample)) = point.effects.last() else { return };
+        let Some(whole) = crate::effects::recording_seconds(&sample.file) else { return };
+        let cut = sample.from.is_some() || sample.to.is_some() || sample.part.is_some();
+        if cut || (seconds(point.l) - whole).abs() > 0.002 || recording.as_ref().is_some_and(|(file, _)| *file != sample.file) {
+            return;
+        }
+        recording = Some((sample.file.clone(), whole));
+    }
+    let (Some((file, whole)), Some(control)) = (recording, defs.surface.controls.get_mut(*slot as usize)) else { return };
+    if control.recording.is_none() {
+        let (lowest, highest, _) = crate::control::default_range(&control.path, control.init);
+        if control.min == lowest {
+            control.min = 0.0;
+        }
+        if control.max == highest {
+            control.max = whole;
+        }
+        control.scale = Some(crate::control::CtlScale::Linear);
+        control.unit = "s".to_string();
+        control.recording = Some(file);
+    }
+    control.lasts = long.map(seconds);
+}
+
 fn slice_end(m: &crate::effects::Const, defs: &mut Defs) -> Result<(Rational64, Vec<crate::effects::KnobTerm>, Vec<u32>), Error> {
     match m {
         crate::effects::Const::Fixed(r) => Ok((*r, Vec::new(), Vec::new())),

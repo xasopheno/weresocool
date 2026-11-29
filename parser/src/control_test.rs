@@ -668,6 +668,25 @@ fn a_recording_is_cut_in_time_by_a_modulator_and_in_place_by_a_slice() {
     assert_eq!(pieces, vec![(r(2, 1), true, place, r(0, 1)), (r(2, 1), true, place, r(2, 1)), (r(2, 1), true, place, r(4, 1))]);
 }
 
+/// Where a slice of a recording starts, written as a knob, is a time in
+/// the recording: it reaches from the start to the end with no range
+/// written, and says how long its slice is, so a host can draw it on the
+/// recording. Handed to a function, it is still that.
+#[test]
+fn a_knob_on_where_a_slice_of_a_recording_starts_is_a_time_in_it() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(10.0));
+    let piece = "{ f: 220, l: 1, g: 1, p: 0 }\nheld = { Sample(\"take.wav\") }\nnote(from, long) = { held | Slice (from)..(from + long) }\nd_at = ^6.25\nnear = ^2 { min: 1, max: 3 }\nd = { note(d_at, 1/3) }\nrest = { held | Slice (near).. }\nmain = { Seq [d, rest, d] }\n";
+    let defs = parse_src(piece).unwrap();
+    let knob = |init: f64| defs.surface.controls.iter().find(|c| c.init == init).unwrap();
+    let (place, near) = (knob(6.25), knob(2.0));
+    assert_eq!((place.recording.as_deref(), place.min, place.max, place.unit.as_str(), place.structural), (Some("take.wav"), 0.0, 10.0, "s", true));
+    assert!((place.lasts.unwrap() - 1.0 / 3.0).abs() < 1e-9, "{:?}", place.lasts);
+    assert_eq!(place.written(7.1234), "7.123");
+    assert_eq!((near.recording.as_deref(), near.min, near.max, near.lasts), (Some("take.wav"), 1.0, 3.0, None), "a written range is kept, and a slice with no end lasts to the end");
+    let scaled = parse_src(&piece.replace("l: 1,", "l: 1/2,")).unwrap();
+    assert!(scaled.surface.controls.iter().all(|c| c.recording.is_none()), "with another length to the second the number is not seconds");
+}
+
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut
 /// with it, each piece playing its own share, so the pieces are one pass.
 #[test]

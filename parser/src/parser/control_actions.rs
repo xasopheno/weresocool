@@ -160,6 +160,7 @@ pub fn alloc_ctl<T>(
         moves: None,
         place: decl.group.clone(),
         recording: None,
+        lasts: None,
     };
     surface.alloc(control).map_err(|m| lalrpop_util::ParseError::User { error: format!("{location}:param:{m}") })
 }
