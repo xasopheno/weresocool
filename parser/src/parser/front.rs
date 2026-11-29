@@ -139,7 +139,10 @@ fn process_op_table(mut defs: &mut Defs) -> Result<Defs, Error> {
             }
             Term::Op(op) => {
                 let mut nf = NormalForm::init();
-                op.apply_to_normal_form(&mut nf, &mut defs)?;
+                defs.playing = name == "main";
+                let worked_out = op.apply_to_normal_form(&mut nf, &mut defs);
+                defs.playing = false;
+                worked_out?;
                 // `From` is a grain's word. A def may hold it, to be used in
                 // a pattern; a note the piece plays may not.
                 let is_a_grain = |point: &weresocool_ast::PointOp| point.effects.iter().any(|e| matches!(e, weresocool_ast::EffectDef::Grain(g) if g.file.is_some() && g.rounds.is_empty()));

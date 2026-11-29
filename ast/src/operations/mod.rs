@@ -142,6 +142,10 @@ pub struct Defs {
     /// While a drum block written `Ctl { … }` is being parsed: every
     /// number in it takes a structural knob. See the parser's `drum_number`.
     pub drum_ctl: bool,
+    /// While what the piece plays is being worked out: a slice that takes
+    /// nothing is a mistake there. A def worked out on its own does not
+    /// know yet what it will be on, and may slice past the end of nothing.
+    pub playing: bool,
     /// Value defs, `speed = ^2 { max: 4 }` or `bright = 8 + 30 * speed`, by
     /// name in definition order. A value is defined before it is used.
     pub values: Values,
@@ -201,6 +205,7 @@ impl Default for Defs {
             cell_tails: std::collections::HashMap::new(),
             surface: weresocool_shared::Surface::default(),
             drum_ctl: false,
+            playing: false,
             values: indexmap::IndexMap::new(),
             refs: HashMap::new(),
             basis_l: num_rational::Rational64::from_integer(1),

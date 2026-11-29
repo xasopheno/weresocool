@@ -670,7 +670,10 @@ fn slice_is_a_part_of_a_passage() {
         assert!(parse(&format!("a = {{ {tune} | {backwards} }}\nmain = {{ a }}\n")).is_err(), "`{backwards}` is no part of anything and is refused");
     }
     assert_eq!(notes(&format!("{tune} | Slice 3..9")), vec![(r(2, 1), r(1, 1))], "past the end there is nothing, and a slice that reaches past it is what there is");
-    assert_eq!(notes(&format!("{tune} | Slice [9..10, 0..1]")), vec![(r(1, 1), r(1, 1))]);
+    for nothing in ["Slice 4..", "Slice 9..10", "Slice [9..10, 0..1]"] {
+        let played = parse(&format!("a = {{ {tune} | {nothing} }}\nmain = {{ a }}\n"));
+        assert!(format!("{played:?}").contains("takes nothing"), "`{nothing}` takes nothing, and a piece that plays it is told so: {played:?}");
+    }
     let turned = parse(&format!("turn = {{ Slice [3..4, 0..1] }}\ninside = {{ Lm 4 | turn | Lm 1/4 }}\na = {{ {tune} | turn }}\nb = {{ Fm 3 | inside }}\nmain = {{ Seq [a, b] }}\n")).unwrap();
     assert_eq!(nf(&turned, "a").operations[0].iter().map(|p| p.fm).collect::<Vec<_>>(), vec![r(2, 1), r(1, 1)], "a def that is only a slice is used like any other");
     assert_eq!(nf(&turned, "b").operations[0].iter().map(|p| p.l).collect::<Vec<_>>(), vec![r(1, 4), r(1, 4)], "and the same slice four times smaller: stretched, sliced and put back");

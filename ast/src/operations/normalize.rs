@@ -235,9 +235,14 @@ impl Normalize for Op {
                     let asked = to.map_or(format!("{from}.."), |to| format!("{from}..{to}"));
                     return Err(Error::with_msg(format!("Slice {asked} is no part of anything: a slice runs forwards from the start, Slice 2..3")));
                 }
-                // Past the end there is nothing, and a slice that reaches
-                // past it is what there is: a def that is only a slice does
-                // not know yet what it will be on.
+                // A slice that reaches past the end is what there is. One
+                // that starts past it takes nothing: a mistake in what the
+                // piece plays, and nothing yet in a def that is only a
+                // slice, which does not know what it will be on.
+                if defs.playing && from >= long {
+                    let asked = to.map_or(format!("{from}.."), |to| format!("{from}..{to}"));
+                    return Err(Error::with_msg(format!("Slice {asked} takes nothing: what it is on is {long} long")));
+                }
                 for voice in input.operations.iter_mut() {
                     *voice = crate::operations::helpers::between(voice, from, to);
                 }
