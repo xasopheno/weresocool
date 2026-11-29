@@ -92,7 +92,8 @@ impl CutNote {
     }
 }
 
-/// Like modulate, but only keeps pieces that fall within "keeper" regions
+/// Like modulate, but only keeps pieces that fall within "keeper" regions.
+/// A kept piece of a recording plays its own share of it, as any cut piece does.
 /// op_lengths: the length of each operation in the slice
 /// keeper_indices: which operation indices should be kept (not spacers)
 pub fn slice_modulate(
@@ -108,6 +109,7 @@ pub fn slice_modulate(
 
     // Track our position in the overall timeline to know which operation we're in
     let mut position = Ratio::new(0i64, 1i64);
+    let mut cut = CutNote::default();
 
     while let (Some(i_front), Some(m_front)) = (i.front_mut(), m.front()) {
         let mut inpu = i_front.clone();
@@ -120,6 +122,7 @@ pub fn slice_modulate(
         let is_keeper = keeper_indices.contains(&op_idx);
 
         if modu_l < inpu_l {
+            cut.keeps(&mut inpu, modu_l);
             inpu.mod_by(modu, modu_l);
             if is_keeper {
                 result.push(inpu);
@@ -128,6 +131,8 @@ pub fn slice_modulate(
             position += modu_l;
             m.pop_front();
         } else if modu_l > inpu_l {
+            cut.keeps(&mut inpu, inpu_l);
+            cut = CutNote::default();
             inpu.mod_by(modu, inpu_l);
             if is_keeper {
                 result.push(inpu);
@@ -139,6 +144,8 @@ pub fn slice_modulate(
             position += inpu_l;
             i.pop_front();
         } else {
+            cut.keeps(&mut inpu, inpu_l);
+            cut = CutNote::default();
             inpu.mod_by(modu, inpu_l);
             if is_keeper {
                 result.push(inpu);

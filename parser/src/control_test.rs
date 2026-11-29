@@ -626,6 +626,22 @@ fn a_sample_cut_by_a_modulator_is_one_pass_in_pieces() {
     assert_eq!(parts, vec![Some((r(0, 1), r(1, 3))), Some((r(1, 3), r(2, 3))), Some((r(2, 3), r(1, 1)))]);
 }
 
+/// A piece kept out of a cut recording (`$name`) plays its own share of
+/// the recording, as the pieces of any cut do, and not all of it squeezed.
+#[test]
+fn a_kept_piece_of_a_sample_is_that_part_of_the_recording() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
+    let defs = parse("a = { Sample(\"take.wav\") | ModBy [Lm 1, $held | Lm 1, Lm 2] }\nmain = { a }\n").unwrap();
+    let kept: Vec<_> = nf(&defs, "a").operations[0]
+        .iter()
+        .map(|op| match op.effects.last() {
+            Some(weresocool_ast::EffectDef::Sample(p)) => p.part,
+            other => panic!("not a sample: {other:?}"),
+        })
+        .collect();
+    assert_eq!(kept, vec![Some((r(1, 4), r(1, 2)))], "one piece: the second quarter of the recording");
+}
+
 /// `Video` is a rest as long as its film, for a piece to be fitted to.
 #[test]
 fn a_piece_is_fitted_to_a_film() {
