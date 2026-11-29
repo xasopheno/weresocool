@@ -113,7 +113,7 @@ impl CutNote {
             match effect {
                 // A piece of a tape note goes on from where the note had
                 // got to, at the note's own speed.
-                crate::effects::EffectDef::Sample(sample) if sample.tape && !self.place => sample.gone += from,
+                crate::effects::EffectDef::Sample(sample) if sample.tape() && !self.place => sample.gone += from,
                 crate::effects::EffectDef::Sample(sample) => sample.keep(from / whole, self.gone / whole),
                 crate::effects::EffectDef::Grain(grain) if grain.file.is_some() => {
                     let (a, b) = grain.part.unwrap_or((Rational64::from_integer(0), Rational64::from_integer(1)));

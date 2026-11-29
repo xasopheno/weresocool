@@ -682,12 +682,16 @@ pub struct SampleParams {
     /// How far a slice of this is still moved by a knob or a wave, as a
     /// share of the stretch: a grain's pattern reads it as each grain
     /// starts. Not written in a piece.
-    /// `tape: 1`: the recording is a sound, as `Saw` is. A note plays it
-    /// from where its slice starts for as long as the note lasts, and
-    /// nothing is stretched: `Fm` is the speed of the tape, higher being
-    /// faster, and `Lm` is how long it plays.
+    /// `stretch: 1`: the note stretches the recording to its own length
+    /// and shifts it to its own pitch, each without the other. `fine` and
+    /// `formant` are ways of stretching and say so too.
+    ///
+    /// Without it the recording is a sound, as `Saw` is: a note plays it
+    /// as tape, from where its slice starts for as long as the note lasts.
+    /// `Fm` is the speed of the tape, higher being faster, and `Lm` is how
+    /// long it plays.
     #[serde(default)]
-    pub tape: bool,
+    pub stretch: bool,
     /// How much of a `tape` note, in lengths, was played by the pieces cut
     /// from it before this one. Not written in a piece.
     #[serde(default)]
@@ -702,6 +706,12 @@ pub struct SampleParams {
 }
 
 impl SampleParams {
+    /// Played as tape: nothing here asks for it to be stretched, or to be
+    /// struck and left to ring.
+    pub fn tape(&self) -> bool {
+        !(self.stretch || self.fine || self.formant || self.hit)
+    }
+
     /// The note this is on was cut: it keeps `from..to` of what it played.
     pub fn keep(&mut self, from: Rational64, to: Rational64) {
         let (a, b) = self.part.unwrap_or((Rational64::from_integer(0), Rational64::from_integer(1)));

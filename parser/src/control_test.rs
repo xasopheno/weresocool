@@ -650,17 +650,17 @@ fn a_slice_with_no_end_is_a_grain_as_long_as_its_note() {
     assert_eq!((step("a"), step("b")), ((r(2, 1), true), (r(2, 1), false)));
 }
 
-/// A `tape` recording is a sound: a slice says where, and the note how
+/// A recording is a sound: a slice says where, and the note how
 /// long and how fast. A piece cut from its note by a modulator goes on
 /// from where the note had got to.
 #[test]
-fn a_tape_recording_is_cut_in_time_by_a_modulator_and_in_place_by_a_slice() {
+fn a_recording_is_cut_in_time_by_a_modulator_and_in_place_by_a_slice() {
     weresocool_ast::effects::set_sample_seconds(|_| Ok(10.0));
-    let defs = parse("held = { Sample(\"take.wav\") { tape: 1 } }\na = { held | Slice 2..3 | Lm 6 | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
+    let defs = parse("held = { Sample(\"take.wav\") }\na = { held | Slice 2..3 | Lm 6 | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
     let pieces: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
         .map(|op| match op.effects.last() {
-            Some(weresocool_ast::EffectDef::Sample(p)) => (op.l, p.tape, p.part, p.gone),
+            Some(weresocool_ast::EffectDef::Sample(p)) => (op.l, p.tape(), p.part, p.gone),
             _ => panic!("not a sample"),
         })
         .collect();
@@ -673,7 +673,7 @@ fn a_tape_recording_is_cut_in_time_by_a_modulator_and_in_place_by_a_slice() {
 #[test]
 fn a_sample_cut_by_a_modulator_is_one_pass_in_pieces() {
     weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
-    let defs = parse("a = { Sample(\"take.wav\") | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
+    let defs = parse("a = { Sample(\"take.wav\") { stretch: 1 } | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
     let parts: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
         .map(|op| match op.effects.last() {
@@ -689,7 +689,7 @@ fn a_sample_cut_by_a_modulator_is_one_pass_in_pieces() {
 #[test]
 fn a_kept_piece_of_a_sample_is_that_part_of_the_recording() {
     weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
-    let defs = parse("a = { Sample(\"take.wav\") | ModBy [Lm 1, $held | Lm 1, Lm 2] }\nmain = { a }\n").unwrap();
+    let defs = parse("a = { Sample(\"take.wav\") { stretch: 1 } | ModBy [Lm 1, $held | Lm 1, Lm 2] }\nmain = { a }\n").unwrap();
     let kept: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
         .map(|op| match op.effects.last() {

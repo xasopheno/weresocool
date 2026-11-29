@@ -229,7 +229,7 @@ pub(super) fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl
                 fine: p.fine,
                 formant: p.formant,
                 hit: p.hit,
-                tape: p.tape,
+                tape: p.tape(),
                 gone: r_to_f64(p.gone) * l_seconds,
                 root_hz: f_hz,
             })
