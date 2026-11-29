@@ -261,9 +261,12 @@ struct Cloud {
 
 impl Cloud {
     /// The note's frequency and level at `s`: as written, and then as it
-    /// slides, bends, swells and fades.
+    /// slides, bends, swells and fades. A grain is loudest `ahead`
+    /// samples after it starts, and while the note is rising it takes the
+    /// level the note has reached by then: a note of one grain, cut where
+    /// the note starts, is heard, and not silent for starting at nothing.
     #[inline(always)]
-    fn now(&self, s: u64, sample_rate: f64) -> (f64, f64) {
+    fn now(&self, s: u64, ahead: f64, sample_rate: f64) -> (f64, f64) {
         let Some(follow) = &self.follow else { return (self.freq, self.gain) };
         let into = s - self.start;
         let slid = if follow.glide > 0 && (into as usize) < follow.glide { into as f64 / follow.glide as f64 } else { 1.0 };
@@ -273,8 +276,8 @@ impl Cloud {
         // silence follows; a note too short for both gives half to each.
         let (into, long) = (into as f64, (self.end - self.start) as f64);
         let (attack, decay) = if long <= follow.attack + follow.decay { (long / 2.0, long / 2.0) } else { (follow.attack, follow.decay) };
-        let mut gain = if into < attack {
-            self.rises_from + (self.gain - self.rises_from) * into / attack
+        let mut gain = if into + ahead < attack {
+            self.rises_from + (self.gain - self.rises_from) * (into + ahead) / attack
         } else if follow.silence_next && decay > 0.0 && into > long - decay {
             self.gain * (long - into) / decay
         } else {
@@ -579,7 +582,7 @@ impl Granular {
                 if s < cloud.start || s >= cloud.end {
                     continue;
                 }
-                let (freq, gain) = cloud.now(s, sr);
+                let (freq, _) = cloud.now(s, 0.0, sr);
                 for which in 0..cloud.lines.len() {
                     // With `sync` a line comes round that many times in a
                     // cycle of the note; without, `density` steps a second.
@@ -611,6 +614,7 @@ impl Granular {
                     // A backward grain reads the same stretch from its far end.
                     let start = if rate >= 0.0 { at } else { at + size * -rate };
                     let start = copy.as_ref().map_or(start, |(_, origin)| start - origin);
+                    let (_, gain) = cloud.now(s, attack * size, sr);
                     let level = gain * step.gain / (steps_long * sounding).max(1.0).sqrt();
                     let (left, right) = step.sides();
                     self.grains.push(Grain { start, rate, len: size as usize, age: 0, early, left: left * level, right: right * level, attack, from: copy });
