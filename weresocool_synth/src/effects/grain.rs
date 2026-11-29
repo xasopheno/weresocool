@@ -1,6 +1,6 @@
 use super::sample::{copy_for, recording, Audio, SampleDef};
 use super::{Effect, Follow, FxKind, NoteEvent, Signal, Slew};
-use crate::modulation::ModTarget;
+use crate::modulation::{ModTarget, TermDef};
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -61,6 +61,9 @@ pub struct GrainDef {
     /// time; after the last it starts over. Empty is one plain grain.
     #[serde(default)]
     pub rounds: Vec<Vec<Vec<Step>>>,
+    /// What the steps still have moving: see [`Step::moves`].
+    #[serde(default)]
+    pub moves: Vec<StepMoves>,
 }
 
 fn even() -> Signal {
@@ -82,11 +85,43 @@ pub struct Step {
     /// back into the buffer.
     #[serde(default)]
     pub at: f64,
+    /// Which of the stage's `moves` this step reads as its grain starts,
+    /// counted from 1; 0 for a step with nothing still moving.
+    #[serde(default)]
+    pub moves: u32,
+}
+
+/// What of a step a knob or a wave still moves, added to what is written
+/// as each grain of it starts.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StepMoves {
+    pub ratio: Vec<TermDef>,
+    pub gain: Vec<TermDef>,
+    pub pan: Vec<TermDef>,
+    pub at: Vec<TermDef>,
+}
+
+fn now(terms: &[TermDef], piece_at: u64, note_at: u64, sample_rate: f64) -> f64 {
+    terms.iter().map(|t| t.waves.iter().fold(t.depth, |acc, w| acc * w.at(piece_at, note_at, sample_rate))).sum()
 }
 
 impl Step {
-    const PLAIN: Step = Step { len: 1.0, ratio: 1.0, gain: 1.0, pan: 0.0, at: 0.0 };
-    const REST: Step = Step { len: 1.0, ratio: 0.0, gain: 0.0, pan: 0.0, at: 0.0 };
+    /// The step as its grain starts now.
+    fn moved(mut self, all: &[StepMoves], piece_at: u64, note_at: u64, sample_rate: f64) -> Step {
+        let Some(moves) = (self.moves as usize).checked_sub(1).and_then(|i| all.get(i)) else { return self };
+        let back = self.ratio < 0.0;
+        let ratio = (self.ratio.abs() + now(&moves.ratio, piece_at, note_at, sample_rate)).max(0.0);
+        self.ratio = if back { -ratio } else { ratio };
+        self.gain = (self.gain + now(&moves.gain, piece_at, note_at, sample_rate)).max(0.0);
+        self.pan += now(&moves.pan, piece_at, note_at, sample_rate);
+        self.at += now(&moves.at, piece_at, note_at, sample_rate);
+        self
+    }
+}
+
+impl Step {
+    const PLAIN: Step = Step { len: 1.0, ratio: 1.0, gain: 1.0, pan: 0.0, at: 0.0, moves: 0 };
+    const REST: Step = Step { len: 1.0, ratio: 0.0, gain: 0.0, pan: 0.0, at: 0.0, moves: 0 };
 
     fn is_a_rest(&self) -> bool {
         self.ratio == 0.0 || self.gain <= 0.0
@@ -550,6 +585,7 @@ impl Granular {
                     // cycle of the note; without, `density` steps a second.
                     let steps_a_second = if sync > 0.0 { sync * freq * length(cloud.lines[which].steps(&def.rounds, which)) } else { density };
                     let Some((step, early)) = cloud.lines[which].advance(&def.rounds, which, steps_a_second / sr) else { continue };
+                    let step = step.moved(&def.moves, s, n, sr);
                     let step_samples = step.len.max(SHORTEST_STEP) / steps_a_second.max(1e-9) * sr;
                     if step.is_a_rest() || self.grains.len() >= MAX_GRAINS_OF_A_RECORDING {
                         continue;
@@ -691,6 +727,7 @@ impl Effect for Granular {
             // spawn
             for which in 0..self.own.len() {
                 let Some((step, _)) = self.own[which].advance(&def.rounds, which, density / sr) else { continue };
+                let step = step.moved(&def.moves, s, n, sr);
                 let k = self.spawned;
                 self.spawned += 1;
                 if step.is_a_rest() || self.grains.len() >= MAX_GRAINS {
@@ -759,6 +796,7 @@ mod tests {
             root_hz: 0.0,
             formant: false,
             rounds: Vec::new(),
+            moves: Vec::new(),
         }
     }
 
@@ -814,7 +852,7 @@ mod tests {
 
     #[test]
     fn a_written_pattern_is_the_grains_in_its_order_and_its_rhythm() {
-        let step = |len: f64, ratio: f64, pan: f64| Step { len, ratio, gain: 1.0, pan, at: 0.0 };
+        let step = |len: f64, ratio: f64, pan: f64| Step { len, ratio, gain: 1.0, pan, at: 0.0, moves: 0 };
         let lines = vec![vec![step(1.0, 1.0, -1.0), step(2.0, 0.0, 0.0), step(1.0, 2.0, 1.0)]];
         let mut g = of_a_tone("pattern", 200.0, 2.0, GrainDef { rounds: vec![lines], ..def(0.5, 10.0, 1.0) });
         g.notes(0, &[(0, note(100.0, 48_000))]);
@@ -888,7 +926,7 @@ mod tests {
 
     #[test]
     fn the_same_piece_is_the_same_cloud_whatever_the_block_size() {
-        let step = |ratio: f64, pan: f64, at: f64| Step { len: 1.0, ratio, gain: 1.0, pan, at };
+        let step = |ratio: f64, pan: f64, at: f64| Step { len: 1.0, ratio, gain: 1.0, pan, at, moves: 0 };
         let rounds = vec![vec![vec![step(1.0, -1.0, 0.0), step(-2.0, 1.0, 0.3)]], vec![vec![step(1.5, 0.5, 0.1), step(1.0, -0.5, 0.7)]]];
         let written = GrainDef { rounds, ..def(3.0, 60.0, 1.0) };
         let render = |name: &str, block: usize| {
@@ -909,7 +947,7 @@ mod tests {
     /// comes round: the rounds are played in turn, and then again.
     #[test]
     fn each_time_the_pattern_comes_round_it_is_the_next_one_written() {
-        let side = |pan: f64| vec![vec![Step { len: 1.0, ratio: 1.0, gain: 1.0, pan, at: 0.0 }]];
+        let side = |pan: f64| vec![vec![Step { len: 1.0, ratio: 1.0, gain: 1.0, pan, at: 0.0, moves: 0 }]];
         let mut g = of_a_tone("rounds", 200.0, 2.0, GrainDef { rounds: vec![side(-1.0), side(1.0)], ..def(0.5, 10.0, 1.0) });
         g.notes(0, &[(0, note(100.0, 48_000))]);
         let (mut l, mut r) = (vec![0.0; 14_400], vec![0.0; 14_400]);

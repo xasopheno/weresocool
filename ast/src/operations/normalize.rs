@@ -222,14 +222,36 @@ impl Normalize for Op {
 
             Op::Part { from, to } => {
                 let nothing = Rational64::from_integer(0);
-                let from = match from {
-                    Some(from) => resolve_const(from, "Slice", defs)?,
-                    None => nothing,
+                let (from, from_moves, mut slots) = match from {
+                    Some(from) => slice_end(from, defs)?,
+                    None => (nothing, Vec::new(), Vec::new()),
                 };
-                let to = match to {
-                    Some(to) => Some(resolve_const(to, "Slice", defs)?),
-                    None => None,
+                let (to, to_moves) = match to {
+                    Some(to) => {
+                        let (to, moves, more) = slice_end(to, defs)?;
+                        slots.extend(more);
+                        (Some(to), moves)
+                    }
+                    None => (None, Vec::new()),
                 };
+                // In a grain's pattern a slice of one note of a recording
+                // whose two ends move together is as long whatever they
+                // do: only where it starts moves, and each grain reads
+                // that as it starts. Anywhere else a knob on an end
+                // rewrites the piece.
+                let a_note_of_a_recording = |voice: &Vec<crate::PointOp>| voice.len() == 1 && matches!(voice[0].effects.last(), Some(EffectDef::Sample(_)));
+                let read_by_each_grain = defs.in_a_pattern && !from_moves.is_empty() && to.is_some() && from_moves == to_moves && input.operations.iter().all(a_note_of_a_recording);
+                if !read_by_each_grain && !slots.is_empty() {
+                    defs.surface.mark_structural(&slots, "Slice", None, None);
+                }
+                let shares: Vec<Rational64> = input
+                    .operations
+                    .iter()
+                    .map(|voice| match voice.first().map(|point| (point.l, point.effects.last())) {
+                        Some((l, Some(EffectDef::Sample(sample)))) if l > nothing => sample.part.map_or(Rational64::from_integer(1), |(a, b)| b - a) / l,
+                        _ => nothing,
+                    })
+                    .collect();
                 let long = input.length_ratio;
                 if from < nothing || to.is_some_and(|to| to <= from) {
                     let asked = to.map_or(format!("{from}.."), |to| format!("{from}..{to}"));
@@ -243,8 +265,16 @@ impl Normalize for Op {
                     let asked = to.map_or(format!("{from}.."), |to| format!("{from}..{to}"));
                     return Err(Error::with_msg(format!("Slice {asked} takes nothing: what it is on is {long} long")));
                 }
-                for voice in input.operations.iter_mut() {
+                for (voice, share) in input.operations.iter_mut().zip(shares) {
                     *voice = crate::operations::helpers::between(voice, from, to);
+                    if !read_by_each_grain {
+                        continue;
+                    }
+                    for point in voice.iter_mut() {
+                        if let Some(EffectDef::Sample(sample)) = point.effects.last_mut() {
+                            sample.moved.extend(from_moves.iter().map(|k| crate::effects::Term { target: crate::effects::ModTarget::Fa, depth: k.coef * share, waves: k.waves() }));
+                        }
+                    }
                 }
                 input.length_ratio = (to.map_or(long, |to| to.min(long)) - from).max(nothing);
             }
@@ -298,7 +328,10 @@ impl Normalize for Op {
                 if let Some(term) = pattern {
                     let mut steps = |defs: &mut Defs| -> Result<Vec<Vec<crate::effects::GrainStep>>, Error> {
                         let mut nf = NormalForm::init();
-                        term.apply_to_normal_form(&mut nf, defs)?;
+                        let already = std::mem::replace(&mut defs.in_a_pattern, true);
+                        let applied = term.apply_to_normal_form(&mut nf, defs);
+                        defs.in_a_pattern = already;
+                        applied?;
                         let mut lines = Vec::with_capacity(nf.operations.len());
                         for voice in &nf.operations {
                             let mut line = Vec::with_capacity(voice.len());
@@ -309,9 +342,27 @@ impl Normalize for Op {
                                 if let Some(what) = more_than_a_grain_carries(point) {
                                     return Err(Error::with_msg(format!("a grain is its pitch, level, side, length and direction, and the part of a recording it is: `Fm`, `Gm`, `Pa`, `Lm`, `Reverse` and `Slice`. {what} in a grain's pattern would not be heard; put it after the Grain, where it is on the whole cloud")));
                                 }
-                                // The pattern is written out here and not read
-                                // again, so a knob in it rewrites the source.
+                                // A grain reads its pitch, level, side and
+                                // place as it starts, so a knob or a wave on
+                                // one of those is live. The rest of the
+                                // pattern is written out here and not read
+                                // again: a knob there rewrites the source.
+                                use crate::effects::ModTarget;
+                                let moves: Vec<crate::effects::Term> = point
+                                    .modulations
+                                    .iter()
+                                    .filter(|t| matches!(t.target, ModTarget::Fm | ModTarget::Gm | ModTarget::Pa))
+                                    .map(|t| if t.target == ModTarget::Pa { t.scaled(point.pm) } else { t.clone() })
+                                    .collect();
+                                let mut at_moves = Vec::new();
+                                let mut read_live = crate::operations::control_slots::slots_of_terms(&moves);
+                                if let Some(EffectDef::Sample(sample)) = point.effects.last() {
+                                    read_live.extend(crate::operations::control_slots::slots_of_terms(&sample.moved));
+                                }
                                 for slot in point.control_slots() {
+                                    if read_live.contains(&slot) {
+                                        continue;
+                                    }
                                     if let Some(control) = defs.surface.controls.get_mut(slot as usize) {
                                         control.structural = true;
                                     }
@@ -320,20 +371,22 @@ impl Normalize for Op {
                                 let at = match point.effects.last() {
                                     Some(EffectDef::Sample(sample)) => {
                                         match &recording {
-                                            None => recording = Some(crate::effects::SampleParams { part: None, ..sample.clone() }),
+                                            None => recording = Some(crate::effects::SampleParams { part: None, moved: Vec::new(), ..sample.clone() }),
                                             Some(one) if (&one.file, one.from, one.to) == (&sample.file, sample.from, sample.to) => {}
                                             Some(one) => return Err(Error::with_msg(format!("a Grain cuts its grains from one recording, and this pattern has `{}` and `{}` in it: give each its own Grain", one.file, sample.file))),
                                         }
                                         // How far into the stretch this slice starts, in seconds.
                                         let seconds = sample.seconds().map_err(Error::with_msg)?.unwrap_or(0.0);
-                                        sample.part.map_or(nothing, |(from, _)| from * Rational64::new((seconds * 1_000_000.0).round() as i64, 1_000_000))
+                                        let seconds = Rational64::new((seconds * 1_000_000.0).round() as i64, 1_000_000);
+                                        at_moves = sample.moved.iter().map(|t| t.scaled(seconds)).collect();
+                                        sample.part.map_or(nothing, |(from, _)| from * seconds)
                                     }
                                     _ if recording.is_some() && !point.is_rest() => {
                                         return Err(Error::with_msg("a pattern is grains of a recording or grains of what passes through, and this one has both: every note in it is a slice of the recording, or none is"));
                                     }
                                     _ => nothing,
                                 };
-                                line.push(crate::effects::GrainStep { l: point.l, fm: point.fm, g: point.g, pan: point.pa * point.pm, at, ago: point.lag, back: point.backwards });
+                                line.push(crate::effects::GrainStep { l: point.l, fm: point.fm, g: point.g, pan: point.pa * point.pm, at, ago: point.lag, back: point.backwards, moves, at_moves });
                             }
                             lines.push(line);
                         }
@@ -1233,9 +1286,10 @@ pub fn accum_steps(operations: &[Term], count: Option<usize>) -> Result<Vec<Term
 /// the sound from the table, so the surface is told.
 /// What is written on a grain's note that a grain cannot carry, if anything.
 fn more_than_a_grain_carries(point: &crate::PointOp) -> Option<&'static str> {
-    let moves_in_time = point.modulations.iter().flat_map(|term| &term.waves).any(|wave| !matches!(wave.shape, crate::effects::LfoShape::Ctl { .. }));
-    if moves_in_time {
-        Some("An `Lfo`")
+    use crate::effects::ModTarget;
+    let not_read = point.modulations.iter().any(|term| !matches!(term.target, ModTarget::Fm | ModTarget::Gm | ModTarget::Pa));
+    if not_read {
+        Some("A knob or an `Lfo` on anything but its pitch, level and side")
     } else if !point.filters.is_empty() {
         Some("A filter")
     } else if !point.bodies.is_empty() {
@@ -1246,6 +1300,19 @@ fn more_than_a_grain_carries(point: &crate::PointOp) -> Option<&'static str> {
         Some("A bus stage")
     } else {
         None
+    }
+}
+
+/// One end of a slice: the number, what of it a knob or a wave still
+/// moves, and the knobs in it.
+fn slice_end(m: &crate::effects::Const, defs: &mut Defs) -> Result<(Rational64, Vec<crate::effects::KnobTerm>, Vec<u32>), Error> {
+    match m {
+        crate::effects::Const::Fixed(r) => Ok((*r, Vec::new(), Vec::new())),
+        crate::effects::Const::Later(v) => {
+            let r = v.resolve(&defs.value_env(), &defs.rand_ctx, defs.visit).map_err(Error::with_msg)?;
+            let slots = r.knob_slots();
+            Ok((r.constant, r.knobs, slots))
+        }
     }
 }
 

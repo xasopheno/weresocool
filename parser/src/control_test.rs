@@ -543,9 +543,12 @@ fn a_grain_pattern_is_its_notes_as_steps() {
     let tunings: std::collections::BTreeSet<_> = p.rounds.iter().map(|round| round[0][0].fm).collect();
     assert!(p.rounds.len() > 100 && tunings.len() > 50, "what a pattern draws at random it draws again each time round: {} rounds, {} tunings", p.rounds.len(), tunings.len());
     assert!(p.rounds.iter().all(|round| round[0][0].ago >= r(0, 1) && round[0][0].ago <= r(1, 5)));
-    for refused in ["Saw | Grain [Fm 2] { mix: 1/2 }", "Saw | Grain [Fm 2] { scan: 1 }", "Saw | Grain { sync: 1 }", "Saw | Grain [Fm 2] { spray: 1 }", "Saw | Grain [Fm -1]", "Saw | Grain [Fm Lfo { base: 1, rate: 1, depth: 1/10 }]", "Saw | Grain [Fm 2 | Lowpass { cutoff: 4 }]", "Saw | Grain [Fm 2 | Reverb 1/2]", "Saw | Grain(\"take.wav\") { size: 2 }"] {
+    for refused in ["Saw | Grain [Fm 2] { mix: 1/2 }", "Saw | Grain [Fm 2] { scan: 1 }", "Saw | Grain { sync: 1 }", "Saw | Grain [Fm 2] { spray: 1 }", "Saw | Grain [Fm -1]", "Saw | Grain [Fa Lfo { base: 0, rate: 1, depth: 1/10 }]", "Saw | Grain [Fm 2 | Lowpass { cutoff: 4 }]", "Saw | Grain [Fm 2 | Reverb 1/2]", "Saw | Grain(\"take.wav\") { size: 2 }"] {
         assert!(parse(&format!("a = {{ {refused} }}\nmain = {{ a }}\n")).is_err(), "`{refused}` is refused");
     }
+    let waved = parse("a = { Saw | Grain [Fm Lfo { base: 1, rate: 1, depth: 1/10 }] }\nmain = { a }\n").unwrap();
+    let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&waved, "a").effects.last() else { panic!("not a grain") };
+    assert_eq!(p.rounds[0][0][0].moves.len(), 1, "a wave on a grain's pitch is read as each grain starts");
 }
 
 /// A note of the pattern that is a slice of a recording is a grain cut
@@ -601,9 +604,21 @@ fn a_recording_s_keys_and_a_pattern_s_numbers_take_knobs() {
     assert_eq!((from.init, from.min, from.max, from.unit.as_str(), from.structural), (1.0, 0.0, 3.0, "s", true));
     assert_eq!((to.init, to.min, to.max, to.structural), (2.5, 0.0, 3.0, true));
     assert_eq!((formant.style, formant.min, formant.max, formant.structural), (weresocool_ast::control::CtlStyle::Toggle, 0.0, 1.0, true));
-    assert!(defs.surface.controls.iter().all(|c| c.structural), "a pattern is written out once: {:?}", defs.surface.controls.iter().map(|c| (&c.id, c.structural)).collect::<Vec<_>>());
+    let live: Vec<_> = defs.surface.controls.iter().filter(|c| !c.structural).map(|c| c.id.as_str()).collect();
+    assert_eq!(live.len(), 1, "a grain reads its pitch as it starts, so the knob on it is live and no other is: {live:?}");
     let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&defs, "a").effects.last() else { panic!("not a grain") };
-    assert_eq!((p.from.as_ref().map(|f| f.base), p.rounds[0][0][0].fm), (Some(r(1, 1)), r(3, 2)));
+    assert_eq!((p.from.as_ref().map(|f| f.base), p.rounds[0][0][0].fm, p.rounds[0][0][0].moves.len()), (Some(r(1, 1)), r(3, 2), 1));
+}
+
+/// Where a grain is cut moves with a knob and rewrites nothing, when the
+/// slice is as long whatever the knob does.
+#[test]
+fn a_knob_on_where_a_grain_is_cut_is_live() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
+    let defs = parse("reach = ^1 { min: 0, max: 2, name: \"reach\" }\nheld = { Sample(\"take.wav\") }\na = { Fm 1 | Grain [held | Slice (reach)..(reach + 1) | Pa (reach / 4)] }\nb = { held | Slice (reach)..(reach + 1) }\nmain = { a }\n").unwrap();
+    let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&defs, "a").effects.last() else { panic!("not a grain") };
+    let step = &p.rounds[0][0][0];
+    assert_eq!((step.at, step.at_moves.len(), step.at_moves[0].depth, step.moves.len()), (r(1, 1), 1, r(1, 1), 1));
 }
 
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut

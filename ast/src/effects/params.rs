@@ -439,6 +439,12 @@ pub struct CrushParams {
 /// `Choose [AsIs, Reverse]`, `Lm Rr 1/2..3/2`. It is drawn again each time the
 /// pattern comes round.
 ///
+/// A grain reads its pitch, level and side, and where its slice starts, as
+/// it starts: a knob on one of those is turned live, and an `Lfo` on one
+/// moves the cloud over time (`Fm (1 + off * spread)`, `Pa Lfo { … }`,
+/// `Slice (place)..(place + 1)`). Its length is written out when the piece
+/// loads, so a knob there reloads it.
+///
 /// The keys are what is left, which is the cloud's and not a grain's:
 ///
 /// - `density`: how many times as fast the pattern is played (1; with no
@@ -518,6 +524,13 @@ pub struct GrainStep {
     /// Played backwards (`Reverse`).
     #[serde(default)]
     pub back: bool,
+    /// What of `fm`, `g` and `pan` is still moving when the grain starts:
+    /// a knob or a wave in the pattern, read then and not written out.
+    #[serde(default)]
+    pub moves: Vec<Term>,
+    /// The same for `at`, in seconds.
+    #[serde(default)]
+    pub at_moves: Vec<Term>,
 }
 
 /// `Resonator { fm: 1, modes: 12, decay: 1, bright: 3/4, spread: 1, mix: 1/2 }`
@@ -657,6 +670,11 @@ pub struct SampleParams {
     /// higher being shorter.
     #[serde(default)]
     pub hit: bool,
+    /// How far a slice of this is still moved by a knob or a wave, as a
+    /// share of the stretch: a grain's pattern reads it as each grain
+    /// starts. Not written in a piece.
+    #[serde(default)]
+    pub moved: Vec<Term>,
 }
 
 impl SampleParams {

@@ -53,6 +53,17 @@ impl PointOp {
     }
 }
 
+/// The knobs a list of terms reads.
+pub fn slots_of_terms(terms: &[crate::effects::Term]) -> Vec<u32> {
+    let mut slots = Vec::new();
+    for term in terms {
+        for wave in &term.waves {
+            slots_of_wave(wave, &mut slots);
+        }
+    }
+    slots
+}
+
 /// A wave's own slot when it is a knob, the slots its `Fn` reads, and the
 /// knobs on its rate and phase.
 fn slots_of_wave(wave: &Wave, slots: &mut Vec<u32>) {
@@ -165,7 +176,13 @@ fn slots_of_effect(effect: &EffectDef, slots: &mut Vec<u32>) {
         EffectDef::Ring(block) => slots_of_block(block, slots),
         EffectDef::Comb(block) => slots_of_block(block, slots),
         EffectDef::Crush(block) => slots_of_block(block, slots),
-        EffectDef::Grain(block) => slots_of_block(block, slots),
+        EffectDef::Grain(block) => {
+            slots_of_block(block, slots);
+            for step in block.rounds.iter().flatten().flatten() {
+                slots.extend(slots_of_terms(&step.moves));
+                slots.extend(slots_of_terms(&step.at_moves));
+            }
+        }
         EffectDef::Limit(block) => slots_of_block(block, slots),
         EffectDef::Room(block) => slots_of_block(block, slots),
         EffectDef::Resonator(block) => slots_of_block(block, slots),
@@ -183,7 +200,7 @@ fn slots_of_effect(effect: &EffectDef, slots: &mut Vec<u32>) {
                 slots_of_param(number, slots);
             }
         }
-        EffectDef::Sample(_) => {}
+        EffectDef::Sample(sample) => slots.extend(slots_of_terms(&sample.moved)),
     }
 }
 

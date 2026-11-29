@@ -245,11 +245,30 @@ pub(super) fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl
         }
         EffectDef::Grain(p) => {
             let file = p.file.as_ref().map(|f| weresocool_synth::sample_path(f));
-            let rounds: Vec<Vec<Vec<weresocool_synth::GrainStep>>> = p
-                .rounds
-                .iter()
-                .map(|round| round.iter().map(|line| line.iter().map(|s| weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm) * if s.back { -1.0 } else { 1.0 }, gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) + r_to_f64(s.ago) * l_seconds }).collect()).collect())
-                .collect();
+            let mut moves: Vec<weresocool_synth::GrainStepMoves> = Vec::new();
+            let mut step = |s: &weresocool_ast::effects::GrainStep| {
+                use weresocool_ast::ModTarget;
+                let of = |terms: &[weresocool_ast::ModTerm], target: Option<ModTarget>| -> Vec<TermDef> {
+                    terms
+                        .iter()
+                        .filter(|t| target.is_none_or(|target| t.target == target))
+                        .map(|t| TermDef { depth: r_to_f64(t.depth), waves: t.waves.iter().map(|w| wave_to_def(w, l_seconds)).collect() })
+                        .collect()
+                };
+                let which = if s.moves.is_empty() && s.at_moves.is_empty() {
+                    0
+                } else {
+                    moves.push(weresocool_synth::GrainStepMoves {
+                        ratio: of(&s.moves, Some(ModTarget::Fm)),
+                        gain: of(&s.moves, Some(ModTarget::Gm)),
+                        pan: of(&s.moves, Some(ModTarget::Pa)),
+                        at: of(&s.at_moves, None),
+                    });
+                    moves.len() as u32
+                };
+                weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm) * if s.back { -1.0 } else { 1.0 }, gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) + r_to_f64(s.ago) * l_seconds, moves: which }
+            };
+            let rounds: Vec<Vec<Vec<weresocool_synth::GrainStep>>> = p.rounds.iter().map(|round| round.iter().map(|line| line.iter().map(&mut step).collect()).collect()).collect();
             // Written grains count their length in steps and take their
             // time from the pattern; the plain stage keeps `l` and 8 to it.
             let written = file.is_some() || !rounds.is_empty();
@@ -280,6 +299,7 @@ pub(super) fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl
                 root_hz: f_hz,
                 formant: p.formant.as_ref().is_some_and(|f| r_to_f64(f.base) != 0.0),
                 rounds,
+                moves,
             })
         }
     };

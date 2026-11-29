@@ -146,6 +146,9 @@ pub struct Defs {
     /// nothing is a mistake there. A def worked out on its own does not
     /// know yet what it will be on, and may slice past the end of nothing.
     pub playing: bool,
+    /// A grain's pattern is being normalized: a knob on where a slice
+    /// starts is read as each grain starts, and rewrites nothing.
+    pub in_a_pattern: bool,
     /// Value defs, `speed = ^2 { max: 4 }` or `bright = 8 + 30 * speed`, by
     /// name in definition order. A value is defined before it is used.
     pub values: Values,
@@ -206,6 +209,7 @@ impl Default for Defs {
             surface: weresocool_shared::Surface::default(),
             drum_ctl: false,
             playing: false,
+            in_a_pattern: false,
             values: indexmap::IndexMap::new(),
             refs: HashMap::new(),
             basis_l: num_rational::Rational64::from_integer(1),
