@@ -666,9 +666,14 @@ fn slice_is_a_part_of_a_passage() {
     let anywhere: Vec<_> = (0..8).map(|_| notes(&format!("{tune} | Slice (x)..(x + 1) | Repeat 6"))).collect();
     assert!(anywhere.iter().all(|notes| notes.iter().map(|n| n.1).sum::<Rational64>() == r(6, 1)), "a value read at both ends is one number: each slice is exactly 1 long");
     assert!(anywhere.iter().any(|notes| notes.iter().map(|n| n.0).collect::<std::collections::BTreeSet<_>>().len() > 2), "and it is drawn again each time round: {anywhere:?}");
-    for nothing in ["Slice 4..", "Slice 9..", "Slice 3..2", "Slice 0"] {
-        assert!(parse(&format!("a = {{ {tune} | {nothing} }}\nmain = {{ a }}\n")).is_err(), "`{nothing}` is no part of it and is refused");
+    for backwards in ["Slice 3..2", "Slice 0"] {
+        assert!(parse(&format!("a = {{ {tune} | {backwards} }}\nmain = {{ a }}\n")).is_err(), "`{backwards}` is no part of anything and is refused");
     }
+    assert_eq!(notes(&format!("{tune} | Slice 3..9")), vec![(r(2, 1), r(1, 1))], "past the end there is nothing, and a slice that reaches past it is what there is");
+    assert_eq!(notes(&format!("{tune} | Slice [9..10, 0..1]")), vec![(r(1, 1), r(1, 1))]);
+    let turned = parse(&format!("turn = {{ Slice [3..4, 0..1] }}\ninside = {{ Lm 4 | turn | Lm 1/4 }}\na = {{ {tune} | turn }}\nb = {{ Fm 3 | inside }}\nmain = {{ Seq [a, b] }}\n")).unwrap();
+    assert_eq!(nf(&turned, "a").operations[0].iter().map(|p| p.fm).collect::<Vec<_>>(), vec![r(2, 1), r(1, 1)], "a def that is only a slice is used like any other");
+    assert_eq!(nf(&turned, "b").operations[0].iter().map(|p| p.l).collect::<Vec<_>>(), vec![r(1, 4), r(1, 4)], "and the same slice four times smaller: stretched, sliced and put back");
     weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
     let defs = parse_src("{ f: 220, l: 1, g: 1, p: 0 }\na = { Sample(\"take.wav\") | Slice [1..2, 3..4 | Fm 2] }\nmain = { a }\n").unwrap();
     let parts: Vec<_> = nf(&defs, "a").operations[0]

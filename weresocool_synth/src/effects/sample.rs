@@ -461,7 +461,11 @@ struct Playing {
     /// of the block its note was heard in.
     start: u64,
     heard_at: u64,
-    gain: f32,
+    /// Its level on each side: the note's gain, panned.
+    left: f32,
+    right: f32,
+    /// Played from its end to its start (`Reverse`).
+    backwards: bool,
     audio: Arc<Audio>,
 }
 
@@ -524,7 +528,17 @@ impl Effect for SampleFx {
         for (at, note) in events {
             let pitch = if self.def.root_hz > 0.0 { note.freq / self.def.root_hz } else { 1.0 };
             if let Some(audio) = copy_for(&self.def, note.len, pitch, self.sample_rate) {
-                self.playing.push(Playing { start: start_sample + *at as u64, heard_at: start_sample, gain: note.gain as f32, audio });
+                // The note's side, by the law a voice is panned by, and
+                // whether it is played backwards.
+                let pan = note.follow.as_ref().map_or(0.0, |f| f.pan).clamp(-1.0, 1.0);
+                let (left, right) = if pan == 0.0 {
+                    (1.0, 1.0)
+                } else {
+                    let angle = (pan + 1.0) * std::f64::consts::FRAC_PI_4;
+                    (angle.cos() * std::f64::consts::SQRT_2, angle.sin() * std::f64::consts::SQRT_2)
+                };
+                let backwards = note.follow.as_ref().is_some_and(|f| f.backwards);
+                self.playing.push(Playing { start: start_sample + *at as u64, heard_at: start_sample, left: (note.gain * left) as f32, right: (note.gain * right) as f32, backwards, audio });
             }
         }
     }
@@ -540,9 +554,10 @@ impl Effect for SampleFx {
             let last = (p.start + p.audio.l.len() as u64).min(end);
             for at in first..last {
                 let out = (at - start_sample) as usize;
-                let src = (at - p.start) as usize;
-                l[out] += (p.audio.l[src] * p.gain) as f64;
-                r[out] += (p.audio.r[src] * p.gain) as f64;
+                let played = (at - p.start) as usize;
+                let src = if p.backwards { p.audio.l.len() - 1 - played } else { played };
+                l[out] += (p.audio.l[src] * p.left) as f64;
+                r[out] += (p.audio.r[src] * p.right) as f64;
             }
         }
         self.playing.retain(|p| p.start + p.audio.l.len() as u64 > end);

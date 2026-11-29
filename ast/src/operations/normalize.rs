@@ -231,14 +231,17 @@ impl Normalize for Op {
                     None => None,
                 };
                 let long = input.length_ratio;
-                if from < nothing || to.is_some_and(|to| to <= from) || from >= long {
+                if from < nothing || to.is_some_and(|to| to <= from) {
                     let asked = to.map_or(format!("{from}.."), |to| format!("{from}..{to}"));
-                    return Err(Error::with_msg(format!("Slice {asked} is no part of what it is on, which is {long} long: a slice runs forwards, from somewhere inside it")));
+                    return Err(Error::with_msg(format!("Slice {asked} is no part of anything: a slice runs forwards from the start, Slice 2..3")));
                 }
+                // Past the end there is nothing, and a slice that reaches
+                // past it is what there is: a def that is only a slice does
+                // not know yet what it will be on.
                 for voice in input.operations.iter_mut() {
                     *voice = crate::operations::helpers::between(voice, from, to);
                 }
-                input.length_ratio = to.map_or(long, |to| to.min(long)) - from;
+                input.length_ratio = (to.map_or(long, |to| to.min(long)) - from).max(nothing);
             }
 
             // What came in, once through each of these, one after another.
