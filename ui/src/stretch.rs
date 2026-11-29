@@ -3,23 +3,28 @@
 //! under each stretch that holds one pitch. Drawn over the two knobs it
 //! moves, which stay as they are for typing-fine work.
 //!
-//! Drag a handle to move it. Drag anywhere else to move along the
-//! recording, scroll to come closer or stand back, double-click to see all
-//! of it or only what is chosen. Click a mark to take that note.
+//! Drag across the recording to choose from there to there, or drag a
+//! handle to move one end. Scroll to come closer or stand back, and
+//! sideways to move along; the strip above is all of the recording, and a
+//! click or a drag in it moves what is in view. Click a mark to take that
+//! note.
 //!
 //! Where a `Slice` of a recording starts is picked the same way: one
-//! handle, with the slice's own length after it. Drag the slice to move
-//! it, and click a mark to start it at that note.
+//! handle, with the slice's own length after it. A click or a drag puts
+//! the start there, and a click on a mark puts it at that note.
 
 use crate::{theme, UiAction, UiState};
 use egui::{pos2, vec2, Rect, Sense, Stroke};
 use weresocool_shared::Recording;
 
-const HEIGHT: f32 = 52.0;
+const HEIGHT: f32 = 96.0;
+/// The strip above it that shows all of the recording and what part is in
+/// view.
+const MAP: f32 = 12.0;
 /// How near a handle the pointer has to be to take it, in points.
 const GRAB: f32 = 7.0;
 /// The band along the bottom where the held notes are marked.
-const MARKS: f32 = 7.0;
+const MARKS: f32 = 10.0;
 /// `from` and `to` come no closer than this, in seconds.
 const CLOSEST: f64 = 0.01;
 /// The view comes no closer than this many seconds across.
@@ -48,9 +53,8 @@ impl Pair {
 enum Held {
     From,
     To,
-    /// The whole of a slice, taken by its middle.
-    Slice,
-    View,
+    /// Both ends, drawn out from where the pointer went down.
+    Both,
 }
 
 /// The part of the recording in view, in seconds.
@@ -149,10 +153,31 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
         };
         (from, to)
     };
+    let both = pair.from.is_some() && pair.to.is_some();
     let (from, to) = chosen(state);
     let id = ui.id().with(("stretch", pair.first()));
     let mut view: View = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| View::around(from, to, whole));
-    let (rect, response) = ui.allocate_exact_size(vec2((ui.available_width() - 12.0).max(120.0), HEIGHT), Sense::click_and_drag());
+
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(format!("{}   {from:.3} to {to:.3} s", pair.file)).color(theme::dim()).small());
+        if ui.small_button("all").on_hover_text("see the whole recording").clicked() {
+            view = View { from: 0.0, to: whole };
+        }
+        if ui.small_button("near").on_hover_text("see what is chosen").clicked() {
+            view = View::around(from, to, whole);
+        }
+    });
+    let across = (ui.available_width() - 12.0).max(120.0);
+
+    let (map, on_map) = ui.allocate_exact_size(vec2(across, MAP), Sense::click_and_drag());
+    let all = View { from: 0.0, to: whole };
+    if let (true, Some(pointer)) = (on_map.dragged() || on_map.clicked(), on_map.interact_pointer_pos()) {
+        let half = (view.to - view.from) / 2.0;
+        let middle = all.t_of(pointer.x, map);
+        view = View { from: middle - half, to: middle + half }.within(whole);
+    }
+
+    let (rect, response) = ui.allocate_exact_size(vec2(across, HEIGHT), Sense::click_and_drag());
     state.strip_rects.push((pair.first(), rect));
     let marks = Rect::from_min_max(pos2(rect.left(), rect.bottom() - MARKS), rect.max);
 
@@ -165,10 +190,11 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
             .map(|(_, t, held)| ((view.x_of(*t, rect) - x).abs(), *held))
             .filter(|(away, _)| *away <= GRAB)
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map_or(Held::View, |(_, held)| held);
-        let inside = (from..=to).contains(&view.t_of(x, rect));
-        let held = if held == Held::View && pair.to.is_none() && pair.lasts.is_some() && inside { Held::Slice } else { held };
-        ui.data_mut(|d| d.insert_temp(id.with("held"), held));
+            .map_or(if both { Held::Both } else { Held::From }, |(_, held)| held);
+        ui.data_mut(|d| {
+            d.insert_temp(id.with("held"), held);
+            d.insert_temp(id.with("pressed"), view.t_of(x, rect));
+        });
     }
     let held: Option<Held> = ui.data(|d| d.get_temp(id.with("held")));
     if let (true, Some(held), Some(pointer)) = (response.dragged(), held, response.interact_pointer_pos()) {
@@ -176,38 +202,51 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
         match held {
             Held::From => set(state, actions, pair.from.unwrap_or(0), if pair.to.is_some() { t.min(to - CLOSEST) } else { t }),
             Held::To => set(state, actions, pair.to.unwrap_or(0), t.max(from + CLOSEST)),
-            Held::Slice => {
-                let by = (response.drag_delta().x / rect.width()) as f64 * (view.to - view.from);
-                set(state, actions, pair.from.unwrap_or(0), from + by);
-            }
-            Held::View => {
-                let by = -(response.drag_delta().x / rect.width()) as f64 * (view.to - view.from);
-                view = View { from: view.from + by, to: view.to + by }.within(whole);
+            Held::Both => {
+                let pressed: f64 = ui.data(|d| d.get_temp(id.with("pressed"))).unwrap_or(t);
+                let (a, b) = (pressed.min(t).clamp(0.0, whole - CLOSEST), pressed.max(t));
+                if a < from {
+                    set(state, actions, pair.from.unwrap_or(0), a);
+                    set(state, actions, pair.to.unwrap_or(0), b.max(a + CLOSEST));
+                } else {
+                    set(state, actions, pair.to.unwrap_or(0), b.max(a + CLOSEST));
+                    set(state, actions, pair.from.unwrap_or(0), a);
+                }
             }
         }
     }
     if response.drag_stopped() {
         match held {
-            Some(Held::From | Held::Slice) => let_go(state, actions, pair.from),
+            Some(Held::From) => let_go(state, actions, pair.from),
             Some(Held::To) => let_go(state, actions, pair.to),
-            _ => {}
+            Some(Held::Both) => {
+                let_go(state, actions, pair.from);
+                let_go(state, actions, pair.to);
+            }
+            None => {}
         }
         ui.data_mut(|d| d.remove::<Held>(id.with("held")));
     }
-    if response.double_clicked() {
-        let near = View::around(from, to, whole);
-        view = if view == near { View { from: 0.0, to: whole } } else { near };
-    } else if response.clicked() {
-        let note = response.interact_pointer_pos().filter(|p| marks.contains(*p)).and_then(|p| recording.steady_at(view.t_of(p.x, rect)).cloned());
-        if let Some(note) = note {
-            if let Some(i) = pair.from {
-                set(state, actions, i, note.from);
+    if let (true, Some(pointer)) = (response.clicked(), response.interact_pointer_pos()) {
+        let t = view.t_of(pointer.x, rect);
+        match recording.steady_at(t).filter(|_| marks.contains(pointer)).cloned() {
+            Some(note) => {
+                if let Some(i) = pair.from {
+                    set(state, actions, i, note.from);
+                }
+                if let Some(i) = pair.to {
+                    set(state, actions, i, note.to);
+                }
+                let_go(state, actions, pair.from);
+                let_go(state, actions, pair.to);
             }
-            if let Some(i) = pair.to {
-                set(state, actions, i, note.to);
+            None if !both => {
+                if let Some(i) = pair.from.or(pair.to) {
+                    set(state, actions, i, t);
+                    let_go(state, actions, Some(i));
+                }
             }
-            let_go(state, actions, pair.from);
-            let_go(state, actions, pair.to);
+            None => {}
         }
     }
     if let Some(pointer) = response.hover_pos() {
@@ -222,6 +261,12 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
     ui.data_mut(|d| d.insert_temp(id, view));
 
     let (from, to) = chosen(state);
+    let painter = ui.painter_at(map);
+    painter.rect_filled(map, 2.0, theme::track());
+    draw_outline(&painter, &recording, all, map, (from, to));
+    let seen = Rect::from_min_max(pos2(all.x_of(view.from, map), map.top()), pos2(all.x_of(view.to, map).max(all.x_of(view.from, map) + 2.0), map.bottom()));
+    painter.rect_stroke(seen, 1.0, Stroke::new(1.0f32, theme::accent()), egui::StrokeKind::Inside);
+
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 2.0, theme::track());
     let (left, right) = (view.x_of(from, rect).clamp(rect.left(), rect.right()), view.x_of(to, rect).clamp(rect.left(), rect.right()));
@@ -379,13 +424,24 @@ mod tests {
     }
 
     #[test]
-    fn dragging_the_recording_moves_along_it_and_changes_nothing() {
+    fn dragging_across_the_recording_chooses_from_there_to_there() {
+        for (down, up) in [(5.0, 6.0), (6.0, 5.0), (0.5, 1.0)] {
+            let mut state = a_stretch_from_2_to_4();
+            let view = View::around(2.0, 4.0, 10.0);
+            let actions = with_pointer(&mut state, |rect| {
+                let (grab, drop) = (pos2(view.x_of(down, rect), rect.center().y), pos2(view.x_of(up, rect), rect.center().y));
+                vec![vec![egui::Event::PointerMoved(grab), button(grab, true)], vec![egui::Event::PointerMoved(pos2(grab.x + 6.0, grab.y))], vec![egui::Event::PointerMoved(drop)], vec![button(drop, false)]]
+            });
+            let (a, b) = (f64::min(down, up), f64::max(down, up));
+            assert!((state.values[0] - a).abs() < 0.03 && (state.values[1] - b).abs() < 0.03, "{down} to {up}: {:?}", state.values);
+            assert!(actions.contains(&UiAction::Released { index: 0 }) && actions.contains(&UiAction::Released { index: 1 }));
+        }
+    }
+
+    #[test]
+    fn a_click_on_the_recording_leaves_a_stretch_as_it_is() {
         let mut state = a_stretch_from_2_to_4();
-        let view = View::around(2.0, 4.0, 10.0);
-        let actions = with_pointer(&mut state, |rect| {
-            let (grab, drop) = (pos2(view.x_of(3.0, rect), rect.center().y), pos2(view.x_of(1.0, rect), rect.center().y));
-            vec![vec![egui::Event::PointerMoved(grab), button(grab, true)], vec![egui::Event::PointerMoved(pos2(grab.x - 6.0, grab.y))], vec![egui::Event::PointerMoved(drop)], vec![button(drop, false)]]
-        });
+        let actions = with_pointer(&mut state, |rect| vec![vec![egui::Event::PointerMoved(rect.center()), button(rect.center(), true)], vec![button(rect.center(), false)]]);
         assert_eq!((state.values[0], state.values[1]), (2.0, 4.0));
         assert!(actions.is_empty(), "{actions:?}");
     }
@@ -402,41 +458,46 @@ mod tests {
         assert!(actions.contains(&UiAction::Released { index: 0 }) && actions.contains(&UiAction::Released { index: 1 }));
     }
 
-    fn a_slice_starting_at_2_for_a_second() -> UiState {
+    fn a_slice_for_a_second_starting_at(at: f64) -> UiState {
         weresocool_shared::set_recording_of(take);
-        let mut place = time("from", 2.0, 30);
+        let mut place = time("from", at, 30);
         place.path = CtlPath { def: "a".into(), op: "Slice".into(), index: 0, key: None, lfo_key: None };
         place.lasts = Some(1.0);
         let mut surface = Surface::default();
         surface.alloc(place).unwrap();
         surface.regroup();
         let mut state = UiState::default();
-        state.set_surface(surface, &[2.0]);
+        state.set_surface(surface, &[at]);
         state
     }
 
     #[test]
-    fn a_slice_is_moved_by_dragging_it() {
-        let mut state = a_slice_starting_at_2_for_a_second();
+    fn a_slice_starts_where_the_pointer_is_dragged_to_or_clicks() {
+        let mut state = a_slice_for_a_second_starting_at(2.0);
         assert_eq!(pair_starting_at(&state, 0), Some(Pair { from: Some(0), to: None, file: "take.wav".into(), lasts: Some(1.0) }));
         let view = View::around(2.0, 3.0, 10.0);
         let actions = with_pointer(&mut state, |rect| {
             let (grab, drop) = (pos2(view.x_of(2.5, rect), rect.center().y), pos2(view.x_of(3.5, rect), rect.center().y));
             vec![vec![egui::Event::PointerMoved(grab), button(grab, true)], vec![egui::Event::PointerMoved(pos2(grab.x + 6.0, grab.y))], vec![egui::Event::PointerMoved(drop)], vec![button(drop, false)]]
         });
-        assert!((state.values[0] - 3.0).abs() < 0.05, "a second along: {}", state.values[0]);
+        assert!((state.values[0] - 3.5).abs() < 0.03, "{}", state.values[0]);
+        assert!(actions.contains(&UiAction::Released { index: 0 }));
+        let view = View::around(state.values[0], state.values[0] + 1.0, 10.0);
+        let actions = with_pointer(&mut state, |rect| {
+            let there = pos2(view.x_of(2.5, rect), rect.center().y);
+            vec![vec![egui::Event::PointerMoved(there), button(there, true)], vec![button(there, false)]]
+        });
+        assert!((state.values[0] - 2.5).abs() < 0.03, "{}", state.values[0]);
         assert!(actions.contains(&UiAction::Released { index: 0 }));
     }
 
     #[test]
     fn a_click_on_a_held_note_s_mark_starts_the_slice_at_the_note() {
-        let mut state = a_slice_starting_at_2_for_a_second();
-        let view = View::around(2.0, 3.0, 10.0);
-        assert!(view.to < 6.0, "the note is out of view until it is all shown");
+        let mut state = a_slice_for_a_second_starting_at(5.0);
+        let view = View::around(5.0, 6.0, 10.0);
         with_pointer(&mut state, |rect| {
-            let far = pos2(rect.right() - 4.0, rect.center().y);
-            let mark = pos2(View { from: 0.0, to: 10.0 }.x_of(6.5, rect), rect.bottom() - 3.0);
-            vec![vec![egui::Event::PointerMoved(far), button(far, true)], vec![button(far, false)], vec![button(far, true)], vec![button(far, false)], vec![egui::Event::PointerMoved(mark), button(mark, true)], vec![button(mark, false)]]
+            let mark = pos2(view.x_of(6.5, rect), rect.bottom() - 3.0);
+            vec![vec![egui::Event::PointerMoved(mark), button(mark, true)], vec![button(mark, false)]]
         });
         assert_eq!(state.values[0], 6.0);
     }
