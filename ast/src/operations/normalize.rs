@@ -267,6 +267,15 @@ impl Normalize for Op {
                 }
                 for (voice, share) in input.operations.iter_mut().zip(shares) {
                     *voice = crate::operations::helpers::between(voice, from, to);
+                    // In a grain's pattern a slice with no end is cut
+                    // from there on for as long as the grain's note lasts.
+                    if defs.in_a_pattern && to.is_none() {
+                        for point in voice.iter_mut() {
+                            if let Some(EffectDef::Sample(sample)) = point.effects.last_mut() {
+                                sample.on = true;
+                            }
+                        }
+                    }
                     if !read_by_each_grain {
                         continue;
                     }
@@ -371,7 +380,7 @@ impl Normalize for Op {
                                 let at = match point.effects.last() {
                                     Some(EffectDef::Sample(sample)) => {
                                         match &recording {
-                                            None => recording = Some(crate::effects::SampleParams { part: None, moved: Vec::new(), ..sample.clone() }),
+                                            None => recording = Some(crate::effects::SampleParams { part: None, moved: Vec::new(), on: false, ..sample.clone() }),
                                             Some(one) if (&one.file, one.from, one.to) == (&sample.file, sample.from, sample.to) => {}
                                             Some(one) => return Err(Error::with_msg(format!("a Grain cuts its grains from one recording, and this pattern has `{}` and `{}` in it: give each its own Grain", one.file, sample.file))),
                                         }
@@ -386,7 +395,7 @@ impl Normalize for Op {
                                     }
                                     _ => nothing,
                                 };
-                                line.push(crate::effects::GrainStep { l: point.l, fm: point.fm, g: point.g, pan: point.pa * point.pm, at, ago: point.lag, back: point.backwards, moves, at_moves });
+                                line.push(crate::effects::GrainStep { l: point.l, fm: point.fm, g: point.g, pan: point.pa * point.pm, at, ago: point.lag, back: point.backwards, moves, at_moves, on: matches!(point.effects.last(), Some(EffectDef::Sample(sample)) if sample.on) });
                             }
                             lines.push(line);
                         }

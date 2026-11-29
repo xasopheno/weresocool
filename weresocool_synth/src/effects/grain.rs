@@ -97,6 +97,10 @@ pub struct Step {
     /// counted from 1; 0 for a step with nothing still moving.
     #[serde(default)]
     pub moves: u32,
+    /// The step is as long as its note, and so is its grain, `size` times
+    /// over: a note of one grain.
+    #[serde(default)]
+    pub on: bool,
 }
 
 /// What of a step a knob or a wave still moves, added to what is written
@@ -128,8 +132,8 @@ impl Step {
 }
 
 impl Step {
-    const PLAIN: Step = Step { len: 1.0, ratio: 1.0, gain: 1.0, pan: 0.0, at: 0.0, moves: 0 };
-    const REST: Step = Step { len: 1.0, ratio: 0.0, gain: 0.0, pan: 0.0, at: 0.0, moves: 0 };
+    const PLAIN: Step = Step { len: 1.0, ratio: 1.0, gain: 1.0, pan: 0.0, at: 0.0, moves: 0, on: false };
+    const REST: Step = Step { len: 1.0, ratio: 0.0, gain: 0.0, pan: 0.0, at: 0.0, moves: 0, on: false };
 
     fn is_a_rest(&self) -> bool {
         self.ratio == 0.0 || self.gain <= 0.0
@@ -334,7 +338,8 @@ impl Line {
         let mut moved = 0;
         loop {
             let steps = self.steps(rounds, which);
-            let len = steps[self.step.min(steps.len() - 1)].len.max(SHORTEST_STEP);
+            let step = &steps[self.step.min(steps.len() - 1)];
+            let len = if step.on { f64::INFINITY } else { step.len.max(SHORTEST_STEP) };
             if self.through < len || moved >= 64 {
                 break;
             }
@@ -608,6 +613,7 @@ impl Granular {
                     let share = (b - a).clamp(1e-6, 1.0);
                     let whole = (cloud.end - cloud.start) as f64 / share;
                     let gone = a * whole;
+                    let step_samples = if step.on { whole } else { step_samples };
                     let the_only_grain = s == cloud.start && step_samples >= 0.999 * whole;
                     let (freq, gain) = if the_only_grain { (cloud.freq, cloud.gain) } else { (freq, gain) };
                     // The one grain of a cut note is cut with it: each
@@ -630,7 +636,9 @@ impl Granular {
                     // reads the stretch from where the cloud has got to,
                     // coming round to its start at its end.
                     let size = (steps_long * step_samples).clamp(16.0, LONGEST_GRAIN * sr);
-                    let read_already = scan * gone + if the_only_grain { gone * rate.abs() } else { 0.0 };
+                    // The one grain reads on at its own speed; a cloud has
+                    // moved on as far as `scan` took it.
+                    let read_already = if the_only_grain { gone * rate.abs() } else { scan * gone };
                     let at = from + (step.at * sr + read_already + scan * (s - cloud.start) as f64).rem_euclid(stretch);
                     // A backward grain reads the same stretch from its far end.
                     let start = if rate >= 0.0 { at } else { at + size * -rate };
@@ -877,7 +885,7 @@ mod tests {
 
     #[test]
     fn a_written_pattern_is_the_grains_in_its_order_and_its_rhythm() {
-        let step = |len: f64, ratio: f64, pan: f64| Step { len, ratio, gain: 1.0, pan, at: 0.0, moves: 0 };
+        let step = |len: f64, ratio: f64, pan: f64| Step { len, ratio, gain: 1.0, pan, at: 0.0, moves: 0, on: false };
         let lines = vec![vec![step(1.0, 1.0, -1.0), step(2.0, 0.0, 0.0), step(1.0, 2.0, 1.0)]];
         let mut g = of_a_tone("pattern", 200.0, 2.0, GrainDef { rounds: vec![lines], ..def(0.5, 10.0, 1.0) });
         g.notes(0, &[(0, note(100.0, 48_000))]);
@@ -951,7 +959,7 @@ mod tests {
 
     #[test]
     fn the_same_piece_is_the_same_cloud_whatever_the_block_size() {
-        let step = |ratio: f64, pan: f64, at: f64| Step { len: 1.0, ratio, gain: 1.0, pan, at, moves: 0 };
+        let step = |ratio: f64, pan: f64, at: f64| Step { len: 1.0, ratio, gain: 1.0, pan, at, moves: 0, on: false };
         let rounds = vec![vec![vec![step(1.0, -1.0, 0.0), step(-2.0, 1.0, 0.3)]], vec![vec![step(1.5, 0.5, 0.1), step(1.0, -0.5, 0.7)]]];
         let written = GrainDef { rounds, ..def(3.0, 60.0, 1.0) };
         let render = |name: &str, block: usize| {
@@ -972,7 +980,7 @@ mod tests {
     /// comes round: the rounds are played in turn, and then again.
     #[test]
     fn each_time_the_pattern_comes_round_it_is_the_next_one_written() {
-        let side = |pan: f64| vec![vec![Step { len: 1.0, ratio: 1.0, gain: 1.0, pan, at: 0.0, moves: 0 }]];
+        let side = |pan: f64| vec![vec![Step { len: 1.0, ratio: 1.0, gain: 1.0, pan, at: 0.0, moves: 0, on: false }]];
         let mut g = of_a_tone("rounds", 200.0, 2.0, GrainDef { rounds: vec![side(-1.0), side(1.0)], ..def(0.5, 10.0, 1.0) });
         g.notes(0, &[(0, note(100.0, 48_000))]);
         let (mut l, mut r) = (vec![0.0; 14_400], vec![0.0; 14_400]);

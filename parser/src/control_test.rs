@@ -637,6 +637,19 @@ fn a_cloud_cut_by_a_modulator_is_one_pass_in_pieces() {
     assert_eq!(parts, vec![Some((r(0, 1), r(1, 3))), Some((r(1, 3), r(2, 3))), Some((r(2, 3), r(1, 1)))]);
 }
 
+/// In a pattern a slice with no end is a grain cut from there on for as
+/// long as its note lasts: where is the slice's, how long is the note's.
+#[test]
+fn a_slice_with_no_end_is_a_grain_as_long_as_its_note() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(10.0));
+    let defs = parse("held = { Sample(\"take.wav\") }\na = { Grain [held | Slice 2..] }\nb = { Grain [held | Slice 2..5] }\nmain = { a }\n").unwrap();
+    let step = |name: &str| match first_op(&defs, name).effects.last() {
+        Some(weresocool_ast::EffectDef::Grain(p)) => (p.rounds[0][0][0].at, p.rounds[0][0][0].on),
+        _ => panic!("not a grain"),
+    };
+    assert_eq!((step("a"), step("b")), ((r(2, 1), true), (r(2, 1), false)));
+}
+
 /// `ModBy` cuts a note at each of its steps; a recording on the note is cut
 /// with it, each piece playing its own share, so the pieces are one pass.
 #[test]

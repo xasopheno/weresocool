@@ -537,6 +537,9 @@ pub struct GrainStep {
     /// The same for `at`, in seconds.
     #[serde(default)]
     pub at_moves: Vec<Term>,
+    /// The grain is as long as its note: a slice with no end.
+    #[serde(default)]
+    pub on: bool,
 }
 
 /// `Resonator { fm: 1, modes: 12, decay: 1, bright: 3/4, spread: 1, mix: 1/2 }`
@@ -681,6 +684,11 @@ pub struct SampleParams {
     /// starts. Not written in a piece.
     #[serde(default)]
     pub moved: Vec<Term>,
+    /// A slice with no end, in a grain's pattern (`Slice 76..`): the grain
+    /// is cut from there on for as long as its note lasts. Not written in
+    /// a piece.
+    #[serde(default)]
+    pub on: bool,
 }
 
 impl SampleParams {

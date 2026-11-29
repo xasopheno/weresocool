@@ -266,7 +266,7 @@ pub(super) fn effect_to_fx(def: &EffectDef, basis: &Basis, sample_rate: f64, ctl
                     });
                     moves.len() as u32
                 };
-                weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm) * if s.back { -1.0 } else { 1.0 }, gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) + r_to_f64(s.ago) * l_seconds, moves: which }
+                weresocool_synth::GrainStep { len: r_to_f64(s.l), ratio: r_to_f64(s.fm) * if s.back { -1.0 } else { 1.0 }, gain: r_to_f64(s.g), pan: r_to_f64(s.pan), at: r_to_f64(s.at) + r_to_f64(s.ago) * l_seconds, moves: which, on: s.on }
             };
             let rounds: Vec<Vec<Vec<weresocool_synth::GrainStep>>> = p.rounds.iter().map(|round| round.iter().map(|line| line.iter().map(&mut step).collect()).collect()).collect();
             // Written grains count their length in steps and take their
