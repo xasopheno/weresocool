@@ -387,6 +387,8 @@ pub struct Granular {
     /// What each voice last played, for a note that follows straight on to
     /// come from: its frequency, its level, and where it ended.
     last_played: Vec<(usize, f64, f64, u64)>,
+    /// How many notes have started a cloud here.
+    notes_begun: usize,
     /// Where the next block should start; anywhere else is a seek.
     expect: Option<u64>,
     /// The start of the last block that brought notes.
@@ -524,6 +526,7 @@ impl Granular {
             recording,
             clouds: Vec::new(),
             last_played: Vec::new(),
+            notes_begun: 0,
             expect: None,
             heard_notes_at: None,
         }
@@ -697,7 +700,10 @@ impl Effect for Granular {
         self.heard_notes_at = Some(start_sample);
         for (at, note) in events {
             let start = start_sample + *at as u64;
-            let lines = vec![Line::default(); self.def.lines()];
+            // Each note starts where the last one's draws left off: what
+            // a pattern draws at random, a note of one grain draws afresh.
+            let lines = vec![Line { round: self.notes_begun, ..Line::default() }; self.def.lines()];
+            self.notes_begun += 1;
             let shifted = self.recording.as_ref().and_then(|audio| shifted(&self.def, audio, pitch_of(&self.def, note.freq), self.sample_rate));
             // A note that follows straight on from its voice's last comes
             // from that note's frequency and level; after a silence it
