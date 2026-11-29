@@ -138,6 +138,9 @@ fn plugin_note(op: &RenderOp, note_at: u64) -> Option<weresocool_synth::NoteEven
             silence_next: op.next_l_silent,
             glide: op.portamento,
             voice: op.voice,
+            pan: op.p,
+            from: op.from,
+            backwards: op.backwards,
         })
     });
     Some(weresocool_synth::NoteEvent {

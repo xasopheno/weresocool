@@ -85,6 +85,11 @@ pub struct Follow {
     /// The samples it slides in over from the note its voice played last.
     pub glide: usize,
     pub voice: usize,
+    /// For a note that is itself a grain: its side, how far into the
+    /// stretch it reads, in seconds, and whether it reads backwards.
+    pub pan: f64,
+    pub from: f64,
+    pub backwards: bool,
 }
 
 /// One note for a plugin, positioned in samples from the start of the audio

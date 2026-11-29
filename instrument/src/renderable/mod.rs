@@ -58,6 +58,12 @@ pub struct RenderOp {
     /// How far behind the world this point hears, in samples. See `weresocool_ast::Op::Lag`.
     #[serde(default)]
     pub lag: usize,
+    /// For a note that is a grain of a recording: how far into the stretch
+    /// it reads, in seconds, and whether it reads backwards (`Reverse`).
+    #[serde(default)]
+    pub from: f64,
+    #[serde(default)]
+    pub backwards: bool,
     pub distortions: Vec<DistortionDef>,
     /// Bus effect chain in signal order — NOT rendered by the voice. The
     /// mixer routes this op's audio through shared instances keyed by the
@@ -265,6 +271,8 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             lag: 0,
+            from: 0.0,
+            backwards: false,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -305,6 +313,8 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             lag: 0,
+            from: 0.0,
+            backwards: false,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -344,6 +354,8 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             lag: 0,
+            from: 0.0,
+            backwards: false,
             distortions: Vec::new(),
             effects: Vec::new(),
             modulations: Vec::new(),
@@ -390,6 +402,8 @@ impl RenderOp {
             bodies: Vec::new(),
             groups: Vec::new(),
             lag: 0,
+            from: 0.0,
+            backwards: false,
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -537,6 +551,8 @@ fn pointop_to_renderop(
         bodies: point_op.bodies.iter().map(|b| voice_body_to_def(b, basis)).collect(),
         groups: point_op.groups.0.to_vec(),
         lag: (r_to_f64(point_op.lag * basis.l) * sample_rate).round() as usize,
+        from: r_to_f64(point_op.from),
+        backwards: point_op.backwards,
         distortions: point_op.distortions.iter().map(distortion_to_def).collect(),
         effects: point_op
             .effects

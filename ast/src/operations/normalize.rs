@@ -227,8 +227,13 @@ impl Normalize for Op {
             }),
 
             Op::Reverse => {
+                // The passage turned round: its notes in the other order,
+                // and each of them turned round too.
                 for voice in input.operations.iter_mut() {
                     voice.reverse();
+                    for point in voice.iter_mut() {
+                        point.backwards = !point.backwards;
+                    }
                 }
             }
 
@@ -300,6 +305,13 @@ impl Normalize for Op {
                         return Err(Error::with_msg(format!("Grain has no `{key}` here: that is for the grains of a recording, Sample(\"take.wav\") | Grain {{ … }}")));
                     }
                 }
+                // With no pattern each note is itself a grain, and there
+                // is no pattern to say how fast or how far along to play.
+                if params.file.is_some() && pattern.is_none() {
+                    if let Some((key, _)) = [("density", &params.density), ("scan", &params.scan), ("sync", &params.sync)].iter().find(|(_, v)| v.is_some()) {
+                        return Err(Error::with_msg(format!("Grain has no `{key}` with no pattern: each note is one grain then, and how often they come is the notes' own `Lm`. A cloud inside each note is a pattern, and the plainest is Grain [Fm 1] {{ {key}: … }}")));
+                    }
+                }
                 // The pattern is written out on a unit point of its own,
                 // once for each time it comes round: what it draws at
                 // random it draws again each time, as under a `Repeat`. One
@@ -309,8 +321,11 @@ impl Normalize for Op {
                         let mut nf = NormalForm::init();
                         term.apply_to_normal_form(&mut nf, defs)?;
                         for point in nf.operations.iter().flatten() {
+                            if *point.fm.numer() < 0 {
+                                return Err(Error::with_msg("a grain's `Fm` is its pitch, and no pitch is below nothing. A grain played backwards is `Reverse`: Grain [Fm 2 | Reverse], and by chance Grain [Choose [AsIs, Reverse]]"));
+                            }
                             if let Some(what) = more_than_a_grain_carries(point) {
-                                return Err(Error::with_msg(format!("a grain is its pitch, level, side, length and place: `Fm`, `Gm`, `Pa`, `Lm` and `From`. {what} in a grain's pattern would not be heard; put it after the Grain, where it is on the whole cloud")));
+                                return Err(Error::with_msg(format!("a grain is its pitch, level, side, length, place and direction: `Fm`, `Gm`, `Pa`, `Lm`, `From` and `Reverse`. {what} in a grain's pattern would not be heard; put it after the Grain, where it is on the whole cloud")));
                             }
                             // The pattern is written out here and not read
                             // again, so a knob in it rewrites the source.
@@ -320,7 +335,7 @@ impl Normalize for Op {
                                 }
                             }
                         }
-                        Ok(nf.operations.iter().map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.from }).collect()).collect())
+                        Ok(nf.operations.iter().map(|voice| voice.iter().map(|p| crate::effects::GrainStep { l: p.l, fm: p.fm, g: p.g, pan: p.pa * p.pm, at: p.from, back: p.backwards }).collect()).collect())
                     };
                     let (saved_rand_ctx, saved_visit) = (defs.rand_ctx, defs.visit);
                     let first = steps(defs)?;

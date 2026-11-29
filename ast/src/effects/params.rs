@@ -436,7 +436,7 @@ pub struct CrushParams {
 /// see [`GrainStep`]. With none, there is one plain grain. Everything about
 /// a grain is said there, and what is left to chance is said there too, as
 /// it is anywhere: `Fm Rr 0.98..1.02`, `From Rr 0..1/4`, `Pa Rr -1..1`,
-/// `Fm Rc(1, -1)`, `Lm Rr 1/2..3/2`. It is drawn again each time the
+/// `Choose [AsIs, Reverse]`, `Lm Rr 1/2..3/2`. It is drawn again each time the
 /// pattern comes round.
 ///
 /// The keys are what is left, which is the cloud's and not a grain's:
@@ -500,7 +500,7 @@ pub struct GrainParams {
 /// pattern is played round and round, for as long as the note lasts when
 /// there is one, a grain starting at each of its notes. `l` is how long
 /// until the next one (`Lm 2` waits twice as long, and the grain is twice
-/// as long); `fm` tunes the grain and below 0 plays it backwards, `g` is
+/// as long); `fm` tunes the grain, `g` is
 /// its level, `pan` its side, and `at` (written `From`) how many seconds
 /// further on it reads. A silent note in the pattern is a
 /// rest.
@@ -512,6 +512,9 @@ pub struct GrainStep {
     pub pan: Rational64,
     #[serde(default)]
     pub at: Rational64,
+    /// Played backwards (`Reverse`).
+    #[serde(default)]
+    pub back: bool,
 }
 
 /// `Resonator { fm: 1, modes: 12, decay: 1, bright: 3/4, spread: 1, mix: 1/2 }`

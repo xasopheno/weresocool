@@ -571,6 +571,27 @@ fn from_is_where_a_grain_reads_and_only_a_grain() {
     }
 }
 
+/// A grain is a note. With no pattern, each note on a recording is one
+/// grain, and says of itself what a grain in a pattern says: where it
+/// reads, and that it is played backwards. `Reverse` turns a passage round
+/// and each note in it; `Fm` is pitch and has no direction.
+#[test]
+fn with_no_pattern_each_note_is_a_grain() {
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let defs = parse("a = { Seq [Fm 1 | From 1/2, Fm 2 | Reverse, Fm 3] | Lm 1/4 | Sample(\"take.wav\") | Grain { size: 2 } }\nmain = { a }\n").unwrap();
+    let notes: Vec<_> = nf(&defs, "a").operations[0].iter().map(|p| (p.fm, p.l, p.from, p.backwards)).collect();
+    assert_eq!(notes, vec![(r(1, 1), r(1, 4), r(1, 2), false), (r(2, 1), r(1, 4), r(0, 1), true), (r(3, 1), r(1, 4), r(0, 1), false)]);
+    let turned = parse("a = { Seq [Fm 1, Fm 2 | Reverse, Fm 3] | Reverse }\nmain = { a }\n").unwrap();
+    let notes: Vec<_> = nf(&turned, "a").operations[0].iter().map(|p| (p.fm, p.backwards)).collect();
+    assert_eq!(notes, vec![(r(3, 1), true), (r(2, 1), false), (r(1, 1), true)], "the passage the other way round, and each note of it");
+    let pattern = parse("a = { Saw | Grain [Seq [Fm 1, Fm 2 | Reverse]] }\nmain = { a }\n").unwrap();
+    let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&pattern, "a").effects.last() else { panic!("not a grain") };
+    assert_eq!(p.rounds[0][0].iter().map(|s| (s.fm, s.back)).collect::<Vec<_>>(), vec![(r(1, 1), false), (r(2, 1), true)]);
+    for refused in ["Saw | Grain [Fm -1]", "Sample(\"take.wav\") | Grain { density: 8 }", "Sample(\"take.wav\") | Grain { scan: 1 }"] {
+        assert!(parse(&format!("a = {{ {refused} }}\nmain = {{ a }}\n")).is_err(), "`{refused}` is refused");
+    }
+}
+
 /// Every number of a recording and of a grain's pattern is read once, when
 /// the piece is, so a knob on one rewrites the source: `from` and `to` reach
 /// across the recording, and what is on or off is a switch.

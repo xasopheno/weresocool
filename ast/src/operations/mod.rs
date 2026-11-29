@@ -267,8 +267,12 @@ pub struct PointOp {
     /// How far behind the world this point hears, in `l`. See `Op::Lag`.
     pub lag: Rational64,
     /// How far into its recording a grain starts reading, in seconds past
-    /// the stretch's start. See `Op::From`. Only a grain pattern sets it.
+    /// the stretch's start. See `Op::From`.
     pub from: Rational64,
+    /// The note is played backwards: `Reverse`, which turns a passage
+    /// round, turns each note of it round too. Only a note that is a grain
+    /// of a recording has an inside to turn. Two turns are none.
+    pub backwards: bool,
     /// Distortion effects (wavefolder, etc.)
     pub distortions: Vec<Distortion>,
     /// Bus effects (delay, reverb) in signal order. Unlike everything else on
@@ -386,6 +390,7 @@ impl Default for PointOp {
             groups: Groups::default(),
             lag: Rational64::new(0, 1),
             from: Rational64::new(0, 1),
+            backwards: false,
             distortions: vec![],
             effects: vec![],
             modulations: vec![],
@@ -599,6 +604,7 @@ impl Mul<PointOp> for PointOp {
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
             from: self.from + other.from,
+            backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
                 .iter()
@@ -673,6 +679,7 @@ impl<'a> Mul<&'a PointOp> for &PointOp {
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
             from: self.from + other.from,
+            backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
                 .iter()
@@ -745,6 +752,7 @@ impl MulAssign for PointOp {
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
             from: self.from + other.from,
+            backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
                 .iter()
@@ -840,6 +848,7 @@ impl PointOp {
             groups: self.groups.clone().union(&other.groups),
             lag: self.lag + other.lag,
             from: self.from + other.from,
+            backwards: self.backwards != other.backwards,
             distortions: self
                 .distortions
                 .iter()
