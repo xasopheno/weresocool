@@ -520,6 +520,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         Op::Id(name) => arena.text(name.clone()),
         Op::Tag(name) => arena.text(format!("#{}", name)),
         Op::Keeper(name) => arena.text(format!("${}", name)),
+        Op::Skip => arena.text("Skip"),
 
         // Sine, Triangle, Square with optional parameters
         Op::Sine { pow } => format_osc_op(arena, "Sine", pow),
@@ -785,6 +786,7 @@ fn format_op<'a>(arena: &'a Arena<'a>, ctx: &FormatContext, op: &Op) -> DocBuild
         }
         Op::Overlay { operations } => format_collection(arena, ctx, "Overlay", operations),
         Op::Choose { operations } => format_collection(arena, ctx, "Choose", operations),
+        Op::Slice { operations } => format_collection(arena, ctx, "Slice", operations),
 
         // Compose (pipe chains)
         // NOTE: Syntax preservation will be implemented in Phase 4 using FormatTree

@@ -80,7 +80,7 @@ fn op_steps(op: &Op, defs: &Defs, depth: u32) -> bool {
         Op::Cycle { .. } => true,
 
         // Containers that pass the visit through.
-        Op::Compose { operations } | Op::Choose { operations } => any(operations, defs, depth),
+        Op::Compose { operations } | Op::Choose { operations } | Op::Slice { operations } => any(operations, defs, depth),
         Op::ModulateBy { operations, output } => any(operations, defs, depth) || output.as_ref().map_or(false, |o| any(o, defs, depth)),
         Op::Lambda { term, .. } => term_steps(term, defs, depth + 1),
         Op::Focus { main, op_to_apply, .. } => term_steps(main, defs, depth + 1) || term_steps(op_to_apply, defs, depth + 1),

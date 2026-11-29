@@ -117,6 +117,9 @@ impl Substitute for Op {
             Op::Compose { operations } => Ok(Term::Op(Op::Compose {
                 operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
             })),
+            Op::Slice { operations } => Ok(Term::Op(Op::Slice {
+                operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
+            })),
             Op::ModulateBy { operations, output } => Ok(Term::Op(Op::ModulateBy {
                 operations: substitute_operations(operations.to_vec(), normal_form, defs)?,
                 output: match output {

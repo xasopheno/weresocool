@@ -124,6 +124,7 @@ pub fn visit_params(term: &mut Term, counts: &mut HashMap<&'static str, usize>, 
         | Op::Overlay { operations }
         | Op::Compose { operations }
         | Op::Choose { operations }
+        | Op::Slice { operations }
         | Op::Cycle { operations }
         | Op::Repeat { operations, .. }
         | Op::Accum { operations, .. } => {
@@ -229,6 +230,7 @@ pub fn visit_values<'a>(term: &'a Term, f: &mut dyn FnMut(ValueSite<'a>)) {
         | Op::Overlay { operations }
         | Op::Compose { operations }
         | Op::Choose { operations }
+        | Op::Slice { operations }
         | Op::Cycle { operations }
         | Op::Repeat { operations, .. }
         | Op::Accum { operations, .. }
@@ -340,6 +342,7 @@ pub fn rekey_draws(term: &mut Term, next: &mut dyn FnMut() -> usize) {
         | Op::Overlay { operations }
         | Op::Compose { operations }
         | Op::Choose { operations }
+        | Op::Slice { operations }
         | Op::Cycle { operations }
         | Op::Repeat { operations, .. }
         | Op::Accum { operations, .. }

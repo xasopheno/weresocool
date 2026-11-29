@@ -769,6 +769,11 @@ BaseOperation: Term = {
     },
     "#"<name: Name> => Term::Op(Tag(name)),
     "$"<name: Name> => Term::Op(Keeper(name)),
+    // `Slice [Fm 1, Skip, Fm 2]`: each step cuts its part of what is to the
+    // left; a `Skip` cuts its part out. `Skip 3` is `Skip | Lm 3`.
+    "Slice" "[" <operations: Operations> "]" => Term::Op(Slice { operations }),
+    "Skip" => Term::Op(Skip),
+    "Skip" <m: Const> => Term::Op(Compose { operations: vec![Term::Op(Skip), const_cell(defs, "Lm", m, &|m| Length {m})] }),
 
     <name: Name> "(" <args: Comma<FunArg>>  ")" => {
         Term::Op(

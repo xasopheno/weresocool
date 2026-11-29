@@ -42,6 +42,14 @@ pub enum Op {
     Tag(String),
     /// Marker for Slice keepers - $name syntax
     Keeper(String),
+    /// `Slice [Fm 1, Skip, Fm 2]`: the steps are laid over what is to the
+    /// left, as `ModBy`'s are, and each cuts its part and does to it what
+    /// it says. A `Skip` cuts its part out; the rest close up.
+    Slice {
+        operations: Vec<Term>,
+    },
+    /// A step of a `Slice` that is cut out. `Skip 3` is three long.
+    Skip,
     //
     //
     CSV1d {

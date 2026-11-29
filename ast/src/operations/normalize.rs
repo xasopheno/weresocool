@@ -220,6 +220,27 @@ impl Normalize for Op {
                 // Keeper acts like AsIs - it's just a marker for Slice
             }
 
+            // A step that is cut out does nothing to what it is laid over;
+            // `Slice` leaves that part out.
+            Op::Skip => {}
+
+            // `ModBy` keeping every step that is not a `Skip`.
+            Op::Slice { operations } => {
+                let is_a_skip = |term: &Term| match term {
+                    Term::Op(Op::Skip) => true,
+                    Term::Op(Op::Compose { operations, .. }) => matches!(operations.first(), Some(Term::Op(Op::Skip))),
+                    _ => false,
+                };
+                if operations.iter().all(is_a_skip) {
+                    return Err(Error::with_msg("Slice with nothing but `Skip` in it keeps nothing: Slice [Skip, Fm 1, Skip] keeps the middle third"));
+                }
+                let steps = operations
+                    .iter()
+                    .map(|step| if is_a_skip(step) { step.clone() } else { Term::Op(Op::Compose { operations: vec![Term::Op(Op::Keeper("kept".to_string())), step.clone()] }) })
+                    .collect();
+                Op::ModulateBy { operations: steps, output: None }.apply_to_normal_form(input, defs)?;
+            }
+
             Op::FInvert => input.fmap_mut(|op| {
                 if *op.fm.numer() != 0 {
                     op.fm = op.fm.recip();

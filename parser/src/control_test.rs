@@ -642,6 +642,24 @@ fn a_kept_piece_of_a_sample_is_that_part_of_the_recording() {
     assert_eq!(kept, vec![Some((r(1, 4), r(1, 2)))], "one piece: the second quarter of the recording");
 }
 
+/// `Slice` lays its steps over what is to its left, as `ModBy` does; each
+/// cuts its part and does to it what it says, and a `Skip` cuts its part
+/// out. What is kept closes up.
+#[test]
+fn slice_keeps_what_it_does_not_skip() {
+    let defs = parse("a = { Seq [Fm 1, Fm 3/2, Fm 5/4, Fm 2] | Slice [Fm 1, Skip, Fm 2 | Pa 1/2, Skip] }\nmain = { a }\n").unwrap();
+    let kept: Vec<_> = nf(&defs, "a").operations[0].iter().map(|p| (p.fm, p.l, p.pa)).collect();
+    assert_eq!(kept, vec![(r(1, 1), r(1, 1), r(0, 1)), (r(5, 2), r(1, 1), r(1, 2))], "the first note as it was and the third an octave up, on the right");
+    let lengths = parse("a = { Fm 1 | Lm 8 | Slice [Skip 3, Fm 2 | Lm 1, Skip 4] }\nmain = { a }\n").unwrap();
+    let kept: Vec<_> = nf(&lengths, "a").operations[0].iter().map(|p| (p.fm, p.l)).collect();
+    assert_eq!(kept, vec![(r(2, 1), r(1, 1))], "one eighth of it, from three eighths in");
+    weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
+    let recording = parse("a = { Sample(\"take.wav\") | Slice [Skip, Fm 1, Skip 2] }\nmain = { a }\n").unwrap();
+    let Some(weresocool_ast::EffectDef::Sample(p)) = first_op(&recording, "a").effects.last() else { panic!("not a sample") };
+    assert_eq!(p.part, Some((r(1, 4), r(1, 2))), "the second second of four");
+    assert!(parse("a = { Fm 1 | Slice [Skip, Skip] }\nmain = { a }\n").is_err(), "nothing kept is refused");
+}
+
 /// `Video` is a rest as long as its film, for a piece to be fitted to.
 #[test]
 fn a_piece_is_fitted_to_a_film() {
