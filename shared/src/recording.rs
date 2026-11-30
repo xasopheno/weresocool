@@ -56,3 +56,25 @@ pub fn recording_of(file: &str) -> Option<Arc<Recording>> {
     let read = RECORDING_OF.read().ok().and_then(|slot| *slot)?;
     read(file)
 }
+
+/// A recording as it sounds: what a host reads to draw the wave itself.
+pub trait Sound: Send + Sync {
+    /// The sample at a time in seconds, both sides mixed; 0 outside it.
+    fn at(&self, seconds: f64) -> f32;
+}
+
+/// The sound of a recording by the path written in the piece.
+pub type SoundOf = fn(&str) -> Option<Arc<dyn Sound>>;
+
+static SOUND_OF: RwLock<Option<SoundOf>> = RwLock::new(None);
+
+pub fn set_sound_of(read: SoundOf) {
+    if let Ok(mut slot) = SOUND_OF.write() {
+        *slot = Some(read);
+    }
+}
+
+pub fn sound_of(file: &str) -> Option<Arc<dyn Sound>> {
+    let read = SOUND_OF.read().ok().and_then(|slot| *slot)?;
+    read(file)
+}

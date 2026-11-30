@@ -13,7 +13,7 @@ pub mod lag;
 pub use history::{History, HISTORY_STEPS};
 pub use params::{mic_level, mic_sensitivity, mic_slot_name, set_mic_level, set_mic_sensitivity, ParamTable, MAX_CONTROLS, MIC_F, MIC_G, MIC_ON, TEST_SLOT_BASE};
 pub mod recording;
-pub use recording::{recording_of, set_recording_of, Recording, Steady};
+pub use recording::{recording_of, set_recording_of, set_sound_of, sound_of, Recording, Sound, Steady};
 pub mod trail;
 pub use trail::HitTrail;
 pub use surface::{rational_text, Control, CtlKey, CtlPath, CtlScale, CtlStyle, Group, Surface};

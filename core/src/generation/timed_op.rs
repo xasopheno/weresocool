@@ -70,6 +70,7 @@ impl TimedOp {
             // A TimedOp does not carry position; the live adapter does.
             pos: None,
             place: None,
+            heard: None,
         }
     }
 

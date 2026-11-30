@@ -246,6 +246,16 @@ impl Default for RenderExt {
 }
 
 impl RenderOp {
+    /// The recording this note plays, if it plays one.
+    pub fn recording(&self) -> Option<&weresocool_synth::SampleDef> {
+        self.effects.iter().find_map(|fx| match &fx.kind {
+            FxKind::Sample(def) => Some(def),
+            _ => None,
+        })
+    }
+}
+
+impl RenderOp {
     pub fn init_fglps(f: f64, g: (f64, f64), l: f64, p: f64, s: usize) -> Self {
         Self {
             f,

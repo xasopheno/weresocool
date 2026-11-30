@@ -106,6 +106,13 @@ pub enum MarkField {
     /// `Random` — a fresh number in `[-1, 1)` every time it is read: per
     /// mark, per axis, per frame. What scatter is made of.
     Random,
+    /// `Level` — how loud the note's recording is where the mark is along
+    /// the note (`Stroke`), 0 to 1. 1 for a note that plays no recording.
+    Level,
+    /// `Wave` — the recording itself there: the sample, -1 to 1. Read
+    /// across a counted bracket it is the wave being heard. 0 for a note
+    /// that plays no recording.
+    Wave,
 }
 
 /// A scalar expression. The superset of what any DSL can parse; each grammar
@@ -353,7 +360,7 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
         // Where this pixel is, in draw units from the centre, y up.
         Expr::Mark(MarkField::X) => "((uv.x - 0.5) * Aspect / WorldX)".into(),
         Expr::Mark(MarkField::Y) => "((0.5 - uv.y) / WorldY)".into(),
-        Expr::Mark(MarkField::Z) | Expr::Mark(MarkField::Random) => "0.0".into(),
+        Expr::Mark(MarkField::Z) | Expr::Mark(MarkField::Random) | Expr::Mark(MarkField::Level) | Expr::Mark(MarkField::Wave) => "0.0".into(),
         // The same smooth noise a draw reads (`k_noise3` is its shader twin).
         Expr::Noise(args) => {
             let part = |i: usize| args.get(i).map(|a| to_wgsl_with(a, hook)).unwrap_or_else(|| "0.0".into());

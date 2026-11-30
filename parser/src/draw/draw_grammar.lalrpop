@@ -19,7 +19,7 @@ match {
     // Atoms / functions
     "Stroke", "Clock", "Mod", "Tau", "Note",
     "Count", "Cycle", "Rand", "Choose", "Age", "Time",
-    "X", "Y", "Z", "Random", "Noise", "Width", "Height",
+    "X", "Y", "Z", "Random", "Level", "Wave", "Noise", "Width", "Height",
 
     // Note field names (matched after `Note .`)
     "x", "y", "z", "l", "t", "dt", "gain", "voice",
@@ -209,6 +209,10 @@ Factor: DrawExpr = {
     "Y" => DrawExpr::Mark(MarkField::Y),
     "Z" => DrawExpr::Mark(MarkField::Z),
     "Random" => DrawExpr::Mark(MarkField::Random),
+    // how loud the note's recording is where this mark is along the note
+    "Level" => DrawExpr::Mark(MarkField::Level),
+    // the recording itself there: read across a count, the wave heard
+    "Wave" => DrawExpr::Mark(MarkField::Wave),
     // the screen, in the units a move is written in
     "Width" => DrawExpr::Field("Width".to_string()),
     "Height" => DrawExpr::Field("Height".to_string()),

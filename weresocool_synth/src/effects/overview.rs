@@ -6,8 +6,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use weresocool_shared::{Recording, Steady};
 
-/// How many slices the outline has, however long the recording.
+/// How many slices the outline has at least, and how many a second of the
+/// recording gets: fine enough to draw a short note of it.
 const SLICES: usize = 16_384;
+const SLICES_A_SECOND: f64 = 1_000.0;
 /// Pitch is followed on a copy at about this rate: enough for a voice or a
 /// string, and a tenth of the work.
 const FOLLOWED_AT: f64 = 8_000.0;
@@ -58,12 +60,36 @@ pub fn overview(file: &str) -> Option<Arc<Recording>> {
 /// A host asks the synth for the recordings a piece names.
 pub fn overviews_from_files() {
     weresocool_shared::set_recording_of(overview);
+    weresocool_shared::set_sound_of(sound);
+}
+
+struct Read {
+    audio: Arc<Audio>,
+    rate: f64,
+}
+
+impl weresocool_shared::Sound for Read {
+    fn at(&self, seconds: f64) -> f32 {
+        let i = (seconds * self.rate).round();
+        if i < 0.0 || i >= self.audio.l.len() as f64 {
+            return 0.0;
+        }
+        let i = i as usize;
+        (self.audio.l[i] + self.audio.r[i]) * 0.5
+    }
+}
+
+/// The recording itself, as the synth already holds it for playing.
+fn sound(file: &str) -> Option<Arc<dyn weresocool_shared::Sound>> {
+    let rate = weresocool_shared::Settings::global().sample_rate;
+    let audio = recording(&path_of(file), rate).ok()?;
+    Some(Arc::new(Read { audio, rate }))
 }
 
 pub fn look_through(audio: &Audio, rate: f64) -> Recording {
     let frames = audio.l.len();
     let seconds = frames as f64 / rate;
-    let slices = SLICES.min(frames.max(1));
+    let slices = SLICES.max((seconds * SLICES_A_SECOND) as usize).min(frames.max(1));
     let outline = (0..slices)
         .map(|slice| {
             let (a, b) = (slice * frames / slices, ((slice + 1) * frames / slices).max(slice * frames / slices + 1).min(frames));

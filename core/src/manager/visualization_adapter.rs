@@ -110,6 +110,7 @@ impl VisualizationAdapter {
             x: (render_op.p + dp).clamp(-1.0, 1.0),
             pos: None,
             place: place_at(render_op, (render_op.t * sr) as u64 + render_op.index as u64, render_op.index as u64, sr),
+            heard: heard_of(render_op, render_op.index as f64 / sr, render_op.samples as f64 / sr),
             l: visual_length,
             t: render_op.t,
             // This chunk's place in the note: `index` is its first sample.
@@ -220,6 +221,7 @@ impl VisualizationAdapter {
                 x: (render_op.p + dp).clamp(-1.0, 1.0),
                 pos: None,
                 place,
+                heard: heard_of(render_op, current_time - render_op.t, slice_len),
                 l: slice_len,
                 t: current_time,
                 dt: 0.0,
@@ -274,4 +276,27 @@ fn slot_waves(render_op: &RenderOp, piece_at: u64, note_at: u64, sr: f64) -> (f6
     }
     let bend = if render_op.f > 0.0 { ((render_op.f + df) / render_op.f).max(1e-6) } else { 1.0 };
     (bend, gk.max(0.0), dp)
+}
+
+/// The stretch of its recording a note sounds between `after` seconds into
+/// it and `long` seconds on: where tape is by then at the note's speed, or
+/// that share of the part for a recording stretched to the note. `None`
+/// for a note that plays no recording.
+fn heard_of(render_op: &RenderOp, after: f64, long: f64) -> Option<crate::generation::Heard> {
+    let def = render_op.recording()?;
+    let end = def.to.or_else(|| weresocool_shared::recording_of(&def.file).map(|r| r.seconds))?;
+    let span = (end - def.from).max(0.0);
+    let (first, last) = (def.from + span * def.part.0.clamp(0.0, 1.0), def.from + span * def.part.1.clamp(0.0, 1.0));
+    let (from, to) = if def.tape || def.hit {
+        let speed = if def.root_hz > 0.0 && render_op.f > 0.0 { render_op.f / def.root_hz } else { 1.0 };
+        let from = first + (def.gone + after) * speed;
+        (from.min(end), (from + long * speed).min(end))
+    } else if render_op.l > 0.0 {
+        let share = |s: f64| first + (last - first) * (s / render_op.l).clamp(0.0, 1.0);
+        (share(after), share(after + long))
+    } else {
+        (first, last)
+    };
+    let (from, to) = if render_op.backwards { (to, from) } else { (from, to) };
+    Some(crate::generation::Heard { file: def.file.as_str().into(), from, to })
 }

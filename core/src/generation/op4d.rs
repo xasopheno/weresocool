@@ -39,6 +39,21 @@ pub struct Op4D {
     /// a voice that wrote none of them. Left out of an export when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<NotePlace>,
+    /// THE RECORDING THIS NOTE PLAYS, when it plays one: which file and the
+    /// stretch of it this op sounds, so a picture can show what is heard.
+    /// Picture only, and never exported.
+    #[serde(skip)]
+    pub heard: Option<Heard>,
+}
+
+/// A stretch of a recording, in seconds of the recording. `from` is where
+/// the op starts reading and `to` where it stops: `to` is the lower of the
+/// two for a note played backwards.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    pub file: std::sync::Arc<str>,
+    pub from: f64,
+    pub to: f64,
 }
 
 /// The voice's position words, as the picture reads them: pan and pitch put
@@ -69,6 +84,7 @@ impl std::default::Default for Op4D {
             color_mix: 1.0,
             pos: None,
             place: None,
+            heard: None,
         }
     }
 }

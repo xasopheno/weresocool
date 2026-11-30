@@ -136,6 +136,7 @@ pub mod tests {
                 color_mix: 1.0,
             pos: None,
             place: None,
+            heard: None,
             },
             Op4D {
                 t: 1.5,
@@ -152,6 +153,7 @@ pub mod tests {
                 color_mix: 1.0,
             pos: None,
             place: None,
+            heard: None,
             },
         ];
         assert_eq!(result, expected);
