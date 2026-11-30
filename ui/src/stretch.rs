@@ -189,7 +189,7 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
         }
         if both {
             let mut kept: bool = ui.data(|d| d.get_temp(id.with("kept"))).unwrap_or(false);
-            if ui.selectable_label(kept, egui::RichText::new("keep length").small()).on_hover_text("drag moves the stretch; its length stays").clicked() {
+            if ui.selectable_label(kept, egui::RichText::new(if kept { "🔒" } else { "🔓" }).small()).on_hover_text("lock the length: a drag moves the stretch").clicked() {
                 kept = !kept;
                 ui.data_mut(|d| d.insert_temp(id.with("kept"), kept));
             }
