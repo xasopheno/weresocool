@@ -195,6 +195,7 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
             }
             if ui.small_button("copy").on_hover_text("copy this stretch as a Sample to paste in a piece").clicked() {
                 ui.ctx().copy_text(as_written(&pair.file, from, to));
+                actions.push(UiAction::Copy(as_written(&pair.file, from, to)));
             }
         }
     });

@@ -43,6 +43,8 @@ use std::collections::HashSet;
 /// What the panels asked the host to do this frame, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum UiAction {
+    /// Put this text on the clipboard, for a host whose window does not.
+    Copy(String),
     Seek(usize),
     /// `None` turns the loop off.
     SetLoop(Option<(usize, usize)>),

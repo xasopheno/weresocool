@@ -371,7 +371,7 @@ impl App {
         if actions.is_empty() {
             return;
         }
-        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::ToggleCollapsed(_) | UiAction::ToggleMods(_) | UiAction::Bypass { .. }));
+        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::Copy(_) | UiAction::ToggleCollapsed(_) | UiAction::ToggleMods(_) | UiAction::Bypass { .. }));
         let arc = self.rm.clone();
         let mut rm = if needs_manager { Some(arc.lock().unwrap()) } else { None };
         for action in actions {
@@ -379,6 +379,7 @@ impl App {
                 UiAction::ParamChanged { index, .. } | UiAction::Reset(index) => self.write_param(index),
                 UiAction::Released { index } => self.turn_structural(index),
                 UiAction::Save => self.save(),
+                UiAction::Copy(_) => {}
                 UiAction::ToggleCollapsed(_) => {
                     let collapsed: Vec<String> = self.state.collapsed.iter().cloned().collect();
                     self.prefs.update(|p| p.collapsed = collapsed);
