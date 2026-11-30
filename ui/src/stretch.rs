@@ -57,6 +57,8 @@ enum Held {
     To,
     /// Both ends, drawn out from where the pointer went down.
     Both,
+    /// The whole stretch, as long as it is, moved along with the pointer.
+    Along,
 }
 
 /// The part of the recording in view, in seconds.
@@ -131,6 +133,23 @@ fn set(state: &mut UiState, actions: &mut Vec<UiAction>, index: usize, seconds: 
     }
 }
 
+/// The stretch as a piece writes it, to paste into one.
+pub fn as_written(file: &str, from: f64, to: f64) -> String {
+    let number = |t: f64| {
+        let said = format!("{t:.3}");
+        said.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    format!("Sample(\"{file}\") Ctl {{ from: {}, to: {} }}", number(from), number(to))
+}
+
+/// Start the stretch at `start`, as long as it was.
+fn move_along(state: &mut UiState, actions: &mut Vec<UiAction>, pair: &Pair, start: f64, long: f64, whole: f64) {
+    let (Some(from), Some(to)) = (pair.from, pair.to) else { return };
+    let start = ((start.clamp(0.0, (whole - long).max(0.0))) * 1000.0).round() / 1000.0;
+    set(state, actions, from, start);
+    set(state, actions, to, start + long);
+}
+
 fn let_go(state: &UiState, actions: &mut Vec<UiAction>, index: Option<usize>) {
     if let Some(index) = index.filter(|i| state.is_dirty(*i)) {
         actions.push(UiAction::Released { index });
@@ -168,6 +187,16 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
         if ui.small_button("near").on_hover_text("see what is chosen").clicked() {
             view = View::around(from, to, whole);
         }
+        if both {
+            let mut kept: bool = ui.data(|d| d.get_temp(id.with("kept"))).unwrap_or(false);
+            if ui.selectable_label(kept, egui::RichText::new("keep length").small()).on_hover_text("drag moves the stretch; its length stays").clicked() {
+                kept = !kept;
+                ui.data_mut(|d| d.insert_temp(id.with("kept"), kept));
+            }
+            if ui.small_button("copy").on_hover_text("copy this stretch as a Sample to paste in a piece").clicked() {
+                ui.ctx().copy_text(as_written(&pair.file, from, to));
+            }
+        }
     });
     let across = (ui.available_width() - 12.0).max(120.0);
 
@@ -193,9 +222,13 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
             .filter(|(away, _)| *away <= GRAB)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map_or(if both { Held::Both } else { Held::From }, |(_, held)| held);
+        let kept = both && ui.data(|d| d.get_temp(id.with("kept"))).unwrap_or(false);
         // An end of a stretch is drawn out from the other end, so one
         // dragged past the other goes on as the other.
         let (held, pressed) = match held {
+            // Its length kept, the stretch is carried by where it was
+            // taken hold of: `pressed` is how far that is from its start.
+            _ if kept => (Held::Along, view.t_of(x, rect) - from),
             Held::From if both => (Held::Both, to),
             Held::To if both => (Held::Both, from),
             _ => (held, view.t_of(x, rect)),
@@ -219,6 +252,10 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
         match held {
             Held::From => set(state, actions, pair.from.unwrap_or(0), if pair.to.is_some() { t.min(to - CLOSEST) } else { t }),
             Held::To => set(state, actions, pair.to.unwrap_or(0), t.max(from + CLOSEST)),
+            Held::Along => {
+                let into: f64 = ui.data(|d| d.get_temp(id.with("pressed"))).unwrap_or(0.0);
+                move_along(state, actions, pair, t - into, to - from, whole);
+            }
             Held::Both => {
                 let pressed: f64 = ui.data(|d| d.get_temp(id.with("pressed"))).unwrap_or(t);
                 let (a, b) = (pressed.min(t).clamp(0.0, whole - CLOSEST), pressed.max(t));
@@ -231,7 +268,7 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
         match held {
             Some(Held::From) => let_go(state, actions, pair.from),
             Some(Held::To) => let_go(state, actions, pair.to),
-            Some(Held::Both) => {
+            Some(Held::Both | Held::Along) => {
                 let_go(state, actions, pair.from);
                 let_go(state, actions, pair.to);
             }
@@ -257,6 +294,12 @@ pub fn picker(ui: &mut egui::Ui, state: &mut UiState, pair: &Pair, actions: &mut
                     set(state, actions, i, t);
                     let_go(state, actions, Some(i));
                 }
+            }
+            // Its length kept, a click starts the stretch there.
+            None if ui.data(|d| d.get_temp(id.with("kept"))).unwrap_or(false) => {
+                move_along(state, actions, pair, t, to - from, whole);
+                let_go(state, actions, pair.from);
+                let_go(state, actions, pair.to);
             }
             None => {}
         }
@@ -520,5 +563,22 @@ mod tests {
         assert_eq!((from.written(76.1), from.written(76.3127), from.written(3.0)), ("76.1".to_string(), "76.313".to_string(), "3".to_string()));
         let ratio = Control { recording: None, ..from };
         assert_eq!(ratio.written(2.5), "5/2");
+    }
+
+    #[test]
+    fn a_stretch_is_copied_as_a_piece_writes_it() {
+        assert_eq!(as_written("cello.wav", 25.397, 25.828), "Sample(\"cello.wav\") Ctl { from: 25.397, to: 25.828 }");
+        assert_eq!(as_written("a.wav", 2.0, 4.5), "Sample(\"a.wav\") Ctl { from: 2, to: 4.5 }");
+    }
+
+    #[test]
+    fn a_stretch_moved_along_keeps_its_length() {
+        let mut state = a_stretch_from_2_to_4();
+        let pair = pair_starting_at(&state, 0).unwrap();
+        let mut actions = Vec::new();
+        move_along(&mut state, &mut actions, &pair, 5.25, 2.0, 10.0);
+        assert_eq!((state.values[0], state.values[1]), (5.25, 7.25));
+        move_along(&mut state, &mut actions, &pair, 9.5, 2.0, 10.0);
+        assert_eq!((state.values[0], state.values[1]), (8.0, 10.0), "it stops at the end of the recording, as long as it was");
     }
 }
