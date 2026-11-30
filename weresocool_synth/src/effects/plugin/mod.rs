@@ -18,8 +18,8 @@
 //!
 //! A piece's setting is its own. `state: "kit"` is where the piece starts
 //! from: `kit.aupreset` beside it, which any number of pieces may name.
-//! What a piece changes is kept for that piece alone, in `.kintaro/`
-//! beside it, and is what it plays from then on; the file it started
+//! What a piece changes is kept for that piece alone, in
+//! `.kintaro/plugins/` beside it, and is what it plays from then on; the file it started
 //! from is not written. A name written with its ending
 //! (`"kit.aupreset"`) is that one file and no other, read and written.
 //!
@@ -180,7 +180,7 @@ pub fn state_dir() -> Option<std::path::PathBuf> {
 }
 
 /// Where the setting a piece names is kept. In `piece.socool`, `"kit"` is
-/// `<piece dir>/.kintaro/piece.socool.kit.aupreset`, the piece's own,
+/// `<piece dir>/.kintaro/plugins/piece.socool/kit.aupreset`, the piece's own,
 /// started from `<piece dir>/kit.aupreset` (see [`started_from`]). With no
 /// piece being read, or a name written with its ending, it is the file
 /// named and nothing else.
@@ -196,7 +196,7 @@ pub fn state_path(name: &str) -> std::path::PathBuf {
     }
     let piece = STATE_PIECE.read().ok().and_then(|piece| piece.clone());
     let (false, Some(dir), Some(piece), Some(state)) = (named_whole, dir, piece, p.file_name()) else { return p };
-    let own = dir.join(".kintaro").join(format!("{piece}.{}", state.to_string_lossy()));
+    let own = dir.join(".kintaro").join("plugins").join(piece).join(state);
     if let Ok(mut all) = STARTED_FROM.lock() {
         all.retain(|(kept, _)| *kept != own);
         all.push((own.clone(), p));
@@ -455,9 +455,9 @@ mod state_tests {
         let folder = folder.canonicalize().unwrap();
         set_state_piece(&folder.join("song.socool"));
         let own = state_path("kit");
-        assert_eq!(own, folder.join(".kintaro").join("song.socool.kit.aupreset"));
+        assert_eq!(own, folder.join(".kintaro/plugins/song.socool/kit.aupreset"));
         assert_eq!(started_from(&own), Some(folder.join("kit.aupreset")));
-        assert_eq!(state_path("../drums/kit"), folder.join(".kintaro").join("song.socool.kit.aupreset"), "wherever it starts from, it is kept with the piece");
+        assert_eq!(state_path("../drums/kit"), folder.join(".kintaro/plugins/song.socool/kit.aupreset"), "wherever it starts from, it is kept with the piece");
         assert_eq!(started_from(&own), Some(folder.join("../drums/kit.aupreset")));
         assert_eq!(state_path("kit.aupreset"), folder.join("kit.aupreset"), "a file named whole is that file");
         set_state_piece(&folder.join("other.socool"));
