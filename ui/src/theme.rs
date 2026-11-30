@@ -359,13 +359,13 @@ pub fn tab(ui: &mut egui::Ui, name: &str, on: bool) -> egui::Response {
     response
 }
 
+/// How far past full the volume goes: 100 is the piece as it is.
+const LOUDEST: f32 = 3.0;
+
 /// The volume, on a bar: a small plate that fills with how loud it is.
 /// Drag it up or to the right for more, down or left for less; the wheel
 /// does the same; a double click puts it back at full. Returns whether it
 /// was changed.
-/// How far past full the volume goes: 100 is the piece as it is.
-const LOUDEST: f32 = 3.0;
-
 pub fn volume(ui: &mut egui::Ui, level: &mut f32) -> egui::Response {
     let was = *level;
     let (rect, mut response) = ui.allocate_exact_size(egui::vec2(58.0, 22.0), egui::Sense::click_and_drag());
