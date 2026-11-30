@@ -90,7 +90,7 @@ pub fn transport(
             actions.push(UiAction::SetLoop(if looping { Some(scrub.loop_region.unwrap_or((0, scrub.total_samples.unwrap_or(0)))) } else { None }));
         }
         let mut vol = stats.volume;
-        let r = ui.add(egui::Slider::new(&mut vol, 0.0..=1.5).show_value(false).text("vol"));
+        let r = ui.add(egui::Slider::new(&mut vol, 0.0..=3.0).show_value(false).text("vol"));
         if r.changed() {
             actions.push(UiAction::Volume(vol));
         }
