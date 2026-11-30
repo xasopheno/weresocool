@@ -363,6 +363,9 @@ pub fn tab(ui: &mut egui::Ui, name: &str, on: bool) -> egui::Response {
 /// Drag it up or to the right for more, down or left for less; the wheel
 /// does the same; a double click puts it back at full. Returns whether it
 /// was changed.
+/// How far past full the volume goes: 100 is the piece as it is.
+const LOUDEST: f32 = 3.0;
+
 pub fn volume(ui: &mut egui::Ui, level: &mut f32) -> egui::Response {
     let was = *level;
     let (rect, mut response) = ui.allocate_exact_size(egui::vec2(58.0, 22.0), egui::Sense::click_and_drag());
@@ -370,19 +373,21 @@ pub fn volume(ui: &mut egui::Ui, level: &mut f32) -> egui::Response {
         *level = 1.0;
     } else if response.dragged() {
         let by = response.drag_delta();
-        *level = (*level + (by.x - by.y) / 140.0).clamp(0.0, 1.0);
+        *level = (*level + (by.x - by.y) / 140.0).clamp(0.0, LOUDEST);
     } else if response.hovered() {
         let wheel = ui.input(|i| i.smooth_scroll_delta.y);
         if wheel != 0.0 {
-            *level = (*level + wheel / 600.0).clamp(0.0, 1.0);
+            *level = (*level + wheel / 600.0).clamp(0.0, LOUDEST);
         }
     }
     let lit = response.hovered() || response.dragged();
     let painter = ui.painter_at(rect);
     painter.rect(rect, CornerRadius::same(6), white(if lit { 26 } else { 14 }), Stroke::new(1.0f32, white(if lit { 70 } else { 24 })), egui::StrokeKind::Inside);
     let inside = rect.shrink(2.0);
-    let filled = egui::Rect::from_min_max(inside.min, egui::pos2(inside.left() + inside.width() * *level, inside.bottom()));
+    let filled = egui::Rect::from_min_max(inside.min, egui::pos2(inside.left() + inside.width() * (*level / LOUDEST).clamp(0.0, 1.0), inside.bottom()));
     painter.rect_filled(filled, CornerRadius::same(4), accent().gamma_multiply(if lit { 0.5 } else { 0.32 }));
+    let full = inside.left() + inside.width() / LOUDEST;
+    painter.line_segment([egui::pos2(full, inside.top()), egui::pos2(full, inside.bottom())], Stroke::new(1.0f32, white(60)));
     let ink = if lit { Color32::WHITE } else { Color32::from_gray(214) };
     let c = egui::pos2(rect.left() + 13.0, rect.center().y);
     painter.add(egui::Shape::convex_polygon(vec![egui::pos2(c.x - 5.0, c.y - 2.0), egui::pos2(c.x - 2.0, c.y - 2.0), egui::pos2(c.x + 2.0, c.y - 5.0), egui::pos2(c.x + 2.0, c.y + 5.0), egui::pos2(c.x - 2.0, c.y + 2.0), egui::pos2(c.x - 5.0, c.y + 2.0)], ink, Stroke::NONE));
