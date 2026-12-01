@@ -197,7 +197,7 @@ fn with_medium_library(source: String, _base_dir: &std::path::Path) -> String {
 /// ```
 ///
 /// `base_dir` anchors `use` imports (usually the composition's directory);
-/// `socool_path` enables the `.socool.daw/` sidecar (recorded layers + named
+/// `socool_path` enables the `.kintaro/<piece>.socool.daw/` store (recorded layers + named
 /// recordings) and should be the on-disk path when there is one. Audio-only
 /// hosts (the Logic AU plugin) chain this into [`make_already_preprocessed`];
 /// kintaro calls the same front end and keeps the visual ASTs it returns.

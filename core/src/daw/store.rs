@@ -145,8 +145,20 @@ impl DawStore {
     /// Derive the sidecar root for a `.socool` path and load its manifest
     /// (empty if the directory doesn't exist yet). Never creates anything on
     /// disk — that happens lazily on the first write.
+    ///
+    /// A store kept beside the piece, where it used to be, is moved to
+    /// where it is kept now the first time the piece is opened.
     pub fn for_composition(socool_path: &Path) -> Self {
         let root = sidecar_root(socool_path);
+        let beside = beside_the_piece(socool_path);
+        if beside.is_dir() && !root.exists() {
+            if let Some(kept_in) = root.parent() {
+                let _ = std::fs::create_dir_all(kept_in);
+            }
+            if std::fs::rename(&beside, &root).is_err() {
+                return Self::load(beside);
+            }
+        }
         Self::load(root)
     }
 
@@ -454,16 +466,32 @@ impl DawStore {
     }
 }
 
-/// `song.socool` → `song.socool.daw/` (sibling of the composition file).
-pub fn sidecar_root(socool_path: &Path) -> PathBuf {
+/// The hidden folder beside a piece that holds what kintaro keeps for it.
+const KEPT_IN: &str = ".kintaro";
+
+fn store_name(socool_path: &Path) -> String {
     let file = socool_path
         .file_name()
         .map(|f| f.to_string_lossy().to_string())
         .unwrap_or_else(|| "composition.socool".to_string());
-    let dir = format!("{}.daw", file);
+    format!("{}.daw", file)
+}
+
+/// `song.socool` → `.kintaro/song.socool.daw/`, in the piece's folder.
+pub fn sidecar_root(socool_path: &Path) -> PathBuf {
+    let name = store_name(socool_path);
     match socool_path.parent() {
-        Some(parent) => parent.join(dir),
-        None => PathBuf::from(dir),
+        Some(parent) => parent.join(KEPT_IN).join(name),
+        None => PathBuf::from(KEPT_IN).join(name),
+    }
+}
+
+/// Where the store was kept before: `song.socool.daw/` beside the piece.
+fn beside_the_piece(socool_path: &Path) -> PathBuf {
+    let name = store_name(socool_path);
+    match socool_path.parent() {
+        Some(parent) => parent.join(name),
+        None => PathBuf::from(name),
     }
 }
 
@@ -534,7 +562,19 @@ mod tests {
     #[test]
     fn sidecar_uses_full_filename() {
         let root = sidecar_root(Path::new("/a/b/song.socool"));
-        assert_eq!(root, PathBuf::from("/a/b/song.socool.daw"));
+        assert_eq!(root, PathBuf::from("/a/b/.kintaro/song.socool.daw"));
+    }
+
+    #[test]
+    fn a_store_kept_beside_the_piece_is_moved_when_the_piece_is_opened() {
+        let comp = tmp_comp("moved");
+        let old = comp.with_file_name("song.socool.daw");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("manifest.json"), r#"{"takes": [], "recordings": [], "mic_gain": 2.5}"#).unwrap();
+        let store = DawStore::for_composition(&comp);
+        assert_eq!(store.root(), sidecar_root(&comp));
+        assert!(!old.exists());
+        assert_eq!(store.manifest.mic_gain, 2.5);
     }
 
     #[test]
