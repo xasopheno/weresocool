@@ -117,6 +117,11 @@ struct DefInfo {
     /// Where each of those clauses was in `stripped_body`, parallel to
     /// `draw_tags` — its tag is written back there.
     tag_at: Vec<usize>,
+    /// Which of the def's colours each clause's notes are painted with,
+    /// parallel to `draw_tags`.
+    tag_colors: Vec<Vec<usize>>,
+    /// How many colours the def writes: it has that many brushes.
+    n_colors: usize,
     refs: Vec<String>,
     stripped_body: String,
 }
@@ -154,7 +159,7 @@ fn strip_chain_draw_ops(
                     if k < bytes.len() && bytes[k] == b'{' {
                         if let Some(body_end) = find_matching_brace(bytes, k) {
                             let body = &source[k + 1..body_end];
-                            let (stripped_body, draw_tags, has_color, tag_at) =
+                            let (stripped_body, draw_tags, has_color, tag_at, tag_colors, n_colors) =
                                 scan_def_body(body, draw_names, &name, &mut bad);
                             if !defs.contains_key(&name) {
                                 def_order.push(name.clone());
@@ -165,6 +170,8 @@ fn strip_chain_draw_ops(
                                 has_color,
                                 draw_tags,
                                 tag_at,
+                                tag_colors,
+                                n_colors,
                                 refs: Vec::new(),
                                 stripped_body,
                             });
@@ -192,7 +199,7 @@ fn strip_chain_draw_ops(
     for name in &def_order {
         if defs.get(name).map_or(false, |d| d.has_color) {
             name_to_brush_idx.insert(name.clone(), next_idx);
-            next_idx += 1;
+            next_idx += defs[name].n_colors.max(1) as u32;
         }
     }
 
@@ -252,12 +259,21 @@ fn strip_chain_draw_ops(
         if !leaf_info.has_color { continue }
         let Some(&idx) = name_to_brush_idx.get(leaf_name) else { continue };
 
-        // Leaf's own draw wins if present.
-        if let Some(names) = names_for_def.get(leaf_name) {
-            if let Some(last) = names.last() {
-                index_to_draw.insert(idx.to_string(), last.clone());
-                continue;
+        // Leaf's own draw wins if present: for each colour the def writes,
+        // the last draw written where that colour flows.
+        if let Some(names) = names_for_def.get(leaf_name).filter(|n| !n.is_empty()) {
+            for c in 0..leaf_info.n_colors.max(1) {
+                let own = names
+                    .iter()
+                    .enumerate()
+                    .filter(|(t, _)| leaf_info.tag_colors.get(*t).map_or(true, |cs| cs.contains(&c)))
+                    .map(|(_, n)| n)
+                    .last();
+                if let Some(last) = own {
+                    index_to_draw.insert((idx + c as u32).to_string(), last.clone());
+                }
             }
+            continue;
         }
         // Otherwise scan composition defs whose ref-graph transitively
         // contains this leaf. Last-in-source-order wins.
@@ -309,17 +325,20 @@ fn scan_def_body(
     draw_names: &HashSet<String>,
     def: &str,
     bad: &mut Vec<(String, ParseError)>,
-) -> (String, Vec<DrawTagSource>, bool, Vec<usize>) {
+) -> (String, Vec<DrawTagSource>, bool, Vec<usize>, Vec<Vec<usize>>, usize) {
     let scan = crate::dsl_extract::scan_def_body(body, b"draw", draw_names, /* allow_inline = */ true);
     let mut tags = Vec::with_capacity(scan.tags.len());
     // where each KEPT tag was in the stripped body (a malformed inline block
     // is dropped, and its place with it)
     let mut tag_at = Vec::with_capacity(scan.tags.len());
-    for (t, at) in scan.tags.into_iter().zip(scan.tag_out_pos.iter().copied()) {
+    let mut tag_colors = Vec::with_capacity(scan.tags.len());
+    for ((t, was_at), at) in scan.tags.into_iter().zip(scan.tag_pos.iter().copied()).zip(scan.tag_out_pos.iter().copied()) {
+        let scope = crate::dsl_extract::colors_in_scope(body, was_at, &scan.color_pos);
         match t {
             crate::dsl_extract::RefTag::Named(n) => {
                 tags.push(DrawTagSource::Named(n));
                 tag_at.push(at);
+                tag_colors.push(scope);
             }
             // Inline `| draw { … }` — parse the body into a pipeline. A
             // malformed inline is still elided from the audio (so playback
@@ -330,18 +349,31 @@ fn scan_def_body(
                     Ok(pipe) => {
                         tags.push(DrawTagSource::Inline(pipe));
                         tag_at.push(at);
+                        tag_colors.push(scope);
                     }
                     Err(e) => bad.push((def.to_string(), e)),
                 }
             }
         }
     }
-    (scan.stripped, tags, scan.has_color, tag_at)
+    (scan.stripped, tags, scan.has_color, tag_at, tag_colors, scan.color_pos.len())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_def_with_two_colours_names_a_draw_for_each_and_the_next_def_keeps_its_own() {
+        let src = "
+both = { Overlay [Fm 1 | Color [red] | draw { Xa 1 }, Fm 2 | Color [blue] | draw { Ya 1 }] }
+after = { Fm 3 | Color [green] | draw { Sm 2 } }
+";
+        let pre = extract_draws(src).expect("preprocess");
+        assert_eq!(pre.color_to_draw.get("0"), Some(&"__inline_draw_both_0".to_string()));
+        assert_eq!(pre.color_to_draw.get("1"), Some(&"__inline_draw_both_1".to_string()));
+        assert_eq!(pre.color_to_draw.get("2"), Some(&"__inline_draw_after_0".to_string()));
+    }
 
     #[test]
     fn extracts_top_level_draw_block() {
