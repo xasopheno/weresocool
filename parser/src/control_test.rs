@@ -10,6 +10,17 @@ use weresocool_shared::{CtlKey, CtlStyle, Surface};
 
 const HEADER: &str = "{ f: 220, l: 1, g: 1, p: 0 }\n";
 
+/// How long recordings are is one answer for the whole process. A test that
+/// gives its own answer holds this until it ends, so another test's answer
+/// does not arrive in the middle of it.
+static RECORDINGS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn recordings_last(seconds: weresocool_ast::effects::SecondsOf) -> std::sync::MutexGuard<'static, ()> {
+    let held = RECORDINGS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    weresocool_ast::effects::set_sample_seconds(seconds);
+    held
+}
+
 fn parse(body: &str) -> Result<weresocool_ast::Defs, String> {
     let src = format!("{HEADER}{body}");
     parse_file(language_to_vec_string(&src), None, None, None).map(|p| p.defs).map_err(|e| format!("{e:?}"))
@@ -502,7 +513,7 @@ fn a_plugin_is_named_in_brackets_and_a_key_pins_it() {
 /// `l`; a part of it is that part's length; `Lm` then scales it.
 #[test]
 fn a_sample_is_a_note_as_long_as_its_recording() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let _held = recordings_last(|_| Ok(3.0));
     let defs = parse_src("{ f: 220, l: 1/2, g: 1, p: 0 }
 whole = { Sample(\"take.wav\") }
 part = { Sample(\"take.wav\") { from: 1, to: 2.5 } | Lm 2 }
@@ -558,7 +569,7 @@ fn a_grain_pattern_is_its_notes_as_steps() {
 /// other, cut into grains as it passes.
 #[test]
 fn a_grain_of_a_recording_is_a_slice_of_it() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let _held = recordings_last(|_| Ok(3.0));
     let piece = "{ f: 220, l: 1, g: 1, p: 0 }\nheld = { Sample(\"take.wav\") { from: 1, to: 2.5, formant: 1 } }\n";
     let defs = parse_src(&format!("{piece}a = {{ Fm 3/2 | Lm 4 | Grain [Seq [held | Slice 1/2..3/4, held | Slice 1..5/4 | Fm 2 | Pa 1/2 | Reverse]] {{ size: 2 }} }}\nmain = {{ a }}\n")).unwrap();
     let note = first_op(&defs, "a");
@@ -597,7 +608,7 @@ fn reverse_turns_a_passage_and_each_note_of_it() {
 /// across the recording, and what is on or off is a switch.
 #[test]
 fn a_recording_s_keys_and_a_pattern_s_numbers_take_knobs() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let _held = recordings_last(|_| Ok(3.0));
     let defs = parse("held = { Sample(\"take.wav\") Ctl { from: 1, to: 2.5, formant: 1 } }\na = { Fm 1 | Grain [held | Slice 1/4 | Fm ^3/2] }\nmain = { a }\n").unwrap();
     let found = |id: &str| defs.surface.controls.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("no `{id}` among {:?}", defs.surface.controls.iter().map(|c| &c.id).collect::<Vec<_>>()));
     let (from, to, formant) = (found("held.Sample.from"), found("held.Sample.to"), found("held.Sample.formant"));
@@ -614,7 +625,7 @@ fn a_recording_s_keys_and_a_pattern_s_numbers_take_knobs() {
 /// slice is as long whatever the knob does.
 #[test]
 fn a_knob_on_where_a_grain_is_cut_is_live() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
+    let _held = recordings_last(|_| Ok(4.0));
     let defs = parse("reach = ^1 { min: 0, max: 2, name: \"reach\" }\nheld = { Sample(\"take.wav\") }\na = { Fm 1 | Grain [held | Slice (reach)..(reach + 1) | Pa (reach / 4)] }\nb = { held | Slice (reach)..(reach + 1) }\nmain = { a }\n").unwrap();
     let Some(weresocool_ast::EffectDef::Grain(p)) = first_op(&defs, "a").effects.last() else { panic!("not a grain") };
     let step = &p.rounds[0][0][0];
@@ -625,7 +636,7 @@ fn a_knob_on_where_a_grain_is_cut_is_live() {
 /// one pass in pieces too: each piece knows which share of the note it is.
 #[test]
 fn a_cloud_cut_by_a_modulator_is_one_pass_in_pieces() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let _held = recordings_last(|_| Ok(3.0));
     let defs = parse("held = { Sample(\"take.wav\") }\na = { Lm 3 | Grain [held | Slice 3] | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
     let parts: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
@@ -641,7 +652,7 @@ fn a_cloud_cut_by_a_modulator_is_one_pass_in_pieces() {
 /// long as its note lasts: where is the slice's, how long is the note's.
 #[test]
 fn a_slice_with_no_end_is_a_grain_as_long_as_its_note() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(10.0));
+    let _held = recordings_last(|_| Ok(10.0));
     let defs = parse("held = { Sample(\"take.wav\") }\na = { Grain [held | Slice 2..] }\nb = { Grain [held | Slice 2..5] }\nmain = { a }\n").unwrap();
     let step = |name: &str| match first_op(&defs, name).effects.last() {
         Some(weresocool_ast::EffectDef::Grain(p)) => (p.rounds[0][0][0].at, p.rounds[0][0][0].on),
@@ -655,7 +666,7 @@ fn a_slice_with_no_end_is_a_grain_as_long_as_its_note() {
 /// from where the note had got to.
 #[test]
 fn a_recording_is_cut_in_time_by_a_modulator_and_in_place_by_a_slice() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(10.0));
+    let _held = recordings_last(|_| Ok(10.0));
     let defs = parse("held = { Sample(\"take.wav\") }\na = { held | Slice 2..3 | Lm 6 | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
     let pieces: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
@@ -674,7 +685,7 @@ fn a_recording_is_cut_in_time_by_a_modulator_and_in_place_by_a_slice() {
 /// recording. Handed to a function, it is still that.
 #[test]
 fn a_knob_on_where_a_slice_of_a_recording_starts_is_a_time_in_it() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(10.0));
+    let _held = recordings_last(|_| Ok(10.0));
     let piece = "{ f: 220, l: 1, g: 1, p: 0 }\nheld = { Sample(\"take.wav\") }\nnote(from, long) = { held | Slice (from)..(from + long) }\nd_at = ^6.25\nnear = ^2 { min: 1, max: 3 }\nd = { note(d_at, 1/3) }\nrest = { held | Slice (near).. }\nmain = { Seq [d, rest, d] }\n";
     let defs = parse_src(piece).unwrap();
     let knob = |init: f64| defs.surface.controls.iter().find(|c| c.init == init).unwrap();
@@ -691,7 +702,7 @@ fn a_knob_on_where_a_slice_of_a_recording_starts_is_a_time_in_it() {
 /// with it, each piece playing its own share, so the pieces are one pass.
 #[test]
 fn a_sample_cut_by_a_modulator_is_one_pass_in_pieces() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(3.0));
+    let _held = recordings_last(|_| Ok(3.0));
     let defs = parse("a = { Sample(\"take.wav\") { stretch: 1 } | ModBy [Fm 1, Fm 3/2, Fm 2] }\nmain = { a }\n").unwrap();
     let parts: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
@@ -707,7 +718,7 @@ fn a_sample_cut_by_a_modulator_is_one_pass_in_pieces() {
 /// the recording, as the pieces of any cut do, and not all of it squeezed.
 #[test]
 fn a_kept_piece_of_a_sample_is_that_part_of_the_recording() {
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
+    let _held = recordings_last(|_| Ok(4.0));
     let defs = parse("a = { Sample(\"take.wav\") { stretch: 1 } | ModBy [Lm 1, $held | Lm 1, Lm 2] }\nmain = { a }\n").unwrap();
     let kept: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
@@ -754,7 +765,7 @@ fn slice_is_a_part_of_a_passage() {
     let turned = parse(&format!("turn = {{ Slice [3..4, 0..1] }}\ninside = {{ Lm 4 | turn | Lm 1/4 }}\na = {{ {tune} | turn }}\nb = {{ Fm 3 | inside }}\nmain = {{ Seq [a, b] }}\n")).unwrap();
     assert_eq!(nf(&turned, "a").operations[0].iter().map(|p| p.fm).collect::<Vec<_>>(), vec![r(2, 1), r(1, 1)], "a def that is only a slice is used like any other");
     assert_eq!(nf(&turned, "b").operations[0].iter().map(|p| p.l).collect::<Vec<_>>(), vec![r(1, 4), r(1, 4)], "and the same slice four times smaller: stretched, sliced and put back");
-    weresocool_ast::effects::set_sample_seconds(|_| Ok(4.0));
+    let _held = recordings_last(|_| Ok(4.0));
     let defs = parse_src("{ f: 220, l: 1, g: 1, p: 0 }\na = { Sample(\"take.wav\") | Slice [1..2, 3..4 | Fm 2] }\nmain = { a }\n").unwrap();
     let parts: Vec<_> = nf(&defs, "a").operations[0]
         .iter()
