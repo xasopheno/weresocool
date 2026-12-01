@@ -38,10 +38,10 @@ match {
     "|", "(", ")", "{", "}", "[", "]", ",", ";", ":", "+", "-", "*", "/",
 
     "Prev", "Scene", "Image", "Video", "Volume", "Fluid", "Raymarch", "Osc", "Noise", "Gradient",
-    "Clock", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Relief", "Raking", "Stain", "Watercolor",
+    "Clock", "Cycle", "Choose", "Rand", "Hit", "HitX", "HitY", "Dist", "HitAge", "Relief", "Raking", "Shade", "Stain", "Watercolor",
 
     // The moves and looks a mark has, done to the whole image.
-    "Xa", "Ya", "Sm", "Rz", "Bm", "X", "Y", "Tau", "Width", "Height",
+    "Xa", "Ya", "Sm", "Rz", "Bm", "Am", "X", "Y", "Tau", "Width", "Height",
 
     "Iterate",
 
@@ -109,6 +109,11 @@ pub Pipeline: WarpPipeline = {
     // is that picture's name, and need only be written to join it back in.
     <first:Op> <rest:PipeTail> => {
         let mut ops = vec![first];
+        ops.extend(rest);
+        WarpPipeline { source: Source::Scene, ops }
+    },
+    <c:Colour> <rest:PipeTail> => {
+        let mut ops = vec![h::colour_everywhere(c)];
         ops.extend(rest);
         WarpPipeline { source: Source::Scene, ops }
     },
@@ -188,6 +193,17 @@ PipeTail: Vec<WarpOp> = {
         v.extend(rest);
         v
     },
+    // `| Lm 30`: what the picture keeps lasts that long, as a mark does.
+    "|" "Lm" <e:BareOrParenArg> <rest:PipeTail> => {
+        let mut v = vec![WarpOp::Life(e)];
+        v.extend(rest);
+        v
+    },
+    "|" <c:Colour> <rest:PipeTail> => {
+        let mut v = vec![h::colour_through(c)];
+        v.extend(rest);
+        v
+    },
     // `| name`: another warp's words, written here. Kept as "that def's
     // picture in place of this one" until `compose` lays it out.
     "|" <n:Name> <rest:PipeTail> => {
@@ -232,6 +248,15 @@ SrcExpr: Source = {
     "Gradient" "(" <x:Expr> "," <y:Expr> "," <z:Expr> ")" => Source::Gradient(x, y, z),
 };
 
+// `Color [red]`, one colour: a picture has no copies for several to run over.
+// After a picture it is that picture through the colour; with no picture
+// before it, it is the colour itself, everywhere.
+Colour: (f32, f32, f32) = {
+    <start:@L> "Color" "[" <n:ColourName> ","? "]" =>? h::colour(&n).map_err(|e| lalrpop_util::ParseError::User {
+        error: Box::leak(format!("{start}: {e}").into_boxed_str()) as &'static str,
+    }),
+};
+
 // ---------------------------------------------------------------------------
 // Ops
 // ---------------------------------------------------------------------------
@@ -242,6 +267,7 @@ Op: WarpOp = {
     // shader reads the picture the other way round (to move it right, read
     // from the left); codegen does that turning-round, not the composer.
     "Bm" <e:BareOrParenArg> => WarpOp::Gain(e),
+    "Am" <e:BareOrParenArg> => WarpOp::Cover(e),
     "Sm" <e:BareOrParenArg> => WarpOp::Scale(e),
     "Rz" <e:BareOrParenArg> => WarpOp::Rotate(e),
     "Xa" <e:BareOrParenArg> => WarpOp::Scroll(e, WarpExpr::DefaultLit(0.0)),
@@ -257,11 +283,9 @@ Op: WarpOp = {
 
     // Three-arg positional Tint
     "Tint" "(" <r:Expr> "," <g:Expr> "," <b:Expr> ")" => WarpOp::Tint(r, g, b),
-    // `Color [red]`: the picture through that colour, as `Tint` of its
-    // r, g, b. One colour: a picture has no copies for several to run over.
-    <start:@L> "Color" "[" <n:ColourName> ","? "]" =>? h::colour_tint(&n).map_err(|e| lalrpop_util::ParseError::User {
-        error: Box::leak(format!("{start}: {e}").into_boxed_str()) as &'static str,
-    }),
+
+    // `Shade sun` — the picture lit by a named light, cover as thickness.
+    "Shade" <n:Name> => WarpOp::Shade { light: n.to_string() },
 
     // Raking(...) — light a channel's height field with a NAMED light.
     "Raking" "{" "from" ":" <c:Chan> "," "light" ":" <n:Name> "}" =>

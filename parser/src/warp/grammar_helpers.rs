@@ -284,14 +284,24 @@ pub fn color_grade(keys: Vec<(String, WarpExpr)>) -> Result<WarpOp, String> {
 
 /// `Color [name]` in a warp: a `Tint` by that colour's r, g, b. `Err` says
 /// the word is not a colour.
-pub fn colour_tint(name: &str) -> Result<WarpOp, String> {
+pub fn colour(name: &str) -> Result<(f32, f32, f32), String> {
     use weresocool_ast::{color::ColorValue, CssOrHex};
     let written = if name.starts_with('#') { CssOrHex::Hex(name.to_string()) } else { CssOrHex::Css(name.to_string()) };
     match weresocool_ast::color::parse_color_set(vec![written], None) {
         Ok(ColorValue::ColorSet { colors, .. }) if !colors.is_empty() => {
             let c = &colors[0];
-            Ok(WarpOp::Tint(WarpExpr::Lit(c.r), WarpExpr::Lit(c.g), WarpExpr::Lit(c.b)))
+            Ok((c.r, c.g, c.b))
         }
         _ => Err(format!("`{name}` is not a colour")),
     }
+}
+
+/// The picture through a colour.
+pub fn colour_through(c: (f32, f32, f32)) -> WarpOp {
+    WarpOp::Tint(WarpExpr::Lit(c.0), WarpExpr::Lit(c.1), WarpExpr::Lit(c.2))
+}
+
+/// A colour with no picture before it: that colour, everywhere.
+pub fn colour_everywhere(c: (f32, f32, f32)) -> WarpOp {
+    set(crate::warp::ast::Chan::Rgb, vec![WarpExpr::Lit(c.0), WarpExpr::Lit(c.1), WarpExpr::Lit(c.2)])
 }

@@ -35,6 +35,23 @@ use crate::dsl_extract::{find_matching_brace, is_ident_byte, is_ident_start, mat
 /// The two block operations, as written and as the machinery reads them.
 const OPS: [(&[u8], &[u8]); 2] = [(b"Draw", b"draw"), (b"Warp", b"warp")];
 
+/// The things a def can BE besides a draw or a warp: `sun = { Light { … } }`.
+/// Written as the block word a def holds, read by the machinery as the
+/// keyword it used to be declared with.
+const KINDS: [(&[u8], &[u8]); 6] = [
+    (b"Light", b"light"),
+    (b"Surface", b"surface"),
+    (b"Text", b"text"),
+    (b"Layer", b"layer"),
+    (b"Canvas", b"canvas"),
+    (b"Camera", b"camera"),
+];
+
+/// The one block a piece may hold with no name: `Layer { … }` at the start
+/// of a line is what is behind when no named layer is up.
+const UNNAMED: (&[u8], &[u8]) = (b"Layer", b"layer");
+
+
 /// End of a `--` or `//` comment starting at `i`, or `None` if none starts.
 fn comment_end(bytes: &[u8], i: usize) -> Option<usize> {
     let two = |a: u8, b: u8| bytes[i] == a && i + 1 < bytes.len() && bytes[i + 1] == b;
@@ -124,6 +141,9 @@ pub fn lower(source: &str) -> String {
                 i = next;
                 continue;
             }
+            if matches_keyword(&out, i, UNNAMED.0) && out.get(skip_ws(&out, i + UNNAMED.0.len())) == Some(&b'{') {
+                out[i..i + UNNAMED.1.len()].copy_from_slice(UNNAMED.1);
+            }
         }
         match out[i] {
             b'{' => depth += 1,
@@ -163,13 +183,14 @@ fn lower_block_def(out: &mut [u8], at: usize) -> Option<usize> {
         return None;
     }
     let kw_at = skip_ws(out, outer_open + 1);
-    let (cap, low) = OPS
+    let op = OPS
         .into_iter()
-        .find(|(cap, low)| matches_keyword(out, kw_at, low) || matches_keyword(out, kw_at, cap))?;
-    let _ = cap;
+        .find(|(cap, low)| matches_keyword(out, kw_at, low) || matches_keyword(out, kw_at, cap));
+    let kind = KINDS.into_iter().find(|(cap, _)| matches_keyword(out, kw_at, cap));
+    let (cap, low) = op.or(kind)?;
     // an optional blend mode between the word and its brace
-    let mut p = skip_ws(out, kw_at + 4);
-    let mode = if p < out.len() && is_ident_start(out[p]) {
+    let mut p = skip_ws(out, kw_at + cap.len());
+    let mode = if op.is_some() && p < out.len() && is_ident_start(out[p]) {
         let s = p;
         while p < out.len() && is_ident_byte(out[p]) {
             p += 1;
@@ -273,6 +294,53 @@ pub fn check(source: &str) -> Result<(), String> {
                         at(i)
                     ));
                 }
+            }
+        }
+        for (cap, low) in KINDS {
+            let line_start = i == 0 || bytes[i - 1] == b'\n';
+            if depth != 0 || !line_start || !matches_keyword(bytes, i, low) {
+                continue;
+            }
+            let j = skip_ws_inline(bytes, i + low.len());
+            if j >= bytes.len() || !is_ident_start(bytes[j]) {
+                continue;
+            }
+            let mut e = j;
+            while e < bytes.len() && is_ident_byte(bytes[e]) {
+                e += 1;
+            }
+            let eq = skip_ws_inline(bytes, e);
+            if eq < bytes.len() && bytes[eq] == b'=' && bytes.get(skip_ws(bytes, eq + 1)) == Some(&b'{') {
+                let (cap, low) = (String::from_utf8_lossy(cap), String::from_utf8_lossy(low));
+                let name = String::from_utf8_lossy(&bytes[j..e]);
+                return Err(format!(
+                    "`{low} {name} = {{ … }}` is written `{name} = {{ {cap} {{ … }} }}` — \
+                     a name is a def, and `{cap}` says what it holds{}",
+                    at(i)
+                ));
+            }
+        }
+        if depth == 0
+            && (i == 0 || bytes[i - 1] == b'\n')
+            && matches_keyword(bytes, i, UNNAMED.1)
+            && bytes.get(skip_ws(bytes, i + UNNAMED.1.len())) == Some(&b'{')
+        {
+            return Err(format!("`layer {{ … }}` is written `Layer {{ … }}` — operations are capitalised{}", at(i)));
+        }
+        if depth == 0 && (i == 0 || bytes[i - 1] == b'\n') && matches_keyword(bytes, i, b"color") {
+            let j = skip_ws_inline(bytes, i + 5);
+            let mut e = j;
+            while e < bytes.len() && is_ident_byte(bytes[e]) {
+                e += 1;
+            }
+            let eq = skip_ws_inline(bytes, e);
+            if e > j && eq < bytes.len() && bytes[eq] == b'=' {
+                let name = String::from_utf8_lossy(&bytes[j..e]);
+                return Err(format!(
+                    "`color {name} = …` is written `{name} = {{ Color [ … ] }}`, and a palette made \
+                     from another `{name} = {{ other | Reverse }}` — a name is a def{}",
+                    at(i)
+                ));
             }
         }
         if matches_keyword(bytes, i, b"Raw") {
@@ -397,5 +465,39 @@ mod tests {
         let e = check("a = { Warp { Prev | Raw `x` } }\n").unwrap_err();
         assert!(e.contains("Raw {"), "{e}");
         assert!(check("warp air = { Prev }\n").is_err());
+    }
+
+    #[test]
+    fn a_def_that_is_one_light_surface_or_text_is_that_thing() {
+        for (src, head) in [
+            ("sun = { Light { from: (1, 2, 3), color: #fff4e2 } }\n", "light sun={"),
+            ("drape = {\n    Surface {\n        Plane(12, 8, 96) | Smooth\n    }\n}\n", "surface drape={"),
+            ("title = { Text {\"HELLO\"} }\n", "text title={"),
+        ] {
+            let out = lower(src);
+            same_shape(src, &out);
+            assert!(out.contains(head), "{out}");
+            assert_eq!(out.matches('}').count(), src.matches('}').count() - 1, "{out}");
+            assert_eq!(lower(&out), out);
+            assert!(check(src).is_ok());
+        }
+    }
+
+    #[test]
+    fn the_keyword_in_front_of_a_name_is_refused() {
+        let said = check("light sun = { from: (1, 2, 3) }\n").unwrap_err();
+        assert!(said.contains("sun = { Light { … } }"), "{said}");
+        assert!(check("surface drape = { Plane(1, 1, 2) }\n").is_err());
+        assert!(check("text title = {\"A\"}\n").is_err());
+        assert!(check("light = { Fm 1 }\nvoice = { light | Fm 2 }\n").is_ok(), "a def may be called light");
+        assert!(check("layer pulse = { Raw { color = vec4<f32>(0.0); } }\n").is_err());
+        assert!(check("layer {\n    Blur 1\n}\n").is_err());
+        assert!(check("canvas linen = { ground: #ffffff }\n").is_err());
+        assert!(check("color zorn = [#000000]\n").is_err());
+        let src = "Layer {\n    Blur 1\n}\npulse = { Layer { Blur 2 } }\n";
+        let out = lower(src);
+        same_shape(src, &out);
+        assert!(out.starts_with("layer {") && out.contains("layer pulse={"), "{out}");
+        assert!(check(src).is_ok());
     }
 }

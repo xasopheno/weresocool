@@ -170,6 +170,12 @@ pub enum WarpOp {
     /// by the factor; coverage alpha follows. 1.0 = full, 0.5 = half-bright,
     /// 0.0 = invisible, >1.0 = boost.
     Gain(WarpExpr),
+    /// `Am`: how much of this picture there is, colour and cover together.
+    /// Under `Overlay Stack` it is how far this layer covers the ones below.
+    Cover(WarpExpr),
+    /// `Lm 30` on a picture that remembers: how long what is kept lasts.
+    /// Colour and cover go together, so paint thins without changing hue.
+    Life(WarpExpr),
     Tint(WarpExpr, WarpExpr, WarpExpr),
     /// 9-tap box blur of the current source at the current uv (radius in texels).
     Blur(WarpExpr),
@@ -198,6 +204,10 @@ pub enum WarpOp {
     /// between the image world (masks, layers, words) and the field world
     /// (channels, substance verbs) is exactly here.
     Raking { from: Chan, image: Option<String>, light: String, depth: WarpExpr },
+    /// `Shade sun`: the picture lit by a named light, its cover read as how
+    /// thick it stands. A flat place is left as it was; an edge catches the
+    /// light or falls away from it.
+    Shade { light: String },
 
     /// `Relief(height: 4, lx: 0.4, ly: 0.6)`.
     Relief { height: WarpExpr, lx: WarpExpr, ly: WarpExpr, ambient: WarpExpr },
@@ -518,9 +528,12 @@ pub fn for_each_child<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Nested<'a>)) {
         | WarpOp::Decay { .. }
         | WarpOp::Knee { .. }
         | WarpOp::Gain { .. }
+        | WarpOp::Cover { .. }
+        | WarpOp::Life { .. }
         | WarpOp::Tint { .. }
         | WarpOp::Blur { .. }
         | WarpOp::Raking { .. }
+        | WarpOp::Shade { .. }
         | WarpOp::Relief { .. }
         | WarpOp::Stain { .. }
         | WarpOp::Watercolor { .. }
@@ -601,9 +614,12 @@ pub fn for_each_child_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(NestedMut<'a
         | WarpOp::Decay { .. }
         | WarpOp::Knee { .. }
         | WarpOp::Gain { .. }
+        | WarpOp::Cover { .. }
+        | WarpOp::Life { .. }
         | WarpOp::Tint { .. }
         | WarpOp::Blur { .. }
         | WarpOp::Raking { .. }
+        | WarpOp::Shade { .. }
         | WarpOp::Relief { .. }
         | WarpOp::Stain { .. }
         | WarpOp::Watercolor { .. }
@@ -683,6 +699,8 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
         | WarpOp::Decay(x)
         | WarpOp::Knee(x)
         | WarpOp::Gain(x)
+        | WarpOp::Cover(x)
+        | WarpOp::Life(x)
         | WarpOp::Blur(x)
         | WarpOp::Iterate(x, _)
         | WarpOp::Modulate(_, x)
@@ -795,6 +813,7 @@ pub fn for_each_operand<'a>(op: &'a WarpOp, f: &mut dyn FnMut(Operand<'a>)) {
         | WarpOp::Overlay { .. }
         | WarpOp::Paint(_)
         | WarpOp::Persist
+        | WarpOp::Shade { .. }
         | WarpOp::Opaque
         | WarpOp::Raw(_)
         | WarpOp::FitLength(_)
@@ -828,6 +847,8 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
         | WarpOp::Decay(x)
         | WarpOp::Knee(x)
         | WarpOp::Gain(x)
+        | WarpOp::Cover(x)
+        | WarpOp::Life(x)
         | WarpOp::Blur(x)
         | WarpOp::Iterate(x, _)
         | WarpOp::Modulate(_, x)
@@ -936,6 +957,7 @@ pub fn for_each_operand_mut<'a>(op: &'a mut WarpOp, f: &mut dyn FnMut(OperandMut
         | WarpOp::Overlay { .. }
         | WarpOp::Paint(_)
         | WarpOp::Persist
+        | WarpOp::Shade { .. }
         | WarpOp::Opaque
         | WarpOp::Raw(_)
         | WarpOp::FitLength(_)

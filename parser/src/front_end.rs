@@ -21,7 +21,7 @@
 //!       templates             parameterized defs become specialized defs
 //!       let bindings          `let` preludes inside visual bodies
 //!       draw composition      a draw naming a draw is spliced in
-//!       colors                `color NAME = [ … ]` becomes `Color [ … ]`
+//!       colors                `NAME = { Color [ … ] }` becomes `Color [ … ]`
 //!       lights, cameras, canvases, texts, warps, draws, surfaces, layers
 //!                             each kind parsed and blanked byte for byte
 //!       palette               the wrapper removed, its sounds hoisted
@@ -62,21 +62,21 @@ pub enum Stage {
     LetBindings,
     /// A draw that names another draw has it spliced in.
     DrawComposition,
-    /// `color NAME = [ … ]` defs and their `| NAME` uses.
+    /// `NAME = { Color [ … ] }` defs and their `| NAME` uses.
     Colors,
-    /// `light NAME = { … }`.
+    /// `NAME = { Light { … } }`.
     Lights,
     /// `camera NAME = { … }`.
     Cameras,
     /// `canvas NAME = { … }`.
     Canvases,
-    /// `text NAME = { … }`.
+    /// `NAME = { Text { … } }`.
     Texts,
     /// Warps, with the `| name` routing that goes with them.
     Warps,
     /// Draws, with the `| name` routing that goes with them.
     Draws,
-    /// `surface NAME = { … }` and `| surface NAME`.
+    /// `NAME = { Surface { … } }` and `| surface NAME`.
     Surfaces,
     /// `layer [NAME =] { … }` and `| name` attachments.
     Layers,
@@ -468,6 +468,14 @@ impl Piece {
                 let found = light::extract_lights(&self.text)
                     .map_err(|e| FrontEndError::of_def(stage, e))?;
                 self.text = found.stripped;
+                // A light is put on a picture as every def is put on
+                // anything: by its name in the pipe. `| sun` is the warp
+                // that shades by it, written after the piece's last byte so
+                // nothing a person wrote moves. It lies `over` what is behind
+                // it, by its cover: a shaded picture is a thing, not a glow.
+                for light in found.lights.iter().filter(|l| !l.name.contains("__")) {
+                    self.text.push_str(&format!("\nwarp {name} over={{ Scene | Shade {name} }}", name = light.name));
+                }
                 self.lights = found.lights;
             }
             Stage::Cameras => {
@@ -541,15 +549,15 @@ mod tests {
     /// says here whether it has a def kind of its own.
     fn a_def_of_the_kind(stage: Stage) -> Option<&'static str> {
         match stage {
-            Stage::Colors => Some("color zorn = [#ff0000, #00ff00]"),
-            Stage::Lights => Some("light sun = { }"),
-            Stage::Cameras => Some("camera eye = { }"),
-            Stage::Canvases => Some("canvas sheet = { }"),
-            Stage::Texts => Some("text word = { \"HI\" }"),
+            Stage::Colors => Some("zorn = { Color [#ff0000, #00ff00] }"),
+            Stage::Lights => Some("sun = { Light { } }"),
+            Stage::Cameras => Some("eye = { Camera { } }"),
+            Stage::Canvases => Some("sheet = { Canvas { } }"),
+            Stage::Texts => Some("word = { Text { \"HI\" } }"),
             Stage::Warps => Some("veil = { Warp { Blur(0.1) } }"),
             Stage::Draws => Some("ring = { Draw { Lm 12 } }"),
-            Stage::Surfaces => Some("surface wall = { Plane(14, 14, 96) }"),
-            Stage::Layers => Some("layer behind = { Raw { color = vec4<f32>(0.0); } }"),
+            Stage::Surfaces => Some("wall = { Surface { Plane(14, 14, 96) } }"),
+            Stage::Layers => Some("behind = { Layer { Raw { color = vec4<f32>(0.0); } } }"),
             Stage::Palette => Some("palette { bell = { Fm 2 } }"),
             Stage::Imports
             | Stage::SurfaceSpelling
@@ -639,12 +647,12 @@ mod tests {
         assert_eq!(front.cameras.len(), 1);
         assert_eq!(front.canvases.len(), 1);
         assert_eq!(front.texts.len(), 1);
-        assert_eq!(front.warps.warps.len(), 1);
+        assert_eq!(front.warps.warps.len(), 2, "the warp, and the light as it is put on a picture");
         assert_eq!(front.draws.draws.len(), 1);
         assert_eq!(front.surfaces.surfaces.len(), 1);
         assert_eq!(front.layers.warp_defs.len(), 1);
         assert_eq!(front.palette.names, ["bell"]);
-        assert_eq!(front.stubbed_names().collect::<Vec<_>>(), ["veil", "behind"]);
+        assert_eq!(front.stubbed_names().collect::<Vec<_>>(), ["veil", "sun", "behind"]);
         assert!(front.audio_source.ends_with("\nbehind = { Layer(\"behind\") }"));
     }
 
@@ -658,7 +666,7 @@ mod tests {
 
     #[test]
     fn a_def_that_does_not_parse_comes_back_as_a_report_and_nothing_is_printed() {
-        let piece = "{ f: 220, l: 1, g: 1, p: 0 }\nlight sun = { from: [[[ }\nmain = { Tm 1 }\n";
+        let piece = "{ f: 220, l: 1, g: 1, p: 0 }\nsun = { Light { from: [[[ } }\nmain = { Tm 1 }\n";
         let error = run(piece, Options::for_audio()).unwrap_err();
         assert_eq!(error.stage, Stage::Lights);
         assert_eq!(error.def_name.as_deref(), Some("sun"));
