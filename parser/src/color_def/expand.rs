@@ -149,13 +149,11 @@ fn as_clause(p: &Resolved) -> String {
 /// The marks are white and the note's draw tints them, so the pick is the
 /// draw's own `Choose`: three lists read at one place agree on the place.
 /// `Tint` multiplies light, and a hex is a colour as the screen shows it, so
-/// each part is taken to light here. Black is kept a hair above nothing,
-/// because a mark's cover is read from its brightest part.
+/// each part is taken to light here.
 fn as_one_per_note(p: &Resolved) -> String {
-    const DARKEST: f32 = 0.002;
     let light = |v: f32| {
         let v = if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-        format!("{:.4}", v.max(DARKEST))
+        format!("{v:.4}")
     };
     let part = |k: usize| {
         let of_each: Vec<String> = p.iter().map(|hex| light(to_rgb(hex)[k])).collect();
@@ -348,7 +346,7 @@ mod tests {
     #[test]
     fn a_palette_chosen_from_gives_each_note_one_colour() {
         let out = expand("p = { Color [#000000, #ffffff] }\nx = { Fm 1 | p | Choose | Lm 2 }").unwrap();
-        assert!(out.contains("| Color [#ffffff] | draw{@ Tint(Choose([0.0020, 1.0000]), Choose([0.0020, 1.0000]), Choose([0.0020, 1.0000])) } | Lm 2"), "{out}");
+        assert!(out.contains("| Color [#ffffff] | draw{@ Tint(Choose([0.0000, 1.0000]), Choose([0.0000, 1.0000]), Choose([0.0000, 1.0000])) } | Lm 2"), "{out}");
     }
 
     #[test]
