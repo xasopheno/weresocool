@@ -97,6 +97,11 @@ SubPipe: WarpPipeline = {
         ops.extend(rest);
         WarpPipeline { source: Source::SceneOf(n.to_string()), ops }
     },
+    <n:Name> "|" <c:Colour> <rest:PipeTail> => {
+        let mut ops = vec![h::colour_through(c)];
+        ops.extend(rest);
+        WarpPipeline { source: Source::SceneOf(n.to_string()), ops }
+    },
 };
 
 SourcedPipeline: WarpPipeline = {
@@ -184,6 +189,11 @@ pub OpsOnlyPipeline: WarpPipeline = {
         ops.extend(rest);
         WarpPipeline { source: Source::Prev, ops }
     },
+    <c:Colour> <rest:PipeTail> => {
+        let mut ops = vec![h::colour_through(c)];
+        ops.extend(rest);
+        WarpPipeline { source: Source::Prev, ops }
+    },
 };
 
 PipeTail: Vec<WarpOp> = {
@@ -217,6 +227,11 @@ PipeTail: Vec<WarpOp> = {
 RelaxBody: Vec<WarpOp> = {
     <op:Op> <rest:PipeTail> => {
         let mut v = vec![op];
+        v.extend(rest);
+        v
+    },
+    <c:Colour> <rest:PipeTail> => {
+        let mut v = vec![h::colour_through(c)];
         v.extend(rest);
         v
     },
@@ -466,6 +481,12 @@ OverlayLayer: Vec<WarpOp> = {
         v.extend(rest);
         v
     },
+    // A colour first in an item is that colour everywhere, covering.
+    <c:Colour> <rest:PipeTail> => {
+        let mut v = vec![h::colour_everywhere(c), h::set(ast::Chan::A, vec![WarpExpr::Lit(1.0)])];
+        v.extend(rest);
+        v
+    },
     // An item that is its own image: nothing of the current one, plus it.
     <src:SrcExpr> <ops:PipeTail> => h::sourced_item(WarpPipeline { source: src, ops }),
     <n:Name> <ops:PipeTail> => h::sourced_item(WarpPipeline { source: Source::SceneOf(n.to_string()), ops }),
@@ -502,6 +523,16 @@ SeqPhaseItem: SeqPhase = {
             explicit_length,
         }
     },
+    <c:Colour> <body:SeqPhaseBody> => {
+        let (mut ops, length) = body;
+        ops.insert(0, h::colour_through(c));
+        let explicit_length = length.is_some();
+        SeqPhase {
+            ops,
+            length: length.unwrap_or(WarpExpr::DefaultLit(1.0)),
+            explicit_length,
+        }
+    },
 };
 SeqPhaseBody: (Vec<WarpOp>, Option<WarpExpr>) = {
     => (vec![], None),
@@ -509,6 +540,11 @@ SeqPhaseBody: (Vec<WarpOp>, Option<WarpExpr>) = {
     "|" <op:Op> <rest:SeqPhaseBody> => {
         let (mut ops, len) = rest;
         ops.insert(0, op);
+        (ops, len)
+    },
+    "|" <c:Colour> <rest:SeqPhaseBody> => {
+        let (mut ops, len) = rest;
+        ops.insert(0, h::colour_through(c));
         (ops, len)
     },
 };

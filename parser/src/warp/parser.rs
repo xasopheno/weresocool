@@ -43,6 +43,19 @@ pub use self::{
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_colour_first_is_the_colour_and_after_a_picture_is_a_tint() {
+        use crate::warp::ast::{Chan, WarpOp};
+        let ground = parse_pipeline("Color [#c7b594] | Bm 1").expect("a colour opens a picture");
+        assert!(matches!(ground.ops[0], WarpOp::Set { field: Chan::Rgb, .. }), "{:?}", ground.ops);
+        let tinted = parse_pipeline("Scene | Color [#c7b594]").expect("a colour follows a picture");
+        assert!(matches!(tinted.ops[0], WarpOp::Tint(..)), "{:?}", tinted.ops);
+        let under = parse_pipeline("Prev | Overlay Stack [Color [#c7b594], AsIs]").expect("a colour opens an item");
+        let WarpOp::Overlay { layers, .. } = &under.ops[0] else { panic!("{:?}", under.ops) };
+        assert!(matches!(layers[0][0], WarpOp::Set { field: Chan::Rgb, .. }), "{:?}", layers[0]);
+        assert!(matches!(layers[0][1], WarpOp::Set { field: Chan::A, .. }), "{:?}", layers[0]);
+    }
+
     /// The block NAMES CHANNELS; it does not choose a buffer. `state` said
     /// otherwise, and 17 of the 36 defs that use it name only visible
     /// channels — so `fields` is the honest keyword and `state` is an alias
