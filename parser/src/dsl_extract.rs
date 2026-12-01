@@ -117,11 +117,6 @@ pub fn find_matching_brace(bytes: &[u8], open: usize) -> Option<usize> {
     find_matching(bytes, open, b'{', b'}')
 }
 
-/// Given the offset of an opening `[`, the offset of its matching `]`.
-pub(crate) fn find_matching_bracket(bytes: &[u8], open: usize) -> Option<usize> {
-    find_matching(bytes, open, b'[', b']')
-}
-
 /// Given the offset of an opening `(`, the offset of its matching `)`.
 pub(crate) fn find_matching_paren(bytes: &[u8], open: usize) -> Option<usize> {
     find_matching(bytes, open, b'(', b')')
@@ -571,7 +566,10 @@ pub fn scan_def_blocks(
             }
             continue;
         }
-        if !matches_keyword(bytes, i, kw) {
+        // A def's header opens its line. The same word further along a line
+        // is a name: `warp canvas over = {` is a warp called `canvas`.
+        let opens_its_line = bytes[..i].iter().rev().take_while(|b| **b != b'\n').all(|b| *b == b' ' || *b == b'\t');
+        if !matches_keyword(bytes, i, kw) || !opens_its_line {
             out.push(bytes[i]);
             i += 1;
             continue;
@@ -743,6 +741,14 @@ mod extract_defs_tests {
             return Err(DslParseError::new("word", "a word cannot shout"));
         }
         Ok(block.body.split_whitespace().map(str::to_string).collect())
+    }
+
+    #[test]
+    fn a_def_named_with_another_kinds_word_is_not_that_kind() {
+        let src = "warp word over = { Scene }\nword b = { three }";
+        let found = extract_defs(src, "word", words).unwrap();
+        assert_eq!(found.items, vec![vec!["three"]]);
+        assert!(found.stripped.contains("warp word over = { Scene }"));
     }
 
     #[test]
