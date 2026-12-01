@@ -296,12 +296,14 @@ pub fn colour(name: &str) -> Result<(f32, f32, f32), String> {
     }
 }
 
-/// The picture through a colour.
+/// The picture through a colour. Its three numbers are not written in the
+/// source (a colour is one word there), so they are `DefaultLit`: a knob is
+/// found by counting the numbers that are written.
 pub fn colour_through(c: (f32, f32, f32)) -> WarpOp {
-    WarpOp::Tint(WarpExpr::Lit(c.0), WarpExpr::Lit(c.1), WarpExpr::Lit(c.2))
+    WarpOp::Tint(WarpExpr::DefaultLit(c.0), WarpExpr::DefaultLit(c.1), WarpExpr::DefaultLit(c.2))
 }
 
 /// A colour with no picture before it: that colour, everywhere.
 pub fn colour_everywhere(c: (f32, f32, f32)) -> WarpOp {
-    set(crate::warp::ast::Chan::Rgb, vec![WarpExpr::Lit(c.0), WarpExpr::Lit(c.1), WarpExpr::Lit(c.2)])
+    set(crate::warp::ast::Chan::Rgb, vec![WarpExpr::DefaultLit(c.0), WarpExpr::DefaultLit(c.1), WarpExpr::DefaultLit(c.2)])
 }

@@ -484,7 +484,7 @@ OverlayLayer: Vec<WarpOp> = {
     },
     // A colour first in an item is that colour everywhere, covering.
     <c:Colour> <rest:PipeTail> => {
-        let mut v = vec![h::colour_everywhere(c), h::set(ast::Chan::A, vec![WarpExpr::Lit(1.0)])];
+        let mut v = vec![h::colour_everywhere(c), h::set(ast::Chan::A, vec![WarpExpr::DefaultLit(1.0)])];
         v.extend(rest);
         v
     },

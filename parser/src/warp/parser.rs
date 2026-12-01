@@ -44,6 +44,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_colour_adds_no_written_numbers() {
+        for src in ["Color [#c7b594] | Bm 2", "Scene | Color [#c7b594] | Bm 2", "Scene | Overlay Stack [Color [#26101a], AsIs] | Bm 2"] {
+            let ops = format!("{:?}", parse_pipeline(src).expect("parses").ops);
+            let written = ops.matches(" Lit(").count() + ops.matches("[Lit(").count() + ops.matches("(Lit(").count();
+            assert_eq!(written, 1, "only the 2 is written in `{src}`: {ops}");
+        }
+    }
+
+    #[test]
     fn a_colour_first_is_the_colour_and_after_a_picture_is_a_tint() {
         use crate::warp::ast::{Chan, WarpOp};
         let ground = parse_pipeline("Color [#c7b594] | Bm 1").expect("a colour opens a picture");
