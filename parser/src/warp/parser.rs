@@ -48,6 +48,8 @@ mod tests {
         use crate::warp::ast::{Chan, WarpOp};
         let ground = parse_pipeline("Color [#c7b594] | Bm 1").expect("a colour opens a picture");
         assert!(matches!(ground.ops[0], WarpOp::Set { field: Chan::Rgb, .. }), "{:?}", ground.ops);
+        let layer = parse_ops_only("Color [#c7b594] | Bm 1").expect("a colour opens a layer");
+        assert!(matches!(layer.ops[0], WarpOp::Set { field: Chan::Rgb, .. }), "{:?}", layer.ops);
         let tinted = parse_pipeline("Scene | Color [#c7b594]").expect("a colour follows a picture");
         assert!(matches!(tinted.ops[0], WarpOp::Tint(..)), "{:?}", tinted.ops);
         let under = parse_pipeline("Prev | Overlay Stack [Color [#c7b594], AsIs]").expect("a colour opens an item");

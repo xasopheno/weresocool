@@ -189,8 +189,9 @@ pub OpsOnlyPipeline: WarpPipeline = {
         ops.extend(rest);
         WarpPipeline { source: Source::Prev, ops }
     },
+    // A colour first has no picture before it: it is the colour itself.
     <c:Colour> <rest:PipeTail> => {
-        let mut ops = vec![h::colour_through(c)];
+        let mut ops = vec![h::colour_everywhere(c)];
         ops.extend(rest);
         WarpPipeline { source: Source::Prev, ops }
     },
