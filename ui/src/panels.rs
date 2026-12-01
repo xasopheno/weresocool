@@ -54,12 +54,45 @@ pub fn rebind_values(old: &Surface, old_values: &[f64], new: &Surface) -> Vec<f6
         .collect()
 }
 
+/// Which of a surface's controls a panel shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Showing {
+    #[default]
+    Everything,
+    /// Every knob but a place in a recording.
+    Knobs,
+    /// The places in recordings, each picked on its recording.
+    Samples,
+}
+
+impl Showing {
+    fn has(self, control: &weresocool_shared::Control) -> bool {
+        match self {
+            Showing::Everything => true,
+            Showing::Knobs => control.recording.is_none(),
+            Showing::Samples => control.recording.is_some(),
+        }
+    }
+}
+
 pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<UiAction>) {
-    if state.surface.controls.is_empty() {
-        ui.add_space(8.0);
-        ui.label(egui::RichText::new("No knobs. Put a ^ on a number:").weak());
-        ui.add_space(4.0);
-        ui.label(egui::RichText::new("Gm ^2 { max: 4 }     Lfo { base: 8, rate: ^1/4 }     Delay Ctl { time: 3/16, mix: 1/3 }").monospace());
+    surface_panels_showing(ui, state, actions, Showing::Everything, |_| {});
+}
+
+/// The surface's groups, only the controls `showing` has, and `after`
+/// drawn under them in the same scroll.
+pub fn surface_panels_showing(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<UiAction>, showing: Showing, after: impl FnOnce(&mut egui::Ui)) {
+    if !state.surface.controls.iter().any(|c| showing.has(c)) {
+        match showing {
+            Showing::Samples => theme::nothing_here(ui, "No samples in this piece.", "A Sample(\"file.wav\") with a from and a to is picked here."),
+            _ => {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("No knobs. Put a ^ on a number:").weak());
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new("Gm ^2 { max: 4 }     Lfo { base: 8, rate: ^1/4 }     Delay Ctl { time: 3/16, mix: 1/3 }").monospace());
+            }
+        }
+        after(ui);
         return;
     }
     let any_solo = state.groups.iter().any(|g| g.soloed);
@@ -70,7 +103,11 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let group_names: Vec<String> = state.surface.groups.iter().map(|g| g.name.clone()).collect();
         for gname in group_names {
-            let slots: Vec<u32> = state.surface.groups.iter().find(|g| g.name == gname).map(|g| g.controls.clone()).unwrap_or_default();
+            let mut slots: Vec<u32> = state.surface.groups.iter().find(|g| g.name == gname).map(|g| g.controls.clone()).unwrap_or_default();
+            slots.retain(|slot| state.surface.controls.get(*slot as usize).is_some_and(|c| showing.has(c)));
+            if slots.is_empty() {
+                continue;
+            }
             let meta_i = state.groups.iter().position(|m| m.name == gname);
             let (taggable, gm_control, muted, soloed) = meta_i
                 .map(|i| (state.groups[i].taggable, state.groups[i].gm_control, state.groups[i].muted, state.groups[i].soloed))
@@ -154,6 +191,7 @@ pub fn surface_panels(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<
                 ui.add_space(6.0);
             });
         }
+        after(ui);
         ui.add_space(8.0);
         ui.separator();
         ui.horizontal(|ui| {
