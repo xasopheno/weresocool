@@ -1196,7 +1196,7 @@ fn surface_as_the_renderer_reads(src: &str) -> Surface {
 }
 
 #[test]
-fn a_knob_before_a_palette_saves_and_one_after_it_is_refused_not_misplaced() {
+fn a_knob_saves_before_a_palette_and_after_one() {
     let before = format!("{HEADER}paint = {{ Color [#000000, #ffffff] }}\nthing = {{ Sine | Gm ^1/3 {{ max: 2 }} | paint | Choose }}\nmain = {{ thing }}\n");
     let s = surface_as_the_renderer_reads(&before);
     let mut turned: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
@@ -1208,5 +1208,31 @@ fn a_knob_before_a_palette_saves_and_one_after_it_is_refused_not_misplaced() {
     let s = surface_as_the_renderer_reads(&after);
     let mut turned: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
     turned[0] = 1.0;
-    assert!(write_back(&after, &s, &turned).is_err());
+    let saved = write_back(&after, &s, &turned).unwrap();
+    assert!(saved.contains("| paint | Choose | Gm ^1 { max: 2 }"), "{saved}");
+}
+
+#[test]
+fn a_knob_written_after_a_brush_and_a_warp_saves() {
+    let src = format!("{HEADER}wet = {{ Warp {{ Prev | Decay 0.9 }} }}\nthing = {{ Sine | Color [#ffffff] | Brush {{ Sm 2 }} | wet | Gm ^1/3 {{ max: 2 }} }}\nmain = {{ thing }}\n");
+    let s = surface_as_the_renderer_reads(&src);
+    let mut turned: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    turned[0] = 1.0;
+    let saved = write_back(&src, &s, &turned).unwrap();
+    assert!(saved.contains("| wet | Gm ^1 { max: 2 }"), "{saved}");
+}
+
+#[test]
+fn of_two_knobs_that_read_alike_after_a_brush_the_one_turned_is_written() {
+    let src = format!("{HEADER}thing = {{ Sine | Color [#ffffff] | Brush {{ Sm 2 }} | Overlay [Gm ^1/3 {{ max: 2 }}, Gm ^1/3 {{ max: 2 }}] }}\nmain = {{ thing }}\n");
+    let s = surface_as_the_renderer_reads(&src);
+    let untouched: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    let mut first = untouched.clone();
+    first[s.controls[0].slot as usize] = 1.0;
+    let saved = write_back(&src, &s, &first).unwrap();
+    assert!(saved.contains("Overlay [Gm ^1 { max: 2 }, Gm ^1/3 { max: 2 }]"), "{saved}");
+    let mut second = untouched;
+    second[s.controls[1].slot as usize] = 1.0;
+    let saved = write_back(&src, &s, &second).unwrap();
+    assert!(saved.contains("Overlay [Gm ^1/3 { max: 2 }, Gm ^1 { max: 2 }]"), "{saved}");
 }

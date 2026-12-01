@@ -535,6 +535,7 @@ mod tests {
             span: None,
             text: None,
             def_offset: None,
+            lead: None,
             file: None,
             structural: false,
             used: true,

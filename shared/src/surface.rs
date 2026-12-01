@@ -142,6 +142,12 @@ pub struct Control {
     /// blocks stripped), so `span` cannot be trusted against the file;
     /// the def's header can be found there, and this counts from it.
     pub def_offset: Option<usize>,
+    /// What stood just before the literal, in its def. The count from the
+    /// def's header is off wherever a visual clause was written before the
+    /// knob (a `Brush`, a warp's name, a palette: each is read as other
+    /// text of another length); these few characters find it again.
+    #[serde(default)]
+    pub lead: Option<String>,
     pub file: Option<String>,
     /// The number cannot vary in time (`Lm`, `Pm`, `rand_seed`, …), so the
     /// knob does not reach the table: turning it writes the number into the
@@ -376,6 +382,7 @@ mod tests {
             span: None,
             text: None,
             def_offset: None,
+            lead: None,
             file: None,
             structural: false,
             used: true,

@@ -465,6 +465,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
             if let Some((a, b)) = c.span {
                 c.text = source.get(a..b).map(str::to_string);
                 c.def_offset = def_start.map(|d| a.saturating_sub(d));
+                c.lead = def_start.and_then(|d| lead_of(source, d, a));
             }
             finish(c);
         };
@@ -504,6 +505,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
                 if let Some((a, b)) = c.span {
                     c.text = source.get(a..b).map(str::to_string);
                     c.def_offset = def_start.map(|d| a.saturating_sub(d));
+                    c.lead = def_start.and_then(|d| lead_of(source, d, a));
                 }
                 // An amount is bipolar: below zero it pulls the other way.
                 if amount {
@@ -571,6 +573,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
         c.path.def = name.clone();
         c.text = source.get(a..b).map(str::to_string);
         c.def_offset = Some(a - start);
+        c.lead = lead_of(source, *start, a);
         // Two knobs on one argument (`length: ^1/2 + ^1/3 * Rr(-1..1)`),
         // or on the same key of two drums in a def, are told apart by index.
         if c.id.is_empty() {
@@ -627,6 +630,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
             c.path = CtlPath { def: String::new(), op: c.path.op.clone(), index: 0, key: None, lfo_key: None };
             c.text = source.get(a..b).map(str::to_string);
             c.def_offset = Some(a.saturating_sub(header_start));
+            c.lead = lead_of(source, header_start, a);
             if c.path.op == "rand_seed" && c.step.is_none() {
                 c.step = Some(1.0);
             }
@@ -649,6 +653,7 @@ pub fn label(defs: &mut Defs, source: &str) -> Result<(), CtlError> {
         *index += 1;
         c.text = source.get(a..b).map(str::to_string);
         c.def_offset = Some(a.saturating_sub(span.start));
+        c.lead = lead_of(source, span.start, a);
         finish(c);
     }
     // A knob inside a function body has no def to call home.
@@ -717,4 +722,15 @@ fn mark_reachable(defs: &mut Defs, source: &str) {
     for c in defs.surface.controls.iter_mut() {
         c.used = c.group.is_empty() || seen.contains(&c.group);
     }
+}
+
+/// The few characters before the literal at `at`, no further back than its
+/// def's start.
+fn lead_of(source: &str, def_start: usize, at: usize) -> Option<String> {
+    const LONGEST: usize = 24;
+    let mut from = at.saturating_sub(LONGEST).max(def_start.min(at));
+    while from < at && !source.is_char_boundary(from) {
+        from += 1;
+    }
+    source.get(from..at).map(str::to_string)
 }

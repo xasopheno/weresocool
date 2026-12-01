@@ -154,6 +154,7 @@ pub fn alloc_ctl<T>(
         span: decl.value_span.map(|s| (s.start, s.end)),
         text: None,
         def_offset: None,
+        lead: None,
         file: None,
         structural: false,
         used: true,

@@ -59,22 +59,78 @@ pub fn what_to_write(source: &str, surface: &Surface, values: &[f64]) -> Result<
         let Some(def_start) = def_start else {
             return Err(CtlError::new(0, format!("`{}`: cannot find `{def} = {{` once in the file; not saving", c.id)));
         };
-        let start = def_start + off;
-        let end = start + text.len();
         // The bytes must read the literal, and the literal must be whole:
         // `2` at the front of `22` is not the `2` the knob was wired to.
-        let in_number = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '/' || ch == '.');
-        let head = &source[..start.min(source.len())];
-        let tail = source.get(end..).unwrap_or("");
-        let before = if head.ends_with("..") { None } else { head.chars().next_back() };
-        let after = if tail.starts_with("..") { None } else { tail.chars().next() };
-        if source.get(start..end) != Some(text.as_str()) || in_number(before) || in_number(after) {
-            return Err(CtlError::new(start, format!("`{}`: the source changed under this knob (expected `{text}` at byte {start} of `{def}`); reload before saving", c.id)));
-        }
+        let reads_it_at = |start: usize| {
+            let end = start + text.len();
+            let in_number = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '/' || ch == '.');
+            let head = &source[..start.min(source.len())];
+            let tail = source.get(end..).unwrap_or("");
+            let before = if head.ends_with("..") { None } else { head.chars().next_back() };
+            let after = if tail.starts_with("..") { None } else { tail.chars().next() };
+            source.get(start..end) == Some(text.as_str()) && !in_number(before) && !in_number(after)
+        };
+        let counted = def_start + off;
+        let start = if reads_it_at(counted) {
+            counted
+        } else {
+            let by_what_stood_before = c.lead.as_deref().and_then(|lead| found_by_its_lead(source, def_start, lead, text, &reads_it_at));
+            let Some(start) = by_what_stood_before else {
+                return Err(CtlError::new(counted, format!("`{}`: the source changed under this knob (expected `{text}` at byte {counted} of `{def}`); reload before saving", c.id)));
+            };
+            start
+        };
+        let end = start + text.len();
         edits.push((start, end, c.written(v)));
     }
     edits.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(edits)
+}
+
+/// Where the def that opens at `def_start` closes: the brace that matches
+/// its first, or the end of the text.
+fn def_end(source: &str, def_start: usize) -> usize {
+    let mut depth = 0usize;
+    for (at, ch) in source[def_start..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return def_start + at + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    source.len()
+}
+
+/// The literal, found in its def by the characters that stood before it,
+/// when counting from the def's header misses: a visual clause written
+/// before the knob is read as other text of another length. The longest
+/// run of those characters that is in the def at all must be there once.
+fn found_by_its_lead(source: &str, def_start: usize, lead: &str, text: &str, reads_it_at: &impl Fn(usize) -> bool) -> Option<usize> {
+    const SHORTEST: usize = 3;
+    let def = source.get(def_start..def_end(source, def_start))?;
+    let mut from = 0;
+    while lead.len() - from >= SHORTEST {
+        if lead.is_char_boundary(from) {
+            let sought = format!("{}{text}", &lead[from..]);
+            let found: Vec<usize> = def
+                .match_indices(&sought)
+                .map(|(at, _)| def_start + at + sought.len() - text.len())
+                .filter(|start| reads_it_at(*start))
+                .collect();
+            match found.as_slice() {
+                [] => {}
+                [only] => return Some(*only),
+                _ => return None,
+            }
+        }
+        from += 1;
+    }
+    None
 }
 
 #[cfg(test)]

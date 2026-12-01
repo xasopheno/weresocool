@@ -400,6 +400,7 @@ mod tests {
             span: Some((written_at, written_at + 1)),
             text: None,
             def_offset: None,
+            lead: None,
             file: None,
             structural: true,
             used: true,
