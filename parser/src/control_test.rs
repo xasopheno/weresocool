@@ -1177,3 +1177,25 @@ fn a_chosen_value_saves_onto_the_number_in_the_middle() {
     let saved = write_back(&src, &defs.surface, &turned).unwrap();
     assert!(saved.contains("Fm ^0..3..4"), "{saved}");
 }
+
+/// A piece as the renderer reads it: the front end first, then the notes.
+fn surface_as_the_renderer_reads(src: &str) -> Surface {
+    let read = crate::front_end::run(src, crate::front_end::Options::for_audio()).expect("front end");
+    parse_src(&read.audio_source).expect("parses").surface
+}
+
+#[test]
+fn a_knob_before_a_palette_saves_and_one_after_it_is_refused_not_misplaced() {
+    let before = format!("{HEADER}paint = {{ Color [#000000, #ffffff] }}\nthing = {{ Sine | Gm ^1/3 {{ max: 2 }} | paint | Choose }}\nmain = {{ thing }}\n");
+    let s = surface_as_the_renderer_reads(&before);
+    let mut turned: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    turned[0] = 1.0;
+    let saved = write_back(&before, &s, &turned).unwrap();
+    assert!(saved.contains("Gm ^1 { max: 2 } | paint | Choose"), "{saved}");
+
+    let after = format!("{HEADER}paint = {{ Color [#000000, #ffffff] }}\nthing = {{ Sine | paint | Choose | Gm ^1/3 {{ max: 2 }} }}\nmain = {{ thing }}\n");
+    let s = surface_as_the_renderer_reads(&after);
+    let mut turned: Vec<f64> = s.controls.iter().map(|c| c.init).collect();
+    turned[0] = 1.0;
+    assert!(write_back(&after, &s, &turned).is_err());
+}
