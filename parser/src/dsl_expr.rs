@@ -203,6 +203,10 @@ pub enum Expr {
     /// Seconds since the part's most recent onset — warp-only. Pairs with
     /// Dist for travelling waves: `sin(Dist(bd) * 40 - HitAge(bd) * 6)`.
     HitAge(HitRef),
+    /// A value written in several places and worked out once: the number
+    /// names it, and whoever reads the expression keeps what it came to.
+    /// Never written by hand; a draw marks its own repeats.
+    Once(u32, Box<Expr>),
 }
 
 /// How a hit channel is referenced in source: by the part's NAME (the
@@ -259,6 +263,7 @@ pub fn to_wgsl_with(e: &Expr, hook: &dyn Fn(&Expr) -> Option<String>) -> String 
     }
     let to_wgsl = |e: &Expr| to_wgsl_with(e, hook);
     match e {
+        Expr::Once(_, inner) => to_wgsl(inner),
         Expr::Lit(n) => {
             // inf/NaN would print as `inf`/`NaN` — invalid WGSL that only fails
             // at the runtime shader swap. Emit a benign zero instead.
@@ -440,6 +445,7 @@ pub fn for_each_subexpr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             f(b);
         }
         Expr::Rand(a) => f(a),
+        Expr::Once(_, a) => f(a),
         // Atoms.
         Expr::Lit(_)
         | Expr::DefaultLit(_)
@@ -477,6 +483,7 @@ pub fn for_each_child_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
             f(b);
         }
         Expr::Rand(a) => f(a),
+        Expr::Once(_, a) => f(a),
         Expr::Lit(_)
         | Expr::DefaultLit(_)
         | Expr::Clock
@@ -516,6 +523,7 @@ pub fn as_const(e: &Expr) -> Option<f64> {
     match e {
         Expr::Lit(v) => Some(*v as f64),
         Expr::DefaultLit(v) => Some(*v as f64),
+        Expr::Once(_, inner) => as_const(inner),
         Expr::Cycle(_) | Expr::Rand(_) | Expr::Choose(_) | Expr::Age => None,
         Expr::Bin(op, l, r) => {
             let (l, r) = (as_const(l)?, as_const(r)?);
