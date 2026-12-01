@@ -473,10 +473,15 @@ pub(crate) fn lift_colors(inner: &str, keyword: &[u8]) -> (String, Vec<String>) 
 /// Scan `body` for bare identifier tokens that name a known def (`def_names`),
 /// skipping `--` and `//` line comments. Used to build the def-reference graph
 /// for reachability routing.
+///
+/// A name after `FitLength` gives its length and none of its notes, so it is
+/// not a part of the def that names it: what is done to this def's picture is
+/// not done to that one's.
 pub(crate) fn collect_refs(body: &str, def_names: &HashSet<String>) -> Vec<String> {
     let bytes = body.as_bytes();
     let mut refs = Vec::new();
     let mut i = 0;
+    let mut only_a_length = false;
     while i < bytes.len() {
         if bytes[i] == b'-' && i + 1 < bytes.len() && bytes[i + 1] == b'-' {
             while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
@@ -490,9 +495,10 @@ pub(crate) fn collect_refs(body: &str, def_names: &HashSet<String>) -> Vec<Strin
             let start = i;
             while i < bytes.len() && is_ident_byte(bytes[i]) { i += 1; }
             let tok = &body[start..i];
-            if def_names.contains(tok) {
+            if def_names.contains(tok) && !only_a_length {
                 refs.push(tok.to_string());
             }
+            only_a_length = tok == "FitLength";
             continue;
         }
         i += 1;
@@ -724,6 +730,13 @@ pub fn extract_defs<T>(
 #[cfg(test)]
 mod extract_defs_tests {
     use super::*;
+
+    #[test]
+    fn a_def_named_only_for_its_length_is_not_a_part() {
+        let names: HashSet<String> = ["cello", "beat"].iter().map(|n| n.to_string()).collect();
+        assert_eq!(collect_refs("beat | FitLength cello", &names), vec!["beat".to_string()]);
+        assert_eq!(collect_refs("cello | FitLength beat | cello", &names), vec!["cello".to_string(), "cello".to_string()]);
+    }
 
     fn words(block: &DefBlock) -> Result<Vec<String>, DslParseError> {
         if block.body.contains('!') {
