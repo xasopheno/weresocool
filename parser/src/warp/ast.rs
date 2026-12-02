@@ -447,6 +447,16 @@ pub struct WarpPipeline {
     pub ops: Vec<WarpOp>,
 }
 
+impl WarpPipeline {
+    /// The picture as it came in, graded, and nothing else:
+    /// `Scene | ColorGrade { … }`.
+    pub fn only_grades(&self) -> bool {
+        matches!(self.source, Source::Scene | Source::SceneOf(_))
+            && !self.ops.is_empty()
+            && self.ops.iter().all(|op| matches!(op, WarpOp::ColorGrade(_)))
+    }
+}
+
 /// One phase of a warp `Seq`: a sub-pipeline plus its length in top-level
 /// `l` units. Defaults to length 1 if no `| Lm N` is supplied.
 ///

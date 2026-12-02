@@ -562,6 +562,22 @@ mod tests {
     }
 
     #[test]
+    fn a_grade_after_paint_is_laid_the_way_the_paint_is() {
+        let src = "warp lit over = { Scene | Bm 1.1 }\n\
+                   warp glow = { Scene | Bm 1.1 }\n\
+                   main = { Fm 1 | Color [red] | lit | ColorGrade }\n";
+        let pre = extract_warps(src).expect("loads");
+        let chain = &pre.color_to_chain["0"];
+        assert_eq!(chain.len(), 2);
+        assert_eq!(pre.warp_blend_modes.get(&chain[1]), Some(&WarpBlendMode::Over));
+
+        let src = "warp glow = { Scene | Bm 1.1 }\n\
+                   main = { Fm 1 | Color [red] | glow | ColorGrade { exposure: 0.5 } }\n";
+        let pre = extract_warps(src).expect("loads");
+        assert_eq!(pre.warp_blend_modes.get(&pre.color_to_chain["0"][1]), None, "light stays light");
+    }
+
+    #[test]
     fn voices_that_reach_a_rule_by_different_roads_are_one_picture_under_it() {
         let src = format!(
             "{FIELD_AND_LIGHT}warp grade = {{ Scene | Bm 1.1 }}\n\

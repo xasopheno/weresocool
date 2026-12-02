@@ -139,6 +139,30 @@ fn blend_mode_written_on(block: &DefBlock) -> WarpBlendMode {
     })
 }
 
+/// A pass that only grades joins the frame the way the pass before it does.
+/// A chain is laid by its last pass's mode, and a grade written after paint
+/// that covers the ground must not turn it into light added to the ground.
+fn a_grade_is_laid_as_the_pass_before_it(
+    warps: &[WarpDef],
+    chains: &HashMap<String, Vec<String>>,
+    modes: &mut HashMap<String, WarpBlendMode>,
+) {
+    let only_grades = |name: &String| warps.iter().any(|w| &w.name == name && w.pipeline.only_grades());
+    let mut brushes: Vec<&String> = chains.keys().collect();
+    brushes.sort();
+    for brush in brushes {
+        let chain = &chains[brush];
+        for at in 1..chain.len() {
+            if modes.contains_key(&chain[at]) || !only_grades(&chain[at]) {
+                continue;
+            }
+            if let Some(mode) = modes.get(&chain[at - 1]).copied() {
+                modes.insert(chain[at].clone(), mode);
+            }
+        }
+    }
+}
+
 /// Scan the source for `warp <name> = { ... }` blocks, pull them out, AND
 /// scan top-level brush defs for `| warp <name>` chain ops — for each such
 /// def, collect the color names it mentions (via `Color [...]`) and record
@@ -191,6 +215,7 @@ pub fn extract_warps(source: &str) -> Result<Preprocessed, PreprocessError> {
     // A warp named inside another warp: those words, written there. This
     // may turn one def into a row of passes and re-route its voices.
     let mut color_to_chain = color_to_chain;
+    a_grade_is_laid_as_the_pass_before_it(&all_warps, &color_to_chain, &mut warp_blend_modes);
     super::compose::compose(&mut all_warps, &mut color_to_chain, &mut warp_blend_modes)
         .map_err(PreprocessError::Compose)?;
 
