@@ -210,6 +210,9 @@ pub struct Surface {
     pub groups: Vec<Group>,
 }
 
+/// The panel the knobs written on their own are drawn in.
+pub const PIECE_PANEL: &str = "piece";
+
 impl Surface {
     pub fn is_empty(&self) -> bool {
         self.controls.is_empty()
@@ -277,6 +280,35 @@ impl Surface {
                 None => self.groups.push(Group { name: panel.to_string(), controls: vec![c.slot] }),
             }
         }
+        self.gather_the_knobs_that_stand_alone();
+    }
+
+    /// A value written on its own (`deep = ^1/4`) is a def with one knob, and
+    /// would be a panel with one row and a header saying the same word.
+    /// Two or more of those are one panel, where the first of them stood, in
+    /// the order they are written. A knob given a `group` is where it was put.
+    fn gather_the_knobs_that_stand_alone(&mut self) {
+        let alone = |g: &Group, controls: &[Control]| match g.controls.as_slice() {
+            [slot] => controls.get(*slot as usize).is_some_and(|c| c.place.is_none() && c.label == g.name && c.recording.is_none()),
+            _ => false,
+        };
+        let Some(first) = self.groups.iter().position(|g| alone(g, &self.controls)) else { return };
+        let gathered: Vec<u32> = self.groups.iter().filter(|g| alone(g, &self.controls)).map(|g| g.controls[0]).collect();
+        if gathered.len() < 2 || self.groups.iter().any(|g| g.name == PIECE_PANEL) {
+            return;
+        }
+        let controls = &self.controls;
+        let mut at = 0;
+        let mut kept_before = 0;
+        self.groups.retain(|g| {
+            let keep = !alone(g, controls);
+            if keep && at < first {
+                kept_before += 1;
+            }
+            at += 1;
+            keep
+        });
+        self.groups.insert(kept_before, Group { name: PIECE_PANEL.to_string(), controls: gathered });
     }
 
     /// Every slot takes its written `init`. What an offline render does
@@ -391,6 +423,20 @@ mod tests {
             recording: None,
             lasts: None,
         }
+    }
+
+    #[test]
+    fn knobs_written_on_their_own_share_one_panel() {
+        let mut surface = Surface::default();
+        for (id, group) in [("loud", "main"), ("deep", "deep"), ("cutoff", "voice"), ("size", "size"), ("thick", "thick")] {
+            let mut c = control(id, 1.0);
+            c.group = group.to_string();
+            surface.alloc(c).unwrap();
+        }
+        surface.regroup();
+        let panels: Vec<(&str, Vec<u32>)> = surface.groups.iter().map(|g| (g.name.as_str(), g.controls.clone())).collect();
+        assert_eq!(panels, vec![("main", vec![0]), (PIECE_PANEL, vec![1, 3, 4]), ("voice", vec![2])]);
+        assert_eq!(surface.controls[1].group, "deep");
     }
 
     #[test]

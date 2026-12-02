@@ -68,6 +68,9 @@ pub enum UiAction {
     ToggleCollapsed(String),
     /// Show or hide what moves the knob `id`, and how far.
     ToggleMods(String),
+    /// Keep the knob `id` at the top of the panel, or let it go. The panel
+    /// has already done it; a host that remembers pins writes them down.
+    TogglePinned(String),
     /// A stage's `mix` knob `id` reads zero (`on: false`) or its value again:
     /// the stage is dry while the knob stays where it was. The host writes
     /// the slot.
@@ -103,6 +106,12 @@ pub struct UiState {
     /// zero there while the knob keeps its value. An effect's "off" is its
     /// `mix: 0`, so nothing is written and nothing reloads.
     pub bypassed: HashSet<String>,
+    /// What is typed in the panel's find box: only the knobs whose name or
+    /// panel has it are shown, as one list.
+    pub find: String,
+    /// The knobs kept at the top of the panel, by control id, in the order
+    /// they were pinned.
+    pub pinned: Vec<String>,
     /// The piece's name, for the title row.
     pub title: String,
     /// A structural knob has been turned and not yet written to the file.

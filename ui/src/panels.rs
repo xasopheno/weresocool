@@ -100,7 +100,12 @@ pub fn surface_panels_showing(ui: &mut egui::Ui, state: &mut UiState, actions: &
     state.widget_rects.clear();
     state.switch_rects.clear();
     state.strip_rects.clear();
+    find_box(ui, state);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        if found_or_pinned(ui, state, actions, showing) {
+            after(ui);
+            return;
+        }
         let group_names: Vec<String> = state.surface.groups.iter().map(|g| g.name.clone()).collect();
         for gname in group_names {
             let mut slots: Vec<u32> = state.surface.groups.iter().find(|g| g.name == gname).map(|g| g.controls.clone()).unwrap_or_default();
@@ -217,6 +222,68 @@ pub fn surface_panels_showing(ui: &mut egui::Ui, state: &mut UiState, actions: &
     });
 }
 
+/// The find box: what is typed narrows the panel to the knobs that have it.
+fn find_box(ui: &mut egui::Ui, state: &mut UiState) {
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - 30.0).max(60.0);
+        ui.add(egui::TextEdit::singleline(&mut state.find).desired_width(width));
+        if !state.find.is_empty() && ui.small_button("✕").on_hover_text("show every knob").clicked() {
+            state.find.clear();
+        }
+    });
+    ui.add_space(4.0);
+}
+
+/// The knobs `find` has, by control index: the name or the panel holds
+/// every word typed, whatever the case.
+pub fn found(state: &UiState, showing: Showing) -> Vec<usize> {
+    let wanted: Vec<String> = state.find.split_whitespace().map(str::to_lowercase).collect();
+    let shown: Vec<u32> = state.surface.groups.iter().flat_map(|g| g.controls.iter().copied()).collect();
+    shown
+        .into_iter()
+        .map(|slot| slot as usize)
+        .filter(|i| {
+            let Some(c) = state.surface.controls.get(*i) else { return false };
+            let said = format!("{} {} {}", c.label, c.group, c.place.as_deref().unwrap_or("")).to_lowercase();
+            showing.has(c) && !is_amount(c) && wanted.iter().all(|w| said.contains(w))
+        })
+        .collect()
+}
+
+/// With something typed: the knobs found, as one list, and nothing else
+/// (`true`). With nothing typed: the pinned knobs, above the panels.
+fn found_or_pinned(ui: &mut egui::Ui, state: &mut UiState, actions: &mut Vec<UiAction>, showing: Showing) -> bool {
+    if !state.find.trim().is_empty() {
+        let rows = found(state, showing);
+        if rows.is_empty() {
+            ui.label(egui::RichText::new("no knob has that").color(theme::dim()));
+        }
+        ui.push_id("wsc_found", |ui| {
+            for i in rows {
+                control_row(ui, state, i, actions);
+            }
+        });
+        return true;
+    }
+    let pinned: Vec<usize> = state
+        .pinned
+        .iter()
+        .filter_map(|id| state.surface.controls.iter().position(|c| c.id == *id))
+        .filter(|i| state.surface.controls.get(*i).is_some_and(|c| c.used && showing.has(c)))
+        .collect();
+    if !pinned.is_empty() {
+        ui.push_id("wsc_pinned", |ui| {
+            for i in pinned {
+                control_row(ui, state, i, actions);
+            }
+        });
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+    }
+    false
+}
+
 /// What a voice carrying `tags` (the defs it came through) plays at: nothing
 /// if any of them is muted, or if something is soloed and none of them is;
 /// otherwise as written. One voice, every tag, one answer — `bell | echo` is
@@ -296,6 +363,17 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
             ui.style_mut().visuals.override_text_color = Some(theme::dim());
         }
         ui.label(egui::RichText::new(if dirty { "●" } else { " " }).color(theme::accent()).monospace());
+        let is_pinned = state.pinned.contains(&c.id);
+        let pin = egui::RichText::new(if is_pinned { "★" } else { "☆" }).color(if is_pinned { theme::accent() } else { theme::dim() });
+        let hint = if is_pinned { "let this knob go back to its panel only" } else { "keep this knob at the top" };
+        if ui.add(egui::Label::new(pin).sense(egui::Sense::click())).on_hover_text(hint).clicked() {
+            if is_pinned {
+                state.pinned.retain(|id| *id != c.id);
+            } else {
+                state.pinned.push(c.id.clone());
+            }
+            actions.push(UiAction::TogglePinned(c.id.clone()));
+        }
         let mut label = if c.structural { format!("{} ⟳", c.label) } else { c.label.clone() };
         if let Some(m) = &c.moves {
             label.push_str(&format!(" · {m}"));
@@ -303,7 +381,7 @@ fn control_row(ui: &mut egui::Ui, state: &mut UiState, i: usize, actions: &mut V
         let how = if c.structural { "\nstructural: letting go writes the number into the file, which reloads" } else { "" };
         let what = c.moves.as_deref().map(|m| format!("\nmoves from hit to hit on {m}; the hits show under the knob")).unwrap_or_default();
         // A moving knob folds what moves it away until asked: `+` by its name.
-        let label_w = if moving || switch { 98.0 } else { 120.0 };
+        let label_w = if moving || switch { 84.0 } else { 106.0 };
         ui.add_sized([label_w, 18.0], egui::Label::new(egui::RichText::new(label)).truncate())
             .on_hover_text(format!("{}\ninit {}   range {} … {}   slot {}{how}{what}", c.id, fmt_value(c.init, None), fmt_value(c.min, None), fmt_value(c.max, None), c.slot));
         if switch {
@@ -544,6 +622,25 @@ mod tests {
             recording: None,
             lasts: None,
         }
+    }
+
+    #[test]
+    fn what_is_typed_finds_knobs_by_name_or_panel_whatever_the_case() {
+        let mut surface = Surface::default();
+        for (id, group) in [("deep", "deep"), ("thick", "thick"), ("cutoff", "voice")] {
+            let mut c = control(id, 1.0);
+            c.group = group.into();
+            surface.alloc(c).unwrap();
+        }
+        surface.regroup();
+        let mut state = UiState::default();
+        state.set_surface(surface, &[]);
+        state.find = "DE".into();
+        assert_eq!(found(&state, Showing::Knobs), vec![0]);
+        state.find = "voice".into();
+        assert_eq!(found(&state, Showing::Knobs), vec![2]);
+        state.find = "t c".into();
+        assert_eq!(found(&state, Showing::Knobs), vec![1, 2]);
     }
 
     /// Drive the panel with a pointer: press inside a widget, drag right,

@@ -103,6 +103,7 @@ fn build_app(filename: &str, cwd: PathBuf, with_audio: bool, mic: bool) -> Resul
     state.set_surface(prepared.surface, &ParamTable::global().snapshot(256));
     state.collapsed = prefs.prefs.collapsed.iter().cloned().collect::<HashSet<_>>();
     state.mods_open = prefs.prefs.mods_open.iter().cloned().collect::<HashSet<_>>();
+    state.pinned = prefs.prefs.pinned.clone();
     state.stats.volume = prefs.prefs.volume;
     if let Some(region) = prefs.prefs.loop_region {
         state.scrub.loop_region = Some(region);
@@ -371,7 +372,7 @@ impl App {
         if actions.is_empty() {
             return;
         }
-        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::Copy(_) | UiAction::ToggleCollapsed(_) | UiAction::ToggleMods(_) | UiAction::Bypass { .. }));
+        let needs_manager = actions.iter().any(|a| !matches!(a, UiAction::ParamChanged { .. } | UiAction::Released { .. } | UiAction::Reset(_) | UiAction::Save | UiAction::Copy(_) | UiAction::ToggleCollapsed(_) | UiAction::ToggleMods(_) | UiAction::TogglePinned(_) | UiAction::Bypass { .. }));
         let arc = self.rm.clone();
         let mut rm = if needs_manager { Some(arc.lock().unwrap()) } else { None };
         for action in actions {
@@ -387,6 +388,10 @@ impl App {
                 UiAction::ToggleMods(_) => {
                     let open: Vec<String> = self.state.mods_open.iter().cloned().collect();
                     self.prefs.update(|p| p.mods_open = open);
+                }
+                UiAction::TogglePinned(_) => {
+                    let pinned = self.state.pinned.clone();
+                    self.prefs.update(|p| p.pinned = pinned);
                 }
                 UiAction::Bypass { id, .. } => {
                     if let Some(i) = self.state.surface.controls.iter().position(|c| c.id == id) {
